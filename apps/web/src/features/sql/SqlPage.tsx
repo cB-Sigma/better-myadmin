@@ -14,7 +14,7 @@ import { HighlightedSql } from './HighlightedSql'
 import { KanjiEncodingForm } from './KanjiEncodingForm'
 import { StatementBlock } from './Results'
 import { SimulateModal } from './SimulateModal'
-import { type CardAction, type CardEnv, InlineEditContext } from './SqlMessage'
+import type { CardAction, CardEnv } from './SqlMessage'
 import { type SqlTabContext, SqlTabs } from './SqlTabs'
 import { SqlEditor } from './editor/SqlEditor'
 import type { SqlEditorHandle } from './editor/types'
@@ -159,7 +159,6 @@ function SqlForm({
   const [flash, setFlash] = useState<string | null>(null)
   const [running, setRunning] = useState<string | null>(null)
   const [simulate, setSimulate] = useState<SimulateResponse | null>(null)
-  const [inlineOpen, setInlineOpen] = useState<string | null>(null)
   const [wantAutocomplete, setWantAutocomplete] = useState(false)
   const bookmarks = useBookmarks(server, db)
   const [bkmLabel, setBkmLabel] = useState('')
@@ -496,7 +495,7 @@ function SqlForm({
   )
 
   return (
-    <InlineEditContext.Provider value={{ open: inlineOpen, setOpen: setInlineOpen }}>
+    <>
       <form
         ref={formRef}
         id="sqlqueryform"
@@ -824,6 +823,6 @@ function SqlForm({
           }
         />
       )}
-    </InlineEditContext.Provider>
+    </>
   )
 }

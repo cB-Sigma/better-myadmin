@@ -12,6 +12,7 @@ import { uiSettingsFrom, useConfig } from '../../../lib/config.ts'
 import { tProduct } from '../../../lib/i18n'
 import { AutoloadBanner } from '../../preferences/AutoloadBanner.tsx'
 import { HighlightedSql } from '../../sql/HighlightedSql'
+import { InlineEditProvider } from '../../sql/SqlMessage'
 import { Breadcrumb } from '../Breadcrumb.tsx'
 import { DemoBanner } from '../DemoBanner.tsx'
 import { ServerTabBar } from '../ScopeTabBars.tsx'
@@ -145,7 +146,9 @@ export function ShellLayout({ server, nav, console: consoleSlot }: ShellLayoutPr
                     <UserErrors />
                     <main id="page_content" className="p-3 pb-12">
                       <PageErrorBoundary resetKey={location.pathname}>
-                        <Outlet />
+                        <InlineEditProvider>
+                          <Outlet />
+                        </InlineEditProvider>
                       </PageErrorBoundary>
                     </main>
                     <div id="selflink" className="px-3 pb-2 text-right print:hidden">

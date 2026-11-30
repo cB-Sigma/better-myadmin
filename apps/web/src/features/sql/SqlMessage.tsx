@@ -1,7 +1,16 @@
 import type { SqlCard, StatementResult } from '@bettermyadmin/contracts'
 import { MessageBox, MessageLine, MySqlDocLink, buttonVariants, mysqlDocUrl } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode, createContext, useContext, useRef, useState } from 'react'
+import {
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { api } from '../../lib/api'
 import { pgettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys'
@@ -24,10 +33,16 @@ export type CardAction =
   | { type: 'edit'; sql: string; db: string; table: string }
 
 /** Only one inline editor is open at a time (onloadSqlQueryEditEvents). */
-export const InlineEditContext = createContext<{ open: string | null; setOpen: (k: string | null) => void }>({
-  open: null,
-  setOpen: () => {},
-})
+export const InlineEditContext = createContext<{
+  open: string | null
+  setOpen: Dispatch<SetStateAction<string | null>>
+} | null>(null)
+
+/** Shares open inline-editor state across all query cards on a page. */
+export function InlineEditProvider({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState<string | null>(null)
+  return <InlineEditContext.Provider value={{ open, setOpen }}>{children}</InlineEditContext.Provider>
+}
 
 export interface CardEnv {
   server: number
@@ -92,9 +107,13 @@ function SqlCardBody({ card, sig, env }: { card: SqlCard; sig: string; env: Card
   // a server card (binlog, maintenance) carries its own signature for Refresh/Profiling; a /sql
   // statement passes it as the prop instead
   const refreshSig = card.sig ?? sig
-  const { open, setOpen } = useContext(InlineEditContext)
+  const ctx = useContext(InlineEditContext)
+  const [localOpen, setLocalOpen] = useState<string | null>(null)
+  const open = ctx !== null ? ctx.open : localOpen
+  const setOpen = ctx !== null ? ctx.setOpen : setLocalOpen
   const key = useRef(`${Math.random()}`).current
   const editing = open === key
+  useEffect(() => () => setOpen((cur) => (cur === key ? null : cur)), [key, setOpen])
   const l = card.links
   const link = 'cursor-pointer text-accent hover:underline'
   return (
