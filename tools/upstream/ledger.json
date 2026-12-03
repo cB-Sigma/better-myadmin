@@ -1793,6 +1793,150 @@
       "status": "not-applicable",
       "areas": ["tooling", "tests"],
       "notes": "sync 8d3a2d5dde: PHPUnit-only: a GisMultiPolygonTest data provider becomes a constant."
+    },
+    {
+      "commit": "9b3a29b39802eec28c2117b515805454d69d5e3a",
+      "subject": "Extract dependencies from Security\\TwoFactor class",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["features/01-shell-navigation-auth", "features/08-settings-preferences-pmadb"],
+      "notes": "sync 9e2178b1bb: TwoFactor gets UserPreferences and Config injected instead of building them itself (AuthenticationPlugin, Preferences controllers); the two-factor check and the preference storage behave as before. No change here."
+    },
+    {
+      "commit": "3b76bffd898b04b06a536ed0770173b3f862bb91",
+      "subject": "Set Current::$server in tests only when required",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync 9e2178b1bb: PHPUnit-only: Current::$server set only in the tests that need it."
+    },
+    {
+      "commit": "8428510da6c0457ae92976aca3cca08b193ed05b",
+      "subject": "Update Composer dependencies",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["dependencies"],
+      "notes": "sync 9e2178b1bb: Composer refresh (guzzlehttp/psr7, nyholm/psr7, symfony cache/config/dependency-injection/expression-language/filesystem, twig, phpstan, slevomat); phpmyadmin/sql-parser and williamdes/mariadb-mysql-kbs unchanged. The regenerated PHP fixtures differ only in the commit id and run timestamps."
+    },
+    {
+      "commit": "9f68dbbd04f613a173c3424fef20cfe58688b9aa",
+      "subject": "Update po files",
+      "author": "phpMyAdmin bot",
+      "status": "ported",
+      "areas": ["translations"],
+      "notes": "sync 9e2178b1bb: po refresh: the template gains the messages of the 8d3a2d5dde charset fixes (\"The server does not support the character set %s.\", \"The file is not valid in the character set %s.\", \"The text could not be converted from %s to %s.\"); imported by pnpm i18n:import, the parity messages inventory regenerated (only source references moved)."
+    },
+    {
+      "commit": "3dcbf56d63ff0aa68319970acbdf60752cd75864",
+      "subject": "Translated using Weblate (Spanish)",
+      "author": "Salvador Peña",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 9e2178b1bb: Spanish translation, imported with pnpm i18n:import."
+    },
+    {
+      "commit": "f4e9df5f590af44234e24c556b24d8a30eb29114",
+      "subject": "Translated using Weblate (Hebrew)",
+      "author": "Yaron Shahrabani",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 9e2178b1bb: Hebrew translation, imported with pnpm i18n:import."
+    },
+    {
+      "commit": "997302acea2f54f901c2f0a6be18c95928a169f4",
+      "subject": "Translated using Weblate (Turkish)",
+      "author": "Burak Yavuz",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 9e2178b1bb: Turkish translation, imported with pnpm i18n:import."
+    },
+    {
+      "commit": "4dbc44125d26b794be3bab646ad41710155679cb",
+      "subject": "Translated using Weblate (Ukrainian)",
+      "author": "Hotripak",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 9e2178b1bb: Ukrainian translation, imported with pnpm i18n:import."
+    },
+    {
+      "commit": "c8ebda910884364f9a09357890c5fd7a716e0f95",
+      "subject": "Translated using Weblate (French)",
+      "author": "kjo-sdds",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 9e2178b1bb: French translation, imported with pnpm i18n:import."
+    },
+    {
+      "commit": "9c3f283c380e120ae609f46761691649f587cd24",
+      "subject": "Translated using Weblate (Dutch)",
+      "author": "dingo thirteen",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 9e2178b1bb: Dutch translation, imported with pnpm i18n:import."
+    },
+    {
+      "commit": "ab90ce5a5218823447f290c342c19f19d9753e41",
+      "subject": "Translated using Weblate (Tamil)",
+      "author": "Rajkumar Ramadoss",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 9e2178b1bb: Tamil translation, imported with pnpm i18n:import."
+    },
+    {
+      "commit": "ebeac1f433f02517818bbc0c5f5f9bfb5f77c260",
+      "subject": "Refactor isJustBrowsing",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/09-sql-editor-query-pipeline"],
+      "notes": "sync 9e2178b1bb: Sql::isJustBrowsing loses the $findRealEnd parameter (never passed true) and checks for a SelectStatement, which flags->selectFrom already implied; empty(where) becomes where === null || where === []. Same result for every statement, so the browse detection here is unchanged."
+    },
+    {
+      "commit": "347a2385342554c452e080e86504768fb87dbb39",
+      "subject": "Fix params in CacheWarmupCommand",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync 9e2178b1bb: CacheWarmupCommand (bin/console cache:warmup) argument fix: PHP console tooling, nothing equivalent here."
+    },
+    {
+      "commit": "097421b2fc6a206aad6504a47e4996b0537e6f6d",
+      "subject": "Remove redundant casts",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/07-export-import"],
+      "notes": "sync 9e2178b1bb: Redundant (string) casts removed in the SQL export of relation data; same output."
+    },
+    {
+      "commit": "66cd19925edddb9b98f74751c178fbb6daae3af3",
+      "subject": "Remove ext-pcre from composer.json",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["dependencies", "tooling"],
+      "notes": "sync 9e2178b1bb: composer.json drops ext-pcre (always present in PHP); no runtime change here."
+    },
+    {
+      "commit": "44587501228dcb5d9e863575318c596af5de6c77",
+      "subject": "Fix type hints for data providers",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tooling", "tests"],
+      "notes": "sync 9e2178b1bb: PHPUnit-only: data provider type hints."
+    },
+    {
+      "commit": "ccbea4d85c6969da0af9563fff8f6ba18817dbb7",
+      "subject": "Update Psalm to 7.23",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["dependencies", "tooling"],
+      "notes": "sync 9e2178b1bb: Static analysis tooling (Psalm 7.23, dev dependency) and baselines; no runtime code."
+    },
+    {
+      "commit": "9e2178b1bb1334762f6cc696c465c1d86a710c15",
+      "subject": "Translated using Weblate (Polish)",
+      "author": "Miłosz Kuc",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 9e2178b1bb: Polish translation, imported with pnpm i18n:import."
     }
   ]
 }

@@ -2,6 +2,30 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.0.37 (2026-12-03)
+
+### Translations
+
+- Updated by phpMyAdmin's translators: Spanish (Salvador Peña), Hebrew (Yaron Shahrabani), Turkish
+  (Burak Yavuz), Ukrainian (Hotripak), French (kjo-sdds), Dutch (dingo thirteen), Tamil (Rajkumar
+  Ramadoss) and Polish (Miłosz Kuc).
+- The import messages added in 1.0.35 ("The file is not valid in the character set …" and "The
+  server does not support the character set …") are now translated in Spanish, French, Dutch,
+  Tamil, Turkish and Ukrainian, and the second one in Hebrew too.
+
+### Upstream
+
+- Synced to phpMyAdmin 9e2178b1bb (18 commits). Ported:
+  - translations: ported from phpMyAdmin 3dcbf56d63 by Salvador Peña, f4e9df5f59 by Yaron
+    Shahrabani, 997302acea by Burak Yavuz, 4dbc44125d by Hotripak, c8ebda9108 by kjo-sdds,
+    9c3f283c38 by dingo thirteen, ab90ce5a52 by Rajkumar Ramadoss and 9e2178b1bb by Miłosz Kuc;
+    the message template refresh 9f68dbbd04 by the phpMyAdmin bot.
+- Nothing to change here for the other 9: the two-factor dependency injection (9b3a29b398 by
+  Maurício Meneghini Fauth), a refactor of the "just browsing" check that gives the same result
+  for every query (ebeac1f433 by Kamil Tekiela), redundant casts in the export code (097421b2fc
+  by Kamil Tekiela), and PHP tooling, dependency and test-only changes (see
+  `tools/upstream/ledger.json`).
+
 ## 1.0.36 (2026-11-27)
 
 ### Licence and credits

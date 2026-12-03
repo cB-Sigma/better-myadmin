@@ -1,7 +1,7 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/et.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/et.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2023-11-25 02:27+0000\nLast-Translator: Kristjan Räts <kristjanrats@gmail.com>\nLanguage-Team: Estonian <https://hosted.weblate.org/projects/phpmyadmin/master/et/>\nLanguage: et\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 5.2.1-rc\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2023-11-25 02:27+0000\nLast-Translator: Kristjan Räts <kristjanrats@gmail.com>\nLanguage-Team: Estonian <https://hosted.weblate.org/projects/phpmyadmin/master/et/>\nLanguage: et\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 5.2.1-rc\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Javascript peab olema lubatud!"
@@ -6403,6 +6403,9 @@ msgstr "Andmebaasi tasemete sakid"
 msgid "Table-level tabs"
 msgstr "Tabeli tasemete sakid"
 
+msgid "Failed to set configured collation connection!"
+msgstr "Seadistatud sortimise ühenduse määramine ebaõnnestus!"
+
 msgid "Could not save configuration"
 msgstr "Ei saanud seadistust salvestada"
 
@@ -8517,9 +8520,6 @@ msgstr "Järgnev päring ebaõnnestus: \"%s\""
 
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "Ajatsooni \"%1$s\" kasutamine serveriga %2$d ei ole võimalik. Palun kontrolli häälestuses sätet [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin kasutab hetkel andmebaasi serveri vaikimisi ajatsooni."
-
-msgid "Failed to set configured collation connection!"
-msgstr "Seadistatud sortimise ühenduse määramine ebaõnnestus!"
 
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "Viga 1045: kasutajal puudub juurdepääs. Täiendav veateave võib olla saadaval, kuid konfiguratsiooni direktiivi %s tõttu on see peidetud."

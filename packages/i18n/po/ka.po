@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/ka.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/ka.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2026-03-31 15:09+0000\nLast-Translator: Temuri Doghonadze <temuri.doghonadze@gmail.com>\nLanguage-Team: Georgian <https://hosted.weblate.org/projects/phpmyadmin/master/ka/>\nLanguage: ka\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\nX-Generator: Weblate 5.17-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-03-31 15:09+0000\nLast-Translator: Temuri Doghonadze <temuri.doghonadze@gmail.com>\nLanguage-Team: Georgian <https://hosted.weblate.org/projects/phpmyadmin/master/ka/>\nLanguage: ka\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\nX-Generator: Weblate 5.17-dev\n"
 
 msgid "Open user account menu"
 msgstr "მომხმარებლის ანგარიშის მენიუს გახსნა"
@@ -4186,6 +4186,9 @@ msgstr "ბაზის დონის ჩანართები"
 msgid "Table-level tabs"
 msgstr "ცხრილის დონის ჩანართები"
 
+msgid "Failed to set configured collation connection!"
+msgstr "მიერთებაზე მითითებული კოლაციის დაყენება შეუძლებელია!"
+
 msgid "Could not save configuration"
 msgstr "კონფიგურაციის შენახვის შეცდომა"
 
@@ -5334,9 +5337,6 @@ msgstr "პროცედურის სახელის მითითე�
 
 msgid "Execution results of routine %s"
 msgstr "შესრულების შედეგები პროცედურისთვის %s"
-
-msgid "Failed to set configured collation connection!"
-msgstr "მიერთებაზე მითითებული კოლაციის დაყენება შეუძლებელია!"
 
 msgid "The row has been deleted."
 msgstr "წკრივი წაიშალა."

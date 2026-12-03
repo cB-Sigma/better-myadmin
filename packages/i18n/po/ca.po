@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/ca.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/ca.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2026-04-25 14:09+0000\nLast-Translator: blacx0 <josepd.capdevila@gmail.com>\nLanguage-Team: Catalan <https://hosted.weblate.org/projects/phpmyadmin/master/ca/>\nLanguage: ca\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 5.17.1-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-04-25 14:09+0000\nLast-Translator: blacx0 <josepd.capdevila@gmail.com>\nLanguage-Team: Catalan <https://hosted.weblate.org/projects/phpmyadmin/master/ca/>\nLanguage: ca\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 5.17.1-dev\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "A partir d'aquest punt és necessari tenir el javascript activat!"
@@ -5677,6 +5677,9 @@ msgstr "Pestanyes pel que fa a les bases de dades"
 msgid "Table-level tabs"
 msgstr "Pestanyes pel que fa a les taules"
 
+msgid "Failed to set configured collation connection!"
+msgstr "No es pot establir la col·lació de connexió configurada!"
+
 msgid "Could not save configuration"
 msgstr "No s'ha pogut desar la configuració"
 
@@ -7439,9 +7442,6 @@ msgstr "Ha fallat la consulta següent: \"%s\""
 
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "No es pot utilitzar la zona horària \"%1$s\" per al servidor %2$d. Comproveu els paràmetres de la vostra configuració per a [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin utilitza actualment la zona horària predeterminada del servidor de base de dades."
-
-msgid "Failed to set configured collation connection!"
-msgstr "No es pot establir la col·lació de connexió configurada!"
 
 msgid "The row has been deleted."
 msgstr "S'ha esborrat la fila."

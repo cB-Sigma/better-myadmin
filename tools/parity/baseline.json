@@ -1,7 +1,7 @@
 {
   "_meta": {
     "generated": "by `pnpm parity:baseline`; the ratchet `pnpm parity:check` compares against",
-    "referenceCommit": "8d3a2d5ddef22a2791122a427aac11cface1d65b"
+    "referenceCommit": "9e2178b1bb1334762f6cc696c465c1d86a710c15"
   },
   "kinds": {
     "routes": {

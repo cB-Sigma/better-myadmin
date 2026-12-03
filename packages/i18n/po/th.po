@@ -1,7 +1,7 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/th.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/th.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2026-09-26 09:51+0000\nLast-Translator: Anusuk Sangubon <jaideejung007@gmail.com>\nLanguage-Team: Thai <https://hosted.weblate.org/projects/phpmyadmin/master/th/>\nLanguage: th\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\nX-Generator: Weblate 2026.10.dev0\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-09-26 09:51+0000\nLast-Translator: Anusuk Sangubon <jaideejung007@gmail.com>\nLanguage-Team: Thai <https://hosted.weblate.org/projects/phpmyadmin/master/th/>\nLanguage: th\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\nX-Generator: Weblate 2026.10.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "จำเป็นต้องเปิดใช้งาน JavaScript เพื่อใช้งานในส่วนถัดไป"
@@ -6512,6 +6512,9 @@ msgstr "แท็บระดับฐานข้อมูล"
 msgid "Table-level tabs"
 msgstr "แท็บระดับตาราง"
 
+msgid "Failed to set configured collation connection!"
+msgstr "ไม่สามารถกำหนดค่าการเชื่อมต่อการเรียงลำดับที่กำหนดค่าไว้ได้!"
+
 msgid "Could not save configuration"
 msgstr "ไม่สามารถบันทึกการกำหนดค่าได้"
 
@@ -8656,9 +8659,6 @@ msgstr "คำสั่งการเรียกดูต่อไปนี้
 
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "ไม่สามารถใช้เขตเวลา \"%1$s\" สำหรับเซิร์ฟเวอร์ %2$d ได้ กรุณาตรวจสอบการกำหนดค่าสำหรับ [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em] ขณะนี้ phpMyAdmin กำลังใช้เขตเวลาเริ่มต้นของเซิร์ฟเวอร์ฐานข้อมูล"
-
-msgid "Failed to set configured collation connection!"
-msgstr "ไม่สามารถกำหนดค่าการเชื่อมต่อการเรียงลำดับที่กำหนดค่าไว้ได้!"
 
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "ข้อผิดพลาด 1045: ผู้ใช้ไม่ได้รับอนุญาตให้เข้าถึง ข้อมูลความผิดพลาดเพิ่มเติมอาจมีอยู่ แต่ถูกซ่อนไว้โดยคำสั่งการกำหนดค่า %s"

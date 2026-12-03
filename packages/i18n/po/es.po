@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/es.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/es.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2026-11-19 19:30+0000\nLast-Translator: Salvador Peña <sal@users.noreply.hosted.weblate.org>\nLanguage-Team: Spanish <https://hosted.weblate.org/projects/phpmyadmin/master/es/>\nLanguage: es\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 2026.12.dev0\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-11-30 02:51+0000\nLast-Translator: Salvador Peña <sal@users.noreply.hosted.weblate.org>\nLanguage-Team: Spanish <https://hosted.weblate.org/projects/phpmyadmin/master/es/>\nLanguage: es\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 2026.12.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "¡Pasado este punto, debe tener Javascript activado!"
@@ -6565,6 +6565,9 @@ msgstr "Pestañas a nivel base de datos"
 msgid "Table-level tabs"
 msgstr "Pestañas a nivel tabla"
 
+msgid "Failed to set configured collation connection!"
+msgstr "¡Fallo al definir la conexión de colacion configurada!"
+
 msgid "Could not save configuration"
 msgstr "No se pudo guardar la configuración"
 
@@ -6806,6 +6809,9 @@ msgstr "El favorito ha sido borrado."
 
 msgid "No data was received to import. Either no file name was submitted, or the file size exceeded the maximum size permitted by your PHP configuration. See [doc@faq1-16]FAQ 1.16[/doc]."
 msgstr "No se recibieron datos para importar. O no se envió el nombre del archivo o el tamaño del archivo excedió el máximo permitido por su configuración PHP. Ver [doc@faq1-16]FAQ 1.16[/doc]."
+
+msgid "The server does not support the character set %s."
+msgstr "El servidor no es compatible con conjunto de caracteres %s."
 
 msgid "Import has been successfully finished, %d query executed."
 msgid_plural "Import has been successfully finished, %d queries executed."
@@ -8761,9 +8767,6 @@ msgstr "Falló la siguiente consulta: \"%s\""
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "No se puede usar la zona horaria \"%1$s\" para el servidor %2$d. Por favor, compruebe su configuración para[em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin está utilizando actualmente la zona horaria predeterminada del servidor de base de datos."
 
-msgid "Failed to set configured collation connection!"
-msgstr "¡Fallo al definir la conexión de colacion configurada!"
-
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "Error 1045: Acceso denegado al usuario. Información adicional del error puede estar disponible, pero es ocultada por la directiva de configuración %s."
 
@@ -8784,6 +8787,9 @@ msgstr "total de %s"
 
 msgid "Link not found!"
 msgstr "¡No se encontró el enlace!"
+
+msgid "The text could not be converted from %s to %s."
+msgstr "El texto no puede convertirse de %s a %s."
 
 msgid "Data home directory"
 msgstr "Directorio raíz de los datos"
@@ -9124,6 +9130,9 @@ msgstr "El nombre del disparador no puede tener más de %d caracteres."
 
 msgid "The trigger name cannot end with a space character."
 msgstr "El nombre del disparador no puede terminar con un carácter de espacio."
+
+msgid "The file is not valid in the character set %s."
+msgstr "Este archivo no es válido para el conjunto de caracteres %s."
 
 msgid "Only INSERT, UPDATE, DELETE, REPLACE and SET (without options like GLOBAL) SQL queries containing transactional engine tables can be rolled back."
 msgstr "Sólo se pueden deshacer («rollback») consultas SQL INSERT, UPDATE, DELETE, REPLACE y SET (sin opciones como GLOBAL) que contengan tablas de motores transaccionales."

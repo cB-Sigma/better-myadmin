@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/pl.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/pl.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # iMutrix <lord_dark@wp.pl>, 2012.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2025-10-27 19:02+0000\nLast-Translator: Janusz Duda <janusz.duda.niewiem@gmail.com>\nLanguage-Team: Polish <https://hosted.weblate.org/projects/phpmyadmin/master/pl/>\nLanguage: pl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\nX-Generator: Weblate 5.14.1-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-12-02 20:51+0000\nLast-Translator: Miłosz Kuc <mk57@users.noreply.hosted.weblate.org>\nLanguage-Team: Polish <https://hosted.weblate.org/projects/phpmyadmin/master/pl/>\nLanguage: pl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\nX-Generator: Weblate 2026.12.1.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Obsługa javascript musi być włączona!"
@@ -6527,6 +6527,9 @@ msgstr "Zakładki na poziomie bazy danych"
 msgid "Table-level tabs"
 msgstr "Poziom zakładek tabeli"
 
+msgid "Failed to set configured collation connection!"
+msgstr "Nie można ustawić skonfigurowanego połączenia sortowania!"
+
 msgid "Could not save configuration"
 msgstr "Nie można zapisać konfiguracji"
 
@@ -8699,9 +8702,6 @@ msgstr "Następujące zapytanie nie powiodło się: \"%s\""
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "Nie można użyć strefy czasowej „%1$s” na serwerze %2$d. Sprawdź ustawienia konfiguracji dla [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin używa obecnie domyślnej strefy czasowej serwera bazy danych."
 
-msgid "Failed to set configured collation connection!"
-msgstr "Nie można ustawić skonfigurowanego połączenia sortowania!"
-
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "Błąd 1045: Brak dostępu dla użytkownika. Dodatkowe informacje na temat błędu mogą być dostępne, ale są ukryte przez %s dyrektywę konfiguracji."
 
@@ -10395,14 +10395,8 @@ msgstr "Pojedyncza wartość wybrana z zestawu maksymalnie 64 członków"
 msgid "A type that can store a geometry of any type"
 msgstr "Typy, które mogą przechowywać geometrię dowolnego typu"
 
-msgid "A point in 2-dimensional space"
-msgstr "Punkt w przestrzeni 2-wymiarowej"
-
 msgid "A curve with linear interpolation between points"
 msgstr "Krzywa z interpolacji liniowej pomiędzy punktami"
-
-msgid "A polygon"
-msgstr "Wielokąt"
 
 msgid "A collection of points"
 msgstr "Zbiór punktów"
@@ -10419,14 +10413,20 @@ msgstr "Zbiór obiektów geometrycznych dowolnego typu"
 msgid "Stores and enables efficient access to data in JSON (JavaScript Object Notation) documents"
 msgstr "Przechowywanie i umożliwienie wydajnego dostępu do danych w dokumentach JSON (ang. JavaScript Object Notation)"
 
+msgid "Intended for storage of IPv4 addresses"
+msgstr "Przeznaczony do przechowywania adresów IPv4"
+
 msgid "Intended for storage of IPv6 addresses, as well as IPv4 addresses assuming conventional mapping of IPv4 addresses into IPv6 addresses"
 msgstr "Przeznaczony do przechowywania adresów IPv6, a także adresów IPv4 przy założeniu konwencjonalnego mapowania adresów IPv4 na adresy IPv6"
 
 msgid "128-bit UUID (Universally Unique Identifier)"
 msgstr "128-bitowy UUID (Uniwersalnie Unikalny Identyfikator)"
 
+msgid "Stores vector data optimized for operations such as similarity search and machine learning applications"
+msgstr "Przechowuje dane wektorowe zoptymalizowane pod kątem takich operacji jak wyszukiwanie podobieństw oraz zastosowania uczenia maszynowego"
+
 msgid "Intended for storage of XML data"
-msgstr "Przeznaczone dla przetrzymywania danych w formacie XML"
+msgstr "Przeznaczony do przechowywania danych w formacie XML"
 
 msgctxt "numeric types"
 msgid "Numeric"

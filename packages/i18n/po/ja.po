@@ -1,7 +1,7 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/ja.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/ja.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2026-04-27 16:31+0000\nLast-Translator: Sandra Swift <nolamiller1203+weblate@gmail.com>\nLanguage-Team: Japanese <https://hosted.weblate.org/projects/phpmyadmin/master/ja/>\nLanguage: ja\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\nX-Generator: Weblate 5.17.1-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-04-27 16:31+0000\nLast-Translator: Sandra Swift <nolamiller1203+weblate@gmail.com>\nLanguage-Team: Japanese <https://hosted.weblate.org/projects/phpmyadmin/master/ja/>\nLanguage: ja\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\nX-Generator: Weblate 5.17.1-dev\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Javascript を有効にしてください！"
@@ -6503,6 +6503,9 @@ msgstr "データベースレベルのタブ"
 msgid "Table-level tabs"
 msgstr "テーブルレベルのタブ"
 
+msgid "Failed to set configured collation connection!"
+msgstr "照合順序接続の設定に失敗しました!"
+
 msgid "Could not save configuration"
 msgstr "設定が保存できません"
 
@@ -8659,9 +8662,6 @@ msgstr "クエリの実行に失敗しました：『%s』"
 
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "サーバ%2$dのタイムゾーン「%1$s」を使用できません。[em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]の設定を確認してください。phpMyAdminは現在データベースサーバのデフォルトのタイムゾーンを使用しています。"
-
-msgid "Failed to set configured collation connection!"
-msgstr "照合順序接続の設定に失敗しました!"
 
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "エラー1045：ユーザのアクセスが拒否されました。追加のエラー情報が利用できる場合がありますが、%s 構成ディレクティブによって隠されています。"

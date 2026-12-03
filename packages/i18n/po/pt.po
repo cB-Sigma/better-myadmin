@@ -1,7 +1,7 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/pt.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/pt.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2026-03-24 13:09+0000\nLast-Translator: Horus68 <horus68@users.noreply.hosted.weblate.org>\nLanguage-Team: Portuguese <https://hosted.weblate.org/projects/phpmyadmin/master/pt/>\nLanguage: pt\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n > 1;\nX-Generator: Weblate 5.17-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-03-24 13:09+0000\nLast-Translator: Horus68 <horus68@users.noreply.hosted.weblate.org>\nLanguage-Team: Portuguese <https://hosted.weblate.org/projects/phpmyadmin/master/pt/>\nLanguage: pt\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n > 1;\nX-Generator: Weblate 5.17-dev\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "O Javascript tem de estar activo a partir deste ponto!"
@@ -6157,6 +6157,9 @@ msgstr "Abas de nível de base de dados"
 msgid "Table-level tabs"
 msgstr "Abas de nível de tabela"
 
+msgid "Failed to set configured collation connection!"
+msgstr "Falha ao configurar a conexão de colação configurada!"
+
 msgid "Could not save configuration"
 msgstr "Não foi possível guardar a configuração"
 
@@ -8058,9 +8061,6 @@ msgstr "A seguinte consulta falhou: \"%s\""
 
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "Não é possível usar o fuso horário de \"%1$s\" para o servidor %2$d. Por favor, verifique sua configuração em [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. O phpMyAdmin está neste momento a usar o fuso horário predefinido do servidor da base de dados."
-
-msgid "Failed to set configured collation connection!"
-msgstr "Falha ao configurar a conexão de colação configurada!"
 
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "Erro 1045: Acesso negado para o utilizador. Informações de erro adicionais podem estar disponíveis, mas são ocultadas pela diretiva de configuração %s."

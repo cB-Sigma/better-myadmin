@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/ru.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/ru.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2026-11-19 19:30+0000\nLast-Translator: Roman Serov <cgtalium@yandex.com>\nLanguage-Team: Russian <https://hosted.weblate.org/projects/phpmyadmin/master/ru/>\nLanguage: ru\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\nX-Generator: Weblate 2026.12.dev0\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-11-19 19:30+0000\nLast-Translator: Roman Serov <cgtalium@yandex.com>\nLanguage-Team: Russian <https://hosted.weblate.org/projects/phpmyadmin/master/ru/>\nLanguage: ru\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\nX-Generator: Weblate 2026.12.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Для полноценной работы необходимо включить JavaScript!"
@@ -6570,6 +6570,9 @@ msgstr "Вкладки уровня базы данных"
 msgid "Table-level tabs"
 msgstr "Вкладки уровня таблицы"
 
+msgid "Failed to set configured collation connection!"
+msgstr "Не удалось установить настроенное соединение для сопоставления!"
+
 msgid "Could not save configuration"
 msgstr "Не получилось сохранить настройки"
 
@@ -8762,9 +8765,6 @@ msgstr "Данный запрос не был выполнен: \"%s\""
 
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "Невозможно использовать часовой пояс %1$s для сервера %2$d. Пожалуйста, проверьте настройки для [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin в настоящий момент использует часовой пояс, установленный на сервере по-умолчанию."
-
-msgid "Failed to set configured collation connection!"
-msgstr "Не удалось установить настроенное соединение для сопоставления!"
 
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "Ошибка 1045: пользователю отказано в доступе. Дополнительная информация об ошибке может быть доступна, но скрыта директивой конфигурации %s."

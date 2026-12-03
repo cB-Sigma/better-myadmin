@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/ro.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/ro.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2025-12-29 11:00+0000\nLast-Translator: liviuconcioiu <liviu.concioiu@gmail.com>\nLanguage-Team: Romanian <https://hosted.weblate.org/projects/phpmyadmin/master/ro/>\nLanguage: ro\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2;\nX-Generator: Weblate 5.15.1\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2025-12-29 11:00+0000\nLast-Translator: liviuconcioiu <liviu.concioiu@gmail.com>\nLanguage-Team: Romanian <https://hosted.weblate.org/projects/phpmyadmin/master/ro/>\nLanguage: ro\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2;\nX-Generator: Weblate 5.15.1\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Javascript trebuie să fie activat peste acest punct!"
@@ -5904,6 +5904,9 @@ msgstr "File la nivel de bază de date"
 msgid "Table-level tabs"
 msgstr "File la nivel de tabel"
 
+msgid "Failed to set configured collation connection!"
+msgstr "Setarea conexiunii de colaționare configurată a eșuat!"
+
 msgid "Could not save configuration"
 msgstr "Nu am putut salva configurarea"
 
@@ -7795,9 +7798,6 @@ msgstr "Următoarea interogare a eșuat: „%s”"
 
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "Nu pot folosi fusul orar „%1$s” pentru serverul %2$d. te rog verifică setarea de configurare pentru [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin folosește în prezent fusul orar implicit al serverului de baze de date."
-
-msgid "Failed to set configured collation connection!"
-msgstr "Setarea conexiunii de colaționare configurată a eșuat!"
 
 msgid "The row has been deleted."
 msgstr "Rândul a fost șters."

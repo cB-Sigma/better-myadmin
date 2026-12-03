@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/hu.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/hu.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2026-03-27 09:09+0000\nLast-Translator: Andras Varro <varro.andras20@gmail.com>\nLanguage-Team: Hungarian <https://hosted.weblate.org/projects/phpmyadmin/master/hu/>\nLanguage: hu\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 5.17-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-03-27 09:09+0000\nLast-Translator: Andras Varro <varro.andras20@gmail.com>\nLanguage-Team: Hungarian <https://hosted.weblate.org/projects/phpmyadmin/master/hu/>\nLanguage: hu\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 5.17-dev\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Ettől a ponttól engedélyeznie kell a JavaScriptet!"
@@ -5414,6 +5414,9 @@ msgstr "Adatbázis level fülek"
 msgid "Table-level tabs"
 msgstr "Tábla level fülek"
 
+msgid "Failed to set configured collation connection!"
+msgstr "Nem sikerült beállítani a beállított egyeztetés kapcsolatot!"
+
 msgid "Could not save configuration"
 msgstr "Nem menthetők el a módosítások"
 
@@ -7127,9 +7130,6 @@ msgstr[1] "Az eljáráson belüli utolsó utasítás %d sort érintett."
 
 msgid "The following query has failed: \"%s\""
 msgstr "A következő lekérdezés meghiúsult: \"%s\""
-
-msgid "Failed to set configured collation connection!"
-msgstr "Nem sikerült beállítani a beállított egyeztetés kapcsolatot!"
 
 msgid "The row has been deleted."
 msgstr "A sor törlése megtörtént."

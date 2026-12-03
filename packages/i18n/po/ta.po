@@ -1,4 +1,4 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/ta.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/ta.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # phpMyAdmin translation.
@@ -6,7 +6,7 @@
 # This file is distributed under the same license as the phpMyAdmin package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2026-07-28 04:01+0000\nLast-Translator: Rajkumar Ramadoss <lionrajkumar@gmail.com>\nLanguage-Team: Tamil <https://hosted.weblate.org/projects/phpmyadmin/master/ta/>\nLanguage: ta\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 2026.8.dev0\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-12-01 10:51+0000\nLast-Translator: Rajkumar Ramadoss <lionrajkumar@users.noreply.hosted.weblate.org>\nLanguage-Team: Tamil <https://hosted.weblate.org/projects/phpmyadmin/master/ta/>\nLanguage: ta\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 2026.12.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "சாவாச்கிரிப்ட் இந்த புள்ளியைத் தாண்டி இயக்கப்பட வேண்டும்!"
@@ -157,7 +157,7 @@ msgid "Is a foreign key."
 msgstr "ஒரு வெளிநாட்டு விசை."
 
 msgid "Column"
-msgstr "நிரல்வரிசை"
+msgstr "நிரல்வரிசை, நெடுவரிசை"
 
 msgid "Pick from Central Columns"
 msgstr "முதன்மைநிரல்வரிசைகளிலிருந்து தேர்ந்தெடுக்கவும்"
@@ -751,6 +751,9 @@ msgstr "இறங்குவரிசை"
 msgid "Add as"
 msgstr "சேர்க்க"
 
+msgid "Op"
+msgstr "திற"
+
 msgid "Text"
 msgstr "உரை"
 
@@ -1029,6 +1032,9 @@ msgstr "அனைத்தையும் தேர்வு செய்யு�
 
 msgid "Inside column:"
 msgstr "நிரல் உள்ளே:"
+
+msgid "Search results for \"%s\" %s:"
+msgstr "\"%s\" %s இற்கான தேடல் முடிவுகள்:"
 
 msgid "%1$s match in <strong>%2$s</strong>"
 msgid_plural "%1$s matches in <strong>%2$s</strong>"
@@ -1356,6 +1362,9 @@ msgstr "கானாவாக மாற்றவும்"
 msgid "Error"
 msgstr "வலு"
 
+msgid "Backtrace"
+msgstr "பின் தடம்"
+
 msgid "This report automatically includes data about the error and information about relevant configuration settings. It will be sent to the phpMyAdmin team for debugging the error."
 msgstr "இந்த அறிக்கை, பிழை குறித்த தரவுகளையும் தொடர்புடைய உள்ளமைவு அமைப்புகள் பற்றிய தகவல்களையும் தானாகவே உள்ளடக்கியுள்ளது. இது பிழையைச் சரிபார்ப்பதற்காக phpMyAdmin குழுவிற்கு அனுப்பப்படும்."
 
@@ -1426,6 +1435,9 @@ msgstr "நிகழ்வு திருத்தி"
 
 msgid "Export event"
 msgstr "நிகழ்வு ஏற்றம்"
+
+msgid "The event scheduler is disabled."
+msgstr "நிகழ்வு திட்டமிடுபவர் முடக்கப்பட்டுள்ளது."
 
 msgid "Select a template"
 msgstr "ஒரு வார்ப்புருவைத் தேர்ந்தெடுக்கவும்"
@@ -4424,7 +4436,7 @@ msgid "Too many connections are aborted."
 msgstr "பல இணைப்புகள் கைவிடப்படுகின்றன."
 
 msgid "Connections are usually aborted when they cannot be authorized. <a href=\"https://www.percona.com/blog/2008/08/23/how-to-track-down-the-source-of-aborted_connects/\">This article</a> might help you track down the source."
-msgstr "இணைப்புகள் பொதுவாக அங்கீகரிக்க முடியாதபோது கைவிடப்படுகின்றன. <a href=\"https://www.percona.com/blog/2008/08/23/how-to-to-track-down-the-source-of-aborted_connects/\"> இந்தக் கட்டுரை உங்களுக்கு உதவக்கூடும் மூலத்தைக் கண்காணிக்கவும்."
+msgstr "இணைப்புகள் பொதுவாக அங்கீகரிக்க முடியாதபோது கைவிடப்படுகின்றன. <a href=\"https://www.percona.com/blog/2008/08/23/how-to-to-track-down-the-source-of-aborted_connects/\"> இந்தக் கட்டுரை</a> உங்களுக்கு உதவக்கூடும் மூலத்தைக் கண்காணிக்கவும்."
 
 msgid "%s%% of all connections are aborted. This value should be below 1%%"
 msgstr "அனைத்து இணைப்புகளிலும்%s %% கைவிடப்படுகிறது. இந்த மதிப்பு 1 %% க்குக் குறைவாக இருக்க வேண்டும்"
@@ -4628,6 +4640,10 @@ msgctxt "Collation"
 msgid "Cyrillic"
 msgstr "சிரிலிக்"
 
+msgctxt "Collation"
+msgid "Latin"
+msgstr "லத்தீன்"
+
 msgctxt "Collation variant"
 msgid "case-insensitive"
 msgstr "வழக்கு-உணர்வற்ற"
@@ -4745,6 +4761,10 @@ msgid "Thai"
 msgstr "தாய்"
 
 msgctxt "Collation"
+msgid "Bosnian"
+msgstr "போஸ்னியன்"
+
+msgctxt "Collation"
 msgid "Bulgarian"
 msgstr "பல்கேரியன்"
 
@@ -4769,6 +4789,10 @@ msgid "Estonian"
 msgstr "எச்டோனிய"
 
 msgctxt "Collation"
+msgid "Galician"
+msgstr "காலிசியன்"
+
+msgctxt "Collation"
 msgid "Hungarian"
 msgstr "அங்கேரியன்"
 
@@ -4789,8 +4813,20 @@ msgid "Lithuanian"
 msgstr "லிதுவேனியன்"
 
 msgctxt "Collation"
+msgid "Mongolian"
+msgstr "மங்கோலியன்"
+
+msgctxt "Collation"
 msgid "Burmese"
 msgstr "பர்மீச்"
+
+msgctxt "Collation"
+msgid "Norwegian Bokmål"
+msgstr "நார்வேஜியன் போக்மால்"
+
+msgctxt "Collation"
+msgid "Norwegian Nynorsk"
+msgstr "நார்வேஜியன் நைனோர்ஸ்க்"
 
 msgctxt "Collation"
 msgid "Persian"
@@ -4803,6 +4839,10 @@ msgstr "போலீச்"
 msgctxt "Collation"
 msgid "Romanian"
 msgstr "ருமேனிய"
+
+msgctxt "Collation"
+msgid "Serbian"
+msgstr "செர்பியன்"
 
 msgctxt "Collation"
 msgid "Sinhalese"
@@ -6528,6 +6568,9 @@ msgstr "தரவுத்தள-படிநிலைமட்ட தாவல�
 msgid "Table-level tabs"
 msgstr "அட்டவணை-படிநிலைமட்ட தாவல்கள்"
 
+msgid "Failed to set configured collation connection!"
+msgstr "கட்டமைக்கப்பட்ட கூட்டு இணைப்பை அமைப்பதில் தோல்வி!"
+
 msgid "Could not save configuration"
 msgstr "உள்ளமைவைச் சேமிக்க முடியவில்லை"
 
@@ -6601,6 +6644,9 @@ msgstr "நிறைவரிசைகள் %1$s - %2$s காட்டப்�
 
 msgid "There already exists a page named \"%s\" please rename it to something else."
 msgstr "\"%s\" என்ற பக்கம் ஏற்கனவே உள்ளது, தயவுசெய்து அதை வேறு ஏதாவது மறுபெயரிடுங்கள்."
+
+msgid "No database selected."
+msgstr "தரவுத்தளம் எதுவும் தேர்ந்தெடுக்கப்படவில்லை."
 
 msgid "Could not load export plugins, please check your installation!"
 msgstr "ஏற்றுமதி செருகுநிரல்களை ஏற்ற முடியவில்லை, தயவுசெய்து உங்கள் நிறுவலை சரிபார்க்கவும்!"
@@ -6728,6 +6774,12 @@ msgstr "குக்கீ குறியாக்கத்திற்கு �
 msgid "The cookie encryption key in the configuration file is longer than necessary. It should only be %d bytes long. Please refer to the [doc@cfg_blowfish_secret]documentation[/doc]."
 msgstr "உள்ளமைவு கோப்பில் உள்ள குக்கீ குறியாக்க விசை தேவையானதை விட நீளமானது. இது %d பைட்டுகள் மட்டுமே நீளமாக இருக்க வேண்டும். தயவுசெய்து [doc@cfg_blowfish_secret] ஆவணங்களைப் பார்க்கவும் [/doc]."
 
+msgid "The configuration file needs a valid key for URL query encryption. A temporary key was automatically generated for you. Please refer to the [doc@cfg_URLQueryEncryptionSecretKey]documentation[/doc]."
+msgstr "உள்ளமைவு கோப்பிற்கு URL வினவல் மறையாக்கத்திற்கான செல்லுபடியாகும் திறவுகோல் தேவைப்படுகிறது. உங்களுக்காக ஒரு தற்காலிக திறவுகோல் தானாகவே உருவாக்கப்பட்டுள்ளது. தயவுசெய்து இதைப் [doc@cfg_URLQueryEncryptionSecretKey]documentation[/doc] பார்க்கவும்."
+
+msgid "The URL query encryption key in the configuration file is longer than necessary. It should only be %d bytes long. Please refer to the [doc@cfg_URLQueryEncryptionSecretKey]documentation[/doc]."
+msgstr "உள்ளமைவு கோப்பில் உள்ள வினவல் குறியாக்க விசை தேவையானதை விட நீளமாக உள்ளது. இது %d பைட்டுகள் மட்டுமே நீளமாக இருக்க வேண்டும். தயவுசெய்து [doc@cfg_URLQueryEncryptionSecretKey]ஆவணத்தைப்[/doc] பார்."
+
 msgid "Directory [code]config[/code], which is used by the setup script, still exists in your phpMyAdmin directory. It is strongly recommended to remove it once phpMyAdmin has been configured. Otherwise the security of your server may be compromised by unauthorized people downloading your configuration."
 msgstr "நிறுவல்கோவையால் பயன்படுத்தப்படும் [code]config[/code]அடைவு இன்னும் உங்கள் phpMyAdmin அடைவில் உள்ளது. phpMyAdmin ஐ கட்டமைத்தவுடன் அவ்வடைவை நீக்க phpMyAdmin மிகவும் பரிந்துரைக்கிறது. இல்லையெனில் உங்கள் சர்வர் பாதுகாப்பு கட்டமைப்பு கோவையை அங்கீகரிக்கப்படாத பயனர் பதிவிறக்குவதால் பாதிப்பு ஏற்படும்."
 
@@ -6761,6 +6813,9 @@ msgstr "புத்தகக்குறி அழிக்கப்பட்�
 msgid "No data was received to import. Either no file name was submitted, or the file size exceeded the maximum size permitted by your PHP configuration. See [doc@faq1-16]FAQ 1.16[/doc]."
 msgstr "தரவிறக்கதிற்கு எந்த தரவும் பெறப்படவில்லை. கோப்பின் பெயர் அனுப்பப்படாமலிருக்கலாம் அல்லது கோப்பின் அளவு PHP உள்ளமைப்பின் கோப்பு பதிவேற்ற மீயளவு இசைவு வரம்பை கடந்திருக்கும். [doc@faq1-16] FAQ 1.16 [/doc]யினை காண்க."
 
+msgid "The server does not support the character set %s."
+msgstr "சேவையகம் %s என்ற எழுத்துத் தொகுதியை ஆதரிக்கவில்லை."
+
 msgid "Import has been successfully finished, %d query executed."
 msgid_plural "Import has been successfully finished, %d queries executed."
 msgstr[0] "இறக்குமதி வெற்றிகரமாக முடிந்தது, %d வினவல் செயல்படுத்தப்பட்டது."
@@ -6770,7 +6825,7 @@ msgid "Script timeout passed, if you want to finish import, please %sresubmit th
 msgstr "செயல்நிரலுக்கான செயலாக்க நேரம் கடந்தது, உள்ளேற்ற செயல்பாட்டை மீளேற்றி முடிக்க %sஅதேகோப்பினை மீண்டும் அனுப்புக%s."
 
 msgid "However on last run no data has been parsed, this usually means phpMyAdmin won't be able to finish this import unless you increase php time limits."
-msgstr "முந்தைய செயலாக்கம் எந்த தரவையும் தரவில்லை, பொதுவாக இது நீங்கள் PHPயின் செயலாக்க காலவரையை மாற்றாமல் PHPMyAdmin னால் இந்த தரவிறக்கத்தை முடிக்கவியலாததை குறிக்கிறது."
+msgstr "இருப்பினும், கடைசி ஓட்டத்தில் எந்தத் தரவும் பகுப்பாய்வு செய்யப்படவில்லை. இதன் பொருள், நீங்கள் php நேர வரம்புகளை அதிகரிக்காவிட்டால், phpMyAdmin-ஆல் இந்த இறக்குமதியை முடிக்க முடியாது என்பதாகும்."
 
 msgid "\"DROP DATABASE\" statements are disabled."
 msgstr "\"DROP DATABASE\" கூற்றுகள் முடக்கப்பட்டுள்ளன."
@@ -6890,7 +6945,7 @@ msgid "does not support the UNSIGNED attribute."
 msgstr "UNSIGNED பண்புக்கூறை ஆதரிக்காது."
 
 msgid "Add index"
-msgstr "சுட்டுதொகுப்புக்குறி சேர்க்க"
+msgstr "குறியீட்டைச் சேர்க்கவும்"
 
 msgid "Edit index"
 msgstr "தொகுக்குறியீட்டை திருத்து"
@@ -6910,11 +6965,20 @@ msgstr "உடன் கலப்புருவாக்குக:"
 msgid "Please select column(s) for the index."
 msgstr "சுட்டுதொகுப்புக்குறியில் சேர்ப்பதற்க்கான நிரல்வரிசை(களை) தேர்ந்தெடுக்க."
 
+msgid "Column count has to be larger than zero."
+msgstr "நெடுவரிசை எண்ணிக்கை பூஜ்ஜியத்தை விட அதிகமாக இருக்க வேண்டும்."
+
 msgid "Y values"
 msgstr "செங்குத்து (Y) மதிப்புகள்"
 
 msgid "Please enter the SQL query first."
 msgstr "முதலில் கவிமொ வினவலை உள்ளிடவும்."
+
+msgid "Nothing selected"
+msgstr "எதுவும் தேர்ந்தெடுக்கப்படவில்லை"
+
+msgid "Enter an option"
+msgstr "ஒரு விருப்பத்தைத் தேர்ந்தெடுக்கவும்"
 
 msgid "The host name is empty!"
 msgstr "வழங்கியின் பெயர் வெறுமையாக உள்ளது!"
@@ -7349,6 +7413,12 @@ msgstr "அட்டவணை %s இலிருந்து %s நெடுவ�
 msgid "Create the following table"
 msgstr "பின்வரும் அட்டவணையை உருவாக்குக"
 
+msgid "Enter new table name"
+msgstr "புதிய அட்டவணைப் பெயரை உள்ளிடவும்"
+
+msgid "Enter column name"
+msgstr "நெடுவரிசையின் பெயரை உள்ளிடவும்"
+
 msgid "Third step of normalization (3NF)"
 msgstr "சீராக்கலின் மூன்றாம் படிநிலை (3NF)"
 
@@ -7402,6 +7472,9 @@ msgstr "ஒரு தரவுவரிசையை பார்க்கவு�
 
 msgid "The plot can be resized by dragging it along the bottom right corner."
 msgstr "வரைவின் வலது கீழ் மூலையில் அழுத்தி இழுப்பதன் மூலம் அளவை மாற்றலாம்."
+
+msgid "Zoom search instructions"
+msgstr "பெரிதாக்கு தேடல் வழிமுறைகள்"
 
 msgid "Select two columns"
 msgstr "இரு நெடுவரிசைகளை தேர்ந்தெடுக்கவும்"
@@ -8697,9 +8770,6 @@ msgstr "பின்வரும் வினவல் தோல்வியு�
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "சேவையகத்திற்கு %2$d க்கு டைம் மண்டலத்தை \" %1$s\" பயன்படுத்த முடியவில்லை. [EM] $ cfg ['சேவையகங்கள்'] [%3$d] ['SessionTimeZone'] [/em] க்கான உங்கள் உள்ளமைவு அமைப்பை சரிபார்க்கவும். PHPMYADMIN தற்போது தரவுத்தள சேவையகத்தின் இயல்புநிலை நேர மண்டலத்தைப் பயன்படுத்துகிறது."
 
-msgid "Failed to set configured collation connection!"
-msgstr "கட்டமைக்கப்பட்ட கூட்டு இணைப்பை அமைப்பதில் தோல்வி!"
-
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "பிழை 1045: பயனருக்கு அணுகல் மறுக்கப்பட்டது. கூடுதல் பிழை தகவல்கள் கிடைக்கக்கூடும், ஆனால் %s உள்ளமைவு கட்டளை மூலம் மறைக்கப்படுகிறது."
 
@@ -8720,6 +8790,9 @@ msgstr "மொத்தம் %s"
 
 msgid "Link not found!"
 msgstr "இணைப்பை காணவில்லை!"
+
+msgid "The text could not be converted from %s to %s."
+msgstr "உரையை %s இலிருந்து %s ஆக மாற்ற முடியவில்லை."
 
 msgid "Data home directory"
 msgstr "தரவின் முகப்பு அடைவு"
@@ -8867,6 +8940,9 @@ msgstr "அறிவிக்கை"
 
 msgid "Event %1$s has been created."
 msgstr "நிகழ்வு %1$s உருவாக்கப்பட்டுள்ளது."
+
+msgid "Event not found."
+msgstr "நிகழ்வு காணப்படவில்லை."
 
 msgid "Sorry, we failed to restore the dropped event."
 msgstr "மன்னிக்கவும், கைவிடப்பட்ட நிகழ்வை மீட்டெடுக்க நாங்கள் தவறிவிட்டோம்."
@@ -9032,22 +9108,22 @@ msgid "Ignoring unsupported language code."
 msgstr "ஆதரிக்கப்படாத மொழி குறியீட்டை புறக்கணித்தல்."
 
 msgid "The database name must be a non-empty string."
-msgstr "தரவுத்தள பெயர் காலியாக இல்லாத சரமாக இருக்க வேண்டும்."
+msgstr "தரவுத்தளத்தின் பெயர் காலியாக இல்லாத ஒரு சரமாக இருக்க வேண்டும்."
 
 msgid "The database name cannot be longer than %d characters."
-msgstr "தரவுத்தள பெயர் %d எழுத்துக்களை விட நீளமாக இருக்க முடியாது."
+msgstr "தரவுத்தளத்தின் பெயர் %d எழுத்துகளுக்கு மேல் நீளமாக இருக்கக்கூடாது."
 
 msgid "The database name cannot end with a space character."
-msgstr "தரவுத்தள பெயர் விண்வெளி எழுத்துடன் முடிவடைய முடியாது."
+msgstr "தரவுத்தளப் பெயர் இடைவெளி குறியுடன் முடிவடையக் கூடாது."
 
 msgid "The table name must be a non-empty string."
-msgstr "அட்டவணை பெயர் காலியாக இல்லாத சரமாக இருக்க வேண்டும்."
+msgstr "அட்டவணைப் பெயர் காலியாக இல்லாத ஒரு சரமாக இருக்க வேண்டும்."
 
 msgid "The table name cannot be longer than %d characters."
-msgstr "அட்டவணை பெயர் %d எழுத்துக்களை விட நீளமாக இருக்க முடியாது."
+msgstr "அட்டவணைப் பெயர் %d எழுத்துகளுக்கு மேல் நீளமாக இருக்கக்கூடாது."
 
 msgid "The table name cannot end with a space character."
-msgstr "அட்டவணை பெயர் ஒரு விண்வெளி எழுத்துடன் முடிவடைய முடியாது."
+msgstr "அட்டவணைப் பெயர் இடைவெளி குறியுடன் முடிவடையக் கூடாது."
 
 msgid "The trigger name must not be empty."
 msgstr "தூண்டுதல் பெயர் காலியாக இருக்கக்கூடாது."
@@ -9057,6 +9133,9 @@ msgstr "தூண்டுதல் பெயர் %d எழுத்துக�
 
 msgid "The trigger name cannot end with a space character."
 msgstr "தூண்டுதல் பெயர் விண்வெளி எழுத்துடன் முடிவடைய முடியாது."
+
+msgid "The file is not valid in the character set %s."
+msgstr "%s என்ற எழுத்துத் தொகுப்பில் இந்தக் கோப்பு செல்லுபடியாகாது."
 
 msgid "Only INSERT, UPDATE, DELETE, REPLACE and SET (without options like GLOBAL) SQL queries containing transactional engine tables can be rolled back."
 msgstr "பரிவர்த்தனை இயந்திர அட்டவணைகளைக் கொண்ட கவிமொ வினவல்களை மீண்டும் செருகவும், புதுப்பிக்கவும், நீக்கவும், மாற்றவும், அமைக்கவும் (உலகளாவிய விருப்பங்கள் இல்லாமல்) மீண்டும் உருட்ட முடியும்."
@@ -9535,7 +9614,7 @@ msgid "Display comments <i>(includes info such as export timestamp, PHP version,
 msgstr "கருத்துகளைக் காண்பி <i> (ஏற்றுமதி நேர முத்திரை, பிஎச்பி பதிப்பு மற்றும் சேவையக பதிப்பு போன்ற தகவல்களை உள்ளடக்கியது) </i>"
 
 msgid "Additional custom header comment (\\n splits lines):"
-msgstr "கூடுதல் தனிப்பயன் தலைப்புக் கருத்து (\\பிளவு வரிகளில்):"
+msgstr "கூடுதல் தனிப்பயன் தலைப்புக் குறிப்பு (\\n வரிகளைப் பிரிக்கிறது):"
 
 msgid "Include a timestamp of when databases were created, last updated, and last checked"
 msgstr "தரவுத்தளங்கள் எப்போது உருவாக்கப்பட்டன, கடைசியாக புதுப்பிக்கப்பட்டன, கடைசியாக சரிபார்க்கப்பட்டன"
@@ -10275,6 +10354,9 @@ msgstr "பதிப்பு %1$s உருவாக்கப்பட்டத
 msgid "Trigger %1$s has been created."
 msgstr "தூண்டுதல் %1$s உருவாக்கப்பட்டுள்ளது."
 
+msgid "Trigger not found."
+msgstr "தூண்டல்கள் காணப்படவில்லை."
+
 msgid "Sorry, we failed to restore the dropped trigger."
 msgstr "மன்னிக்கவும், கைவிடப்பட்ட தூண்டுதலை மீட்டெடுக்க நாங்கள் தவறிவிட்டோம்."
 
@@ -10421,6 +10503,9 @@ msgstr "எந்தவொரு வகையிலும் வடிவிய�
 
 msgid "Stores and enables efficient access to data in JSON (JavaScript Object Notation) documents"
 msgstr "சாதொபொகு (சாவாச்கிரிப்ட் ஆப்செக்ட் குறியீட்டு) ஆவணங்களில் தரவை சேமித்து வைத்து செயல்படுத்துகிறது"
+
+msgid "Intended for storage of IPv4 addresses"
+msgstr "IPv4 முகவரிகளைச் சேமிப்பதற்காக வடிவமைக்கப்பட்டது"
 
 msgid "Intended for storage of IPv6 addresses, as well as IPv4 addresses assuming conventional mapping of IPv4 addresses into IPv6 addresses"
 msgstr "ஐபிவி 6 முகவரிகளை சேமிப்பதற்காகவும், ஐபிவி 4 முகவரிகளையும் ஐபிவி 4 முகவரிகளின் வழக்கமான மேப்பிங் ஐபிவி 6 முகவரிகளில் கருதுகிறது"

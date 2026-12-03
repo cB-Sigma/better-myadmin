@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/fr.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/fr.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin-docs 4.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2026-11-24 14:51+0000\nLast-Translator: kjo-sdds <kjo-sdds@users.noreply.hosted.weblate.org>\nLanguage-Team: French <https://hosted.weblate.org/projects/phpmyadmin/master/fr/>\nLanguage: fr\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n > 1;\nX-Generator: Weblate 2026.12.dev0\n"
+msgstr "Project-Id-Version: phpMyAdmin-docs 4.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-12-01 10:51+0000\nLast-Translator: kjo-sdds <kjo-sdds@users.noreply.hosted.weblate.org>\nLanguage-Team: French <https://hosted.weblate.org/projects/phpmyadmin/master/fr/>\nLanguage: fr\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n > 1;\nX-Generator: Weblate 2026.12.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "JavaScript doit être activé au-delà de ce point !"
@@ -6565,6 +6565,9 @@ msgstr "Onglets de niveau base de données"
 msgid "Table-level tabs"
 msgstr "Onglets de niveau table"
 
+msgid "Failed to set configured collation connection!"
+msgstr "Impossible de modifier l'interclassement configuré pour la connexion !"
+
 msgid "Could not save configuration"
 msgstr "Impossible d'enregistrer la configuration"
 
@@ -6806,6 +6809,9 @@ msgstr "Le signet a été supprimé."
 
 msgid "No data was received to import. Either no file name was submitted, or the file size exceeded the maximum size permitted by your PHP configuration. See [doc@faq1-16]FAQ 1.16[/doc]."
 msgstr "Aucune donnée n'a été reçue pour importation. Soit aucun nom de fichier n'a été fourni, soit la taille du fichier a dépassé la limite permise par la configuration de PHP. Voir [doc@faq1-16]FAQ 1.16[/doc]."
+
+msgid "The server does not support the character set %s."
+msgstr "Le serveur ne prend pas en charge le jeu de caractères %s."
 
 msgid "Import has been successfully finished, %d query executed."
 msgid_plural "Import has been successfully finished, %d queries executed."
@@ -8761,9 +8767,6 @@ msgstr "La requête « %s » a échoué"
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "Impossible d'utiliser le fuseau horaire « %1$s » pour le serveur %2$d. Merci de vérifier les paramètres de configuration pour [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin utilise actuellement le fuseau horaire par défaut du serveur de base de données."
 
-msgid "Failed to set configured collation connection!"
-msgstr "Impossible de modifier l'interclassement configuré pour la connexion !"
-
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "Erreur 1045 : Accès refusé pour l'utilisateur. Des informations supplémentaires sur les erreurs peuvent être disponibles, mais elles sont masquées par la directive de configuration %s."
 
@@ -8784,6 +8787,9 @@ msgstr "total de %s"
 
 msgid "Link not found!"
 msgstr "Lien absent !"
+
+msgid "The text could not be converted from %s to %s."
+msgstr "Le texte n'a pas pu être converti de %s vers %s."
 
 msgid "Data home directory"
 msgstr "Répertoire des données"
@@ -9124,6 +9130,9 @@ msgstr "Le nom du déclencheur ne peut pas être plus long que %d caractères."
 
 msgid "The trigger name cannot end with a space character."
 msgstr "Le nom du déclencheur ne peut pas se terminer par une espace."
+
+msgid "The file is not valid in the character set %s."
+msgstr "Le fichier n'est pas valide dans le jeu de caractères %s."
 
 msgid "Only INSERT, UPDATE, DELETE, REPLACE and SET (without options like GLOBAL) SQL queries containing transactional engine tables can be rolled back."
 msgstr "Seules les requêtes SQL INSERT, UPDATE, DELETE, REPLACE et SET (sans options telles que GLOBAL) portant sur des tables d'un moteur transactionnel peuvent être annulées."

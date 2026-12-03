@@ -1,7 +1,7 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/ar.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/ar.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2025-07-14 12:01+0000\nLast-Translator: \"Ali H.Abdulhadi\" <a.h.alsaady1998@gmail.com>\nLanguage-Team: Arabic <https://hosted.weblate.org/projects/phpmyadmin/master/ar/>\nLanguage: ar\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\nX-Generator: Weblate 5.13-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2025-07-14 12:01+0000\nLast-Translator: \"Ali H.Abdulhadi\" <a.h.alsaady1998@gmail.com>\nLanguage-Team: Arabic <https://hosted.weblate.org/projects/phpmyadmin/master/ar/>\nLanguage: ar\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\nX-Generator: Weblate 5.13-dev\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "يجب تفعيل Javascript بعد هذه النقطة!"
@@ -3602,6 +3602,9 @@ msgstr "خادم %d"
 msgid "no description"
 msgstr "بدون وصف"
 
+msgid "Failed to set configured collation connection!"
+msgstr "فشل في تعيين اتصال ترتيب التكوين!"
+
 msgid "Could not connect to the database server!"
 msgstr "تعذر الاتصال بخادم قاعدة البيانات!"
 
@@ -4918,9 +4921,6 @@ msgstr[2] "%d الصفوف المتأثرة بالعبارة الأخيرة دا
 msgstr[3] "%d الصفوف المتأثرة بالعبارة الأخيرة داخل الإجراء."
 msgstr[4] "%d الصفوف المتأثرة بالعبارة الأخيرة داخل الإجراء."
 msgstr[5] "%d الصفوف المتأثرة بالعبارة الأخيرة داخل الإجراء."
-
-msgid "Failed to set configured collation connection!"
-msgstr "فشل في تعيين اتصال ترتيب التكوين!"
 
 msgid "The row has been deleted."
 msgstr "تم حذف الصف."

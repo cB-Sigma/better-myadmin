@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/nl.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/nl.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2026-10-20 14:45+0000\nLast-Translator: dingo thirteen <dingo13@users.noreply.hosted.weblate.org>\nLanguage-Team: Dutch <https://hosted.weblate.org/projects/phpmyadmin/master/nl/>\nLanguage: nl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 2026.11.dev0\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2026-12-01 10:51+0000\nLast-Translator: dingo thirteen <dingo13@users.noreply.hosted.weblate.org>\nLanguage-Team: Dutch <https://hosted.weblate.org/projects/phpmyadmin/master/nl/>\nLanguage: nl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 2026.12.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Javascript moet ingeschakeld zijn voorbij dit punt!"
@@ -6528,6 +6528,9 @@ msgstr "Tabs op databaseniveau"
 msgid "Table-level tabs"
 msgstr "Tabs op tabelniveau"
 
+msgid "Failed to set configured collation connection!"
+msgstr "Instellen van geconfigureerde vergelijking verbinding mislukt!"
+
 msgid "Could not save configuration"
 msgstr "Opslaan van het configuratiebestand is niet mogelijk"
 
@@ -6763,6 +6766,9 @@ msgstr "De bladwijzer is verwijderd."
 
 msgid "No data was received to import. Either no file name was submitted, or the file size exceeded the maximum size permitted by your PHP configuration. See [doc@faq1-16]FAQ 1.16[/doc]."
 msgstr "Er zijn geen te importeren gegevens ontvangen. Dit kan gebeuren als er geen bestand werd verzonden, of als dit werd afgekeurd op basis van de maximale bestandsgrootte zoals opgegeven in de PHP-configuratie. Zie [doc@faq1-16]FAQ 1.16[/doc]."
+
+msgid "The server does not support the character set %s."
+msgstr "De server ondersteund de tekenset %s niet."
 
 msgid "Import has been successfully finished, %d query executed."
 msgid_plural "Import has been successfully finished, %d queries executed."
@@ -8703,9 +8709,6 @@ msgstr "De volgende query is mislukt: \"%s\""
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "Het is niet mogelijk om tijdzone %1$s voor server %2$d te gebruiken. Controleer a.u.b. uw instelling voor [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin gebruikt nu de standaard tijdzone van de database server."
 
-msgid "Failed to set configured collation connection!"
-msgstr "Instellen van geconfigureerde vergelijking verbinding mislukt!"
-
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "Fout 1045: Toegang geweigerd voor gebruiker. Additionele informatie is misschien beschikbaar maar is verborgen door de %s configuratie regel."
 
@@ -8726,6 +8729,9 @@ msgstr "%s totaal"
 
 msgid "Link not found!"
 msgstr "Link niet gevonden!"
+
+msgid "The text could not be converted from %s to %s."
+msgstr "De tekst kon niet worden geconverteerd van %s naar %s."
 
 msgid "Data home directory"
 msgstr "Data homemap"
@@ -9063,6 +9069,9 @@ msgstr "De trigger naam kan niet langer zijn dan %d tekens."
 
 msgid "The trigger name cannot end with a space character."
 msgstr "De triggernaam kan niet eindigen op een spatie."
+
+msgid "The file is not valid in the character set %s."
+msgstr "Het bestand is niet valide voor de tekenset %s."
 
 msgid "Only INSERT, UPDATE, DELETE, REPLACE and SET (without options like GLOBAL) SQL queries containing transactional engine tables can be rolled back."
 msgstr "Alleen INSERT, UPDATE, DELETE, REPLACE en SET (zonder opties zoals GLOBAL) SQL-query's die transactionele tabellen bevatten, kunnen teruggedraaid worden."

@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/de.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/de.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin-docs 4.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2025-09-20 04:06+0000\nLast-Translator: Phil Jope <Phil.Jope@gmail.com>\nLanguage-Team: German <https://hosted.weblate.org/projects/phpmyadmin/master/de/>\nLanguage: de\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 5.14-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin-docs 4.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2025-09-20 04:06+0000\nLast-Translator: Phil Jope <Phil.Jope@gmail.com>\nLanguage-Team: German <https://hosted.weblate.org/projects/phpmyadmin/master/de/>\nLanguage: de\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 5.14-dev\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Javascript muss ab hier aktiviert sein!"
@@ -6498,6 +6498,9 @@ msgstr "Tabs in der Datenbank-Ansicht"
 msgid "Table-level tabs"
 msgstr "Tabs in der Tabellen-Ansicht"
 
+msgid "Failed to set configured collation connection!"
+msgstr "Fehler beim Einstellen des konfigurierten Zeichensatzes/der konfigurierten Kollation für die Verbindung!"
+
 msgid "Could not save configuration"
 msgstr "Fehler beim Speichern der Konfiguration"
 
@@ -8648,9 +8651,6 @@ msgstr "Die folgende Abfrage ist fehlgeschlagen: \"%s\""
 
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "Es ist nicht möglich, die Zeitzone \"%1$s\" für den Server %2$d zu benutzen. Bitte überprüfen Sie die Konfigurationseinstellung für [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin verwendet aktuell die Standard-Zeitzone des Datenbankservers."
-
-msgid "Failed to set configured collation connection!"
-msgstr "Fehler beim Einstellen des konfigurierten Zeichensatzes/der konfigurierten Kollation für die Verbindung!"
 
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "Fehler 1045: Zugriff für Benutzer verweigert. Möglicherweise sind zusätzliche Fehlerinformationen verfügbar, die jedoch durch die %s-Konfigurationsanweisung ausgeblendet werden."

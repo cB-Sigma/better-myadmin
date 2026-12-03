@@ -1,7 +1,7 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/sl.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/sl.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: 2025-09-22 11:47+0000\nLast-Translator: Domen <mitenem@outlook.com>\nLanguage-Team: Slovenian <https://hosted.weblate.org/projects/phpmyadmin/master/sl/>\nLanguage: sl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=4; plural=n%100==1 ? 0 : n%100==2 ? 1 : n%100==3 || n%100==4 ? 2 : 3;\nX-Generator: Weblate 5.14-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: 2025-09-22 11:47+0000\nLast-Translator: Domen <mitenem@outlook.com>\nLanguage-Team: Slovenian <https://hosted.weblate.org/projects/phpmyadmin/master/sl/>\nLanguage: sl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=4; plural=n%100==1 ? 0 : n%100==2 ? 1 : n%100==3 || n%100==4 ? 2 : 3;\nX-Generator: Weblate 5.14-dev\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Po tej točki mora biti JavaScript omogočen!"
@@ -6527,6 +6527,9 @@ msgstr "Zavihki stopenj zbirke podatkov"
 msgid "Table-level tabs"
 msgstr "Zavihki stopenj tabele"
 
+msgid "Failed to set configured collation connection!"
+msgstr "Ne morem nastaviti povezave konfiguriranega razvrščanja znakov!"
+
 msgid "Could not save configuration"
 msgstr "Ne morem shraniti konfiguracije"
 
@@ -8692,9 +8695,6 @@ msgstr "Naslednja poizvedba je spodletela: \"%s\""
 
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr "Ne morem uporabiti čaovnega pasu \"%1$s\" na strežniku %2$d. Prosimo, preverite svojo nastavitev konfiguracije za [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin trenutno uporalja privzeti časovni pas strežnika zbirke podatkov."
-
-msgid "Failed to set configured collation connection!"
-msgstr "Ne morem nastaviti povezave konfiguriranega razvrščanja znakov!"
 
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr "Napaka 1045: Uporabnik nima dostopa. Dodatne informacije so morda na voljo, vendar so skrite zaradi konfiguracijske direktive %s."

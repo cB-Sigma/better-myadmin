@@ -1,4 +1,4 @@
-# Imported from phpMyAdmin 8d3a2d5ddef22a2791122a427aac11cface1d65b resources/po/phpmyadmin.pot by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 9e2178b1bb1334762f6cc696c465c1d86a710c15 resources/po/phpmyadmin.pot by packages/i18n/scripts/import-po.ts.
 # Notices from the upstream file, kept as they are:
 # phpMyAdmin translation.
 # Copyright (C) 2003 - 2026 phpMyAdmin devel team
@@ -7,7 +7,7 @@
 #
 # , fuzzy
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-22 00:26+0000\nPO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\nLast-Translator: FULL NAME <EMAIL@ADDRESS>\nLanguage-Team: LANGUAGE <LL@li.org>\nLanguage: \nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-11-29 00:26+0000\nPO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\nLast-Translator: FULL NAME <EMAIL@ADDRESS>\nLanguage-Team: LANGUAGE <LL@li.org>\nLanguage: \nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr ""
@@ -6569,6 +6569,9 @@ msgstr ""
 msgid "Table-level tabs"
 msgstr ""
 
+msgid "Failed to set configured collation connection!"
+msgstr ""
+
 msgid "Could not save configuration"
 msgstr ""
 
@@ -6809,6 +6812,9 @@ msgid "The bookmark has been deleted."
 msgstr ""
 
 msgid "No data was received to import. Either no file name was submitted, or the file size exceeded the maximum size permitted by your PHP configuration. See [doc@faq1-16]FAQ 1.16[/doc]."
+msgstr ""
+
+msgid "The server does not support the character set %s."
 msgstr ""
 
 msgid "Import has been successfully finished, %d query executed."
@@ -8765,9 +8771,6 @@ msgstr ""
 msgid "Unable to use timezone \"%1$s\" for server %2$d. Please check your configuration setting for [em]$cfg['Servers'][%3$d]['SessionTimeZone'][/em]. phpMyAdmin is currently using the default time zone of the database server."
 msgstr ""
 
-msgid "Failed to set configured collation connection!"
-msgstr ""
-
 msgid "Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive."
 msgstr ""
 
@@ -8787,6 +8790,9 @@ msgid "%s total"
 msgstr ""
 
 msgid "Link not found!"
+msgstr ""
+
+msgid "The text could not be converted from %s to %s."
 msgstr ""
 
 msgid "Data home directory"
@@ -9127,6 +9133,9 @@ msgid "The trigger name cannot be longer than %d characters."
 msgstr ""
 
 msgid "The trigger name cannot end with a space character."
+msgstr ""
+
+msgid "The file is not valid in the character set %s."
 msgstr ""
 
 msgid "Only INSERT, UPDATE, DELETE, REPLACE and SET (without options like GLOBAL) SQL queries containing transactional engine tables can be rolled back."
