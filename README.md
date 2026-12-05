@@ -42,7 +42,7 @@ Or try it in your browser with a demo database, with nothing to install:
 | 🔁 **Drop-in** | phpMyAdmin's pages, settings, configuration storage and Docker variables. Converting an existing `config.inc.php` takes one command. |
 | 📱 **Works on phones** | Every page fits a phone: a slide-in navigation drawer, tables that scroll in place, full-screen dialogs and 40px touch targets. The desktop layout is unchanged. |
 | 🎨 **Good-looking** | phpMyAdmin's themes plus Modern, Classic and Native, each with light and dark modes. |
-| ✨ **Beyond phpMyAdmin** | [Query tabs, a command palette, an ER diagram, a live dashboard and slow query analysis](#beyond-phpmyadmin), added on top of everything phpMyAdmin does. |
+| ✨ **Beyond phpMyAdmin** | [Query tabs, a command palette, an ER diagram, knowledge graph export, a live dashboard and slow query analysis](#beyond-phpmyadmin), added on top of everything phpMyAdmin does. |
 | 🤖 **Agent-ready** | A built-in [MCP server](#ai-agents-and-mcp) and JSON API let Claude Code and other agents explore schemas and run SQL, as a MySQL user with that user's privileges. |
 | 🔒 **Safer defaults** | Session-id-only cookies, login rate limiting, and no PHP to patch. |
 | 📦 **Simple to run** | One process and one port, with sessions in SQLite or Redis. Runs on Node 22.5+, or from the Docker image. |
@@ -74,7 +74,7 @@ second app to get:
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/slow-queries.jpg" alt="Slow queries with a statement's EXPLAIN"><br><sub><b>Slow queries:</b> the costliest statements by shape, with the full query and a one-click EXPLAIN</sub></td>
-<td width="50%"></td>
+<td width="50%"><img src="docs/screenshots/knowledge-graph.jpg" alt="Knowledge graph export with a Turtle preview"><br><sub><b>Knowledge graph:</b> a database as an ontology or a graph: OWL, RDFS, SHACL, R2RML, Cypher, GraphML, GEXF, CSV, JSON</sub></td>
 </tr>
 </table>
 

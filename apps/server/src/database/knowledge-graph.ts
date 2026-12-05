@@ -406,9 +406,11 @@ export async function prepareGraph(ctx: DbCtx, req: KnowledgeGraphRequest): Prom
   const { schema: all } = await loadGraphSchema(ctx)
   const known = new Set(all.tables.map((t) => t.name))
   const unknown = req.tables.filter((t) => !known.has(t))
-  // i18n-new: Knowledge graph (X66) request for a table that is not there
-  if (unknown.length > 0)
-    throw new ValidationError(`${ctx.tr.gettext('Unknown table:')} ${unknown.join(', ')}`)
+  if (unknown.length > 0) {
+    // i18n-new: Knowledge graph (X66) request for a table that is not there
+    const text = ctx.tr.gettext('Unknown table:')
+    throw new ValidationError(`${text} ${unknown.join(', ')}`)
+  }
   const schema = selectTables(all, req)
   const options: ExportOptions = {
     format: req.format,

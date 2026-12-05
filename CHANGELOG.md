@@ -2,6 +2,25 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.1.0 (2026-12-05)
+
+### New
+
+- **Knowledge graph export.** A new Knowledge graph tab on every database (after Diagram, and linked
+  from it) exports the database as an ontology or a knowledge graph. Tables become classes or node
+  labels, rows become nodes, and foreign keys (and internal relations) become links between them.
+  Choose the tables, look at a preview, download the file.
+  - RDF and ontologies, after the W3C Direct Mapping: an OWL ontology or RDF Schema with or without
+    the rows, SHACL shapes, and an R2RML mapping that produces the same graph from the live
+    database. Written as Turtle, N-Triples, RDF/XML or JSON-LD.
+  - Property graphs: a Cypher script for Neo4j 5, Memgraph or any openCypher database, GraphML,
+    GEXF, CSV files for `neo4j-admin` bulk import (one ZIP), JSON Graph Format, Cytoscape.js JSON
+    and a Graphviz DOT drawing of the schema. Junction tables can be written as edges.
+  - The export only reads. It runs in one read-only transaction, so rows and links describe the
+    same moment, and it is streamed, so a large database does not have to fit in memory. It shows
+    only what your MySQL account can see.
+  - phpMyAdmin has no such export: the Export tab is unchanged.
+
 ## 1.0.37 (2026-12-03)
 
 ### Translations

@@ -102,6 +102,16 @@ const SHOTS: Shot[] = [
     },
   },
   {
+    name: 'knowledge-graph',
+    title: `localhost:8080 / ${DB} / Knowledge graph`,
+    run: async (page) => {
+      await page.goto(`/s/1/db/${DB}/knowledge-graph`)
+      await page.locator('#kg_content_data').check()
+      await page.locator('#knowledge_graph_form').waitFor()
+      await page.waitForTimeout(400)
+    },
+  },
+  {
     name: 'dashboard',
     title: 'localhost:8080 / Status / Dashboard',
     run: async (page) => {

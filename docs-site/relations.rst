@@ -123,3 +123,103 @@ The diagram shows only the tables and columns your MySQL account has
 privileges on. Large databases are read in one request, so the tab stays fast
 with hundreds of tables. When a user group hides the Designer, the Diagram is
 hidden too.
+
+.. _knowledge-graph:
+
+Knowledge graph
+---------------
+
+The :guilabel:`Knowledge graph` tab, after :guilabel:`Diagram`, exports a
+database as an ontology or a knowledge graph, for triple stores, graph
+databases and graph tools. It is a BetterMyAdmin addition (phpMyAdmin has no
+such export) and it only reads: nothing in the database is changed.
+
+Tables become classes (or node labels), columns become properties, rows become
+nodes, and foreign keys become links between them. Internal relations from the
+:ref:`linked-tables` count like foreign keys.
+
+Choose a format, what it should contain and the tables, look at the start of
+the file with :guilabel:`Preview`, then :guilabel:`Export` downloads it.
+
+:guilabel:`Schema only (ontology)` describes the tables, columns and
+relations. :guilabel:`Schema and data (knowledge graph)` adds every row.
+
+RDF and ontologies
+++++++++++++++++++
+
+These follow the W3C *Direct Mapping of Relational Data to RDF*. Every name
+starts with the :guilabel:`Base IRI` (``http://example.org/<database>/`` unless
+you give another; it must end with a slash). A row of ``customer`` with the
+primary key ``id = 7`` is ``<base>customer/id=7``, its column ``email`` is the
+property ``<base>customer#email``, and a foreign key on ``customer_id`` is the
+property ``<base>order#ref-customer_id``.
+
+:guilabel:`OWL ontology`
+    A class per table, a datatype property per column, an object property per
+    relation, the primary key as ``owl:hasKey``, table and column comments.
+    With the data: a node per row.
+:guilabel:`RDF Schema`
+    The same with ``rdfs:Class`` and ``rdf:Property`` only.
+:guilabel:`SHACL shapes`
+    What a valid row looks like: the datatype of each column, required columns
+    (``NOT NULL``), maximum lengths, the values of an ``ENUM``, the class a
+    reference must point to. The exported rows conform to these shapes.
+:guilabel:`R2RML mapping`
+    A mapping an R2RML processor (Ontop, Morph-KGC and others) runs against the
+    live database to produce the same triples, so the graph never goes stale.
+
+Each can be written as Turtle, N-Triples, RDF/XML or JSON-LD.
+
+Column types become XML Schema datatypes: integers ``xsd:integer``,
+``DECIMAL`` ``xsd:decimal``, ``FLOAT`` and ``DOUBLE`` ``xsd:double``, dates and
+times ``xsd:date``, ``xsd:dateTime`` and ``xsd:time``, binary values
+``xsd:hexBinary`` (or Base64), ``JSON`` ``rdf:JSON``, spatial values WKT
+(``geo:wktLiteral``); text, ``ENUM`` and ``SET`` are plain strings. A ``NULL``
+writes nothing. :guilabel:`Treat TINYINT(1) as a boolean` writes ``true`` and
+``false`` instead of ``1`` and ``0``. A value that is not valid for its type,
+such as the date ``0000-00-00`` or a ``TIME`` beyond 24 hours, is written as a
+plain string.
+
+Property graphs
++++++++++++++++
+
+A node per row, labelled with its table, with the columns as properties, and an
+edge per foreign key named after the constraint.
+
+:guilabel:`Cypher script`
+    Statements for :guilabel:`Neo4j 5`, :guilabel:`Memgraph` or any
+    :guilabel:`openCypher` database: uniqueness constraints on the keys, then
+    the nodes and the edges in batches. Run it with ``cypher-shell`` or
+    ``mgconsole``.
+:guilabel:`GraphML`, :guilabel:`GEXF`
+    For Gephi, yEd, Cytoscape, NetworkX and most graph tools.
+:guilabel:`CSV for bulk import (ZIP)`
+    A file per table and per relation with the headers
+    ``neo4j-admin database import`` expects, and a README with the command.
+    The fastest way to load a large database into Neo4j.
+:guilabel:`JSON Graph Format`, :guilabel:`Cytoscape.js JSON`
+    For JavaScript libraries and your own programs.
+:guilabel:`Graphviz DOT`
+    A drawing of the schema: a box per table, an arrow per relation.
+
+:guilabel:`Write junction tables as edges` turns a table that only links two
+others (two foreign keys that together are its primary key, and no other
+column) into edges between the rows it links. With :guilabel:`Schema only`,
+the graph is the schema itself: ``Table`` and ``Column`` nodes with
+``HAS_COLUMN`` and ``REFERENCES`` edges.
+
+Good to know
+++++++++++++
+
+* A row is named by its primary key or, without one, by a unique key that
+  accepts no ``NULL``. Rows of a table with neither are blank nodes in RDF and
+  get a generated ``_rowid`` property in a property graph.
+* A relation links rows only when it points at the primary key or a unique key
+  of a table that has a key. The page says which relations it leaves out.
+* Views are not ticked at first; tick them to export them like tables without
+  a key.
+* The export reads everything in one read-only transaction, so the rows and
+  the links between them describe the same moment (InnoDB), and it is
+  streamed, so large databases do not have to fit in memory.
+* It shows only the tables and columns your MySQL account has privileges on.
+  When a user group hides the Designer, this tab is hidden too.

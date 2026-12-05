@@ -50,6 +50,7 @@ phpMyAdmin source files ranked by what we lack: uncovered routes (weight 5, by c
 Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 
 - ``
+- `%1$d tables and views, %2$d relations.`
 - `<br><br>`
 - `A3`
 - `A4`
@@ -65,6 +66,9 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Add DROP TABLE / VIEW / PROCEDURE / FUNCTION / EVENT / TRIGGER`
 - `Allow the interruption of an import when it gets close to the time limit (ExecTimeLimit).`
 - `Average time`
+- `Base IRI`
+- `Base64`
+- `Binary values as`
 - `Bookmark not found.`
 - `Close %s`
 - `CodeGen`
@@ -72,6 +76,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Command palette`
 - `Config`
 - `Configuration saved to file %s`
+- `Content`
 - `Create JS code`
 - `Critical`
 - `DB2`
@@ -86,15 +91,18 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Enable advanced features in the configuration file (<code>bettermyadmin.config.json</code>), for example by using the setup script.`
 - `Entity-relationship diagram of the database %s`
 - `Errors / warnings`
+- `Every name in the file starts with it. It must end with a slash.`
 - `Example statement`
 - `Excel 2003 / Macintosh`
 - `Excel 2008 / Macintosh`
 - `Expand all`
 - `Export as PNG`
 - `Export as SVG`
+- `Export this database as an ontology or a knowledge graph: tables become classes or node labels, rows become nodes, and foreign keys become links between them.`
 - `FK`
 - `First seen`
 - `GRANT`
+- `Hexadecimal`
 - `However on last run no data has been parsed, this usually means BetterMyAdmin won't be able to finish this import unless you increase the time limit (ExecTimeLimit).`
 - `INSERT`
 - `InnoDB buffer pool hit rate`
@@ -102,6 +110,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Invalid page settings group.`
 - `Invalid request.`
 - `Invalid server index!`
+- `Knowledge graph`
 - `LINUX ONLY: Launches an external application and feeds it the column data via standard input. Returns the standard output of the application. The default is Tidy, to pretty-print HTML code. For security reasons, the administrator has to list the tools you want to make available in the TransformationsExternalPrograms setting. The first option is then the number of the program you want to use. The second option should be blank for historical reasons. The third option, if set to 1, will HTML-escape the output (Default 1). The fourth option, if set to 1, will prevent wrapping and ensure that the output appears all on one line (Default 1).`
 - `Last seen`
 - `Last update: %s`
@@ -135,9 +144,13 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `PK`
 - `Paused`
 - `Paused while the page is hidden`
+- `Preview`
+- `Preview of %s`
+- `Property graphs`
 - `Queries per second`
 - `Query %s`
 - `Query tabs`
+- `RDF and ontologies`
 - `REPLACE`
 - `Relations`
 - `Replication lag`
@@ -146,7 +159,11 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Rows examined`
 - `Rows sent`
 - `SMART`
+- `Schema and data (knowledge graph)`
+- `Schema only (ontology)`
 - `Search databases, tables and commands`
+- `Select at least one table.`
+- `Serialization`
 - `Showing %1$s of %2$s statements.`
 - `Showing as JS code`
 - `Slow queries`
@@ -159,24 +176,30 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Temporary tables on disk`
 - `The Designer works best on a larger screen. Drag to scroll, pinch to zoom.`
 - `The diagram is too large for a PNG on this device. Use Export as SVG instead.`
+- `The export of %s has started.`
 - `The page you requested was not found.`
+- `The preview shows the start of the file, from at most 20 rows per table.`
 - `The replication lag is not shown: reading the replica status needs the REPLICATION CLIENT privilege (REPLICA MONITOR or SLAVE MONITOR on MariaDB).`
 - `The slow query log is off: SET GLOBAL slow_query_log = ON; (long_query_time decides which statements are logged).`
 - `The statement is no longer recorded.`
 - `The statement statistics have been reset.`
 - `The statements_digest consumer is disabled, so new statements are not summarized: UPDATE performance_schema.setup_consumers SET ENABLED = 'YES' WHERE NAME = 'statements_digest';`
 - `The uploaded file exceeds the maximum upload size (MaxUploadSize).`
+- `This format describes the schema only.`
 - `Threads running`
 - `Toggle console`
 - `Too many failed login attempts. Please try again in %s seconds.`
 - `Total time`
+- `Treat TINYINT(1) as a boolean`
 - `UPDATE`
 - `UQ`
+- `Unknown table:`
 - `Up`
 - `Uptime:`
 - `WITH `
 - `Windows`
 - `Without JS code`
+- `Write junction tables as edges`
 - `You can set more settings by modifying bettermyadmin.config.json, eg. by using %sSetup script%s.`
 - `Your account cannot read mysql.slow_log: it needs the SELECT privilege on that table.`
 - `Your account cannot read performance_schema.events_statements_summary_by_digest: it needs the SELECT privilege on performance_schema.`
@@ -210,6 +233,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `info`
 - `innodb_additional_mem_pool_size`
 - `input`
+- `junction table`
 - `latex`
 - `ldi`
 - `legal`
@@ -218,6 +242,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `main`
 - `mb`
 - `new`
+- `no primary key`
 - `noblob`
 - `none`
 - `ods`
@@ -231,9 +256,11 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `textarea`
 - `texytext`
 - `time`
+- `view`
 - `xml`
 - `yaml`
 - `zip`
+- `~%s rows`
 - `“%s” has changes that were not run. Close the tab anyway?`
 
 ## Inventories
@@ -246,4 +273,4 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 707 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 297 API endpoints, 89 SPA routes (3 placeholders/catch-alls), 2045 control claims, 2203 tests.
+Checklist items: 707 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 301 API endpoints, 90 SPA routes (3 placeholders/catch-alls), 2045 control claims, 2253 tests.
