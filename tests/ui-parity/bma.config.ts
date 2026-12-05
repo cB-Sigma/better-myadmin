@@ -9,6 +9,8 @@ export default {
   // from docker/seed/pmadb.sql) and no ZeroConf, so the reference's `phpmyadmin` is never written
   DataDir: join(tmpdir(), `bma-uip-${process.pid}`),
   ZeroConf: false,
+  // no background refresh of the suggested relations during the run: tests ask for it (X66)
+  SuggestRelationsInterval: 0,
   Servers: [
     {
       host: process.env.BMA_TEST_HOST ?? '127.0.0.1',

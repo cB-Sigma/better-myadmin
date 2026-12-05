@@ -53,6 +53,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `%1$d tables and views, %2$d relations.`
 - `%s (draft, may change)`
 - `%s (released)`
+- `(the first %d values)`
 - `<br><br>`
 - `A3`
 - `A4`
@@ -72,6 +73,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Base64`
 - `Binary values as`
 - `Bookmark not found.`
+- `Check now`
+- `Checking in the background…`
 - `Close %s`
 - `CodeGen`
 - `Collation \| WITH `
@@ -79,7 +82,9 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Config`
 - `Configuration saved to file %s`
 - `Content`
+- `Could not be saved: %d (relations of several columns, or no configuration storage).`
 - `Create JS code`
+- `Create foreign key`
 - `Critical`
 - `DB2`
 - `DESC`
@@ -106,6 +111,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `First seen`
 - `GRANT`
 - `Hexadecimal`
+- `High confidence`
+- `High-confidence suggestions are written into every export (KnowledgeGraphAutoRelations).`
 - `However on last run no data has been parsed, this usually means BetterMyAdmin won't be able to finish this import unless you increase the time limit (ExecTimeLimit).`
 - `INSERT`
 - `InnoDB buffer pool hit rate`
@@ -115,9 +122,12 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Invalid server index!`
 - `Knowledge graph`
 - `LINUX ONLY: Launches an external application and feeds it the column data via standard input. Returns the standard output of the application. The default is Tidy, to pretty-print HTML code. For security reasons, the administrator has to list the tools you want to make available in the TransformationsExternalPrograms setting. The first option is then the number of the program you want to use. The second option should be blank for historical reasons. The third option, if set to 1, will HTML-escape the output (Default 1). The fourth option, if set to 1, will prevent wrapping and ensure that the output appears all on one line (Default 1).`
+- `Last checked: %s`
 - `Last seen`
 - `Last update: %s`
 - `List view`
+- `Low confidence`
+- `Low confidence (%d): not selected`
 - `MAX CONNECTIONS PER HOUR`
 - `MAX QUERIES PER HOUR`
 - `MAX UPDATES PER HOUR`
@@ -127,6 +137,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `MYSQL323`
 - `MYSQL40`
 - `Maximum time`
+- `Medium confidence`
 - `Missing username.`
 - `NHibernate C# DO`
 - `NHibernate XML`
@@ -134,10 +145,19 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `New query tab`
 - `New tab`
 - `No data was received to import. Either no file name was submitted, or the file size exceeded the maximum upload size (MaxUploadSize).`
+- `No foreign key: a partitioned table cannot have one.`
+- `No foreign key: not every value was checked.`
+- `No foreign key: some values have no matching row.`
+- `No foreign key: the column types differ.`
+- `No foreign key: the storage engine does not support them.`
 - `No matches`
 - `No matching table`
+- `No relations to suggest.`
 - `No statements recorded yet.`
 - `Normalized statement`
+- `Not a relation`
+- `Not checked yet.`
+- `Not every candidate was checked against the values: the check ran out of time.`
 - `Not found.`
 - `OR REPLACE view`
 - `ORACLE`
@@ -156,12 +176,15 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `RDF and ontologies`
 - `REPLACE`
 - `Relations`
+- `Relations that are not declared as foreign keys, found by fixed rules: the joins of recorded statements, the names and types of the columns, and a check of the values.`
 - `Replication lag`
 - `Reset statistics`
 - `Reset the statement statistics of the whole server? This truncates performance_schema.events_statements_summary_by_digest for every user.`
 - `Rows examined`
 - `Rows sent`
 - `SMART`
+- `Save as internal relation`
+- `Saved as internal relations: %d.`
 - `Schema and data (knowledge graph)`
 - `Schema only (ontology)`
 - `Search databases, tables and commands`
@@ -176,6 +199,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Specification version`
 - `Statement details`
 - `Statement digests (performance_schema)`
+- `Suggested relations`
+- `Suggested relations used in this export, marked as inferred: %d.`
 - `TRADITIONAL`
 - `Table locks waited`
 - `Tables become datasets, columns fields, and foreign keys relationships. A database holds no metrics, so the file has none: add them yourself.`
@@ -186,10 +211,12 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `The page you requested was not found.`
 - `The preview shows the start of the file, from at most 20 rows per table.`
 - `The replication lag is not shown: reading the replica status needs the REPLICATION CLIENT privilege (REPLICA MONITOR or SLAVE MONITOR on MariaDB).`
+- `The server does not record statements (performance_schema is off): names and values only.`
 - `The slow query log is off: SET GLOBAL slow_query_log = ON; (long_query_time decides which statements are logged).`
 - `The statement is no longer recorded.`
 - `The statement statistics have been reset.`
 - `The statements_digest consumer is disabled, so new statements are not summarized: UPDATE performance_schema.setup_consumers SET ENABLED = 'YES' WHERE NAME = 'statements_digest';`
+- `The tables have changed since: check again for an up-to-date list.`
 - `The uploaded file exceeds the maximum upload size (MaxUploadSize).`
 - `This format describes the schema only.`
 - `Threads running`
@@ -197,11 +224,14 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Too many failed login attempts. Please try again in %s seconds.`
 - `Total time`
 - `Treat TINYINT(1) as a boolean`
+- `Two tables fit equally well: choose one.`
 - `UPDATE`
 - `UQ`
 - `Unknown table:`
 - `Up`
 - `Uptime:`
+- `Use selected`
+- `Used for this export only: %d (relations of several columns, or no configuration storage).`
 - `WITH `
 - `Windows`
 - `Without JS code`
@@ -209,15 +239,18 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `You can set more settings by modifying bettermyadmin.config.json, eg. by using %sSetup script%s.`
 - `Your account cannot read mysql.slow_log: it needs the SELECT privilege on that table.`
 - `Your account cannot read performance_schema.events_statements_summary_by_digest: it needs the SELECT privilege on performance_schema.`
+- `Your account cannot read the recorded statements (performance_schema): names and values only.`
 - `Your export is incomplete, due to a low execution time limit (ExecTimeLimit)!`
 - `Zoom in`
 - `Zoom out`
 - `Zoom to fit`
 - `all`
+- `all checked values match (%d)`
 - `allow,deny`
 - `asc`
 - `auto`
 - `blob`
+- `checked values that match: %1$d of %2$d`
 - `codegen`
 - `collapse`
 - `config`
@@ -227,6 +260,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `csv`
 - `deny,allow`
 - `desc`
+- `different integer sizes`
+- `different lengths`
 - `docsql`
 - `error`
 - `excel`
@@ -239,6 +274,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `info`
 - `innodb_additional_mem_pool_size`
 - `input`
+- `joined in recorded statements: %1$d distinct, run %2$d×`
 - `junction table`
 - `latex`
 - `ldi`
@@ -249,6 +285,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `mb`
 - `new`
 - `no primary key`
+- `no values to check`
 - `noblob`
 - `none`
 - `ods`
@@ -257,10 +294,13 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `performance_schema is off on this server, so no statement statistics are collected. Set performance_schema = ON in the server configuration (my.cnf) and restart the server. MariaDB has it off by default.`
 - `performance_schema keeps no example of this statement with its values. Open it in the SQL tab, replace the ? placeholders with values and explain it there.`
 - `show`
+- `signed and unsigned`
 - `signon`
 - `sql`
 - `textarea`
 - `texytext`
+- `the name matches`
+- `the values were not checked`
 - `time`
 - `view`
 - `xml`
@@ -275,8 +315,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 |---|---|---|
 | [routes.json](../../../tools/parity/inventory/routes.json) | 200 | src/Routing/Routes.php::collect (FastRoute collector, executed) + Routing::callSetupController |
 | [controls.json](../../../tools/parity/inventory/controls.json) | 1102 | resources/templates/**/*.twig (HTML controls, links, link_or_button) + PHP helpers (tools/parity/php/helpers.php) |
-| [directives.json](../../../tools/parity/inventory/directives.json) | 471 | packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php) |
+| [directives.json](../../../tools/parity/inventory/directives.json) | 473 | packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php) |
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 707 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 301 API endpoints, 90 SPA routes (3 placeholders/catch-alls), 2045 control claims, 2265 tests.
+Checklist items: 707 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 306 API endpoints, 90 SPA routes (3 placeholders/catch-alls), 2045 control claims, 2308 tests.

@@ -35,3 +35,8 @@ export function runInRequestScope<T>(fn: () => Promise<T>): Promise<T> {
 export function requestScope(): RequestScope | undefined {
   return storage.getStore()
 }
+
+/** Runs `fn` outside any request: its connections are its own (a background job started by a request). */
+export function runOutsideRequestScope<T>(fn: () => T): T {
+  return storage.exit(fn)
+}

@@ -500,6 +500,31 @@ BetterMyAdmin adds :config:option:`$cfg['Servers'][$i]['SignonPage']`,
     request authenticates on its own as a MySQL user, with that user's
     privileges.
 
+.. config:option:: $cfg['SuggestRelationsInterval']
+
+    :type: integer
+    :default: 86400
+
+    BetterMyAdmin only. How old the :ref:`suggested relations
+    <suggested-relations>` of a database may get, in seconds, before opening
+    the database refreshes them in the background. The refresh runs on the
+    connection of the user who opened the database, so it sees what that user
+    sees, and it ends when the user logs out. ``0`` switches the automatic
+    refresh off; :guilabel:`Check now` still works.
+
+    There is no scheduled refresh with other credentials (the control user
+    is not used for it): a result computed by another account could show
+    table and column names that a user is not allowed to see.
+
+.. config:option:: $cfg['KnowledgeGraphAutoRelations']
+
+    :type: boolean
+    :default: false
+
+    BetterMyAdmin only. Writes the high-confidence :ref:`suggested relations
+    <suggested-relations>` into every :ref:`knowledge graph <knowledge-graph>`
+    export without review. The file marks them as inferred.
+
 Server connection settings
 --------------------------
 

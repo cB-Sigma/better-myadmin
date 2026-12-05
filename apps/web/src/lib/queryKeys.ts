@@ -47,6 +47,11 @@ export const qk = {
   importPage: (s: number, db: string, t: string, q: string) =>
     ['srv', s, 'db', db, 'tbl', t, 'import', q] as const,
   db: (r: DbRef) => ['srv', r.server, 'db', r.db] as const,
+  /** suggested relations of a database, or of one of its tables (X66) */
+  relationSuggestions: (r: DbRef, table: string | null) =>
+    ['srv', r.server, 'db', r.db, 'relation-suggestions', table] as const,
+  /** "a database was opened" (X66): outside qk.db, so invalidating the database does not repeat it */
+  suggestTouch: (r: DbRef) => ['srv', r.server, 'suggest-touch', r.db] as const,
   dbScope: (r: DbRef) => ['srv', r.server, 'db', r.db, 'scope'] as const,
   /** a database page (structure, operations, routines, …) with its query */
   dbPage: (r: DbRef, page: string, q: object = {}) => ['srv', r.server, 'db', r.db, page, q] as const,

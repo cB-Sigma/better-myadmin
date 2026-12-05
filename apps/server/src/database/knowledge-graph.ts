@@ -29,6 +29,7 @@ import { streamRows } from '../db/stream.ts'
 import { MysqlError, ValidationError } from '../http/errors.ts'
 import { strnatcasecmp } from '../navigation/php.ts'
 import type { DbCtx } from './context.ts'
+import { inferredRelations } from './relation-suggestions.ts'
 
 /**
  * Database → Knowledge graph (BetterMyAdmin-only, X66): reads the schema from information_schema
@@ -310,7 +311,10 @@ export class SqlRowSource implements RowSource {
     const on = rel.columns.map(
       (c, i) => `${child}.${backquote(c)} = ${alias}.${backquote(rel.refColumns[i] ?? '')}`,
     )
-    return `JOIN ${this.#from(parent)} ${alias} ON ${on.join(' AND ')}`
+    // the join of an inferred relation is marked, so that this export is not read back as
+    // evidence for the relation (relation-suggestions.ts OWN_JOIN)
+    const own = rel.kind === 'inferred' ? " AND 'inferred' IS NOT NULL" : ''
+    return `JOIN ${this.#from(parent)} ${alias} ON ${on.join(' AND ')}${own}`
   }
 
   async *rows(t: GTable): AsyncGenerator<{ ordinal: number; values: Cell[] }> {
@@ -413,6 +417,9 @@ export async function prepareGraph(ctx: DbCtx, req: KnowledgeGraphRequest): Prom
     throw new ValidationError(`${text} ${unknown.join(', ')}`)
   }
   const schema = selectTables(all, req)
+  // suggested relations the user chose for this export (and, with KnowledgeGraphAutoRelations,
+  // the stored high-confidence ones): written like the others, marked as inferred
+  schema.relations = [...schema.relations, ...inferredRelations(ctx, schema, req.inferred)]
   const options: ExportOptions = {
     format: req.format,
     content: req.content,
@@ -432,7 +439,7 @@ export async function prepareGraph(ctx: DbCtx, req: KnowledgeGraphRequest): Prom
     const source = new SqlRowSource(ctx, schema, options, 0)
     const kept: GRelation[] = []
     for (const rel of schema.relations) {
-      const problem = rel.kind === 'internal' ? await source.joins(rel) : null
+      const problem = rel.kind !== 'fk' ? await source.joins(rel) : null
       if (problem === null) kept.push(rel)
       else warnings.push(`The relation ${rel.table}.${rel.name} is not exported: ${problem}`)
     }

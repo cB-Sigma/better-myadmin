@@ -24,6 +24,20 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     same moment, and it is streamed, so a large database does not have to fit in memory. It shows
     only what your MySQL account can see.
   - phpMyAdmin has no such export: the Export tab is unchanged.
+- **Suggested relations.** Relations that are not declared as foreign keys are found by fixed
+  rules, from three kinds of evidence: the joins of the statements the server has recorded (and
+  your SQL history and bookmarks), the names and types of the columns, and a bounded check of the
+  values. Each suggestion shows its confidence and the numbers behind it.
+  - On the Knowledge graph tab, high and medium confidence come ticked and low confidence does
+    not. "Use selected" saves them as internal relations and uses them in the export; a relation
+    that cannot be saved is written into that export only and marked as inferred.
+  - On a table's Relation view, the suggestions of that table appear below the form: save them as
+    internal relations, or create a foreign key one at a time after its statement is shown. A
+    foreign key is offered only when it can work, and never created without that click.
+  - The suggestions are kept per user and shown at once. Opening a database refreshes them in the
+    background when they are older than `SuggestRelationsInterval` (one day by default), on your
+    own connection. `KnowledgeGraphAutoRelations` (off by default) writes the high-confidence ones
+    into every export.
 
 ## 1.0.37 (2026-12-03)
 

@@ -868,6 +868,17 @@ export const configNode = group({
    * passes the login rules (AllowDeny, AllowRoot, AllowNoPassword) like a login. Off by default.
    */
   AgentApi: bool(false, { bma: true }),
+  /**
+   * Suggested relations (BetterMyAdmin-only, X66): how old the suggestions of a database may get,
+   * in seconds, before opening the database refreshes them in the background on the user's own
+   * connection. 0: never automatically (the "Check now" button still works). Default: one day.
+   */
+  SuggestRelationsInterval: int(86400, { min: 0, bma: true }),
+  /**
+   * Knowledge graph (X66): write the high-confidence suggested relations into every export
+   * without review (marked as inferred in the file). Off by default.
+   */
+  KnowledgeGraphAutoRelations: bool(false, { bma: true }),
 })
 
 // ---------------------------------------------------------------------------

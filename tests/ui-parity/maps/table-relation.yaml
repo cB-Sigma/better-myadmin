@@ -15,3 +15,7 @@ rules:
     reason: >-
       environment: the database lists show every database of the shared MySQL; suites running
       concurrently create and drop theirs between the two captures
+  - ours: { section: Suggested relations }
+    added: >-
+      the BetterMyAdmin-only panel below phpMyAdmin's form: relations of the table that are not
+      declared as foreign keys, to save as internal relations or make foreign keys (X66)

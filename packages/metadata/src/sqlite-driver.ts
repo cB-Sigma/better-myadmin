@@ -91,6 +91,15 @@ CREATE TABLE IF NOT EXISTS savedsearches (
   search_data TEXT NOT NULL,
   UNIQUE (server, username, db_name, search_name)
 );
+CREATE TABLE IF NOT EXISTS relation_suggestions (
+  server INTEGER NOT NULL,
+  username TEXT NOT NULL,
+  db_name TEXT NOT NULL,
+  computed_at INTEGER,
+  data TEXT,
+  rejected TEXT NOT NULL DEFAULT '[]',
+  PRIMARY KEY (server, username, db_name)
+);
 `
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -135,6 +144,54 @@ export class LocalMetadataStore {
   close(): void {
     this.#db?.close()
     this.#db = null
+  }
+
+  /**
+   * The suggested relations of a database as one user sees it (BetterMyAdmin-only, X66): a cache of
+   * what apps/server/src/database/relation-suggestions.ts computed, and the suggestions the user
+   * rejected. Not phpMyAdmin metadata: it never goes to the configuration storage.
+   */
+  suggestions(
+    server: number,
+    username: string,
+    db: string,
+  ): { computedAt: number | null; data: string | null; rejected: string[] } | null {
+    const r = this.db
+      .prepare(
+        'SELECT computed_at, data, rejected FROM relation_suggestions WHERE server = ? AND username = ? AND db_name = ?',
+      )
+      .get(server, username, db) as SqlRow | undefined
+    if (r === undefined) return null
+    let rejected: string[] = []
+    try {
+      const v: unknown = JSON.parse(s(r.rejected))
+      if (Array.isArray(v)) rejected = v.filter((x): x is string => typeof x === 'string')
+    } catch {
+      // an unreadable list is an empty one
+    }
+    return {
+      computedAt: r.computed_at === null || r.computed_at === undefined ? null : Number(r.computed_at),
+      data: r.data === null || r.data === undefined ? null : s(r.data),
+      rejected,
+    }
+  }
+
+  putSuggestions(server: number, username: string, db: string, computedAt: number, data: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO relation_suggestions (server, username, db_name, computed_at, data) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (server, username, db_name) DO UPDATE SET computed_at = excluded.computed_at, data = excluded.data`,
+      )
+      .run(server, username, db, computedAt, data)
+  }
+
+  putRejectedSuggestions(server: number, username: string, db: string, rejected: readonly string[]): void {
+    this.db
+      .prepare(
+        `INSERT INTO relation_suggestions (server, username, db_name, rejected) VALUES (?, ?, ?, ?)
+         ON CONFLICT (server, username, db_name) DO UPDATE SET rejected = excluded.rejected`,
+      )
+      .run(server, username, db, JSON.stringify(rejected))
   }
 }
 

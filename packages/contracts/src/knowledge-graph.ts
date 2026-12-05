@@ -14,6 +14,15 @@ export const KG_SEMANTIC_FORMATS = ['ossie'] as const
 export const KG_OSSIE_VERSIONS = ['0.1.1', '0.3.0.dev0'] as const
 export const KG_SERIALIZATIONS = ['turtle', 'ntriples', 'rdfxml', 'jsonld'] as const
 
+/** The two ends of a relation: the columns of the table and the columns they reference, pairwise. */
+export const RelationRef = z.object({
+  table: z.string().min(1),
+  columns: z.array(z.string().min(1)).min(1).max(16),
+  refTable: z.string().min(1),
+  refColumns: z.array(z.string().min(1)).min(1).max(16),
+})
+export type RelationRef = z.output<typeof RelationRef>
+
 export const KnowledgeGraphRequest = z.object({
   /** the tables to export; empty: every table (and every view with `includeViews`) */
   tables: z.array(z.string()).default([]),
@@ -32,6 +41,14 @@ export const KnowledgeGraphRequest = z.object({
   /** Ossie semantic model */
   ossieVersion: z.enum(KG_OSSIE_VERSIONS).default('0.1.1'),
   ossieSyntax: z.enum(['yaml', 'json']).default('yaml'),
+  /**
+   * Suggested relations chosen for this export (not declared as foreign keys, not saved as
+   * internal relations): written like the other relations and marked as inferred in the file.
+   */
+  inferred: z
+    .array(z.lazy(() => RelationRef))
+    .max(1000)
+    .default([]),
 })
 export type KnowledgeGraphRequest = z.output<typeof KnowledgeGraphRequest>
 
@@ -75,3 +92,80 @@ export interface KnowledgeGraphExportResponse {
   mimeType: string
   warnings: string[]
 }
+
+// ------------------------------------------------------------------ suggested relations
+
+/**
+ * A relation that is not declared as a foreign key, found by fixed rules from the joins of
+ * recorded statements, the names and types of the columns, and a bounded check of the values
+ * (packages/graph-export/src/infer; docs/features/05-database-level.md).
+ */
+export interface RelationSuggestion {
+  /** stable id: the child and parent columns */
+  id: string
+  table: string
+  columns: string[]
+  refTable: string
+  refColumns: string[]
+  confidence: 'high' | 'medium' | 'low'
+  /** another parent is as plausible for these columns: none is selected */
+  ambiguous: boolean
+  /** ticked by default: high or medium, and not ambiguous */
+  selected: boolean
+  /** the recorded statements that join on these columns: how many distinct ones, how often they ran */
+  join: { shapes: number; executions: number } | null
+  /** which naming rule matched (`customer_id` → `customers.id`), or null */
+  name: 'table_key' | 'id_table' | 'table' | 'same_key' | 'parent' | null
+  /** differences between the column types worth telling */
+  typeNotes: Array<'signedness' | 'length' | 'width'>
+  /** the value check: distinct non-NULL values looked at, how many exist in the parent; null: not checked */
+  data: { sampled: number; matched: number; limited: boolean } | null
+  /**
+   * Why a FOREIGN KEY cannot be offered, or null when it can: `engine` (a table's storage engine has
+   * no foreign keys), `partitioned`, `types` (the column types differ), `orphans` (values without a
+   * parent), `unchecked` (the values were not checked).
+   */
+  fkBlocked: 'engine' | 'partitioned' | 'types' | 'orphans' | 'unchecked' | null
+}
+
+/** Why some evidence is missing; the other evidence is still used. */
+export type SuggestionNotice = 'performance-schema-off' | 'performance-schema-denied' | 'checks-incomplete'
+
+/** GET …/databases/:db/relation-suggestions[?table=] and the answers of its actions */
+export interface RelationSuggestionsResponse {
+  db: string
+  /** when the suggestions were computed (ms since the epoch); null: never */
+  computedAt: number | null
+  /** the schema changed since, or the result is older than SuggestRelationsInterval */
+  stale: boolean
+  /** a refresh is running in the background: ask again in a moment */
+  refreshing: boolean
+  /** internal relations can be saved (the configuration storage has pma__relation) */
+  storage: boolean
+  /** KnowledgeGraphAutoRelations: high-confidence suggestions are applied to exports without review */
+  autoApply: boolean
+  /** recorded statements that were read */
+  statements: number
+  notices: SuggestionNotice[]
+  suggestions: RelationSuggestion[]
+}
+
+export const RelationSuggestionsSave = z.object({
+  relations: z.array(RelationRef).min(1).max(1000),
+})
+export type RelationSuggestionsSave = z.output<typeof RelationSuggestionsSave>
+
+/** POST …/relation-suggestions/save */
+export interface RelationSuggestionsSaveResponse extends RelationSuggestionsResponse {
+  /** written to pma__relation */
+  saved: number
+  /** not saved: relations of several columns (pma__relation holds one column), or no storage */
+  notSaved: RelationRef[]
+}
+
+export const RelationSuggestionsReject = z.object({
+  ids: z.array(z.string().min(1).max(4000)).min(1).max(1000),
+  /** false: take the rejection back */
+  rejected: z.boolean().default(true),
+})
+export type RelationSuggestionsReject = z.output<typeof RelationSuggestionsReject>

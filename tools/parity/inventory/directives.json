@@ -3,7 +3,7 @@
     "generated": "by `pnpm parity:inventory` from the phpMyAdmin reference checkout; do not edit",
     "referenceCommit": "9e2178b1bb1334762f6cc696c465c1d86a710c15",
     "source": "packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php)",
-    "count": 471
+    "count": 473
   },
   "items": [
     {
@@ -1895,6 +1895,14 @@
       "inPma": true
     },
     {
+      "key": "KnowledgeGraphAutoRelations",
+      "source": "schema",
+      "type": "boolean",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
       "key": "Lang",
       "source": "schema",
       "type": "string",
@@ -3565,6 +3573,14 @@
       "bma": false,
       "userPref": true,
       "inPma": true
+    },
+    {
+      "key": "SuggestRelationsInterval",
+      "source": "schema",
+      "type": "integer",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
     },
     {
       "key": "TableNavigationLinksMode",

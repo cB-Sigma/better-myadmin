@@ -10,6 +10,8 @@ export default {
   blowfish_secret: 'e2e-secret-e2e-secret-e2e-secret-0123',
   DataDir: join(tmpdir(), `bma-e2e-replica-${process.pid}`),
   ZeroConf: false,
+  // no background refresh of the suggested relations during the run: tests ask for it (X66)
+  SuggestRelationsInterval: 0,
   Servers: [
     {
       host: process.env.BMA_PARITY_REPLICA_HOST ?? process.env.BMA_TEST_HOST ?? '127.0.0.1',

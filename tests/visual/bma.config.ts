@@ -6,6 +6,8 @@ export default {
   blowfish_secret: 'visual-secret-visual-secret-visual-01',
   DataDir: join(tmpdir(), `bma-visual-${process.pid}`),
   ZeroConf: false,
+  // no background refresh of the suggested relations during the run: tests ask for it (X66)
+  SuggestRelationsInterval: 0,
   Servers: [
     {
       host: process.env.BMA_TEST_HOST ?? '127.0.0.1',

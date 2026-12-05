@@ -19,6 +19,7 @@ import { type FormEvent, useState } from 'react'
 import { type TableRef, api } from '../../../lib/api'
 import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys'
+import { SuggestedRelations } from '../../database/knowledge-graph/SuggestedRelations.tsx'
 import { ResultMessages, errorMessage } from '../common/ResultMessages'
 import { StructurePills } from '../common/StructurePills'
 
@@ -41,6 +42,14 @@ export function RelationPage({ scope }: { scope: TableRef }) {
       <StructurePills scope={scope} active="relation" />
       <ResultMessages messages={messages} />
       <RelationForm key={q.dataUpdatedAt} scope={scope} page={q.data} setMessages={setMessages} />
+      {/* BetterMyAdmin-only (X66): relations of this table that are not declared, below phpMyAdmin's form */}
+      <SuggestedRelations
+        server={scope.server}
+        db={scope.db}
+        table={scope.table}
+        relationPage={q.data}
+        onMessages={setMessages}
+      />
     </div>
   )
 }

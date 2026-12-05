@@ -88,6 +88,8 @@ Tabs, in order, with visibility rules:
 
 Secondary pill bar on Structure/Relation pages (`table/page_with_secondary_tabs.twig`): shown only if pmadb relation feature is on OR the engine supports foreign keys; pills "Table structure" (`/table/structure`) and "Relation view" (`/table/relation`), both `disableAjax`. Below the pills: flash messages then `<div id="structure_content">`.
 
+BetterMyAdmin-only (X66): below the Relation view's form, a "Suggested relations" panel lists the relations of the table that are not declared as foreign keys, to save as internal relations or to make a FOREIGN KEY one at a time through this page's own save ([Suggested relations](05-database-level.md#suggested-relations-bettermyadmin-only-x66)). The form above it is unchanged.
+
 ---
 
 ### Structure tab (`/table/structure`)

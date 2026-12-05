@@ -23,6 +23,8 @@ import {
   type KnowledgeGraphExportResponse,
   KnowledgeGraphRequest,
   MaintenanceRequest,
+  RelationSuggestionsReject,
+  RelationSuggestionsSave,
   ReplacePrefixRequest,
   RoutineExecuteRequest,
   RoutineSaveRequest,
@@ -74,6 +76,13 @@ import {
 } from '../database/knowledge-graph.ts'
 import { multiTableForm, multiTableKeys } from '../database/multi-table.ts'
 import { changeCollation, operationsPage, renameOrCopy, saveComment } from '../database/operations.ts'
+import {
+  suggestionsRefresh,
+  suggestionsReject,
+  suggestionsSave,
+  suggestionsState,
+  touchSuggestions,
+} from '../database/relation-suggestions.ts'
 import {
   executeForm,
   executeRoutine,
@@ -386,6 +395,39 @@ interface PendingGraph {
 }
 const pendingGraphs = new Map<string, PendingGraph>()
 const GRAPH_TTL_MS = 10 * 60 * 1000
+
+/**
+ * GET …/:db/relation-suggestions[?table=] — pma: none (the stored suggested relations, X66; an
+ * old result is refreshed in the background, the answer does not wait)
+ */
+databaseRoutes.get('/:db/relation-suggestions', async (c) =>
+  c.json(await withDb(c, (ctx) => suggestionsState(ctx, c.req.query('table')))),
+)
+
+/**
+ * GET …/:db/relation-suggestions/touch — pma: none (the page says a database was opened: an old
+ * result is refreshed in the background; reads the local store only and answers at once)
+ */
+databaseRoutes.get('/:db/relation-suggestions/touch', async (c) =>
+  c.json(await withDb(c, async (ctx) => ({ started: touchSuggestions(ctx) }), { select: false })),
+)
+
+/** POST …/:db/relation-suggestions/refresh — pma: none ("Check now": reads only) */
+databaseRoutes.post('/:db/relation-suggestions/refresh', async (c) =>
+  c.json(await withDb(c, (ctx) => suggestionsRefresh(ctx, c.req.query('table')))),
+)
+
+/** POST …/:db/relation-suggestions/reject — pma: none (the user's "not a relation" list, local store) */
+databaseRoutes.post('/:db/relation-suggestions/reject', async (c) => {
+  const req = parse(RelationSuggestionsReject, await body(c))
+  return c.json(await withDb(c, (ctx) => suggestionsReject(ctx, req.ids, req.rejected, c.req.query('table'))))
+})
+
+/** POST …/:db/relation-suggestions/save — pma: none (internal relations, as Table::updateInternalRelations) */
+databaseRoutes.post('/:db/relation-suggestions/save', async (c) => {
+  const req = parse(RelationSuggestionsSave, await body(c))
+  return c.json(await withDb(c, (ctx) => suggestionsSave(ctx, req.relations, c.req.query('table'))))
+})
 
 /** GET …/:db/knowledge-graph — pma: none (the tables and relations the export can write, X66) */
 databaseRoutes.get('/:db/knowledge-graph', async (c) => c.json(await withDb(c, knowledgeGraphPage)))

@@ -243,3 +243,60 @@ Good to know
   streamed, so large databases do not have to fit in memory.
 * It shows only the tables and columns your MySQL account has privileges on.
   When a user group hides the Designer, this tab is hidden too.
+
+.. _suggested-relations:
+
+Suggested relations
+-------------------
+
+Many databases relate tables without declaring a foreign key. BetterMyAdmin
+suggests those relations, so that a knowledge graph export, the diagram, the
+designer and the links in :guilabel:`Browse` can use them. It is a
+BetterMyAdmin addition. It works by fixed rules, so the same database always
+gives the same suggestions, and each suggestion says what it rests on:
+
+* **Recorded statements.** Two tables that are joined in real queries, on a
+  column that is a primary or unique key on one side, are probably related.
+  BetterMyAdmin reads the statements the server has recorded
+  (``performance_schema``) and your own SQL history and bookmarks.
+* **Names and types.** A column called ``customer_id`` with the type of
+  ``customers.id`` probably points there.
+* **Values.** Up to 5,000 values of the column are looked up in the other
+  table.
+
+A suggestion that statements join on and whose values match has **high**
+confidence. One that only the names and the values support, or that is joined
+on but has a few values without a match, has **medium** confidence. A single
+weak signal gives **low** confidence. High and medium suggestions come ticked;
+low ones are folded away and not ticked. When two tables fit a column equally
+well, neither is ticked.
+
+The suggestions are kept, so the pages show them at once with
+:guilabel:`Last checked` and a :guilabel:`Check now` button. When you open a
+database whose suggestions are older than
+:config:option:`$cfg['SuggestRelationsInterval']` (one day by default), they
+are refreshed in the background, on your own connection: you see only what
+your account can see, and nothing waits for the check.
+
+On the :guilabel:`Knowledge graph` tab, :guilabel:`Use selected` saves the
+ticked suggestions as internal relations (see :ref:`linked-tables`) and uses
+them in the export. A relation of several columns, or any relation when there
+is no configuration storage, is used for that export only, and the file marks
+it as inferred. :guilabel:`Not a relation` removes a suggestion for good.
+
+On a table's :guilabel:`Relation view`, the same list for that table appears
+below the form, with :guilabel:`Save as internal relation` and, per row,
+:guilabel:`Create foreign key`. That shows the ``ALTER TABLE`` statement first
+and runs it when you confirm. It is offered only when a foreign key can work:
+both tables use an engine with foreign keys, the column types are identical,
+and every value was checked and has a matching row. Otherwise the row says
+why. A foreign key is never created without that click.
+
+Good to know:
+
+* MariaDB records no statements unless ``performance_schema`` is switched on,
+  and an account may lack the privilege to read them
+  (``SELECT`` on ``performance_schema.events_statements_summary_by_digest``).
+  The page says so and uses the names and the values.
+* The server forgets recorded statements when it restarts.
+* The checks are bounded: one at a time, three seconds each at most.

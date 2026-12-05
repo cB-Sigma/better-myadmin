@@ -9,6 +9,8 @@ export default {
   // default discovery) is never written by the e2e run
   DataDir: join(tmpdir(), `bma-e2e-${process.pid}`),
   ZeroConf: false,
+  // no background refresh of the suggested relations during the run: tests ask for it (X66)
+  SuggestRelationsInterval: 0,
   Servers: [
     {
       host: process.env.BMA_TEST_HOST ?? '127.0.0.1',

@@ -1,4 +1,8 @@
-import type { KnowledgeGraphPageResponse, KnowledgeGraphPreviewResponse } from '@bettermyadmin/contracts'
+import type {
+  KnowledgeGraphPageResponse,
+  KnowledgeGraphPreviewResponse,
+  RelationRef,
+} from '@bettermyadmin/contracts'
 import { sprintf } from '@bettermyadmin/i18n'
 import {
   Button,
@@ -21,6 +25,7 @@ import { useState } from 'react'
 import { api, errorMessage } from '../../../lib/api'
 import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys'
+import { SuggestedRelations } from './SuggestedRelations.tsx'
 import {
   CYPHER_DIALECTS,
   FORMATS,
@@ -147,6 +152,8 @@ function ExportForm({ data, server }: { data: KnowledgeGraphPageResponse; server
   const [error, setError] = useState<{ text: string; sql?: string | undefined } | null>(null)
   const [preview, setPreview] = useState<KnowledgeGraphPreviewResponse | null>(null)
   const [warnings, setWarnings] = useState<string[]>([])
+  // suggested relations used for this export that are not saved as internal relations
+  const [inferred, setInferred] = useState<RelationRef[]>([])
   const show = visibleOptions(state)
   const chosen = chosenTables(state, data.tables)
   const set = (patch: Partial<FormState>) => {
@@ -166,7 +173,7 @@ function ExportForm({ data, server }: { data: KnowledgeGraphPageResponse; server
     setBusy(kind)
     setError(null)
     try {
-      const body = toRequest(state, data.tables)
+      const body = toRequest(state, data.tables, inferred)
       if (kind === 'preview') {
         const r = await api.knowledgeGraphPreview(ref, body)
         setPreview(r)
@@ -421,6 +428,17 @@ function ExportForm({ data, server }: { data: KnowledgeGraphPageResponse; server
           </ul>
         </PanelBody>
       </Panel>
+
+      <SuggestedRelations
+        server={server}
+        db={data.db}
+        tables={chosen}
+        inUse={inferred.length}
+        onUse={(relations) => {
+          setInferred(relations)
+          setPreview(null)
+        }}
+      />
 
       {error !== null && (
         <MessageBox type="error" text={error.text} {...(error.sql !== undefined ? { sql: error.sql } : {})} />

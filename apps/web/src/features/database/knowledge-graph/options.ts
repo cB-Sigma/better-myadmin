@@ -110,7 +110,12 @@ export function chosenTables(s: FormState, all: Array<{ name: string; view: bool
 }
 
 /** The request for a state. `all`: the tables and views the page lists (at least one is ticked). */
-export function toRequest(s: FormState, all: Array<{ name: string; view: boolean }>): KnowledgeGraphRequest {
+export function toRequest(
+  s: FormState,
+  all: Array<{ name: string; view: boolean }>,
+  /** suggested relations chosen for this export */
+  inferred: KnowledgeGraphRequest['inferred'] = [],
+): KnowledgeGraphRequest {
   const info = formatInfo(s.format)
   return {
     // [] asks for every table; a list names tables and views alike
@@ -126,5 +131,6 @@ export function toRequest(s: FormState, all: Array<{ name: string; view: boolean
     cypherDialect: s.cypherDialect,
     ossieVersion: s.ossieVersion,
     ossieSyntax: s.ossieSyntax,
+    inferred,
   }
 }

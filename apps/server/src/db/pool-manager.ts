@@ -5,6 +5,7 @@ import { quoteString } from '@bettermyadmin/sql-gen'
 import { createServerContext } from '@bettermyadmin/sql-lexer'
 import mysql, { type Pool, type PoolConnection, type PoolOptions } from 'mysql2/promise'
 import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
+import { abortBackground } from './background.ts'
 import { type BudgetedPool, ConnectionBudget, isIdle } from './budget.ts'
 import { Conn, type ServerInfo } from './connection.ts'
 import { ControlConnections } from './control.ts'
@@ -370,6 +371,8 @@ export class PoolManager {
   }
 
   async dropSession(sessionId: string, serverIndex?: number): Promise<void> {
+    // the session's background work (suggested relations) stops with its connections
+    abortBackground(sessionId, serverIndex)
     for (const [key, entry] of this.#pools) {
       if (!key.startsWith(`${sessionId}\u0000`)) continue
       if (serverIndex !== undefined && entry.serverIndex !== serverIndex) continue

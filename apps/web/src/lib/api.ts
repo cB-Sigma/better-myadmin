@@ -172,8 +172,11 @@ import type {
   RealRowCountResponse,
   RelationDropdownResponse,
   RelationPageResponse,
+  RelationRef,
   RelationSaveRequest,
   RelationSaveResponse,
+  RelationSuggestionsResponse,
+  RelationSuggestionsSaveResponse,
   RenameIndexRequest,
   RenameViewRequest,
   ReplicaControlRequest,
@@ -998,6 +1001,33 @@ export const api = {
     call<KnowledgeGraphExportResponse>('POST', `${dbPath(r)}/knowledge-graph/export`, body),
   /** The one-shot download URL of a prepared export (navigated to, so the browser saves it). */
   knowledgeGraphDownloadUrl: (r: DbRef, id: string) => `/api${dbPath(r)}/knowledge-graph/export/${id}`,
+  // Suggested relations: relations that are not declared as foreign keys (BetterMyAdmin-only, X66)
+  relationSuggestions: (r: DbRef, table?: string) =>
+    call<RelationSuggestionsResponse>(
+      'GET',
+      `${dbPath(r)}/relation-suggestions${queryString(table === undefined ? {} : { table })}`,
+    ),
+  /** A database was opened: an old result is refreshed in the background. */
+  relationSuggestionsTouch: (r: DbRef) =>
+    call<{ started: boolean }>('GET', `${dbPath(r)}/relation-suggestions/touch`),
+  relationSuggestionsRefresh: (r: DbRef, table?: string) =>
+    call<RelationSuggestionsResponse>(
+      'POST',
+      `${dbPath(r)}/relation-suggestions/refresh${queryString(table === undefined ? {} : { table })}`,
+      {},
+    ),
+  relationSuggestionsReject: (r: DbRef, ids: string[], table?: string) =>
+    call<RelationSuggestionsResponse>(
+      'POST',
+      `${dbPath(r)}/relation-suggestions/reject${queryString(table === undefined ? {} : { table })}`,
+      { ids },
+    ),
+  relationSuggestionsSave: (r: DbRef, relations: RelationRef[], table?: string) =>
+    call<RelationSuggestionsSaveResponse>(
+      'POST',
+      `${dbPath(r)}/relation-suggestions/save${queryString(table === undefined ? {} : { table })}`,
+      { relations },
+    ),
   // Designer and schema export (pma: /database/designer, /schema-export)
   designer: (r: DbRef, q: DesignerQuery) =>
     call<DesignerResponse>('GET', `${dbPath(r)}/designer${queryString(q)}`),
