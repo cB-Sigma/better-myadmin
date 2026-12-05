@@ -71,6 +71,7 @@ const PAGES = [
   `/s/1/db/${DB}/export`,
   `/s/1/db/${DB}/designer`,
   `/s/1/db/${DB}/diagram`,
+  `/s/1/db/${DB}/knowledge-graph`,
   `/s/1/db/${DB}/t/products/operations`,
   `/s/1/db/${DB}/t/products/triggers`,
 ]
@@ -223,6 +224,26 @@ test('designer: a scrolling canvas with button and pinch zoom', async ({ page })
     fire('touchend', 80)
   })
   expect(await pct()).toBeGreaterThan(start)
+})
+
+test('Knowledge graph: the form and a preview fit the phone screen', async ({ page }) => {
+  await open(page, `/s/1/db/${DB}/knowledge-graph`)
+  await expect(page.locator('#knowledge_graph_form')).toBeVisible()
+  await page.locator('#kg_format_cypher').check()
+  await page.locator('#kg_content_data').check()
+  // controls are large enough to touch and stay inside the screen
+  for (const id of ['#kg_dialect', '#kg_binary', '#kg_preview', '#kg_export']) {
+    const b = await box(page.locator(id))
+    expect(b.height, id).toBeGreaterThanOrEqual(40)
+    expect(b.x + b.width, id).toBeLessThanOrEqual(390)
+  }
+  await page.locator('#kg_preview').click()
+  const pre = page.getByTestId('kg-preview')
+  await expect(pre).toContainText('UNWIND [')
+  // a long line scrolls or wraps inside the preview, never the page
+  const pb = await box(pre)
+  expect(pb.x + pb.width).toBeLessThanOrEqual(390)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test('ER diagram: fitted to the phone screen, touch-ready canvas', async ({ page }) => {

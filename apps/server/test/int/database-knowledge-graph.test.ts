@@ -197,8 +197,8 @@ describe('schema only', () => {
     expect(shacl).toMatch(/rdf:first "it's"/)
     const r2rml = (await download(app, request({ format: 'r2rml' }))).bytes.toString('utf8')
     expect(r2rml).toContain(`rr:template "http://example.org/${DB}/product/sku={sku};rev={rev}"`)
-    expect(r2rml).toContain('rr:tableName "`audit log`"')
-    expect(r2rml).toContain('rr:column "`back``tick`"')
+    expect(r2rml).toContain('rr:tableName "\\"audit log\\""')
+    expect(r2rml).toContain('rr:column "\\"back`tick\\""')
     expect(r2rml).toMatch(
       /rr:parentTriplesMap <http:\/\/example\.org\/kg_it-mapping\/product> ;\n {4}rr:joinCondition _:m\d+ ,\n {8}_:m\d+ \./,
     )

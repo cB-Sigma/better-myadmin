@@ -217,9 +217,12 @@ export function* shaclTriples(schema: GSchema, o: RdfOptions): Generator<Triple[
 
 // ------------------------------------------------------------------ R2RML
 
-/** A column or table name as an R2RML processor passes it to MySQL. */
+/**
+ * A table or column name as R2RML wants it: an SQL identifier, delimited with double quotes when it
+ * is not a regular one. (Processors turn the delimiters into the backticks MySQL expects.)
+ */
 const sqlName = (name: string) =>
-  /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : `\`${name.replace(/`/g, '``')}\``
+  /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`
 /** In a template, `{`, `}` and `\` of a column name are escaped with a backslash. */
 const templateRef = (name: string) => `{${sqlName(name).replace(/[\\{}]/g, '\\$&')}}`
 

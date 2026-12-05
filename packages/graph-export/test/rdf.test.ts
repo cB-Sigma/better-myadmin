@@ -177,6 +177,49 @@ describe('knowledge graph export, RDF family [X66]', () => {
     expect(one(q, `${B}product_tag#ref-tag_id`, `${NS.rdfs}range`).value).toBe(`${B}tag`)
   })
 
+  it('R2RML: a TriplesMap per table that yields the same triples from the live database', async () => {
+    const q = await parse(await text({ format: 'r2rml' }), 'turtle')
+    const M = 'http://example.org/shop-mapping/'
+    const rr = (n: string) => `${NS.rr}${n}`
+    const obj = (s: string, p: string) => one(q, s, p)
+    expect(obj(`${M}product`, `${NS.rdf}type`).value).toBe(rr('TriplesMap'))
+    expect(obj(obj(`${M}product`, rr('logicalTable')).value, rr('tableName')).value).toBe('product')
+    const subject = obj(`${M}product`, rr('subjectMap')).value
+    // the row IRI of the data export, with the key columns as references
+    expect(obj(subject, rr('template')).value).toBe(`${B}product/sku={sku};rev={rev}`)
+    expect(obj(subject, rr('class')).value).toBe(`${B}product`)
+    // a name that is not a regular identifier is a delimited one, in references and templates alike
+    expect(obj(obj(`${M}audit%20log`, rr('logicalTable')).value, rr('tableName')).value).toBe('"audit log"')
+    const columns = find(q, null, rr('column')).map((x) => x.object.value)
+    expect(columns).toContain('"full name"')
+    expect(columns).toContain('"back`tick"')
+    expect(columns).toContain('"名前"')
+    // no primary key: a blank node from every column
+    const blank = obj(`${M}audit%20log`, rr('subjectMap')).value
+    expect(obj(blank, rr('termType')).value).toBe(rr('BlankNode'))
+    expect(obj(blank, rr('template')).value).toBe('{customer_id}_{note}_{at}')
+    // typed columns say their datatype; text columns leave it to the processor
+    const om = (col: string) => {
+      const pom = find(q, null, rr('predicate')).find((x) => x.object.value === col)?.subject.value as string
+      return obj(pom, rr('objectMap')).value
+    }
+    expect(obj(om(`${B}customer#balance`), rr('datatype')).value).toBe(`${NS.xsd}decimal`)
+    expect(obj(om(`${B}customer#active`), rr('datatype')).value).toBe(`${NS.xsd}boolean`)
+    expect(find(q, om(`${B}customer#email`), rr('datatype'))).toHaveLength(0)
+    // a composite reference: the parent map and a join condition per column pair
+    const ref = om(`${B}order_line#ref-sku;rev`)
+    expect(obj(ref, rr('parentTriplesMap')).value).toBe(`${M}product`)
+    const joins = find(q, ref, rr('joinCondition')).map((j) => [
+      obj(j.object.value, rr('child')).value,
+      obj(j.object.value, rr('parent')).value,
+    ])
+    expect(joins.sort()).toEqual([
+      ['rev', 'rev'],
+      ['sku', 'sku'],
+    ])
+    expect(find(q, null, rr('parentTriplesMap'))).toHaveLength(SCHEMA.relations.length)
+  })
+
   it('the base IRI must be absolute and end with a slash', async () => {
     expect(baseIriProblem('http://example.org/db/')).toBeNull()
     expect(baseIriProblem('urn:x:')).toMatch(/slash/)
