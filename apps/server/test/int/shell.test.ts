@@ -132,6 +132,7 @@ describe('GET /api/servers/:s — server tabs (Menu::getServerTabs)', () => {
     // the BetterMyAdmin-only Diagram (X63) has no user-group key: it follows the Designer
     expect(keys(db)).not.toContain('designer')
     expect(keys(db)).not.toContain('diagram')
+    expect(keys(db)).not.toContain('knowledge_graph')
     expect(keys(await t.req('GET', `/api/servers/1/databases/${DB}/tables/t1/capabilities`))).not.toContain(
       'browse',
     )
@@ -171,6 +172,7 @@ describe('GET /api/servers/:s/databases/:db — database tabs (Menu::getDbTabs)'
       'tracking',
       'designer',
       'diagram',
+      'knowledge_graph',
       'central_columns',
     ])
     expect(r.json).toMatchObject({ db: DB, isSystemSchema: false, numTables: 4, comment: '' })
@@ -204,6 +206,7 @@ describe('GET /api/servers/:s/databases/:db — database tabs (Menu::getDbTabs)'
       'routines',
       'designer',
       'diagram',
+      'knowledge_graph',
     ])
   })
 

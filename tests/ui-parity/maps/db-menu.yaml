@@ -2,3 +2,5 @@
 rules:
   - ours: { label: Diagram }
     added: the BetterMyAdmin-only, read-only ER diagram tab after Designer (X63)
+  - ours: { label: Knowledge graph }
+    added: the BetterMyAdmin-only knowledge graph export tab after Diagram (X66)

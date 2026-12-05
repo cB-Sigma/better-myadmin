@@ -140,6 +140,8 @@ export const pmaIcons = {
   b_relations: Network,
   /** BetterMyAdmin-only: the Diagram tab (X63) */
   erDiagram: Workflow,
+  /** BetterMyAdmin-only: the Knowledge graph tab (X66) */
+  knowledgeGraph: Waypoints,
   centralColumns: LayoutList,
   b_browse: Table,
   b_insrow: Plus,

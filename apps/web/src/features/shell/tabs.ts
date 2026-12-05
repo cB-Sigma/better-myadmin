@@ -67,6 +67,13 @@ export const DB_TABS: Record<DbTabKey, TabDef> = {
   designer: { text: 'Designer', icon: 'b_relations', path: 'designer' },
   // BetterMyAdmin-only: the automatic read-only ER diagram (X63)
   diagram: { text: 'Diagram', icon: 'erDiagram', path: 'diagram', bmaOnly: 'X63' },
+  // BetterMyAdmin-only: the database as an ontology or a knowledge graph (X66)
+  knowledge_graph: {
+    text: 'Knowledge graph',
+    icon: 'knowledgeGraph',
+    path: 'knowledge-graph',
+    bmaOnly: 'X66',
+  },
   central_columns: { text: 'Central columns', icon: 'centralColumns', path: 'central-columns' },
 }
 

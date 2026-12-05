@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import {
   AddPrefixRequest,
   BulkFkRequest,
@@ -19,6 +20,8 @@ import {
   DesignerSettingRequest,
   DesignerTableQuery,
   EventSaveRequest,
+  type KnowledgeGraphExportResponse,
+  KnowledgeGraphRequest,
   MaintenanceRequest,
   ReplacePrefixRequest,
   RoutineExecuteRequest,
@@ -27,6 +30,7 @@ import {
   TriggerSaveRequest,
 } from '@bettermyadmin/contracts'
 import { type Context, Hono } from 'hono'
+import { stream } from 'hono/streaming'
 import {
   addPrefix,
   copyForm,
@@ -62,6 +66,12 @@ import {
 } from '../database/designer.ts'
 import { erDiagram } from '../database/er-diagram.ts'
 import { eventData, eventsList, exportEvent, saveEvent } from '../database/events.ts'
+import {
+  graphFile,
+  knowledgeGraphPage,
+  knowledgeGraphPreview,
+  prepareGraph,
+} from '../database/knowledge-graph.ts'
 import { multiTableForm, multiTableKeys } from '../database/multi-table.ts'
 import { changeCollation, operationsPage, renameOrCopy, saveComment } from '../database/operations.ts'
 import {
@@ -77,6 +87,7 @@ import { search, searchForm } from '../database/search.ts'
 import { realRowCountAction, structurePage } from '../database/structure.ts'
 import { trackingAction, trackingPage } from '../database/tracking.ts'
 import { exportTrigger, saveTrigger, triggerData, triggersList } from '../database/triggers.ts'
+import { NotFoundError } from '../http/errors.ts'
 import { recordHistory, shownSql } from '../metadata/hooks.ts'
 import { maintenance } from '../table/maintenance.ts'
 import type { ServerEnv } from './server.ts'
@@ -363,6 +374,78 @@ databaseRoutes.post('/:db/tracking', async (c) => {
 
 /** GET …/:db/er-diagram — pma: none (the read-only ER diagram, X63) */
 databaseRoutes.get('/:db/er-diagram', async (c) => c.json(await withDb(c, erDiagram)))
+
+// ---------------------------------------------------------------- Knowledge graph (BetterMyAdmin-only, X66)
+
+interface PendingGraph {
+  sessionId: string
+  serverIndex: number
+  db: string
+  request: KnowledgeGraphRequest
+  created: number
+}
+const pendingGraphs = new Map<string, PendingGraph>()
+const GRAPH_TTL_MS = 10 * 60 * 1000
+
+/** GET …/:db/knowledge-graph — pma: none (the tables and relations the export can write, X66) */
+databaseRoutes.get('/:db/knowledge-graph', async (c) => c.json(await withDb(c, knowledgeGraphPage)))
+
+/** POST …/:db/knowledge-graph/preview — pma: none (the start of the file; reads only) */
+databaseRoutes.post('/:db/knowledge-graph/preview', async (c) => {
+  const req = parse(KnowledgeGraphRequest, await body(c))
+  return c.json(await withDb(c, (ctx) => knowledgeGraphPreview(ctx, req)))
+})
+
+/** POST …/:db/knowledge-graph/export — pma: none (checks the request; answers a one-shot download id) */
+databaseRoutes.post('/:db/knowledge-graph/export', async (c) => {
+  const req = parse(KnowledgeGraphRequest, await body(c))
+  const p = await withDb(c, (ctx) => prepareGraph(ctx, req))
+  const now = Date.now()
+  for (const [k, v] of pendingGraphs) if (now - v.created > GRAPH_TTL_MS) pendingGraphs.delete(k)
+  const id = randomBytes(16).toString('hex')
+  pendingGraphs.set(id, {
+    sessionId: c.get('session').id,
+    serverIndex: c.get('serverIndex'),
+    db: c.req.param('db') ?? '',
+    request: req,
+    created: now,
+  })
+  return c.json({
+    id,
+    fileName: p.fileName,
+    mimeType: p.plan.mimeType,
+    warnings: p.plan.warnings,
+  } satisfies KnowledgeGraphExportResponse)
+})
+
+/** GET …/:db/knowledge-graph/export/:id — pma: none (streams the file; reads only) */
+databaseRoutes.get('/:db/knowledge-graph/export/:id{[0-9a-f]{32}}', async (c) => {
+  const id = c.req.param('id') ?? ''
+  const job = pendingGraphs.get(id)
+  if (
+    job === undefined ||
+    job.sessionId !== c.get('session').id ||
+    job.serverIndex !== c.get('serverIndex') ||
+    job.db !== c.req.param('db')
+  ) {
+    // i18n-new: API error (phpMyAdmin has no JSON API)
+    throw new NotFoundError(c.get('tr').gettext('Not found.'))
+  }
+  pendingGraphs.delete(id)
+  // the request is checked again before the first byte: an error is still a JSON answer
+  const p = await withDb(c, (ctx) => prepareGraph(ctx, job.request))
+  c.header('Content-Type', p.plan.zip ? p.plan.mimeType : `${p.plan.mimeType}; charset=utf-8`)
+  c.header(
+    'Content-Disposition',
+    `attachment; filename="${p.fileName.replace(/[^\x20-\x7e]|"/g, '_')}"; filename*=UTF-8''${encodeURIComponent(p.fileName)}`,
+  )
+  c.header('Cache-Control', 'no-store')
+  return stream(c, async (out) => {
+    await withDb(c, async (ctx) => {
+      for await (const chunk of graphFile(ctx, p)) await out.write(chunk)
+    })
+  })
+})
 
 // ---------------------------------------------------------------- Designer
 

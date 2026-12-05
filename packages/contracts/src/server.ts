@@ -39,6 +39,8 @@ export const DbTabKey = z.enum([
   'central_columns',
   /** BetterMyAdmin-only: the automatic ER diagram (X63), not a phpMyAdmin menu key */
   'diagram',
+  /** BetterMyAdmin-only: the knowledge graph export (X66), not a phpMyAdmin menu key */
+  'knowledge_graph',
 ])
 export type DbTabKey = z.infer<typeof DbTabKey>
 

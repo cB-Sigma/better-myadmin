@@ -175,14 +175,18 @@ export async function databaseScope(ctx: ShellCtx, db: string): Promise<Database
   if (!system) tabs.push({ key: 'designer' })
   // BetterMyAdmin-only (X63): the read-only ER diagram, next to the Designer and hidden with it
   if (!system) tabs.push({ key: 'diagram' })
+  // BetterMyAdmin-only (X66): the knowledge graph export, with the diagram
+  if (!system) tabs.push({ key: 'knowledge_graph' })
   if (!system && st.features.centralColumns) tabs.push({ key: 'central_columns' })
   const keep = await allowed<DbTabKey>(
     ctx,
     'db',
     tabs.map((t) => t.key),
   )
-  // user groups (pma__usergroups) know phpMyAdmin's tabs only: the diagram follows the Designer
-  const visible = (k: DbTabKey) => keep.includes(k) && (k !== 'diagram' || keep.includes('designer'))
+  // user groups (pma__usergroups) know phpMyAdmin's tabs only: the diagram and the knowledge graph
+  // export follow the Designer
+  const visible = (k: DbTabKey) =>
+    keep.includes(k) && ((k !== 'diagram' && k !== 'knowledge_graph') || keep.includes('designer'))
   return { db, comment, isSystemSchema: system, numTables, tabs: tabs.filter((t) => visible(t.key)) }
 }
 

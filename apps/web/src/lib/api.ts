@@ -109,6 +109,10 @@ import type {
   IndexFormResponse,
   InsertFormResponse,
   KillProcessResponse,
+  KnowledgeGraphExportResponse,
+  KnowledgeGraphPageResponse,
+  KnowledgeGraphPreviewResponse,
+  KnowledgeGraphRequest,
   LintRequest,
   LintResponse,
   LoginRequest,
@@ -986,6 +990,14 @@ export const api = {
     call<string[]>('GET', `${dbPath(r)}/central-columns/populate?table=${encodeURIComponent(table)}`),
   // Diagram: the read-only ER diagram (BetterMyAdmin-only, X63)
   erDiagram: (r: DbRef) => call<ErDiagramResponse>('GET', `${dbPath(r)}/er-diagram`),
+  // Knowledge graph: the database as an ontology or a knowledge graph (BetterMyAdmin-only, X66)
+  knowledgeGraph: (r: DbRef) => call<KnowledgeGraphPageResponse>('GET', `${dbPath(r)}/knowledge-graph`),
+  knowledgeGraphPreview: (r: DbRef, body: KnowledgeGraphRequest) =>
+    call<KnowledgeGraphPreviewResponse>('POST', `${dbPath(r)}/knowledge-graph/preview`, body),
+  knowledgeGraphExport: (r: DbRef, body: KnowledgeGraphRequest) =>
+    call<KnowledgeGraphExportResponse>('POST', `${dbPath(r)}/knowledge-graph/export`, body),
+  /** The one-shot download URL of a prepared export (navigated to, so the browser saves it). */
+  knowledgeGraphDownloadUrl: (r: DbRef, id: string) => `/api${dbPath(r)}/knowledge-graph/export/${id}`,
   // Designer and schema export (pma: /database/designer, /schema-export)
   designer: (r: DbRef, q: DesignerQuery) =>
     call<DesignerResponse>('GET', `${dbPath(r)}/designer${queryString(q)}`),

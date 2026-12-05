@@ -120,6 +120,8 @@ function labels() {
     fk: t('FK'),
     // i18n-new: ER diagram (X63) column marker: unique key
     uq: t('UQ'),
+    // i18n-new: the BetterMyAdmin-only Knowledge graph tab (X66), linked from the diagram
+    knowledgeGraph: t('Knowledge graph'),
   }
 }
 
@@ -471,6 +473,17 @@ function Diagram({
         </div>
         <Button aria-pressed={listView} onClick={onListView}>
           {L.listView}
+        </Button>
+        <Button
+          data-testid="er-knowledge-graph"
+          onClick={() =>
+            void navigate({
+              to: '/s/$server/db/$db/knowledge-graph',
+              params: { server, db: data.db },
+            })
+          }
+        >
+          {L.knowledgeGraph}
         </Button>
       </div>
       {listView ? (

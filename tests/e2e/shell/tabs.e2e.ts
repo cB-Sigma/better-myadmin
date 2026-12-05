@@ -51,10 +51,11 @@ test.describe('tab visibility', () => {
     expect(dbTabs).not.toContain('events')
     expect(dbTabs).not.toContain('triggers')
     expect(dbTabs).toContain('operation')
-    // the BetterMyAdmin-only Diagram (X63) follows the Designer
-    expect(dbTabs.slice(dbTabs.indexOf('designer'), dbTabs.indexOf('designer') + 2)).toEqual([
+    // the BetterMyAdmin-only Diagram (X63) and Knowledge graph (X66) follow the Designer
+    expect(dbTabs.slice(dbTabs.indexOf('designer'), dbTabs.indexOf('designer') + 3)).toEqual([
       'designer',
       'diagram',
+      'knowledge_graph',
     ])
 
     await page.goto(`/s/1/db/${E2E.db}/t/v`)

@@ -16,6 +16,7 @@
     "@bettermyadmin/config": "workspace:*",
     "@bettermyadmin/contracts": "workspace:*",
     "@bettermyadmin/export": "workspace:*",
+    "@bettermyadmin/graph-export": "workspace:*",
     "@bettermyadmin/i18n": "workspace:*",
     "@bettermyadmin/import": "workspace:*",
     "@bettermyadmin/kbs": "workspace:*",
