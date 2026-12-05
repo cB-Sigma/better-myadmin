@@ -41,6 +41,9 @@ export function baseIriProblem(base: string): string | null {
 export const tableIri = (o: RdfOptions, table: string) => `${o.baseIri}${pct(table)}`
 export const columnIri = (o: RdfOptions, table: string, column: string) =>
   `${o.baseIri}${pct(table)}#${pct(column)}`
+/** the rdfs:comment of the property of an inferred relation */
+export const INFERRED_NOTE = 'Inferred relation: not declared as a foreign key in the database.'
+
 export const refIri = (o: RdfOptions, rel: GRelation) =>
   `${o.baseIri}${pct(rel.table)}#ref-${rel.columns.map(pct).join(';')}`
 /** shapes and triples maps live next to the data, outside its namespace */
@@ -144,6 +147,7 @@ export function* vocabularyTriples(schema: GSchema, o: RdfOptions, vocab: Vocabu
       { s: prop, p: `${NS.rdfs}domain`, o: iri(tableIri(o, rel.table)) },
       { s: prop, p: `${NS.rdfs}range`, o: iri(tableIri(o, rel.refTable)) },
     )
+    if (rel.kind === 'inferred') t.push({ s: prop, p: `${NS.rdfs}comment`, o: label(INFERRED_NOTE) })
     yield t
   }
 }

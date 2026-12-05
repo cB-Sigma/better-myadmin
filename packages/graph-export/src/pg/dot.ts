@@ -17,7 +17,7 @@ export function schemaDot(schema: GSchema): string {
   }
   for (const r of schema.relations) {
     if (!names.has(r.table) || !names.has(r.refTable)) continue
-    out += `  "${esc(r.table)}" -> "${esc(r.refTable)}" [label="${esc(r.columns.join(', '))}"${r.kind === 'internal' ? ', style=dashed' : ''}];\n`
+    out += `  "${esc(r.table)}" -> "${esc(r.refTable)}" [label="${esc(r.columns.join(', '))}"${r.kind === 'internal' ? ', style=dashed' : r.kind === 'inferred' ? ', style=dotted' : ''}];\n`
   }
   return `${out}}\n`
 }

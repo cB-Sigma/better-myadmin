@@ -184,7 +184,16 @@ export function dataPlan(schema: GSchema, opts: TypeOptions & { junctionAsEdges:
       skipped.push({ rel, reason })
       continue
     }
-    edges.push({ rel, edge: { type: rel.name, from: child.node, to: parent.node, properties: [] } })
+    edges.push({
+      rel,
+      edge: {
+        type: rel.name,
+        from: child.node,
+        to: parent.node,
+        // the edges of an inferred relation say so
+        properties: rel.kind === 'inferred' ? [{ name: 'inferred', type: 'boolean' }] : [],
+      },
+    })
   }
   return {
     model: {

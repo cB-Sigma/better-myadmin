@@ -34,8 +34,12 @@ export interface GTable {
 }
 
 export interface GRelation {
-  /** `fk`: a FOREIGN KEY constraint; `internal`: a relation of the configuration storage */
-  kind: 'fk' | 'internal'
+  /**
+   * `fk`: a FOREIGN KEY constraint; `internal`: a relation of the configuration storage;
+   * `inferred`: a suggested relation the user chose for this export (src/infer), which the files
+   * mark as inferred
+   */
+  kind: 'fk' | 'internal' | 'inferred'
   /** the constraint name; `<table>_<column>` for an internal relation */
   name: string
   table: string

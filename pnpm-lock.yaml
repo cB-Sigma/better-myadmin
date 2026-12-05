@@ -283,6 +283,10 @@ importers:
         version: 0.6.3
 
   packages/graph-export:
+    dependencies:
+      '@bettermyadmin/sql-lexer':
+        specifier: workspace:*
+        version: link:../sql-lexer
     devDependencies:
       '@rdfjs/types':
         specifier: ^2.0.1

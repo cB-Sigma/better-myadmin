@@ -54,6 +54,9 @@ export { GexfSink, GraphMlSink } from './pg/xml.ts'
 export { ZipStream } from './zip.ts'
 export * from './semantic/ossie.ts'
 export { type YamlValue, toYaml, yamlString } from './semantic/yaml.ts'
+export * from './infer/extract.ts'
+export * from './infer/names.ts'
+export * from './infer/infer.ts'
 
 /**
  * Knowledge graph export: a database as an ontology or a knowledge graph, in the RDF family (an
@@ -338,7 +341,14 @@ export async function* generate(schema: GSchema, o: ExportOptions, source: RowSo
     const child = byName.get(rel.table) as DataTable
     const parent = byName.get(rel.refTable) as DataTable
     for await (const r of source.refs(rel))
-      yield* out(sink.edge(edge, end(child, r.child), end(parent, r.parent), []))
+      yield* out(
+        sink.edge(
+          edge,
+          end(child, r.child),
+          end(parent, r.parent),
+          edge.properties.length > 0 ? [{ type: 'boolean', text: 'true' }] : [],
+        ),
+      )
   }
   for (const j of plan.junctions) {
     const a = byName.get(j.a.refTable) as DataTable

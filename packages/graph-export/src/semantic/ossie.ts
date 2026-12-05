@@ -6,6 +6,7 @@ import {
   columnKind,
   isUniqueTarget,
 } from '../model.ts'
+import { INFERRED_NOTE } from '../rdf/mapping.ts'
 import { type YamlValue, toYaml } from './yaml.ts'
 
 /**
@@ -190,6 +191,8 @@ export function ossieDocument(schema: GSchema, o: OssieOptions): Doc {
       [child.primaryKey, ...child.uniqueKeys].some((k) => k.length > 0 && sameSet(k, rel.columns))
     )
       r.cardinality = 'OneToOne'
+    // the specification's free-text context of a relationship says that this one is not declared
+    if (rel.kind === 'inferred') r.ai_context = INFERRED_NOTE
     relationships.push(r)
   }
 
