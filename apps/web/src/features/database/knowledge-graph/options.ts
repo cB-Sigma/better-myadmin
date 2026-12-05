@@ -8,7 +8,7 @@ export type KgFormat = KnowledgeGraphRequest['format']
 
 export interface FormatInfo {
   format: KgFormat
-  family: 'rdf' | 'graph'
+  family: 'rdf' | 'graph' | 'semantic'
   /** shown in the format list (a proper name: not translated) */
   name: string
   /** writes the rows too when asked (the others describe the schema only) */
@@ -27,6 +27,7 @@ export const FORMATS: FormatInfo[] = [
   { format: 'jgf', family: 'graph', name: 'JSON Graph Format', data: true },
   { format: 'cytoscape', family: 'graph', name: 'Cytoscape.js JSON', data: true },
   { format: 'dot', family: 'graph', name: 'Graphviz DOT', data: false },
+  { format: 'ossie', family: 'semantic', name: 'Apache Ossie semantic model (OSI)', data: false },
 ]
 
 export const formatInfo = (f: KgFormat): FormatInfo => FORMATS.find((x) => x.format === f) as FormatInfo
@@ -44,6 +45,17 @@ export const CYPHER_DIALECTS: Array<[KnowledgeGraphRequest['cypherDialect'], str
   ['opencypher', 'openCypher'],
 ]
 
+/** The released specification and the draft in development (apache/ossie, 5 December 2026). */
+export const OSSIE_VERSIONS: Array<[KnowledgeGraphRequest['ossieVersion'], string]> = [
+  ['0.1.1', '0.1.1'],
+  ['0.3.0.dev0', '0.3.0.dev0'],
+]
+
+export const OSSIE_SYNTAXES: Array<[KnowledgeGraphRequest['ossieSyntax'], string]> = [
+  ['yaml', 'YAML (.yaml)'],
+  ['json', 'JSON (.json)'],
+]
+
 export interface FormState {
   format: KgFormat
   content: 'schema' | 'data'
@@ -53,6 +65,8 @@ export interface FormState {
   binaryAs: 'hex' | 'base64'
   junctionAsEdges: boolean
   cypherDialect: KnowledgeGraphRequest['cypherDialect']
+  ossieVersion: KnowledgeGraphRequest['ossieVersion']
+  ossieSyntax: KnowledgeGraphRequest['ossieSyntax']
   /** null: every table (no view); else the chosen tables and views */
   tables: string[] | null
 }
@@ -66,6 +80,8 @@ export const INITIAL: FormState = {
   binaryAs: 'hex',
   junctionAsEdges: true,
   cypherDialect: 'neo4j',
+  ossieVersion: '0.1.1',
+  ossieSyntax: 'yaml',
   tables: null,
 }
 
@@ -78,10 +94,13 @@ export function visibleOptions(s: FormState) {
     serialization: info.family === 'rdf',
     baseIri: info.family === 'rdf',
     // the two change datatypes: in the vocabulary, the shapes and the mapping as well as in the rows
-    tinyintAsBoolean: info.family === 'rdf' || data,
+    // (and the data type of a field in the Ossie draft; 0.1.1 has no data types)
+    tinyintAsBoolean:
+      info.family === 'rdf' || data || (s.format === 'ossie' && s.ossieVersion === '0.3.0.dev0'),
     binaryAs: info.family === 'rdf' || data,
     junctionAsEdges: info.family === 'graph' && data,
     cypherDialect: s.format === 'cypher',
+    ossie: s.format === 'ossie',
   }
 }
 
@@ -105,5 +124,7 @@ export function toRequest(s: FormState, all: Array<{ name: string; view: boolean
     binaryAs: s.binaryAs,
     junctionAsEdges: s.junctionAsEdges,
     cypherDialect: s.cypherDialect,
+    ossieVersion: s.ossieVersion,
+    ossieSyntax: s.ossieSyntax,
   }
 }

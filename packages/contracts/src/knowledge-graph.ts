@@ -3,18 +3,22 @@ import { z } from 'zod'
 /**
  * Database → Knowledge graph (BetterMyAdmin-only, parity exception X66;
  * docs/features/05-database-level.md): the database as an ontology or a knowledge graph, in the
- * RDF family (OWL, RDFS, SHACL, R2RML) or as a property graph (Cypher, GraphML, GEXF, CSV, JSON,
- * DOT). The generators are in packages/graph-export.
+ * RDF family (OWL, RDFS, SHACL, R2RML), as a property graph (Cypher, GraphML, GEXF, CSV, JSON,
+ * DOT) or as an Apache Ossie semantic model (formerly OSI). The generators are in
+ * packages/graph-export.
  */
 export const KG_RDF_FORMATS = ['owl', 'rdfs', 'shacl', 'r2rml'] as const
 export const KG_GRAPH_FORMATS = ['cypher', 'graphml', 'gexf', 'csv', 'jgf', 'cytoscape', 'dot'] as const
+export const KG_SEMANTIC_FORMATS = ['ossie'] as const
+/** Apache Ossie core specification: the released version and the draft in development */
+export const KG_OSSIE_VERSIONS = ['0.1.1', '0.3.0.dev0'] as const
 export const KG_SERIALIZATIONS = ['turtle', 'ntriples', 'rdfxml', 'jsonld'] as const
 
 export const KnowledgeGraphRequest = z.object({
   /** the tables to export; empty: every table (and every view with `includeViews`) */
   tables: z.array(z.string()).default([]),
   includeViews: z.boolean().default(false),
-  format: z.enum([...KG_RDF_FORMATS, ...KG_GRAPH_FORMATS]).default('owl'),
+  format: z.enum([...KG_RDF_FORMATS, ...KG_GRAPH_FORMATS, ...KG_SEMANTIC_FORMATS]).default('owl'),
   /** `schema`: the ontology / the graph of the schema; `data`: the rows too */
   content: z.enum(['schema', 'data']).default('schema'),
   /** RDF family */
@@ -25,6 +29,9 @@ export const KnowledgeGraphRequest = z.object({
   /** property graphs */
   junctionAsEdges: z.boolean().default(true),
   cypherDialect: z.enum(['neo4j', 'memgraph', 'opencypher']).default('neo4j'),
+  /** Ossie semantic model */
+  ossieVersion: z.enum(KG_OSSIE_VERSIONS).default('0.1.1'),
+  ossieSyntax: z.enum(['yaml', 'json']).default('yaml'),
 })
 export type KnowledgeGraphRequest = z.output<typeof KnowledgeGraphRequest>
 

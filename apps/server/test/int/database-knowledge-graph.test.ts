@@ -204,6 +204,58 @@ describe('schema only', () => {
     )
   })
 
+  it('the Apache Ossie semantic model (OSI) is what the generators write from the same schema', async () => {
+    for (const ossieVersion of ['0.1.1', '0.3.0.dev0'] as const) {
+      for (const ossieSyntax of ['yaml', 'json'] as const) {
+        const o = { format: 'ossie', ossieVersion, ossieSyntax } as const
+        const d = await download(app, request(o))
+        expect(d.status).toBe(200)
+        expect(d.json).toMatchObject({
+          fileName: `${DB}.ossie.${ossieSyntax}`,
+          mimeType: ossieSyntax === 'json' ? 'application/json' : 'application/yaml',
+          warnings: [],
+        })
+        expect(d.bytes.toString('utf8'), `${ossieVersion} ${ossieSyntax}`).toBe((await expected(o)).get(''))
+      }
+    }
+    // keys, comments and references as the server reports them
+    const doc = JSON.parse(
+      (
+        await download(app, request({ format: 'ossie', ossieVersion: '0.3.0.dev0', ossieSyntax: 'json' }))
+      ).bytes.toString('utf8'),
+    )
+    expect(doc.version).toBe('0.3.0.dev0')
+    const customer = doc.datasets.find((x: Any) => x.name === 'customer')
+    expect(customer).toMatchObject({
+      source: `${DB}.customer`,
+      primary_key: ['id'],
+      unique_keys: [['email']],
+      description: 'People who buy',
+    })
+    expect(customer.fields.find((f: Any) => f.name === 'email')).toEqual({
+      name: 'email',
+      expression: { sql: 'email' },
+      description: 'Login name',
+      datatype: 'String',
+    })
+    expect(doc.relationships.find((r: Any) => r.name === 'fk_line_product')).toEqual({
+      name: 'fk_line_product',
+      from: 'order_line',
+      to: 'product',
+      from_columns: ['sku', 'rev'],
+      to_columns: ['sku', 'rev'],
+    })
+    expect(doc.metrics).toBeUndefined()
+    // the preview is the whole file
+    const p = (await app.req('POST', `${base}/preview`, request({ format: 'ossie', content: 'data' })))
+      .json as Any
+    expect(p).toMatchObject({ fileName: `${DB}.ossie.yaml`, truncated: false, warnings: [] })
+    expect(p.text).toMatch(/^# Apache Ossie semantic model 0\.1\.1 of the database kg_it\.\n/)
+    expect((await app.req('POST', `${base}/preview`, { format: 'ossie', ossieVersion: '9' })).status).toBe(
+      400,
+    )
+  })
+
   it('the schema as a graph names the column types the server reports', async () => {
     const jgf = JSON.parse(
       (await download(app, request({ format: 'jgf', content: 'schema' }))).bytes.toString('utf8'),

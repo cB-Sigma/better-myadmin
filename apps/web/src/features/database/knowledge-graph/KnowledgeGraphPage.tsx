@@ -26,6 +26,8 @@ import {
   FORMATS,
   type FormState,
   INITIAL,
+  OSSIE_SYNTAXES,
+  OSSIE_VERSIONS,
   SERIALIZATIONS,
   chosenTables,
   toRequest,
@@ -74,6 +76,20 @@ function labels() {
     rdf: t('RDF and ontologies'),
     // i18n-new: Knowledge graph (X66) format group
     graph: t('Property graphs'),
+    // i18n-new: Knowledge graph (X66) format group
+    semantic: t('Semantic models'),
+    // i18n-new: Knowledge graph (X66) option of the Ossie semantic model
+    ossieVersion: t('Specification version'),
+    // i18n-new: Knowledge graph (X66) Ossie version choice: the published version
+    ossieReleased: t('%s (released)'),
+    // i18n-new: Knowledge graph (X66) Ossie version choice: the version still being written
+    ossieDraft: t('%s (draft, may change)'),
+    // i18n-new: Knowledge graph (X66) option of the Ossie semantic model
+    ossieSyntax: t('File format'),
+    // i18n-new: Knowledge graph (X66) note under the Ossie semantic model
+    ossieNote: t(
+      'Tables become datasets, columns fields, and foreign keys relationships. A database holds no metrics, so the file has none: add them yourself.',
+    ),
     // i18n-new: Knowledge graph (X66) option
     content: t('Content'),
     // i18n-new: Knowledge graph (X66) content choice
@@ -185,11 +201,11 @@ function ExportForm({ data, server }: { data: KnowledgeGraphPageResponse; server
 
       <Panel title={l.format} className="mb-3">
         <PanelBody>
-          <div className="grid gap-x-8 gap-y-3 min-[700px]:grid-cols-2">
-            {(['rdf', 'graph'] as const).map((family) => (
+          <div className="grid gap-x-8 gap-y-3 min-[700px]:grid-cols-2 min-[1100px]:grid-cols-3">
+            {(['rdf', 'graph', 'semantic'] as const).map((family) => (
               <fieldset key={family} className="min-w-0">
                 <legend className="mb-1 font-semibold text-[13px]">
-                  {family === 'rdf' ? l.rdf : l.graph}
+                  {family === 'rdf' ? l.rdf : family === 'graph' ? l.graph : l.semantic}
                 </legend>
                 <div className="flex flex-col gap-1">
                   {FORMATS.filter((f) => f.family === family).map((f) => (
@@ -236,6 +252,39 @@ function ExportForm({ data, server }: { data: KnowledgeGraphPageResponse; server
               <p className="py-1 text-[13px] text-fg-muted" data-testid="kg-schema-only">
                 {l.schemaOnlyNote}
               </p>
+            )}
+            {show.ossie && (
+              <>
+                <p className="max-w-[80ch] py-1 text-[13px] text-fg-muted" data-testid="kg-ossie-note">
+                  {l.ossieNote}
+                </p>
+                <FormRow label={l.ossieVersion} htmlFor="kg_ossie_version">
+                  <NativeSelect
+                    id="kg_ossie_version"
+                    value={state.ossieVersion}
+                    onChange={(e) => set({ ossieVersion: e.target.value as FormState['ossieVersion'] })}
+                  >
+                    {OSSIE_VERSIONS.map(([v, text]) => (
+                      <option key={v} value={v}>
+                        {sprintf(v === '0.1.1' ? l.ossieReleased : l.ossieDraft, text)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </FormRow>
+                <FormRow label={l.ossieSyntax} htmlFor="kg_ossie_syntax">
+                  <NativeSelect
+                    id="kg_ossie_syntax"
+                    value={state.ossieSyntax}
+                    onChange={(e) => set({ ossieSyntax: e.target.value as FormState['ossieSyntax'] })}
+                  >
+                    {OSSIE_SYNTAXES.map(([v, text]) => (
+                      <option key={v} value={v}>
+                        {text}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </FormRow>
+              </>
             )}
             {show.serialization && (
               <FormRow label={l.serialization} htmlFor="kg_serialization">

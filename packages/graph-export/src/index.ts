@@ -33,6 +33,13 @@ import {
   vocabularyTriples,
 } from './rdf/mapping.ts'
 import { SERIALIZATIONS, type Serialization, createRdfWriter, splitQName } from './rdf/writers.ts'
+import {
+  type OssieSyntax,
+  type OssieVersion,
+  ossieNameClashes,
+  ossieRelations,
+  ossieText,
+} from './semantic/ossie.ts'
 
 export * from './model.ts'
 export * from './pg/model.ts'
@@ -45,17 +52,22 @@ export { schemaDot } from './pg/dot.ts'
 export { CytoscapeSink, JgfSink } from './pg/json.ts'
 export { GexfSink, GraphMlSink } from './pg/xml.ts'
 export { ZipStream } from './zip.ts'
+export * from './semantic/ossie.ts'
+export { type YamlValue, toYaml, yamlString } from './semantic/yaml.ts'
 
 /**
  * Knowledge graph export: a database as an ontology or a knowledge graph, in the RDF family (an
  * OWL or RDFS vocabulary with the rows as triples of the W3C Direct Mapping, SHACL shapes, an
- * R2RML mapping) or as a property graph (Cypher, GraphML, GEXF, CSV for bulk import, JSON, DOT).
+ * R2RML mapping), as a property graph (Cypher, GraphML, GEXF, CSV for bulk import, JSON, DOT), or
+ * as an Apache Ossie semantic model (formerly OSI).
  */
 export const RDF_FORMATS = ['owl', 'rdfs', 'shacl', 'r2rml'] as const
 export const GRAPH_FORMATS = ['cypher', 'graphml', 'gexf', 'csv', 'jgf', 'cytoscape', 'dot'] as const
+export const SEMANTIC_FORMATS = ['ossie'] as const
 export type RdfFormat = (typeof RDF_FORMATS)[number]
 export type GraphFormat = (typeof GRAPH_FORMATS)[number]
-export type Format = RdfFormat | GraphFormat
+export type SemanticFormat = (typeof SEMANTIC_FORMATS)[number]
+export type Format = RdfFormat | GraphFormat | SemanticFormat
 
 export interface ExportOptions extends TypeOptions {
   format: Format
@@ -65,11 +77,14 @@ export interface ExportOptions extends TypeOptions {
   baseIri: string
   junctionAsEdges: boolean
   cypherDialect: CypherDialect
+  /** the Ossie semantic model: the version of the specification and JSON or YAML */
+  ossieVersion: OssieVersion
+  ossieSyntax: OssieSyntax
 }
 
 export const isRdfFormat = (f: Format): f is RdfFormat => (RDF_FORMATS as readonly string[]).includes(f)
 /** The formats that describe the schema only, whatever `content` says. */
-export const schemaOnly = (f: Format) => f === 'shacl' || f === 'r2rml' || f === 'dot'
+export const schemaOnly = (f: Format) => f === 'shacl' || f === 'r2rml' || f === 'dot' || f === 'ossie'
 
 /** A request the export cannot serve; the message is for the user. */
 export class GraphExportError extends Error {}
@@ -105,6 +120,17 @@ export function planExport(schema: GSchema, o: ExportOptions): ExportPlan {
   if (schema.tables.length === 0) throw new GraphExportError('No tables selected.')
   const data = o.content === 'data' && !schemaOnly(o.format)
   const warnings: string[] = []
+  if (o.format === 'ossie') {
+    const warnings: string[] = []
+    for (const r of ossieRelations(schema))
+      if (r.skipped !== null)
+        warnings.push(`The relation ${r.rel.table}.${r.rel.name} is not exported: ${r.skipped}.`)
+    for (const g of ossieNameClashes(schema))
+      warnings.push(`Ossie names do not tell upper case from lower case: ${g.join(', ')} are one name.`)
+    return o.ossieSyntax === 'json'
+      ? { extension: 'json', mimeType: 'application/json', zip: false, warnings }
+      : { extension: 'yaml', mimeType: 'application/yaml', zip: false, warnings }
+  }
   const keyless = schema.tables.filter((t) => t.primaryKey.length === 0).map((t) => t.name)
   const skipped = usableRelations(schema).filter((u) => u.skipped !== null)
   if (isRdfFormat(o.format)) {
@@ -243,6 +269,17 @@ export async function* generate(schema: GSchema, o: ExportOptions, source: RowSo
 
   if (o.format === 'dot') {
     yield { file: null, text: schemaDot(schema) }
+    return
+  }
+  if (o.format === 'ossie') {
+    yield {
+      file: null,
+      text: ossieText(schema, {
+        version: o.ossieVersion,
+        syntax: o.ossieSyntax,
+        tinyintAsBoolean: o.tinyintAsBoolean,
+      }),
+    }
     return
   }
 

@@ -399,6 +399,7 @@ const FILE_SUFFIX: Partial<Record<ExportOptions['format'], string>> = {
   csv: '-csv',
   jgf: '-jgf',
   cytoscape: '-cytoscape',
+  ossie: '.ossie',
 }
 
 /** Checks the request against the database and settles what will be written. */
@@ -421,6 +422,8 @@ export async function prepareGraph(ctx: DbCtx, req: KnowledgeGraphRequest): Prom
     binaryAs: req.binaryAs,
     junctionAsEdges: req.junctionAsEdges,
     cypherDialect: req.cypherDialect,
+    ossieVersion: req.ossieVersion,
+    ossieSyntax: req.ossieSyntax,
   }
   const data = options.content === 'data' && !schemaOnly(options.format)
   const warnings: string[] = []

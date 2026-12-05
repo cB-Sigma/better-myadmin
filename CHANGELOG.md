@@ -16,6 +16,10 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   - Property graphs: a Cypher script for Neo4j 5, Memgraph or any openCypher database, GraphML,
     GEXF, CSV files for `neo4j-admin` bulk import (one ZIP), JSON Graph Format, Cytoscape.js JSON
     and a Graphviz DOT drawing of the schema. Junction tables can be written as edges.
+  - Semantic models: an Apache Ossie semantic model (the format formerly called Open Semantic
+    Interchange, OSI) as YAML or JSON, in the released version 0.1.1 or the 0.3.0.dev0 draft. Tables
+    become datasets with their keys, columns fields, foreign keys relationships. A database holds
+    no metrics, so the file has none.
   - The export only reads. It runs in one read-only transaction, so rows and links describe the
     same moment, and it is streamed, so a large database does not have to fit in memory. It shows
     only what your MySQL account can see.

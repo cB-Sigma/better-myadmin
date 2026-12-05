@@ -208,6 +208,26 @@ column) into edges between the rows it links. With :guilabel:`Schema only`,
 the graph is the schema itself: ``Table`` and ``Column`` nodes with
 ``HAS_COLUMN`` and ``REFERENCES`` edges.
 
+Semantic models
++++++++++++++++
+
+:guilabel:`Apache Ossie semantic model (OSI)`
+    A semantic model in the `Apache Ossie <https://github.com/apache/ossie>`_
+    format, formerly called Open Semantic Interchange (OSI), which BI tools,
+    semantic layers and AI agents exchange. Tables become datasets with their
+    primary and unique keys, columns become fields, foreign keys become
+    relationships, and table and column comments become descriptions.
+
+    A database holds no metrics, so the file has none: it is a correct starting
+    point to which you add the metrics and the business names yourself.
+
+    :guilabel:`Specification version` chooses between ``0.1.1``, the released
+    specification, and ``0.3.0.dev0``, the draft the project is working on
+    (it adds a data type per field and may still change; BetterMyAdmin writes
+    it as it stood on 5 December 2026). :guilabel:`File format` is YAML or
+    JSON. A name that is not a plain identifier is written between double
+    quotes in expressions.
+
 Good to know
 ++++++++++++
 

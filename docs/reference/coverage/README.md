@@ -51,6 +51,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 
 - ``
 - `%1$d tables and views, %2$d relations.`
+- `%s (draft, may change)`
+- `%s (released)`
 - `<br><br>`
 - `A3`
 - `A4`
@@ -100,6 +102,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Export as SVG`
 - `Export this database as an ontology or a knowledge graph: tables become classes or node labels, rows become nodes, and foreign keys become links between them.`
 - `FK`
+- `File format`
 - `First seen`
 - `GRANT`
 - `Hexadecimal`
@@ -163,16 +166,19 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Schema only (ontology)`
 - `Search databases, tables and commands`
 - `Select at least one table.`
+- `Semantic models`
 - `Serialization`
 - `Showing %1$s of %2$s statements.`
 - `Showing as JS code`
 - `Slow queries`
 - `Slow query log (mysql.slow_log)`
 - `Source:`
+- `Specification version`
 - `Statement details`
 - `Statement digests (performance_schema)`
 - `TRADITIONAL`
 - `Table locks waited`
+- `Tables become datasets, columns fields, and foreign keys relationships. A database holds no metrics, so the file has none: add them yourself.`
 - `Temporary tables on disk`
 - `The Designer works best on a larger screen. Drag to scroll, pinch to zoom.`
 - `The diagram is too large for a PNG on this device. Use Export as SVG instead.`
@@ -273,4 +279,4 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 707 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 301 API endpoints, 90 SPA routes (3 placeholders/catch-alls), 2045 control claims, 2253 tests.
+Checklist items: 707 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 301 API endpoints, 90 SPA routes (3 placeholders/catch-alls), 2045 control claims, 2265 tests.

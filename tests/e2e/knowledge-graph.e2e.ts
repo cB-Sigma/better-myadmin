@@ -151,6 +151,88 @@ test('preview: the ontology, then the rows; options change it; warnings say what
   expect(text).toContain('CREATE CONSTRAINT ON (n:`customer`) ASSERT n.`id` IS UNIQUE;')
 })
 
+test('Apache Ossie semantic model (OSI): version and file format, preview and download', async ({ page }) => {
+  await page.goto(`${base}/knowledge-graph`)
+  await page.locator('#kg_format_ossie').check()
+  // the schema only: no content choice, nothing of RDF or Cypher; the note says there are no metrics
+  await expect(page.locator('#kg_content_data')).toHaveCount(0)
+  await expect(page.getByTestId('kg-schema-only')).toBeVisible()
+  await expect(page.getByTestId('kg-ossie-note')).toContainText('A database holds no metrics')
+  await expect(page.locator('#kg_serialization')).toHaveCount(0)
+  await expect(page.locator('#kg_base_iri')).toHaveCount(0)
+  await expect(page.locator('#kg_dialect')).toHaveCount(0)
+  await expect(page.locator('#kg_ossie_version')).toHaveValue('0.1.1')
+  await expect(page.locator('#kg_ossie_version option')).toHaveText([
+    '0.1.1 (released)',
+    '0.3.0.dev0 (draft, may change)',
+  ])
+  await expect(page.locator('#kg_ossie_syntax')).toHaveValue('yaml')
+  // 0.1.1 has no data types, so the TINYINT(1) option has nothing to change
+  await expect(page.locator('#kg_tinyint')).toHaveCount(0)
+
+  const text = await preview(page)
+  await expect(page.getByText('Preview of')).toContainText(`${DB}.ossie.yaml`)
+  expect(text).toContain('version: "0.1.1"\nsemantic_model:\n  - name: ' + DB)
+  expect(text).toContain(
+    `      - name: order\n        source: '${DB}."order"'\n        primary_key: [id]\n        fields:`,
+  )
+  expect(text).toContain(
+    '          - name: placed\n            expression:\n              dialects:\n                - dialect: ANSI_SQL\n                  expression: placed\n            dimension:\n              is_time: true',
+  )
+  expect(text).toContain(
+    '      - name: fk_cust\n        from: order\n        to: customer\n        from_columns: [customer_id]\n        to_columns: [id]',
+  )
+  expect(text).not.toContain('metrics:')
+  await expect(page.getByTestId('kg-warnings')).toHaveCount(0)
+
+  // the draft: the model at the root, expression.sql and data types; TINYINT(1) can be a boolean
+  await page.locator('#kg_ossie_version').selectOption('0.3.0.dev0')
+  await page.locator('#kg_ossie_syntax').selectOption('json')
+  await page.locator('#kg_tinyint').check()
+  const doc = JSON.parse(await preview(page))
+  await expect(page.getByText('Preview of')).toContainText(`${DB}.ossie.json`)
+  expect(doc.version).toBe('0.3.0.dev0')
+  expect(doc.name).toBe(DB)
+  expect(doc.datasets.map((d: { name: string }) => d.name)).toEqual([
+    'customer',
+    'log',
+    'order',
+    'order_tag',
+    'tag',
+  ])
+  expect(doc.datasets[0]).toEqual({
+    name: 'customer',
+    source: `${DB}.customer`,
+    primary_key: ['id'],
+    unique_keys: [['email']],
+    description: 'People',
+    fields: [
+      { name: 'id', expression: { sql: 'id' }, datatype: 'Integer' },
+      { name: 'email', expression: { sql: 'email' }, datatype: 'String' },
+      { name: 'vip', expression: { sql: 'vip' }, datatype: 'Boolean' },
+    ],
+  })
+  expect(doc.relationships.map((r: { name: string }) => r.name).sort()).toEqual([
+    'fk_cust',
+    'fk_ot_order',
+    'fk_ot_tag',
+  ])
+
+  // a view can be a dataset: it has no keys
+  await page.getByTestId('kg-tables').locator('input[value="v_customers"]').check()
+  const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#kg_export').click()])
+  expect(file.suggestedFilename()).toBe(`${DB}.ossie.json`)
+  const saved = JSON.parse(readFileSync((await file.path()) as string, 'utf8'))
+  expect(saved.datasets.find((d: { name: string }) => d.name === 'v_customers')).toEqual({
+    name: 'v_customers',
+    source: `${DB}.v_customers`,
+    fields: [
+      { name: 'id', expression: { sql: 'id' }, datatype: 'Integer' },
+      { name: 'email', expression: { sql: 'email' }, datatype: 'String' },
+    ],
+  })
+})
+
 test('the table list chooses what is exported; nothing ticked is refused; a bad base IRI says why', async ({
   page,
 }) => {

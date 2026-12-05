@@ -74,7 +74,7 @@ second app to get:
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/slow-queries.jpg" alt="Slow queries with a statement's EXPLAIN"><br><sub><b>Slow queries:</b> the costliest statements by shape, with the full query and a one-click EXPLAIN</sub></td>
-<td width="50%"><img src="docs/screenshots/knowledge-graph.jpg" alt="Knowledge graph export with a Turtle preview"><br><sub><b>Knowledge graph:</b> a database as an ontology or a graph: OWL, RDFS, SHACL, R2RML, Cypher, GraphML, GEXF, CSV, JSON</sub></td>
+<td width="50%"><img src="docs/screenshots/knowledge-graph.jpg" alt="Knowledge graph export with a Turtle preview"><br><sub><b>Knowledge graph:</b> a database as an ontology, a graph or a semantic model: OWL, RDFS, SHACL, R2RML, Cypher, GraphML, GEXF, CSV, JSON, Apache Ossie (OSI)</sub></td>
 </tr>
 </table>
 

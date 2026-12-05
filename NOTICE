@@ -101,6 +101,16 @@ DOMPurify
     BetterMyAdmin uses it under the Mozilla Public License 2.0.
     https://github.com/cure53/DOMPurify
 
+Apache Ossie (incubating), formerly Open Semantic Interchange
+    Copyright 2026 The Apache Software Foundation.
+    Licensed under the Apache License, Version 2.0.
+    BetterMyAdmin writes semantic models in this format with its own code.
+    Two JSON Schema files of the project are kept unmodified, with the
+    licence, in packages/graph-export/test/fixtures/ossie. Only the tests
+    read them: they are not part of the program or of the Docker image,
+    and they stay under the Apache License.
+    https://github.com/apache/ossie
+
 The npm packages BetterMyAdmin depends on are distributed under their own
 licences, which are listed in each package's directory under node_modules.
 `pnpm licenses:check` (run in CI) makes sure each one that ships is

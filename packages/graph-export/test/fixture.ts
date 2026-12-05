@@ -309,6 +309,8 @@ export const OPTIONS = {
   binaryAs: 'hex',
   junctionAsEdges: true,
   cypherDialect: 'neo4j',
+  ossieVersion: '0.1.1',
+  ossieSyntax: 'yaml',
 } as const
 
 /** The statements that create {@link SCHEMA} with {@link ROWS} in the database `db` (which must exist). */
