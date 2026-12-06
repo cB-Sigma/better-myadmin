@@ -263,7 +263,8 @@ export async function replicaSkipErrors(
 
 /**
  * `replica_changeprimary`: needs AllowArbitraryServer; reads the new primary's binary log position
- * over an auxiliary connection (no connection set-up statements, like phpMyAdmin's), then STOP and
+ * over an auxiliary connection (utf8mb4 from the handshake; phpMyAdmin sends `SET NAMES utf8mb4`
+ * there, X24, and nothing else), then STOP and
  * CHANGE REPLICATION SOURCE / CHANGE MASTER on the replica, which is not started again.
  * pma: ReplicationGui::handleRequestForReplicaChangePrimary, Replication::connectToPrimary,
  *      ::replicaBinLogPrimary, ::replicaChangePrimary

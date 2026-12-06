@@ -661,8 +661,12 @@ describe.skipIf(!replicaReachable)('parity: replication on the replica [p06-3c4d
     expect(cmp.bma.some((s) => s.startsWith(SQL.change))).toBe(true)
     expect(cmp.bma).toContain('STOP REPLICA')
     expect(cmp.bma).not.toContain('START REPLICA')
-    // the auxiliary connection to the primary only reads the position
-    expect(bmaAux.map((e) => e.sql)).toEqual(pmaAux.map((e) => e.sql))
+    // the auxiliary connection to the primary only reads the position. phpMyAdmin's also sends
+    // `SET NAMES utf8mb4` (mysqli::set_charset in DbiMysqli::connect, upstream 97fa4c7080); ours
+    // negotiates utf8mb4 in the connection handshake (X24), so that statement is left out
+    const pmaAuxSql = pmaAux.map((e) => e.sql).filter((sql) => sql !== 'SET NAMES utf8mb4')
+    expect(bmaAux.map((e) => e.sql)).toEqual(pmaAuxSql)
+    expect(pmaAux.length - pmaAuxSql.length).toBeLessThanOrEqual(1)
     expect(bmaAux.map((e) => e.sql)).toContain(SQL.binlogStatus)
     expect(res.b.success).toBe(true)
     const msg = $$(parse(pageHtml(res.p)), 'div.alert-success').map((d) => text(d).trim())
