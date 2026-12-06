@@ -195,6 +195,29 @@ test.describe('SQL tab', () => {
     await expect(editor(page)).toContainText(':name')
   })
 
+  test('Edit inline opens its editor outside the SQL tab too (Browse), one at a time, and saves', async ({
+    page,
+  }) => {
+    // the query card of a Browse page is not inside the SQL form: its Edit inline link opened nothing
+    await page.goto(`/s/1/db/${DB}/t/t/browse`)
+    const card = page.locator('.result_query').first()
+    await expect(card).toContainText(/Showing rows/)
+    await card.getByText('Edit inline', { exact: true }).click()
+    const inline = page.locator('#sql_query_edit .cm-content')
+    await expect(inline).toBeVisible()
+    await expect(page.locator('#sql_query_edit')).toHaveCount(1)
+    await inline.click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.insertText('SELECT * FROM t WHERE id = 1')
+    await page.keyboard.press('Control+Enter')
+    await expect(page.locator('.result_query').first()).toContainText(/Showing rows 0\s+-\s+0 \(1 total/)
+    // leaving the page and coming back does not leave an editor open
+    await page.goto(`/s/1/db/${DB}/t/t/structure`)
+    await page.goto(`/s/1/db/${DB}/t/t/browse`)
+    await expect(page.locator('.result_query').first()).toContainText(/Showing rows/)
+    await expect(page.locator('#sql_query_edit')).toHaveCount(0)
+  })
+
   test('card links: Edit inline, Explain SQL, Edit [p02-88edc9 p02-9128e7 p02-aa2107] [p09-0c49c5] [p09-ba7ff7] [p09-1fc182]', async ({
     page,
   }) => {
