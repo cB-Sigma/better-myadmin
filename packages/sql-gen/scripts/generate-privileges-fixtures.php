@@ -216,7 +216,14 @@ foreach ($servers as [$vendor, $version]) {
     foreach ($passwordPosts as $name => $post) {
         $_POST = $post;
         $p = bma_privileges($vendor, $version, bma_answers(false, 'mysql_native_password'), $ext);
-        $message = $p->updatePassword('u', 'h');
+        // the controller passes the posted fields (upstream c13712b3d6 "Refactor updatePassword")
+        $message = $p->updatePassword(
+            'u',
+            'h',
+            (string) ($post['pma_pw'] ?? ''),
+            (string) ($post['pma_pw2'] ?? ''),
+            (bool) ($post['nopass'] ?? false),
+        );
         $password[] = [
             'vendor' => $vendor,
             'version' => $version,

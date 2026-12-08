@@ -132,9 +132,11 @@ $dumpList = static function (array $classes) use ($configFile, $describe): array
     return $out;
 };
 
-$userClasses = (new ReflectionClass(UserFormList::class))->getStaticPropertyValue('all');
-$pageClasses = (new ReflectionClass(PageFormList::class))->getStaticPropertyValue('all');
-$setupClasses = (new ReflectionClass(SetupFormList::class))->getStaticPropertyValue('all');
+// BaseFormList::getAllForms() (protected static; a static $all property before upstream 34941e0499)
+$allForms = static fn (string $list): array => (new ReflectionMethod($list, 'getAllForms'))->invoke(null);
+$userClasses = $allForms(UserFormList::class);
+$pageClasses = $allForms(PageFormList::class);
+$setupClasses = $allForms(SetupFormList::class);
 
 // the setup script runs with the default configuration: no Developer tab in the parent FeaturesForm,
 // so Setup\FeaturesForm appends its own after Security
