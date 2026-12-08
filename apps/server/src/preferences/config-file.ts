@@ -6,11 +6,11 @@ type PhpArray = Record<string, unknown> | unknown[]
 
 const isArr = (v: unknown): v is PhpArray => v !== null && typeof v === 'object'
 
-/** PHP `isset($value[0])` for a decoded array. */
-const hasIndex0 = (v: PhpArray): boolean => {
-  const x = Array.isArray(v) ? v[0] : (v as Record<string, unknown>)['0']
-  return x !== undefined && x !== null
-}
+/** PHP `array_key_exists(0, $value)` for a decoded array (a list, even one that starts with null). */
+const hasKey0 = (v: PhpArray): boolean =>
+  Array.isArray(v) ? v.length > 0 : Object.prototype.hasOwnProperty.call(v, '0')
+
+const isEmptyArr = (v: PhpArray): boolean => (Array.isArray(v) ? v.length === 0 : Object.keys(v).length === 0)
 
 /** The prefs paths stored under another key (UserPreferences::pageInit cfgUpdateReadMapping). */
 export const CFG_UPDATE_READ_MAPPING: Readonly<Record<string, string>> = {
@@ -23,14 +23,17 @@ export function defaultSettingsTree(): Record<string, unknown> {
   return { ...(defaults as unknown as Record<string, unknown>), Servers: { 1: serverDefaults() } }
 }
 
-/** ConfigFile::getFlatArray: nested arrays become `a/b` paths, lists (`isset($v[0])`) are leaves. */
+/**
+ * ConfigFile::getFlatArray: nested arrays become `a/b` paths; lists (`array_key_exists(0, $v)`, so
+ * `[null, 100, 50]` too) and empty arrays are leaves.
+ */
 export function flatArray(
   array: PhpArray,
   prefix = '',
   out: Record<string, unknown> = {},
 ): Record<string, unknown> {
   for (const [key, value] of Object.entries(array)) {
-    if (isArr(value) && !hasIndex0(value)) flatArray(value, `${prefix}${key}/`, out)
+    if (isArr(value) && !isEmptyArr(value) && !hasKey0(value)) flatArray(value, `${prefix}${key}/`, out)
     else out[prefix + key] = value
   }
   return out

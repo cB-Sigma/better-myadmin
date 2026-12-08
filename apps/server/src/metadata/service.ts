@@ -185,6 +185,23 @@ export interface MetaRequestOptions {
  * Everything a metadata route needs for one request: the storage discovery (cached per session,
  * phpMyAdmin redoes it per request), the repositories, the control link and the user link.
  */
+/**
+ * The stored `Server/*` preferences as the server settings take them: Server::setOnlyDb (a string, or
+ * a list of strings; an empty list means '' = no restriction) and Server::setHideDb.
+ */
+function serverPrefsBlock(block: Record<string, unknown>): Partial<ServerConfig> {
+  const out: Record<string, unknown> = { ...block }
+  if ('only_db' in block) {
+    const v = block.only_db
+    const list = v !== null && typeof v === 'object' ? Object.values(v as object).map((x) => String(x)) : null
+    out.only_db =
+      v === null || v === undefined ? '' : list === null ? String(v) : list.length === 0 ? '' : list
+  }
+  if ('hide_db' in block)
+    out.hide_db = block.hide_db === null || block.hide_db === undefined ? '' : String(block.hide_db)
+  return out as Partial<ServerConfig>
+}
+
 export class MetaRequest {
   readonly c: Context<ServerEnv>
   readonly cfg: AppConfig
@@ -382,7 +399,7 @@ export class MetaRequest {
       ...merged,
       Servers: {
         ...servers,
-        [String(this.serverIndex)]: { ...this.server, ...(block as Partial<ServerConfig>) },
+        [String(this.serverIndex)]: { ...this.server, ...serverPrefsBlock(block as Record<string, unknown>) },
       },
     } as AppConfig
   }

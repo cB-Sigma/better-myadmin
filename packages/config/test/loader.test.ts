@@ -175,6 +175,15 @@ describe('unknown directives', () => {
   })
 })
 
+describe('FirstDayOfCalendar (Settings::setFirstDayOfCalendar, upstream e6b1fbe449)', () => {
+  it('defaults to 7 (Sunday), keeps 1 to 7 and reads 0 as Sunday', () => {
+    expect(resolveConfig({}).FirstDayOfCalendar).toBe(7)
+    expect(resolveConfig({ FirstDayOfCalendar: 0 }).FirstDayOfCalendar).toBe(7)
+    expect(resolveConfig({ FirstDayOfCalendar: '0' } as unknown as ConfigInput).FirstDayOfCalendar).toBe(7)
+    for (const d of [1, 3, 6, 7]) expect(resolveConfig({ FirstDayOfCalendar: d }).FirstDayOfCalendar).toBe(d)
+  })
+})
+
 describe('validation errors are readable', () => {
   it('reports type and range problems with paths', () => {
     const e = errorOf(() =>

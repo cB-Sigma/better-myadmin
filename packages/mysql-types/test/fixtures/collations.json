@@ -1,5 +1,5 @@
 {
-  "_generated": {"by": "generate-collation-fixtures.php", "pma": "9e2178b1bb", "escape": "mysqli 8.4.13 (mysqlnd 8.3.6)"},
+  "_generated": {"by": "generate-collation-fixtures.php", "pma": "c247c1e1f0", "escape": "mysqli 8.4.13 (mysqlnd 8.3.6)"},
   "cases": [
     ["binary", "Binary"],
     ["utf8_general_ci", "Unicode, case-insensitive"],

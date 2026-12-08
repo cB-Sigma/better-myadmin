@@ -255,21 +255,92 @@ describe.skipIf(!available)('parity: user preferences (pma__userconfig)', () => 
     }
   })
 
-  it('[p08-f18efc] import: phpMyAdmin 6.0-dev fails with a TypeError (BetterMyAdmin: int test)', async () => {
-    // FormDisplay::validateSelect(string|bool &$value) receives the integer defaults that
-    // ManageController posts for every field: every import ends in "Internal error: TypeError"
-    const json = JSON.stringify({ TabsMode: 'text' })
-    const { pr } = await step(
-      'import',
-      () =>
-        pma.postPage('/preferences/manage', [
-          ['submit_import', 'Go'],
-          ['import_type', 'text_file'],
-          ['json', json],
-        ]),
-      async () => null,
+  it('[p08-f18efc] import: values of every type, merge, a bad value with the two-step question', async () => {
+    /** the `<dl><dt>name</dt><dd>error</dd></dl>` list of preferences/manage/error.twig ([] when saved) */
+    const pmaImportErrors = (html: string): string[] => {
+      if (!html.includes('Configuration contains incorrect data for some fields.')) return []
+      const m = html.match(/<div class="config-form">([\s\S]*?)<\/div>\s*<form/)
+      return [...(m?.[1] ?? '').matchAll(/<dt>([\s\S]*?)<\/dt>([\s\S]*?)<\/dl>/g)].map(
+        (x) =>
+          `${visibleText(x[1] as string)}: ${[...(x[2] as string).matchAll(/<dd>([\s\S]*?)<\/dd>/g)].map((d) => visibleText(d[1] as string)).join(' | ')}`,
+      )
+    }
+    const bmaImportErrors = (r: Json): string[] =>
+      r.status === 'errors'
+        ? (r.errorList as Json[]).map(
+            (e) => `${visibleText(e.name)}: ${(e.errors as string[]).map((x) => visibleText(x)).join(' | ')}`,
+          )
+        : []
+    const importBoth = async (name: string, conf: Json, flags: { merge?: boolean; fix?: boolean } = {}) => {
+      const json = JSON.stringify(conf)
+      const { pr, br } = await step(
+        name,
+        () =>
+          pma.postPage('/preferences/manage', [
+            ['submit_import', 'Go'],
+            ['import_type', 'text_file'],
+            ['json', json],
+            ...(flags.merge === true ? ([['import_merge', '1']] as Pairs) : []),
+            ...(flags.fix === true ? ([['fix_errors', '1']] as Pairs) : []),
+          ]),
+        async () =>
+          (
+            await bma.req('POST', '/api/servers/1/preferences/manage/import', {
+              json,
+              ...(flags.merge === true ? { merge: true } : {}),
+              ...(flags.fix === true ? { fixErrors: true } : {}),
+            })
+          ).json,
+      )
+      expect(String(pr), name).not.toContain('TypeError')
+      return { p: String(pr), b: br as Json }
+    }
+    // integers posted for selects (MaxRows, FirstDayOfCalendar), a string select, a boolean, a list
+    // that starts with null (DefaultTransformations/TextImageLink) and an empty list: all saved
+    const first = await importBoth('import', {
+      TabsMode: 'text',
+      MaxRows: 50,
+      FirstDayOfCalendar: 3,
+      ShowHint: false,
+      'DefaultTransformations/TextImageLink': [null, 120, 60],
+      'DefaultTransformations/Inline': [80, 80],
+    })
+    expect(first.b.status).toBe('saved')
+    expect(pmaImportErrors(first.p)).toEqual([])
+    expect(JSON.parse((await row(B)) as string)).toMatchObject({
+      TabsMode: 'text',
+      MaxRows: 50,
+      FirstDayOfCalendar: 3,
+    })
+    // the defaults posted for the fields the file lacks are no errors and are not stored
+    const second = await importBoth('import defaults only', { NavigationWidth: 300 })
+    expect(second.b.status).toBe('saved')
+    expect(JSON.parse((await row(B)) as string)).not.toHaveProperty('FirstDayOfCalendar')
+    // merge keeps the stored values
+    const merged = await importBoth('import merged', { MaxRows: 100 }, { merge: true })
+    expect(merged.b.status).toBe('saved')
+    expect(JSON.parse((await row(B)) as string)).toMatchObject({ NavigationWidth: 300, MaxRows: 100 })
+    // a value that is no option of its select, and a number out of range: nothing saved, the same
+    // error list and the question "Do you want to import remaining settings?"
+    const bad = await importBoth('import with errors', {
+      MaxRows: 51,
+      FirstDayOfCalendar: 9,
+      LimitChars: -1,
+      TabsMode: 'icons',
+    })
+    expect(bad.b.status).toBe('errors')
+    expect(bmaImportErrors(bad.b)).toEqual(pmaImportErrors(bad.p))
+    expect(pmaImportErrors(bad.p)[0]).toContain('Incorrect value')
+    expect(visibleText(bad.p)).toContain('Do you want to import remaining settings?')
+    // "Yes": the bad values are reverted, the rest is imported
+    const fixed = await importBoth(
+      'import remaining settings',
+      { MaxRows: 51, FirstDayOfCalendar: 9, LimitChars: -1, TabsMode: 'icons' },
+      { fix: true },
     )
-    expect(visibleText(String(pr))).toContain('TypeError')
+    expect(fixed.b.status).toBe('saved')
+    expect(JSON.parse((await row(B)) as string)).toMatchObject({ TabsMode: 'icons' })
+    expect(JSON.parse((await row(B)) as string)).not.toHaveProperty('MaxRows')
   })
 
   it('[p08-47e665] two-factor: simple backend configure and remove', async () => {

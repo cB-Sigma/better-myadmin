@@ -47,7 +47,7 @@ export const defaultUiSettings: UiSettings = {
   isMariaDb: false,
   gettext: (msgid) => msgid,
   pgettext: (_context, msgid) => msgid,
-  FirstDayOfCalendar: 0,
+  FirstDayOfCalendar: 7,
 }
 
 const Ctx = createContext<UiSettings>(defaultUiSettings)

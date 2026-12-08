@@ -569,7 +569,7 @@
                     null
                 ]
             },
-            "FirstDayOfCalendar": 0
+            "FirstDayOfCalendar": 7
         }
     },
     "config.manyhosts.inc.php": {
@@ -1501,7 +1501,7 @@
                     null
                 ]
             },
-            "FirstDayOfCalendar": 0
+            "FirstDayOfCalendar": 7
         }
     },
     "config.sample.inc.php": {
@@ -2074,7 +2074,7 @@
                     null
                 ]
             },
-            "FirstDayOfCalendar": 0
+            "FirstDayOfCalendar": 7
         }
     },
     "handwritten.inc.php": {

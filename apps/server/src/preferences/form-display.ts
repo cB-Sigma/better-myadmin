@@ -207,11 +207,7 @@ export class FormDisplay {
    * FormDisplay::save via process(): casts the posted values to each field's type and stores them;
    * with `allowPartialSave` false nothing is stored when a value is missing or invalid.
    */
-  process(
-    post: PostedForm,
-    allowPartialSave: boolean,
-    opts: { keepDefaults?: boolean; skipValidation?: boolean } = {},
-  ): boolean {
+  process(post: PostedForm, allowPartialSave: boolean, opts: { skipValidation?: boolean } = {}): boolean {
     const tr = this.ctx.tr
     let result = true
     const values: Record<string, unknown> = {}
@@ -228,8 +224,6 @@ export class FormDisplay {
         const key = work.replaceAll('/', '-')
         const def = this.#def(path)
         let v: unknown = post[key]
-        // getFlatDefaultConfig() splits lists starting with null (TextImageLink): no value posted
-        if (v === undefined && opts.keepDefaults === true) continue
         if (v === undefined) {
           if (def.type !== 'boolean') {
             this.errors[form.name] ??= []
@@ -257,10 +251,9 @@ export class FormDisplay {
             if (v !== '') v = phpIntval(requestString(v))
             break
           case 'select': {
+            // an import posts the typed defaults and the values of the file (integers too)
+            if (typeof v !== 'boolean') v = requestString(v)
             const r = validateSelect(v, selectValues(def, this.ctx.charsets))
-            // an import posts phpMyAdmin's defaults for the fields the file lacks: FirstDayOfCalendar's
-            // default (0) is no option of its select, that is not an error of the file
-            if (!r.ok && opts.keepDefaults === true && phpIdentical(v, this.cf.getDefault(path))) continue
             if (!r.ok) {
               this.errors[work] ??= []
               this.errors[work]?.push(tr.gettext('Incorrect value!'))

@@ -1,7 +1,7 @@
 {
   "_meta": {
     "generated": "by `pnpm parity:inventory` from the phpMyAdmin reference checkout; do not edit",
-    "referenceCommit": "9e2178b1bb1334762f6cc696c465c1d86a710c15",
+    "referenceCommit": "c247c1e1f0f2195fd9b8f58bdfb6cc965854f524",
     "source": "resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys)",
     "count": 3447
   },
@@ -137,7 +137,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/FormDisplay.php:770"
+        "src/Config/FormDisplay.php:770",
+        "src/Config/FormDisplay.php:775"
       ]
     },
     {
@@ -214,7 +215,6 @@
       "plural": null,
       "refs": [
         "src/Controllers/Import/ImportController.php:705",
-        "src/Sql.php:917",
         "src/Sql.php:919"
       ]
     },
@@ -2569,7 +2569,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:618"
+        "src/Config/ConfigFile.php:618",
+        "src/Config/ConfigFile.php:619"
       ]
     },
     {
@@ -2950,6 +2951,7 @@
         "resources/templates/table/operations/index.twig:28",
         "resources/templates/table/search/index.twig:156",
         "src/Config/ConfigFile.php:554",
+        "src/Config/ConfigFile.php:555",
         "src/Display/Results.php:1363",
         "src/Display/Results.php:1369",
         "src/Util.php:1637",
@@ -2962,7 +2964,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:617"
+        "src/Config/ConfigFile.php:617",
+        "src/Config/ConfigFile.php:618"
       ]
     },
     {
@@ -3255,6 +3258,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Controllers/Export/ExportController.php:112",
         "src/Controllers/Export/ExportController.php:121",
         "src/Export/Export.php:679"
       ]
@@ -3351,7 +3355,6 @@
       "plural": null,
       "refs": [
         "src/Controllers/Sql/SqlController.php:218",
-        "src/Sql.php:1077",
         "src/Sql.php:1079"
       ]
     },
@@ -3444,9 +3447,13 @@
       "plural": null,
       "refs": [
         "src/Config/ConfigFile.php:545",
+        "src/Config/ConfigFile.php:546",
         "src/Config/ConfigFile.php:552",
+        "src/Config/ConfigFile.php:553",
         "src/Config/ConfigFile.php:557",
-        "src/Config/ConfigFile.php:565"
+        "src/Config/ConfigFile.php:558",
+        "src/Config/ConfigFile.php:565",
+        "src/Config/ConfigFile.php:566"
       ]
     },
     {
@@ -3455,7 +3462,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:724"
+        "src/Config/ConfigFile.php:724",
+        "src/Config/ConfigFile.php:725"
       ]
     },
     {
@@ -3498,8 +3506,11 @@
         "resources/templates/database/structure/structure_table_row.twig:42",
         "resources/templates/table/structure/display_structure.twig:271",
         "src/Config/ConfigFile.php:526",
+        "src/Config/ConfigFile.php:527",
         "src/Config/ConfigFile.php:540",
+        "src/Config/ConfigFile.php:541",
         "src/Config/ConfigFile.php:604",
+        "src/Config/ConfigFile.php:605",
         "src/Menu.php:207",
         "src/Navigation/Nodes/NodeTable.php:243",
         "src/Util.php:1062",
@@ -3894,7 +3905,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/PageSettings.php:123"
+        "src/Config/PageSettings.php:123",
+        "src/Config/PageSettings.php:124"
       ]
     },
     {
@@ -4555,7 +4567,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:567"
+        "src/Config/ConfigFile.php:567",
+        "src/Config/ConfigFile.php:568"
       ]
     },
     {
@@ -4761,7 +4774,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:606"
+        "src/Config/ConfigFile.php:606",
+        "src/Config/ConfigFile.php:607"
       ]
     },
     {
@@ -5800,7 +5814,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:722"
+        "src/Config/ConfigFile.php:722",
+        "src/Config/ConfigFile.php:723"
       ]
     },
     {
@@ -5856,8 +5871,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/FormDisplay.php:800",
-        "src/Config/FormDisplay.php:801"
+        "src/Config/FormDisplay.php:801",
+        "src/Config/FormDisplay.php:805"
       ]
     },
     {
@@ -5866,8 +5881,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/FormDisplay.php:791",
-        "src/Config/FormDisplay.php:792"
+        "src/Config/FormDisplay.php:792",
+        "src/Config/FormDisplay.php:796"
       ]
     },
     {
@@ -7060,7 +7075,9 @@
       "plural": null,
       "refs": [
         "src/Config/Descriptions.php:729",
+        "src/Config/Forms/User/ExportForm.php:78",
         "src/Config/Forms/User/ExportForm.php:80",
+        "src/Config/Forms/User/ImportForm.php:27",
         "src/Config/Forms/User/ImportForm.php:29"
       ]
     },
@@ -7070,6 +7087,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Config/Forms/User/ExportForm.php:87",
         "src/Config/Forms/User/ExportForm.php:89"
       ]
     },
@@ -7079,6 +7097,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Config/Forms/User/ImportForm.php:36",
         "src/Config/Forms/User/ImportForm.php:38"
       ]
     },
@@ -7106,8 +7125,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Sql.php:1243",
-        "src/Sql.php:1244"
+        "src/Sql.php:1244",
+        "src/Sql.php:1245"
       ]
     },
     {
@@ -7116,8 +7135,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Sql.php:1257",
-        "src/Sql.php:1258"
+        "src/Sql.php:1258",
+        "src/Sql.php:1259"
       ]
     },
     {
@@ -7176,6 +7195,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Config/Forms/User/ExportForm.php:25",
         "src/Config/Forms/User/ExportForm.php:27"
       ]
     },
@@ -7194,7 +7214,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:670"
+        "src/Config/ConfigFile.php:670",
+        "src/Config/ConfigFile.php:671"
       ]
     },
     {
@@ -7203,7 +7224,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:671"
+        "src/Config/ConfigFile.php:671",
+        "src/Config/ConfigFile.php:672"
       ]
     },
     {
@@ -7327,10 +7349,15 @@
       "plural": null,
       "refs": [
         "src/Config/ConfigFile.php:665",
+        "src/Config/ConfigFile.php:666",
         "src/Config/ConfigFile.php:717",
+        "src/Config/ConfigFile.php:718",
         "src/Config/ConfigFile.php:729",
+        "src/Config/ConfigFile.php:730",
         "src/Config/ConfigFile.php:737",
+        "src/Config/ConfigFile.php:738",
         "src/Config/ConfigFile.php:742",
+        "src/Config/ConfigFile.php:743",
         "src/Plugins/Export/ExportHtmlword.php:71",
         "src/Plugins/Export/ExportLatex.php:113",
         "src/Plugins/Export/ExportMediawiki.php:69",
@@ -7349,9 +7376,13 @@
         "resources/templates/database/export/index.twig:24",
         "resources/templates/server/privileges/privileges_table.twig:280",
         "resources/templates/table/structure/display_table_stats.twig:15",
+        "src/Config/Forms/User/ExportForm.php:104",
         "src/Config/Forms/User/ExportForm.php:106",
+        "src/Config/Forms/User/ExportForm.php:129",
         "src/Config/Forms/User/ExportForm.php:131",
+        "src/Config/Forms/User/ExportForm.php:135",
         "src/Config/Forms/User/ExportForm.php:137",
+        "src/Config/Forms/User/ExportForm.php:67",
         "src/Config/Forms/User/ExportForm.php:69",
         "src/Controllers/Server/DatabasesController.php:268"
       ]
@@ -7769,6 +7800,7 @@
         "resources/templates/server/export/index.twig:7",
         "resources/templates/server/privileges/user_properties.twig:20",
         "src/Config/ConfigFile.php:576",
+        "src/Config/ConfigFile.php:577",
         "src/Config/Descriptions.php:726",
         "src/Config/Descriptions.php:737",
         "src/Menu.php:440",
@@ -7964,6 +7996,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Config/Forms/User/MainForm.php:29",
         "src/Config/Forms/User/MainForm.php:31"
       ]
     },
@@ -8533,6 +8566,7 @@
         "resources/templates/table/operations/index.twig:32",
         "resources/templates/table/search/index.twig:160",
         "src/Config/ConfigFile.php:554",
+        "src/Config/ConfigFile.php:555",
         "src/Display/Results.php:1358",
         "src/Display/Results.php:1374",
         "src/Util.php:1642",
@@ -8700,7 +8734,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:624"
+        "src/Config/ConfigFile.php:624",
+        "src/Config/ConfigFile.php:625"
       ]
     },
     {
@@ -8847,7 +8882,9 @@
         "resources/templates/relation/check_relations.twig:66",
         "resources/templates/relation/check_relations.twig:91",
         "src/Config/ConfigFile.php:569",
-        "src/Config/ConfigFile.php:606"
+        "src/Config/ConfigFile.php:570",
+        "src/Config/ConfigFile.php:606",
+        "src/Config/ConfigFile.php:607"
       ]
     },
     {
@@ -8894,7 +8931,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:571"
+        "src/Config/ConfigFile.php:571",
+        "src/Config/ConfigFile.php:572"
       ]
     },
     {
@@ -9548,7 +9586,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:568"
+        "src/Config/ConfigFile.php:568",
+        "src/Config/ConfigFile.php:569"
       ]
     },
     {
@@ -10191,7 +10230,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:623"
+        "src/Config/ConfigFile.php:623",
+        "src/Config/ConfigFile.php:624"
       ]
     },
     {
@@ -11470,6 +11510,7 @@
         "resources/templates/triggers/list.twig:18",
         "resources/templates/triggers/list.twig:19",
         "resources/templates/triggers/row.twig:41",
+        "src/Config/Forms/User/ExportForm.php:146",
         "src/Config/Forms/User/ExportForm.php:148",
         "src/Controllers/JavaScriptMessagesController.php:366",
         "src/Menu.php:241",
@@ -11791,7 +11832,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:723"
+        "src/Config/ConfigFile.php:723",
+        "src/Config/ConfigFile.php:724"
       ]
     },
     {
@@ -12034,6 +12076,7 @@
       "plural": null,
       "refs": [
         "resources/templates/preferences/header.twig:18",
+        "src/Config/Forms/User/FeaturesForm.php:80",
         "src/Config/Forms/User/FeaturesForm.php:81"
       ]
     },
@@ -13761,8 +13804,11 @@
       "plural": null,
       "refs": [
         "src/Config/ConfigFile.php:545",
+        "src/Config/ConfigFile.php:546",
         "src/Config/ConfigFile.php:557",
-        "src/Config/ConfigFile.php:565"
+        "src/Config/ConfigFile.php:558",
+        "src/Config/ConfigFile.php:565",
+        "src/Config/ConfigFile.php:566"
       ]
     },
     {
@@ -14022,6 +14068,7 @@
         "resources/templates/preferences/manage/main.twig:11",
         "resources/templates/server/status/monitor/index.twig:53",
         "resources/templates/server/status/monitor/index.twig:69",
+        "src/Config/Forms/User/ImportForm.php:57",
         "src/Config/Forms/User/ImportForm.php:59",
         "src/Menu.php:250",
         "src/Menu.php:357",
@@ -14331,6 +14378,7 @@
       "refs": [
         "resources/js/modules/config.ts:292",
         "src/Config/FormDisplay.php:622",
+        "src/Config/FormDisplay.php:625",
         "src/Config/Validator.php:590",
         "src/Controllers/JavaScriptMessagesController.php:813"
       ]
@@ -14653,8 +14701,11 @@
         "resources/templates/database/structure/structure_table_row.twig:58",
         "resources/templates/sql/query.twig:76",
         "src/Config/ConfigFile.php:524",
+        "src/Config/ConfigFile.php:525",
         "src/Config/ConfigFile.php:538",
+        "src/Config/ConfigFile.php:539",
         "src/Config/ConfigFile.php:602",
+        "src/Config/ConfigFile.php:603",
         "src/Menu.php:234",
         "src/Navigation/Nodes/NodeTable.php:241",
         "src/Util.php:1061",
@@ -14705,7 +14756,6 @@
       "plural": null,
       "refs": [
         "src/InsertEdit.php:841",
-        "src/Sql.php:881",
         "src/Sql.php:883"
       ]
     },
@@ -15134,7 +15184,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:571"
+        "src/Config/ConfigFile.php:571",
+        "src/Config/ConfigFile.php:572"
       ]
     },
     {
@@ -15537,7 +15588,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:550"
+        "src/Config/ConfigFile.php:550",
+        "src/Config/ConfigFile.php:551"
       ]
     },
     {
@@ -16192,6 +16244,7 @@
       "refs": [
         "resources/templates/preferences/header.twig:36",
         "src/Config/Descriptions.php:742",
+        "src/Config/Forms/User/MainForm.php:74",
         "src/Config/Forms/User/MainForm.php:76"
       ]
     },
@@ -16382,7 +16435,10 @@
       "refs": [
         "src/Config/FormDisplay.php:817",
         "src/Config/FormDisplay.php:818",
-        "src/Config/FormDisplay.php:819"
+        "src/Config/FormDisplay.php:819",
+        "src/Config/FormDisplay.php:821",
+        "src/Config/FormDisplay.php:822",
+        "src/Config/FormDisplay.php:823"
       ]
     },
     {
@@ -16684,6 +16740,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Config/Forms/User/ExportForm.php:112",
         "src/Config/Forms/User/ExportForm.php:114"
       ]
     },
@@ -16837,6 +16894,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Config/FormDisplay.php:581",
         "src/Config/FormDisplay.php:582"
       ]
     },
@@ -17239,7 +17297,6 @@
         "src/Database/Routines.php:997",
         "src/Import/Import.php:138",
         "src/InsertEdit.php:165",
-        "src/Sql.php:903",
         "src/Sql.php:905"
       ]
     },
@@ -17356,6 +17413,7 @@
       "refs": [
         "resources/templates/preferences/header.twig:30",
         "src/Config/Descriptions.php:738",
+        "src/Config/Forms/User/NaviForm.php:55",
         "src/Config/Forms/User/NaviForm.php:57"
       ]
     },
@@ -17404,7 +17462,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:725"
+        "src/Config/ConfigFile.php:725",
+        "src/Config/ConfigFile.php:726"
       ]
     },
     {
@@ -17432,7 +17491,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:619"
+        "src/Config/ConfigFile.php:619",
+        "src/Config/ConfigFile.php:620"
       ]
     },
     {
@@ -18103,6 +18163,7 @@
         "resources/templates/navigation/tree/path.twig:9",
         "src/Controllers/Database/ExportController.php:66",
         "src/Controllers/Database/TrackingController.php:117",
+        "src/Controllers/Export/ExportController.php:284",
         "src/Controllers/Export/ExportController.php:287"
       ]
     },
@@ -18224,6 +18285,7 @@
         "resources/templates/table/zoom_search/index.twig:120",
         "resources/templates/table/zoom_search/index.twig:62",
         "src/Config/ConfigFile.php:554",
+        "src/Config/ConfigFile.php:555",
         "src/Controllers/JavaScriptMessagesController.php:223",
         "src/Display/Results.php:919",
         "src/Plugins/Export/ExportSql.php:1970",
@@ -18574,7 +18636,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:549"
+        "src/Config/ConfigFile.php:549",
+        "src/Config/ConfigFile.php:550"
       ]
     },
     {
@@ -18962,7 +19025,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:606"
+        "src/Config/ConfigFile.php:606",
+        "src/Config/ConfigFile.php:607"
       ]
     },
     {
@@ -19022,7 +19086,9 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Config/Forms/User/ExportForm.php:118",
         "src/Config/Forms/User/ExportForm.php:120",
+        "src/Config/Forms/User/ImportForm.php:45",
         "src/Config/Forms/User/ImportForm.php:47"
       ]
     },
@@ -19032,6 +19098,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Config/Forms/User/ExportForm.php:122",
         "src/Config/Forms/User/ExportForm.php:124"
       ]
     },
@@ -19071,6 +19138,7 @@
       "refs": [
         "resources/templates/table/operations/view.twig:8",
         "src/Config/ConfigFile.php:592",
+        "src/Config/ConfigFile.php:593",
         "src/Menu.php:268",
         "src/Menu.php:278",
         "src/Menu.php:362",
@@ -20934,6 +21002,7 @@
         "resources/templates/server/sub_page_header.twig:5",
         "resources/templates/table/privileges/index.twig:22",
         "src/Config/ConfigFile.php:582",
+        "src/Config/ConfigFile.php:583",
         "src/Controllers/Server/PrivilegesController.php:446",
         "src/Menu.php:257",
         "src/Menu.php:369",
@@ -21430,7 +21499,6 @@
       "refs": [
         "src/Display/Results.php:2903",
         "src/Display/Results.php:3219",
-        "src/Sql.php:909",
         "src/Sql.php:911"
       ]
     },
@@ -21497,6 +21565,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Config/Forms/User/ExportForm.php:21",
         "src/Config/Forms/User/ExportForm.php:23"
       ]
     },
@@ -21515,7 +21584,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:669"
+        "src/Config/ConfigFile.php:669",
+        "src/Config/ConfigFile.php:670"
       ]
     },
     {
@@ -22818,7 +22888,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:551"
+        "src/Config/ConfigFile.php:551",
+        "src/Config/ConfigFile.php:552"
       ]
     },
     {
@@ -23325,9 +23396,13 @@
         "resources/templates/server/databases/index.twig:78",
         "resources/templates/server/databases/index.twig:78",
         "src/Config/ConfigFile.php:522",
+        "src/Config/ConfigFile.php:523",
         "src/Config/ConfigFile.php:536",
+        "src/Config/ConfigFile.php:537",
         "src/Config/ConfigFile.php:590",
+        "src/Config/ConfigFile.php:591",
         "src/Config/ConfigFile.php:600",
+        "src/Config/ConfigFile.php:601",
         "src/Menu.php:223",
         "src/Menu.php:331",
         "src/Navigation/Nodes/NodeTable.php:240",
@@ -23950,7 +24025,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:622"
+        "src/Config/ConfigFile.php:622",
+        "src/Config/ConfigFile.php:623"
       ]
     },
     {
@@ -25230,7 +25306,6 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Sql.php:897",
         "src/Sql.php:899"
       ]
     },
@@ -25278,7 +25353,6 @@
       "plural": null,
       "refs": [
         "src/InsertEdit.php:817",
-        "src/Sql.php:900",
         "src/Sql.php:902"
       ]
     },
@@ -25820,9 +25894,13 @@
       "refs": [
         "resources/templates/server/databases/index.twig:246",
         "src/Config/ConfigFile.php:520",
+        "src/Config/ConfigFile.php:521",
         "src/Config/ConfigFile.php:534",
+        "src/Config/ConfigFile.php:535",
         "src/Config/ConfigFile.php:588",
+        "src/Config/ConfigFile.php:589",
         "src/Config/ConfigFile.php:598",
+        "src/Config/ConfigFile.php:599",
         "src/Config/Descriptions.php:753",
         "src/Menu.php:219",
         "src/Menu.php:327",
@@ -25906,6 +25984,7 @@
       "refs": [
         "resources/templates/preferences/header.twig:24",
         "src/Config/Descriptions.php:755",
+        "src/Config/Forms/User/SqlForm.php:36",
         "src/Config/Forms/User/SqlForm.php:38"
       ]
     },
@@ -26203,6 +26282,7 @@
         "resources/templates/events/index.twig:48",
         "resources/templates/table/tracking/main.twig:31",
         "src/Config/ConfigFile.php:578",
+        "src/Config/ConfigFile.php:579",
         "src/Controllers/JavaScriptMessagesController.php:280",
         "src/Menu.php:450",
         "src/Server/Status/Processes.php:110",
@@ -26390,10 +26470,15 @@
       "plural": null,
       "refs": [
         "src/Config/ConfigFile.php:664",
+        "src/Config/ConfigFile.php:665",
         "src/Config/ConfigFile.php:716",
+        "src/Config/ConfigFile.php:717",
         "src/Config/ConfigFile.php:728",
+        "src/Config/ConfigFile.php:729",
         "src/Config/ConfigFile.php:736",
+        "src/Config/ConfigFile.php:737",
         "src/Config/ConfigFile.php:741",
+        "src/Config/ConfigFile.php:742",
         "src/Plugins/Export/ExportHtmlword.php:71",
         "src/Plugins/Export/ExportLatex.php:113",
         "src/Plugins/Export/ExportMediawiki.php:69",
@@ -26417,11 +26502,18 @@
         "resources/templates/server/privileges/privileges_table.twig:357",
         "resources/templates/table/tracking/structure_snapshot_columns.twig:2",
         "src/Config/ConfigFile.php:518",
+        "src/Config/ConfigFile.php:519",
         "src/Config/ConfigFile.php:532",
+        "src/Config/ConfigFile.php:533",
         "src/Config/ConfigFile.php:586",
+        "src/Config/ConfigFile.php:587",
         "src/Config/ConfigFile.php:596",
+        "src/Config/ConfigFile.php:597",
+        "src/Config/Forms/User/ExportForm.php:124",
         "src/Config/Forms/User/ExportForm.php:126",
+        "src/Config/Forms/User/ExportForm.php:51",
         "src/Config/Forms/User/ExportForm.php:53",
+        "src/Config/Forms/User/ExportForm.php:96",
         "src/Config/Forms/User/ExportForm.php:98",
         "src/Controllers/JavaScriptMessagesController.php:699",
         "src/Import/Import.php:1169",
@@ -26443,10 +26535,15 @@
       "plural": null,
       "refs": [
         "src/Config/ConfigFile.php:666",
+        "src/Config/ConfigFile.php:667",
         "src/Config/ConfigFile.php:718",
+        "src/Config/ConfigFile.php:719",
         "src/Config/ConfigFile.php:730",
+        "src/Config/ConfigFile.php:731",
         "src/Config/ConfigFile.php:738",
+        "src/Config/ConfigFile.php:739",
         "src/Config/ConfigFile.php:743",
+        "src/Config/ConfigFile.php:744",
         "src/Plugins/Export/ExportHtmlword.php:71",
         "src/Plugins/Export/ExportLatex.php:113",
         "src/Plugins/Export/ExportMediawiki.php:69",
@@ -27538,8 +27635,11 @@
       "refs": [
         "resources/templates/database/multi_table_query/form.twig:116",
         "src/Config/ConfigFile.php:545",
+        "src/Config/ConfigFile.php:546",
         "src/Config/ConfigFile.php:557",
-        "src/Config/ConfigFile.php:565"
+        "src/Config/ConfigFile.php:558",
+        "src/Config/ConfigFile.php:565",
+        "src/Config/ConfigFile.php:566"
       ]
     },
     {
@@ -31682,7 +31782,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/FormDisplay.php:768"
+        "src/Config/FormDisplay.php:768",
+        "src/Config/FormDisplay.php:773"
       ]
     },
     {
@@ -32561,7 +32662,6 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Sql.php:445",
         "src/Sql.php:447"
       ]
     },
@@ -32738,6 +32838,7 @@
         "resources/templates/server/engines/show.twig:21",
         "resources/templates/sql/query.twig:194",
         "src/Config/ConfigFile.php:580",
+        "src/Config/ConfigFile.php:581",
         "src/Menu.php:507",
         "src/Server/Status/Data.php:186",
         "src/Util.php:1374"
@@ -33122,6 +33223,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:50",
         "src/Config/ConfigFile.php:612",
+        "src/Config/ConfigFile.php:613",
         "src/Controllers/JavaScriptMessagesController.php:734"
       ]
     },
@@ -33133,6 +33235,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:46",
         "src/Config/ConfigFile.php:608",
+        "src/Config/ConfigFile.php:609",
         "src/Controllers/JavaScriptMessagesController.php:730"
       ]
     },
@@ -33144,6 +33247,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:51",
         "src/Config/ConfigFile.php:613",
+        "src/Config/ConfigFile.php:614",
         "src/Controllers/JavaScriptMessagesController.php:735"
       ]
     },
@@ -33155,6 +33259,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:45",
         "src/Config/ConfigFile.php:614",
+        "src/Config/ConfigFile.php:615",
         "src/Controllers/JavaScriptMessagesController.php:729"
       ]
     },
@@ -33166,6 +33271,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:49",
         "src/Config/ConfigFile.php:611",
+        "src/Config/ConfigFile.php:612",
         "src/Controllers/JavaScriptMessagesController.php:733"
       ]
     },
@@ -33177,6 +33283,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:47",
         "src/Config/ConfigFile.php:609",
+        "src/Config/ConfigFile.php:610",
         "src/Controllers/JavaScriptMessagesController.php:731"
       ]
     },
@@ -33188,6 +33295,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:48",
         "src/Config/ConfigFile.php:610",
+        "src/Config/ConfigFile.php:611",
         "src/Controllers/JavaScriptMessagesController.php:732"
       ]
     },
@@ -33197,7 +33305,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Config/ConfigFile.php:574"
+        "src/Config/ConfigFile.php:574",
+        "src/Config/ConfigFile.php:575"
       ]
     },
     {

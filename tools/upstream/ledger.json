@@ -1937,6 +1937,294 @@
       "status": "ported",
       "areas": ["i18n"],
       "notes": "sync 9e2178b1bb: Polish translation, imported with pnpm i18n:import."
+    },
+    {
+      "commit": "dd75b810b2384502925044c9bb98fae8a8ce0503",
+      "subject": "Translated using Weblate (Czech)",
+      "author": "Adam Havránek",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/cs.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po only."
+    },
+    {
+      "commit": "99fcd5d890eac1ec49eaefe5af905bd93000cb2d",
+      "subject": "Translated using Weblate (French)",
+      "author": "kjo-sdds",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/fr.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po only."
+    },
+    {
+      "commit": "05c99cbcb2003db9bfcc05a3a807332c895b287e",
+      "subject": "Translated using Weblate (Swedish)",
+      "author": "Daniel Nylander",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/sv.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po only."
+    },
+    {
+      "commit": "84d940f0fe407afa89b8310989c40d780d4beffe",
+      "subject": "Translated using Weblate (Polish)",
+      "author": "Szymon John",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/pl.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po only."
+    },
+    {
+      "commit": "8dbf7995eccadd24a50ec3fb540c547160a6032e",
+      "subject": "Translated using Weblate (Turkish)",
+      "author": "Burak Yavuz",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/tr.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po only."
+    },
+    {
+      "commit": "a47c5fc3eb49fc4b001c8075e39a7c9e7037b909",
+      "subject": "Translated using Weblate (French)",
+      "author": "kjo-sdds",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/fr.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po only."
+    },
+    {
+      "commit": "a9e57936c8bca9a4afd9122b83445d6a1ba4c2a8",
+      "subject": "Translated using Weblate (Tamil)",
+      "author": "Rajkumar Ramadoss",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/ta.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po only."
+    },
+    {
+      "commit": "3b24a33404140c2d14fe981025cf02205d30675c",
+      "subject": "Translated using Weblate (Polish)",
+      "author": "Miłosz Kuc",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/pl.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po only."
+    },
+    {
+      "commit": "4fe680c9a349c206ca64ff6366c081b33a8bab95",
+      "subject": "Translated using Weblate (Tamil)",
+      "author": "Rajkumar Ramadoss",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: Tamil translation, imported with pnpm i18n:import."
+    },
+    {
+      "commit": "dfc06a82e4a943cfb0fc956645b6ab97e5364d85",
+      "subject": "Translated using Weblate (Tamil)",
+      "author": "Rajkumar Ramadoss",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/ta.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po only."
+    },
+    {
+      "commit": "4a558fcb7cafe52221e1fc9ba455df33df2f5e4a",
+      "subject": "Update po files",
+      "author": "phpMyAdmin bot",
+      "status": "ported",
+      "areas": ["translations"],
+      "notes": "sync c247c1e1f0: po refresh (the template gains three messages, 3,447 in all); imported with pnpm i18n:import, i18n fixtures regenerated."
+    },
+    {
+      "commit": "3fe27da6fb324f5eef849c15fb03b75dff6bf599",
+      "subject": "Translated using Weblate (Portuguese (Brazil))",
+      "author": "Maurício Meneghini Fauth",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: Portuguese (Brazil) translation, imported with pnpm i18n:import."
+    },
+    {
+      "commit": "b11645b646ec2e6c3d1e396057da527be98f23a8",
+      "subject": "Ignore Twig and WebAuthn/COSE/CBOR security advisories",
+      "author": "aseeb shibin",
+      "status": "not-applicable",
+      "areas": ["dependencies"],
+      "notes": "sync c247c1e1f0: composer.json audit ignore list (Twig, WebAuthn/COSE/CBOR advisories of PHP libraries); no runtime code here."
+    },
+    {
+      "commit": "e63c9c357f96ef79424dc3d72d469897ef4ea476",
+      "subject": "Upgrade Composer dependencies",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["dependencies", "tooling"],
+      "notes": "sync c247c1e1f0: Composer upgrade (guzzlehttp/psr7 3.x, pragmarx/google2fa-qrcode 4 and others) with baselines and the release script; phpmyadmin/sql-parser stays 6.0.2 and mariadb-mysql-kbs v1.3.0, so nothing to port or re-vendor. The two-factor parity cases (secret, otpauth URL, QR) pass against the new libraries."
+    },
+    {
+      "commit": "affeab29fb5be184913d1291f4ab20f609ea612e",
+      "subject": "Translated using Weblate (Portuguese (Brazil))",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync c247c1e1f0: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/pt_BR.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po only."
+    },
+    {
+      "commit": "dfefce14fd2871fa68a806d012223da4a93e4749",
+      "subject": "Improve type hint",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync c247c1e1f0: Docblock only: DatabaseInterface/DbiExtension/DbiMysqli executeQuery takes a non-empty-string."
+    },
+    {
+      "commit": "cf04caf1356a4e926ece5967234cee00a3a0ac9a",
+      "subject": "Move variable assignment",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/07-export-import", "features/06-server-level"],
+      "notes": "sync c247c1e1f0: ExportController reads its body parameters where they are used and VariablesController reads filterCategory as a string; the same values reach the same branches (db_select that is neither a string nor a list was already unusable). Export and status-variables parity cases pass unchanged."
+    },
+    {
+      "commit": "476c4871b5c84d8d708d2c9da08397cabb532fe1",
+      "subject": "Update baselines",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync c247c1e1f0: PHPStan and Psalm baselines only."
+    },
+    {
+      "commit": "2d3aae784117087e29c135ced5a838d7a9d96126",
+      "subject": "Update Yarn dependencies",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["dependencies", "tooling"],
+      "notes": "sync c247c1e1f0: Yarn refresh (codemirror ^5.65.21, js-cookie, sass ranges) and sass-loader deprecation silencing in webpack; BetterMyAdmin does not ship phpMyAdmin's JavaScript bundle. Theme CSS under public/themes is unchanged."
+    },
+    {
+      "commit": "192c339e856da3ef1e36bcc6de8a606cef5c25fe",
+      "subject": "Make createDatabase() an explicit choice",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync c247c1e1f0: Selenium end-to-end tests only (createDatabase() called explicitly)."
+    },
+    {
+      "commit": "337ef58453a44b0e70f6a6c9df45135465272915",
+      "subject": "Add testLogout",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync c247c1e1f0: Selenium end-to-end test only (testLogout)."
+    },
+    {
+      "commit": "5251711dbf560f793f080848b3283ff4a0fb8228",
+      "subject": "Remove unnecessary ReflectionMethod",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync c247c1e1f0: PHPUnit-only: export plugin tests call the methods directly."
+    },
+    {
+      "commit": "6ab6fae901e094d8de8bf0fb934742d29a1f2760",
+      "subject": "Improve type hint",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync c247c1e1f0: Return type docblocks of the Config form classes."
+    },
+    {
+      "commit": "1d09fa62a5bd7401a5d710077fa31952f718ad97",
+      "subject": "Fix docblock",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync c247c1e1f0: Docblock of Git::checkGitRevision."
+    },
+    {
+      "commit": "b92af80a0a54739248706dbb60766987bec8178f",
+      "subject": "Return new array",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/01-shell-navigation-auth"],
+      "notes": "sync c247c1e1f0: WebAuthn CustomServer returns a new array with the same three keys (fmt, attStmt, authData); same data."
+    },
+    {
+      "commit": "10abf4a207803da51a64d16e1846cdf33e197742",
+      "subject": "Remove todos and make methods abstract",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync c247c1e1f0: BaseForm::getForms/getName become abstract; the page and setup forms return '' as before."
+    },
+    {
+      "commit": "6ed18cfdbf5b8f9b8393a0f3b88ee839b14f0cc5",
+      "subject": "Move getFields() to UserFormList",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync c247c1e1f0: getFields() moves from BaseFormList to UserFormList; same field list (USERPREF_PATHS fixture unchanged)."
+    },
+    {
+      "commit": "34941e049961a3cd815acd5371e2c2b5690e1f31",
+      "subject": "Create UserPreferencesForm and move getFields there",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync c247c1e1f0: UserPreferencesForm base class and getAllForms() instead of the static $all lists; same forms in the same order. packages/config/scripts/dump-pma-forms.php now reads getAllForms(); the regenerated pma-forms.json differs only in the commit id."
+    },
+    {
+      "commit": "e8890ab08834685866ab9bc7bd383ec69780e000",
+      "subject": "Inject Config into FormDisplay",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/08-settings-preferences-pmadb", "features/01-shell-navigation-auth"],
+      "notes": "sync c247c1e1f0: FormDisplay, the forms and PageSettings get Config injected instead of Config::getInstance(); no behaviour change."
+    },
+    {
+      "commit": "a12cd434e6a23e32960498e4949e1839cb391b8c",
+      "subject": "Refactor loadUserprefsInfo",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync c247c1e1f0: FormDisplay::loadUserprefsInfo keeps only string entries of the setup script's UserprefsDisallow; BetterMyAdmin's setup stores a list of strings already."
+    },
+    {
+      "commit": "ef6208cdf8cdef3132a0b3898241b8911bceaeb5",
+      "subject": "Refactor BaseFormList::process() and test",
+      "author": "Kamil Tekiela",
+      "status": "ported",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync c247c1e1f0: BaseFormList::process() runs every form also after one failed (`$form->process(true, false) && $ret`). BetterMyAdmin's import already did; the comment in preferences/service.ts now cites it and the import parity case compares the complete error list."
+    },
+    {
+      "commit": "0f02110dc7b08cf44bf728f327369a918cb97351",
+      "subject": "Fix bug with saving ints",
+      "author": "Kamil Tekiela",
+      "status": "ported",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync c247c1e1f0: FormDisplay::save casts a select's posted value with Util::requestString before validateSelect, so Settings > Manage > Import works again in phpMyAdmin (it ended in a TypeError). preferences/form-display.ts does the same and drops its two import-only allowances (the defaults posted for absent fields are validated like any value). The parity case [p08-f18efc] is now a real comparison: stored row byte for byte, merge, the error list and the two-step question."
+    },
+    {
+      "commit": "e6b1fbe449aa5c184a162184b03ff0bf38482e2c",
+      "subject": "Fix FirstDayOfCalendar",
+      "author": "Kamil Tekiela",
+      "status": "ported",
+      "areas": ["features/08-settings-preferences-pmadb", "features/03-insert-edit-transformations"],
+      "notes": "sync c247c1e1f0: FirstDayOfCalendar: default 7 (Sunday), 1 to 7 are Monday to Sunday and 0 is read as 7. packages/config schema, the web and UI defaults, docs-site/config.rst and the directive reference follow; a Features save no longer stores FirstDayOfCalendar 1. Regenerated pma-defaults.json / pma-configs.json carry the new default; the Features parity cases compare the form and the stored row."
+    },
+    {
+      "commit": "1a41a4d3fa4ff00e66da5cfbf31af344d7ace8fb",
+      "subject": "Fix DefaultTransformations",
+      "author": "Kamil Tekiela",
+      "status": "ported",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync c247c1e1f0: ConfigFile::getFlatArray treats lists that start with null and empty arrays as values (array_key_exists(0) and !== []). preferences/config-file.ts flatArray follows. Side effect reproduced: a Features save stores \"Server/only_db\":[] (the empty textarea); the stored block is now normalised like Server::setOnlyDb when it is merged into the server (metadata/service.ts), otherwise the empty list hid every database. Main panel and import parity cases, unit and integration tests."
+    },
+    {
+      "commit": "35f7d34d62b81f78bfcff0dc4a4c40bee8fcc02a",
+      "subject": "Ignore PHP deprecations in development environment",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync c247c1e1f0: QA_5_2 (phpMyAdmin 5.2) branch only: libraries/classes ErrorHandler and ServerRequestFactory ignore PHP deprecations in the development environment; those files do not exist on master."
+    },
+    {
+      "commit": "8c6185de0deae98934632c675cd89e5082e583e7",
+      "subject": "Add change log entry for #20701",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["docs"],
+      "notes": "sync c247c1e1f0: ChangeLog entry of the QA_5_2 branch for #20701 (the commit above)."
     }
   ]
 }

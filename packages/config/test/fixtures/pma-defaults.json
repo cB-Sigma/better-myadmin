@@ -1,7 +1,7 @@
 {
     "_meta": {
         "source": "phpMyAdmin Settings::asArray()",
-        "commit": "9e2178b1bb1334762f6cc696c465c1d86a710c15",
+        "commit": "c247c1e1f0f2195fd9b8f58bdfb6cc965854f524",
         "php": "8.3.6"
     },
     "settings": {
@@ -560,7 +560,7 @@
                 null
             ]
         },
-        "FirstDayOfCalendar": 0
+        "FirstDayOfCalendar": 7
     },
     "server": {
         "host": "localhost",

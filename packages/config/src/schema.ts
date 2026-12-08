@@ -24,10 +24,12 @@ import {
   cStr,
   custom,
   eBool,
+  eInt,
   eJson,
   group,
   int,
   isIntKeyedObject,
+  leaf,
   leaves,
   list,
   nbool,
@@ -806,7 +808,14 @@ export const configNode = group({
     Order: oneOf(['asc', 'desc'], 'asc'),
   }),
   DefaultTransformations: transformationsNode,
-  FirstDayOfCalendar: int(0, { min: 0, max: 7 }),
+  // Settings::setFirstDayOfCalendar: 1 (Monday) … 7 (Sunday); 0 is accepted for Sunday and becomes 7
+  FirstDayOfCalendar: leaf<z.ZodNumber, false>({
+    type: 'integer',
+    schema: z.number().int().min(1).max(7),
+    default: 7,
+    coerce: (v) => (cInt(v) === 0 ? 7 : cInt(v)),
+    fromEnv: eInt,
+  }),
 
   // -------------------------------------------------------------------------
   // BetterMyAdmin additions (docs/architecture/06, 07; parity exceptions X2, X22)

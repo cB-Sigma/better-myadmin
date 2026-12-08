@@ -66,7 +66,7 @@ export const DEFAULT_CLIENT_CONFIG: ClientConfig = {
   VersionCheck: true,
   NavigationDisplayServers: true,
   ServerDefault: 1,
-  FirstDayOfCalendar: 0,
+  FirstDayOfCalendar: 7,
 }
 
 export function useConfig(): ClientConfig {
@@ -87,9 +87,9 @@ export function uiSettingsFrom(cfg: ClientConfig, serverVersion = 0, isMariaDb =
     isMariaDb,
     gettext: (msgid) => t(msgid),
     pgettext: (context, msgid) => pgettext(context, msgid),
-    // Settings::getFirstDayOfCalendar: 1-7 kept, anything else 0
+    // Settings::setFirstDayOfCalendar: 1 (Monday) … 6 kept, anything else 7 (Sunday)
     FirstDayOfCalendar:
-      cfg.FirstDayOfCalendar >= 1 && cfg.FirstDayOfCalendar <= 7 ? Math.trunc(cfg.FirstDayOfCalendar) : 0,
+      cfg.FirstDayOfCalendar >= 1 && cfg.FirstDayOfCalendar <= 6 ? Math.trunc(cfg.FirstDayOfCalendar) : 7,
   }
 }
 

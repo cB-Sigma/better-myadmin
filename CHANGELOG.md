@@ -2,7 +2,7 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 1.1.0 (2026-12-05)
+## 1.1.0 (2026-12-08)
 
 ### New
 
@@ -38,6 +38,41 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     background when they are older than `SuggestRelationsInterval` (one day by default), on your
     own connection. `KnowledgeGraphAutoRelations` (off by default) writes the high-confidence ones
     into every export.
+
+### Fixes
+
+- Edit inline on a query card now opens its editor on every page, not only the SQL tab
+  (Guru Sharan Kumar Ram).
+- Settings: the first day of the calendar defaults to Sunday as a real choice (7; Monday to Sunday
+  are 1 to 7, and 0 in a configuration file still means Sunday). Saving the Features tab no longer
+  changes it to Monday without being asked.
+- Settings → Manage → Import follows phpMyAdmin again, which repaired its own import: every value
+  of the file is checked like a posted form value, a file with a bad value shows the list of
+  errors with "Do you want to import remaining settings?", and "Merge with current configuration"
+  keeps what is stored. Lists that start with an empty first value (the image link transformation
+  options) are imported as one value.
+- A stored empty "Show only listed databases" list means no restriction, as in phpMyAdmin. (Since
+  this sync a Features save stores that empty list, like phpMyAdmin does; without this fix it hid
+  every database.)
+
+### Upstream
+
+- Synced to phpMyAdmin c247c1e1f0 (36 commits):
+  - ported from phpMyAdmin 0f02110dc7 by Kamil Tekiela: a select's imported value is cast before it
+    is validated (Settings import works again);
+  - ported from phpMyAdmin ef6208cdf8 by Kamil Tekiela: an import checks every form, also after one
+    failed;
+  - ported from phpMyAdmin e6b1fbe449 by Kamil Tekiela: `FirstDayOfCalendar` is 1 to 7, default 7;
+  - ported from phpMyAdmin 1a41a4d3fa by Kamil Tekiela: lists that start with null and empty lists
+    are single values of the flat configuration;
+  - translations: Tamil (4fe680c9a3, Rajkumar Ramadoss), Portuguese (Brazil) (3fe27da6fb,
+    Maurício Meneghini Fauth) and the catalogue refresh (4a558fcb7c, phpMyAdmin bot);
+  - not applicable: the form class refactors, type hints and docblocks, Composer and Yarn updates
+    (the SQL parser and the knowledge base are unchanged), test-only commits, and the commits of
+    phpMyAdmin's 5.2 branch (its translations, the PHP deprecation handling). See
+    `tools/upstream/ledger.json`.
+- The replication comparison (nightly) no longer fails on phpMyAdmin's `SET NAMES utf8mb4` of its
+  auxiliary connection; the test was wrong, not the behaviour.
 
 ## 1.0.37 (2026-12-03)
 

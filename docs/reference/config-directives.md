@@ -577,7 +577,7 @@ All `Schema` keys are `file` only (they seed the schema export dialog defaults).
 | `TablePrimaryKeyOrder` | string | `'NONE'` | `'NONE'`, `'ASC'`, `'DESC'` | Default ORDER BY primary key when browsing without sort. | `Sql` | user/page |
 | `ShowBrowseComments` | bool | `true` | | Column comments in browse headers. | `DisplayResults` | file |
 | `ShowPropertyComments` | bool | `true` | | Column comments in table structure. | Table structure | file |
-| `FirstDayOfCalendar` | int | `0` | `0`..`7`, `0` = locale default, `1`=Monday..`7`=Sunday | First weekday of the date picker. | JS datepicker | user (Features > General) |
+| `FirstDayOfCalendar` | int | `7` | `1`=Monday..`7`=Sunday; `0` is accepted for Sunday and read as `7` | First weekday of the date picker. | JS datepicker | user (Features > General) |
 
 ## 17. Text fields
 

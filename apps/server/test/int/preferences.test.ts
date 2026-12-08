@@ -70,6 +70,8 @@ afterAll(async () => {
 describe('settings forms', () => {
   it('[p08-ee115b] renders every tab, saves the whole form set and re-persists 2fa [p08-0b1f72]', async () => {
     const t = await app()
+    const before = ((await t.req('GET', '/api/servers/1/databases')).json as Json).databaseCount
+    expect(before).toBeGreaterThan(0)
     const g = await t.req('GET', '/api/servers/1/preferences/forms/features')
     expect(g.status, JSON.stringify(g.json)).toBe(200)
     expect(g.json.storage).toBe('db')
@@ -80,12 +82,18 @@ describe('settings forms', () => {
     })
     expect((s.json as Json).formSet?.errorList ?? s.json).toEqual({ saved: true })
     const stored = await storedPrefs()
+    // FirstDayOfCalendar's default (7, Sunday) is an option of its select: a save no longer stores 1.
+    // The empty "Show only listed databases" list is stored since upstream 1a41a4d3fa (getFlatArray
+    // keeps empty arrays), as phpMyAdmin does; it still means "no restriction" (Server::setOnlyDb)
     expect(stored).toEqual({
       NaturalOrder: false,
-      FirstDayOfCalendar: 1,
       MaxTableList: 100,
+      'Server/only_db': [],
       '2fa': { backend: '', settings: [], type: 'db' },
     })
+    const t2 = await app()
+    expect(((await t2.req('GET', '/api/servers/1/databases')).json as Json).databaseCount).toBe(before)
+    await t2.close()
     for (const tab of ['sql', 'navigation', 'main-panel', 'export', 'import']) {
       const r = await t.req('GET', `/api/servers/1/preferences/forms/${tab}`)
       expect(r.status, tab).toBe(200)

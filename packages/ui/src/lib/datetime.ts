@@ -16,7 +16,7 @@ export interface PickerOptions {
   timeFormat: string
   /** 23, or 99 for a TIME column (addDateTimePicker) */
   hourMax: number
-  /** $cfg['FirstDayOfCalendar'] (0 Sunday … 6 Saturday; 7 is Sunday too) */
+  /** $cfg['FirstDayOfCalendar'] (1 Monday … 7 Sunday, the default; 0 is Sunday too) */
   firstDay: number
 }
 

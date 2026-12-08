@@ -42,12 +42,16 @@ describe('preferences validators (pma: Config/Validator.php)', () => {
 })
 
 describe('ConfigFile (pma: Config/ConfigFile.php)', () => {
-  it('flattens nested arrays but keeps lists, drops empty arrays', () => {
-    expect(flatArray({ a: { b: 1, c: [1, 2] }, d: [], e: [null, 5] })).toEqual({
+  it('flattens nested arrays; lists (also one starting with null) and empty arrays are leaves', () => {
+    // ConfigFileTest::testGetFlatDefaultConfig (upstream 1a41a4d3fa): TextImageLink [null, 100, 50]
+    // stays one value and TrustedProxies [] is kept
+    expect(flatArray({ a: { b: 1, c: [1, 2] }, d: [], e: [null, 5], f: { 0: null, x: 1 }, g: {} })).toEqual({
       'a/b': 1,
       'a/c': [1, 2],
-      'e/0': null,
-      'e/1': 5,
+      d: [],
+      e: [null, 5],
+      f: { 0: null, x: 1 },
+      g: {},
     })
   })
 
