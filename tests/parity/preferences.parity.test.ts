@@ -380,6 +380,57 @@ describe.skipIf(!available)('parity: user preferences (pma__userconfig)', () => 
       async () => (await bma.req('POST', '/api/servers/1/preferences/manage/reset', {})).json,
     )
   })
+
+  it('[p08-32e135] a stored LoginCookieValidity below 1 is ignored by both', async () => {
+    const before = { p: await row(P), b: await row(B) }
+    const store = async (x: typeof P, data: string | null) => {
+      await root.query(`DELETE FROM \`${x.pmadb}\`.pma__userconfig WHERE username = ?`, [x.user])
+      if (data === null) return
+      await root.query(`INSERT INTO \`${x.pmadb}\`.pma__userconfig (username, config_data) VALUES (?, ?)`, [
+        x.user,
+        data,
+      ])
+    }
+    try {
+      for (const [stored, shown] of [
+        ['0', '1440'],
+        ['""', '1440'],
+        ['-3', '1440'],
+        ['"abc"', '1440'],
+        ['600', '600'],
+      ] as const) {
+        const data = `{"LoginCookieValidity":${stored},"MaxRows":50}`
+        await store(P, data)
+        await store(B, data)
+        // the preferences are read once per session: a new login on each side
+        const p2 = new PmaClient(inst.url)
+        await p2.login(P.user, P.user)
+        const b2 = testApp(
+          testConfig(
+            { DataDir: '', MaxTableList: 300, DBG: { simple2fa: true } },
+            { controluser: B.ctl, controlpass: B.ctl, pmadb: B.pmadb },
+          ),
+        )
+        try {
+          expect((await b2.login(B.user, B.user)).status).toBe(200)
+          for (const tab of ['features', 'main-panel']) {
+            const pp = fieldsOnly(
+              serializeForm(findForm(await p2.getPage(`/preferences/${tab}`), { cls: 'config-form' })),
+            )
+            const g = await b2.req('GET', `/api/servers/1/preferences/forms/${tab}`)
+            expect(bmaPairs(g.json.formSet as Json), `${tab} with ${stored}`).toEqual(pp)
+            if (tab === 'features') expect(record(pp).LoginCookieValidity, stored).toBe(shown)
+            else expect(record(pp).MaxRows).toBe('50')
+          }
+        } finally {
+          await b2.close()
+        }
+      }
+    } finally {
+      await store(P, before.p)
+      await store(B, before.b)
+    }
+  })
 })
 
 /** The rows of a pma settings form: `[field id, disabled]` for every input row. */

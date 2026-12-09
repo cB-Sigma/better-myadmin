@@ -139,7 +139,8 @@ export function phpIdentical(a: unknown, b: unknown): boolean {
 
 /**
  * Filters stored preferences to the user-form fields (+ the custom-handled keys) minus
- * `UserprefsDisallow`, expanding `a/b` paths into nested objects.
+ * `UserprefsDisallow`, expanding `a/b` paths into nested objects. A stored `LoginCookieValidity`
+ * that is not at least 1 as an integer is ignored.
  *
  * pma: UserPreferences::apply (+ Core::arrayWrite)
  */
@@ -160,9 +161,28 @@ export function applyUserPreferences(
   const cfg: Record<string, unknown> = {}
   for (const [path, value] of Object.entries(configData)) {
     if (!allow.has(path) || exclude.has(path)) continue
+    // a stored validity below 1 second would log the user out on every request
+    if (path === 'LoginCookieValidity' && phpIntval(value) < 1) continue
     arrayWrite(path, cfg, value)
   }
   return cfg
+}
+
+/** PHP `(int) $value` for a decoded JSON value. */
+function phpIntval(x: unknown): number {
+  if (typeof x === 'number') return Number.isFinite(x) ? Math.trunc(x) : 0
+  if (typeof x === 'boolean') return x ? 1 : 0
+  if (typeof x === 'string') {
+    // the leading numeric part, also in float or exponent form ("1e3" is 1000)
+    const m = /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?/.exec(x)
+    if (m === null) return 0
+    const n = Number(m[0])
+    return Number.isFinite(n) ? Math.trunc(n) : 0
+  }
+  // arrays: empty is 0, anything else 1
+  if (Array.isArray(x)) return x.length > 0 ? 1 : 0
+  if (x !== null && typeof x === 'object') return Object.keys(x).length > 0 ? 1 : 0
+  return 0
 }
 
 /** pma: src/Core.php::arrayWrite */

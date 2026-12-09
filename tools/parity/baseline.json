@@ -1,7 +1,7 @@
 {
   "_meta": {
     "generated": "by `pnpm parity:baseline`; the ratchet `pnpm parity:check` compares against",
-    "referenceCommit": "c247c1e1f0f2195fd9b8f58bdfb6cc965854f524"
+    "referenceCommit": "88c93628a4fbd5704539c585b7b53cdd41ac8340"
   },
   "kinds": {
     "routes": {
@@ -6216,9 +6216,9 @@
       ]
     },
     "checklist": {
-      "total": 707,
-      "implemented": 702,
-      "covered": 707,
+      "total": 708,
+      "implemented": 703,
+      "covered": 708,
       "coverage": 1,
       "implementedKeys": [
         "p01-01225d",
@@ -6808,6 +6808,7 @@
         "p08-18cb5e",
         "p08-19523b",
         "p08-1c37f1",
+        "p08-32e135",
         "p08-38b5dc",
         "p08-3db3a5",
         "p08-3ef43d",

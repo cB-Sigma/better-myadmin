@@ -1,1 +1,1 @@
-c247c1e1f0f2195fd9b8f58bdfb6cc965854f524  phpMyAdmin 6.0.0-dev  2026-12-07  https://github.com/phpmyadmin/phpmyadmin
+88c93628a4fbd5704539c585b7b53cdd41ac8340  phpMyAdmin 6.0.0-dev  2026-12-07  https://github.com/phpmyadmin/phpmyadmin

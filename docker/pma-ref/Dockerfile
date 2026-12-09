@@ -2,7 +2,7 @@
 FROM php:8.3-cli
 # the reference commit (docs/reference/reference-commit.txt); docker/dev.compose.yml passes it so
 # the two stay together. Bump both when the pin moves (docs/architecture/15-upstream-sync.md).
-ARG PMA_COMMIT=c247c1e1f0f2195fd9b8f58bdfb6cc965854f524
+ARG PMA_COMMIT=88c93628a4fbd5704539c585b7b53cdd41ac8340
 # 1 = compile the translations like a release (bin/generate-mo + bin/remove-incomplete-mo);
 # a plain checkout has no resources/locale and is English-only
 ARG PMA_TRANSLATIONS=0

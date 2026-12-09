@@ -12,7 +12,7 @@
 # the reference commit, passed as a build arg to every phpmyadmin-ref* image so the Dockerfile ARG
 # default and this stay together (docs/reference/reference-commit.txt; bump on an upstream sync).
 # Override with the PMA_COMMIT env var.
-x-pma-commit: &pma_commit "${PMA_COMMIT:-c247c1e1f0f2195fd9b8f58bdfb6cc965854f524}"
+x-pma-commit: &pma_commit "${PMA_COMMIT:-88c93628a4fbd5704539c585b7b53cdd41ac8340}"
 
 services:
   redis:

@@ -2225,6 +2225,54 @@
       "status": "not-applicable",
       "areas": ["docs"],
       "notes": "sync c247c1e1f0: ChangeLog entry of the QA_5_2 branch for #20701 (the commit above)."
+    },
+    {
+      "commit": "fdfd7f0033049992413e61fb2510cdb9f75836bd",
+      "subject": "Added translation using Weblate (Tajik)",
+      "author": "ibragimov",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 88c93628a4: new catalogue resources/po/tg.po. pnpm i18n:import reads it; it is 0 % translated, so it is not shipped (below the 40 % threshold, as in a phpMyAdmin release) and only its statistic is recorded in catalog-index.ts."
+    },
+    {
+      "commit": "5c4add3c5023a772c2031d77e0289a1667f8397c",
+      "subject": "Translated using Weblate (Tajik)",
+      "author": "ibragimov",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 88c93628a4: first Tajik strings in resources/po/tg.po; imported with pnpm i18n:import (still below the shipping threshold)."
+    },
+    {
+      "commit": "1b77c0f998ba363b81c3789209e09e662fde06c6",
+      "subject": "Ignore invalid LoginCookieValidity from user preferences",
+      "author": "Lazizbek Ergashev",
+      "status": "ported",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync 88c93628a4: UserPreferences::apply skips a stored LoginCookieValidity whose (int) value is below 1 (QA_5_2 commit, merged into master's src/Config/UserPreferences.php by 1746b32258). packages/metadata applyUserPreferences follows with PHP's integer cast; fixture cases generated from phpMyAdmin (userprefs.json), an integration test and the parity case p08-32e135 (the same stored row on both sides, the Features and Main panel forms compared), which fails without the port. Feature doc 08."
+    },
+    {
+      "commit": "32d5c8f09a8d581e5906deef7a0f6268b2abc490",
+      "subject": "Update phpstan baseline",
+      "author": "Lazizbek Ergashev",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync 88c93628a4: phpMyAdmin's static analysis baseline."
+    },
+    {
+      "commit": "ec97963ae4c8a98eaf61427116c5297a541ce7b7",
+      "subject": "Add change log entry for #20597",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["docs"],
+      "notes": "sync 88c93628a4: ChangeLog entry of the QA_5_2 branch for #20597 (the LoginCookieValidity fix above, which is ported)."
+    },
+    {
+      "commit": "6910bef4b7220cebc3953219367d70af0ba243e3",
+      "subject": "Add Tajik language (tg) to LanguageManager",
+      "author": "Maurício Meneghini Fauth",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 88c93628a4: LanguageManager::$languageData gains 'tg' (Tajik, Тоҷикӣ). packages/i18n/src/generated/languages.ts and the languages fixture are regenerated from it; like phpMyAdmin, the language is offered only once its catalogue is shipped."
     }
   ]
 }

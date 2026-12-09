@@ -2954,6 +2954,11 @@
     "section": "Micro-behaviours checklist › Manage your settings",
     "text": "Export JSON is pretty-printed; PHP export emits `$cfg['a']['b'] = ...;` lines; both named `phpMyAdmin-config-<host>.<ext>`."
   },
+  "p08-32e135": {
+    "file": "docs/features/08-settings-preferences-pmadb.md",
+    "section": "Micro-behaviours checklist › Settings pages",
+    "text": "A stored `LoginCookieValidity` below 1 (empty, `0`, negative, not a number) is ignored when the preferences are applied: the form shows the configured value and the other stored preferences still apply."
+  },
   "p08-38b5dc": {
     "file": "docs/features/08-settings-preferences-pmadb.md",
     "section": "Micro-behaviours checklist › Two-factor",

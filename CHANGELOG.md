@@ -2,7 +2,7 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 1.1.0 (2026-12-08)
+## 1.1.0 (2026-12-09)
 
 ### New
 
@@ -54,6 +54,8 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 - A stored empty "Show only listed databases" list means no restriction, as in phpMyAdmin. (Since
   this sync a Features save stores that empty list, like phpMyAdmin does; without this fix it hid
   every database.)
+- A stored "Login cookie validity" preference below 1 second (empty, 0, negative or not a number)
+  is ignored, and the configured validity stays in force.
 
 ### Upstream
 
@@ -71,6 +73,15 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     (the SQL parser and the knowledge base are unchanged), test-only commits, and the commits of
     phpMyAdmin's 5.2 branch (its translations, the PHP deprecation handling). See
     `tools/upstream/ledger.json`.
+- Synced to phpMyAdmin 88c93628a4 (6 commits):
+  - ported from phpMyAdmin 1b77c0f998 by Lazizbek Ergashev: an invalid `LoginCookieValidity` in the
+    stored user preferences is ignored;
+  - ported from phpMyAdmin 6910bef4b7 by Maurício Meneghini Fauth: Tajik (tg) is in the language
+    table;
+  - translations: the new Tajik catalogue (fdfd7f0033 and 5c4add3c50, ibragimov). It is at the
+    start of its translation, so like phpMyAdmin we do not offer it yet;
+  - not applicable: the static analysis baseline (32d5c8f09a) and the change log entry of
+    phpMyAdmin's 5.2 branch (ec97963ae4).
 - The replication comparison (nightly) no longer fails on phpMyAdmin's `SET NAMES utf8mb4` of its
   auxiliary connection; the test was wrong, not the behaviour.
 

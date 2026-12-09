@@ -69,7 +69,7 @@ describe('UserFormList::getFields / UserPreferences::apply', () => {
     expect(getUserFormFields(true)).toEqual(f.fields.developer)
   })
   for (const c of f.apply) {
-    it(`apply with UserprefsDisallow=${JSON.stringify(c.disallow)}`, () => {
+    it(`apply ${JSON.stringify(c.config_data)} with UserprefsDisallow=${JSON.stringify(c.disallow)}`, () => {
       expect(applyUserPreferences(c.config_data, getUserFormFields(false), c.disallow)).toEqual(c.applied)
     })
   }

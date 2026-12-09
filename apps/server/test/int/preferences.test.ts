@@ -316,6 +316,35 @@ describe('manage your settings', () => {
 })
 
 describe('preferences applied to the running app', () => {
+  it('[p08-32e135] a stored LoginCookieValidity below 1 is ignored, the rest still applies', async () => {
+    const field = async (t: Awaited<ReturnType<typeof app>>, tab: string, path: string) => {
+      const g = (await t.req('GET', `/api/servers/1/preferences/forms/${tab}`)).json as Json
+      return (g.formSet.forms as Json[])
+        .flatMap((f) => (f.items as Json[]).map((i) => i.field as Json | undefined))
+        .find((f) => f?.path === path)?.value
+    }
+    for (const [stored, shown] of [
+      [0, 1440],
+      ['', 1440],
+      [-3, 1440],
+      ['abc', 1440],
+      [600, 600],
+    ] as const) {
+      await root.query('REPLACE INTO phpmyadmin.pma__userconfig (username, config_data) VALUES (?, ?)', [
+        USER,
+        JSON.stringify({ LoginCookieValidity: stored, MaxRows: 50 }),
+      ])
+      const t = await app()
+      expect(String(await field(t, 'features', 'LoginCookieValidity')), JSON.stringify(stored)).toBe(
+        String(shown),
+      )
+      expect(String(await field(t, 'main-panel', 'MaxRows'))).toBe('50')
+      expect(((await t.req('GET', '/api/meta/config-public')).json as Json).MaxRows).toBe(50)
+      await t.close()
+    }
+    await root.query('DELETE FROM phpmyadmin.pma__userconfig WHERE username = ?', [USER])
+  })
+
   it('[p08-5102df] Server/hide_db hides databases from the navigation and the database list', async () => {
     await root.query('DELETE FROM phpmyadmin.pma__userconfig WHERE username = ?', [USER])
     await root.query('CREATE DATABASE IF NOT EXISTS f08_hidden_db')

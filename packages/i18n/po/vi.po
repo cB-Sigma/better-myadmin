@@ -1,4 +1,4 @@
-# Imported from phpMyAdmin c247c1e1f0f2195fd9b8f58bdfb6cc965854f524 resources/po/vi.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 88c93628a4fbd5704539c585b7b53cdd41ac8340 resources/po/vi.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # phpMyAdmin translation.

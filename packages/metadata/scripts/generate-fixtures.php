@@ -140,6 +140,24 @@ foreach (
             'ThemeDefault' => 'original', '2fa' => ['backend' => ''], 'NotAField' => 1, 'Servers/1/only_db' => 'x',
             'DBG/sql' => true, 'Export/format' => 'csv']],
         [['MaxRows', 'Console/Mode'], ['MaxRows' => 50, 'Console/Mode' => 'collapse', 'ShowAll' => true]],
+        // a LoginCookieValidity below 1 is ignored
+        [[], ['LoginCookieValidity' => '', 'FirstDayOfCalendar' => 1]],
+        [[], ['LoginCookieValidity' => 0, 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => '0', 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => -5, 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => 'abc', 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => null, 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => false, 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => 0.9, 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => 1, 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => '1800', 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => ' 12abc', 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => true, 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => 2.7, 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => '0.5e1', 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => '.9', 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => [], 'MaxRows' => 50]],
+        [[], ['LoginCookieValidity' => [0], 'MaxRows' => 50]],
     ] as [$disallow, $data]
 ) {
     Config::$instance = null;
