@@ -13,6 +13,7 @@ export const CAPABILITIES = [
   'structure.alter',
   'structure.rename',
   'structure.comments',
+  'structure.definitions',
   'ddl.transactional',
   'ddl.preview',
   // queries

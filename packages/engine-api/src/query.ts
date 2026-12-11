@@ -55,4 +55,5 @@ export type ResultItem =
   /** Ends one result (or one statement that returned none). */
   | { kind: 'done'; affected: number | null; insertId: string | null; message: string | null; ms: number }
   | { kind: 'notice'; level: 'info' | 'warning'; message: string; code?: string }
-  | { kind: 'error'; error: EngineError }
+  /** `line`: where the failing statement starts in the input, when the input is a script read as a stream (1-based). */
+  | { kind: 'error'; error: EngineError; line?: number }

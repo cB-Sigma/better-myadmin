@@ -21,6 +21,12 @@ export interface EngineDescriptor {
   readonly languages: readonly QueryLanguage[]
   /** Engine scope: true before any connection exists (login form, server list). */
   readonly staticCapabilities: readonly CapabilityKey[]
+  /**
+   * The account names of the engine's built-in administrator, which `AllowRoot = false` refuses
+   * before a connection is made ('root', 'postgres'). An account that is an administrator under
+   * another name is found after it, by `Session.account`.
+   */
+  readonly rootAccounts?: readonly string[]
   /** Identifier quoting for previews shown in the editor only; executed statements come from the server. */
   quoteIdentifier(name: string): string
 }

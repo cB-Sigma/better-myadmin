@@ -693,16 +693,34 @@ Turned down:
 
 What an engine had to change for revision 1 is small where the port was already implemented with private extras (PostgreSQL's truncation, count mode, insert defaults and transaction status became the neutral members) and mechanical elsewhere.
 
-**Requested for revision 2** (by the server wiring of PostgreSQL). Until the revision, the registry carries these as `EngineExtras` next to the engine (`apps/server/src/engines/registry.ts`), implemented in `packages/engine-postgresql/src/server/extras.ts`:
+**Revision 2** (after the server wiring of PostgreSQL and its administration ports). Every new member is optional, so an engine that has nothing to say changes nothing; `EngineExtras`, which carried the first six rows next to the engine in the registry, is gone.
 
-| Request | Reason |
+| Change | Reason |
 |---|---|
-| Reading a definition without the whole `ddl` port (a `definitions` port, or `DdlPort.definition` split off), and a capability key for it | The structure view and the tree need "show me the statements" long before an engine can alter anything. PostgreSQL has `pg-ddl` and no `ddl` port, so the scope payload says `neutral.definitions` instead of a capability. |
+| `definitions` feature port (`options`, `definition`) and the capability `structure.definitions` | The structure view and the tree need "show me the statements" long before an engine can alter anything. `DdlPort.definition` stays for an engine whose builder has it; a caller that only reads asks for `definitions`. The scope payload keeps `neutral.definitions`, now derived from the capability. |
 | `DataPort.identify(session, container, columns, rows)` | The console marks a result editable and needs the `RecordId` of each row; only the engine knows how its identities are made. `SqlLanguagePort.editableSource` says which container, not which records. |
-| A privileged-account check on `Connector` or `Session` (`isPrivileged`), and the engine's root names in the descriptor | `AllowRoot` is checked by name before the connection (`root`, `postgres`) and, for an engine where any role can be a superuser, by asking the server after it. |
-| `Session.currentUser` | The role a connection runs as can differ from the login name (`SET ROLE`, a pooler); the scope payload shows it. |
-| A cancel target for a pooled run | `Connector.cancel` takes a `SessionTarget`; the application has to remember which connection a run without a tab is on. A `Session.target` member would make that one line. |
-| The transaction status settled when `execute` yields an error | Fixed in the PostgreSQL session (the driver reports the error before the server's ReadyForQuery); the contract of `Session.transaction` should say "valid once the iteration of `execute` has ended". |
+| `Session.account()` → `{ user, privileged }`; `EngineDescriptor.rootAccounts` | `AllowRoot` is checked by name before the connection (`root`, `postgres`) and, for an engine where any role can be a superuser, by asking the server after it. The role a connection runs as can differ from the login name (`SET ROLE`, a pooler); the scope payload shows it. One call, because both come from one statement. |
+| `Session.target` | `Connector.cancel` takes a `SessionTarget`; the application had to remember which connection a run without a tab is on. |
+| `Session.transaction`: "valid once the iteration of `execute` has ended, also when it ended with an error" | The PostgreSQL driver reports an error before the server's ReadyForQuery; the contract now says when the status may be read. |
+| `ExecuteOptions.logAs`, `StatementLog` entries with `redacted` | A statement that carries a secret (`CREATE ROLE … PASSWORD`) must not reach the console history, the query log or an error message as sent. The engine passes the text to show; the entry says that it is not what ran. |
+| `ExecuteOptions.contained` | The console tries a statement with a limit first and, when the server refuses that form, sends it as written. Inside an open transaction the refusal aborted the transaction (PostgreSQL), so the second attempt failed with "current transaction is aborted". With `contained` the engine undoes a statement it refused as a syntax error (a savepoint) and nothing else. |
+| `ExplainPort.options`, `explain(…, { analyze, options })` → `ExplainResult`, `statement` | The options of a plan (BUFFERS, WAL, SETTINGS, …) differ by engine and version: a `PropertySpec[]` and a bag of values. The result is typed: `tree` with `PlanTree` and `PlanNode` (cost, rows, actual times, exclusive time, conditions), `table` or `json`. `statement` is the preview. |
+| `MaintenancePort.operations` → `MaintenanceOperation[]` with `options`; `run(…, options)`, `statement`, `overview` | VACUUM alone has a dozen options. `overview` is the table a maintenance page starts from (dead rows, last vacuum, age). |
+| `SettingsPort.scopes`, `set`/`reset`/`preview` with a `SettingScope`, `reload`, `stored` | A setting is changed for the system, the session, or stored for a database or an account, and each engine has some of these. Reset is not "set to the default": it removes the override. |
+| `AccountsPort.get`, `changeKinds`, `previewChange`, `applyChange`, `changeOwnPassword`, `privileges`, `grantsTo`, `defaultPrivileges` | The accounts port was a list. A change is `{ kind, … }` of the engine's own shape, named in `changeKinds` and checked by the engine: a neutral union of account changes would be MySQL's or PostgreSQL's model with the other's forced into it. |
+| `ActivityPort.locks`, `StatusPort.databases`, `statements`, `statementOrders`; `ResultTable` | Tables an engine can show without a neutral model of their columns. |
+| `ReplicationReader.report` → `ReplicationReport` | The read side of replication is a state and some tables (senders, slots, receiver, publications, subscriptions); it was only reachable through engine-specific pages. |
+| `DdlPort.script` takes `DdlChange` (with `options`), `apply`; `ObjectKindSpec.createOptions`, `dropOptions` | CASCADE on a drop, a template on a database: values of the action, not properties of the object. `apply` exists because some statements cannot run in a transaction (CREATE DATABASE) and the engine knows which. |
+| `NativeDumpPort.importOptions`, `bulkFormats`, `bulkExport`, `bulkImport`; `signal` on export and import; `ImportOptions.onProgress`; `line` on an error item | COPY in both directions is the engine's own format with the engine's own options; an import over HTTP has to report where it is and be stoppable. |
+
+Requested with revision 2 and not done:
+
+| Request | State |
+|---|---|
+| `pg-ddl`: a snapshot inside the caller's transaction | Done (`SnapshotOptions.transaction`); the dump no longer opens a second snapshot. |
+| `pg-ddl`: the statements of an object by section (pre-data, post-data) and a scope of several relations in one call | Open. |
+| `pg-sql`: an incremental `splitScript` | Open. The loader of `pg-dump` has its own streaming reader; the console splits a whole script. |
+| A neutral account-change union | Turned down; see `AccountsPort` above. |
 
 ### What the ports replace
 

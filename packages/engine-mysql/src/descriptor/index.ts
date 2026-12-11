@@ -63,6 +63,7 @@ export const mysqlDescriptor: EngineDescriptor = Object.freeze({
   namespaces: ['database'] as const,
   containers: ['table', 'view'] as const,
   defaultPort: 3306,
+  rootAccounts: ['root'],
   // host, port, socket, ssl*, compress and the rest are phpMyAdmin's own Servers[i] directives
   // (packages/config): the engine reads them by name and declares no extra ones
   connectionSettings: [],

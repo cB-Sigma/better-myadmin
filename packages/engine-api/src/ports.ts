@@ -1,4 +1,5 @@
 import type { CapabilitySet } from './capabilities.ts'
+import type { Cell } from './cell.ts'
 import type { ChangeSet, RecordId } from './change.ts'
 import type { EngineError, EngineId } from './errors.ts'
 import type {
@@ -17,7 +18,7 @@ import type {
   TypeGroup,
   TypeInfo,
 } from './model.ts'
-import type { NativeQuery, ResultItem } from './query.ts'
+import type { ColumnMeta, NativeQuery, ResultItem } from './query.ts'
 import type { ObjectRef, RefSegment } from './ref.ts'
 
 /**
@@ -50,6 +51,11 @@ export interface StatementLog {
     ms: number
     rows: number | null
     error?: EngineError
+    /**
+     * The text holds a secret (a password, a password verifier): `query.text` is what may be shown
+     * and stored, with the secret masked by the engine, not what was sent.
+     */
+    redacted?: boolean
   }): void
 }
 
@@ -73,6 +79,14 @@ export interface ServerIdentity {
   comment: string
 }
 
+/** The account a session runs as. */
+export interface SessionAccount {
+  /** As the server names it; it can differ from the login (a role that was set, a pooler). */
+  user: string
+  /** An administrator of the server (`AllowRoot = false` refuses it): MySQL's root, a PostgreSQL superuser. */
+  privileged: boolean
+}
+
 /** What `cancel` needs to find a running statement; plain data the engine defines. */
 export type SessionTarget = Readonly<Record<string, string | number>>
 
@@ -86,6 +100,19 @@ export interface ExecuteOptions {
   unbuffered?: boolean
   maxRows?: number
   signal?: AbortSignal
+  /**
+   * What the statement log records in place of the text, when the text holds a secret; the entry is
+   * marked `redacted`.
+   */
+  logAs?: string
+  /**
+   * Inside an open transaction: a statement the engine refuses before it runs (an error of kind
+   * 'syntax') leaves the transaction as it was, where the engine can undo one statement (a
+   * savepoint), so the caller can send another form of it. Any other failure leaves the transaction
+   * as the statement left it. Outside a transaction, and for an engine without the means, it
+   * changes nothing.
+   */
+  contained?: boolean
 }
 
 /**
@@ -99,6 +126,10 @@ export interface Session {
   readonly server: ServerConfig
   readonly identity: ServerIdentity
   readonly scope: Scope
+  /**
+   * What `Connector.cancel` takes to stop a statement of this session, pooled or dedicated: the
+   * application remembers it for a run and needs nothing else.
+   */
   readonly target: SessionTarget
   /**
    * Engine-private facts of the connection that the engine's own ports read (MySQL: `sqlMode`,
@@ -106,8 +137,19 @@ export interface Session {
    * session on and does not read them.
    */
   readonly settings: Readonly<Record<string, string>>
-  /** As of the last statement; null when the engine does not know (capability `query.transactionStatus`). */
+  /**
+   * As of the last statement; null when the engine does not know (capability
+   * `query.transactionStatus`). Valid once the iteration of `execute` has ended, also when it ended
+   * with an `error` item: an engine whose driver reports the error before the server has settled
+   * waits for the server.
+   */
   readonly transaction: TransactionStatus | null
+  /**
+   * The account the session runs as and whether it is an administrator. A member an engine may not
+   * have: absent, the login name is the account and only the descriptor's `rootAccounts` are
+   * administrators.
+   */
+  account?(): Promise<SessionAccount>
   /**
    * Runs the text and yields what comes back, in order.
    *
@@ -173,6 +215,17 @@ export interface DataPort {
   apply(s: Session, change: ChangeSet, opts?: ApplyOptions): Promise<ApplyResult>
   /** What the insert form shows before anything is entered: one entry per field the container declares. */
   insertForm(s: Session, container: ObjectRef): Promise<InsertForm>
+  /**
+   * The identity of each row of a query result as a record of `container` (the one
+   * `SqlLanguagePort.editableSource` named); null for a row, or for all of them, that the result's
+   * columns do not identify. A member an engine may not have: absent, query results are not editable.
+   */
+  identify?(
+    s: Session,
+    container: ObjectRef,
+    columns: readonly ColumnMeta[],
+    rows: readonly (readonly Cell[])[],
+  ): Promise<(RecordId | null)[]>
 }
 
 export interface TypeCatalog {

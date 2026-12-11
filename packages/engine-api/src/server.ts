@@ -1,6 +1,6 @@
 /**
  * The ports of an engine's server half and the engine object itself
- * (docs/architecture/18-multi-engine.md#the-engine-boundary). Interfaces are revision 1 of version 0
+ * (docs/architecture/18-multi-engine.md#the-engine-boundary). Interfaces are revision 2 of version 0
  * (docs/architecture/18-multi-engine.md#interface-revisions).
  *
  * The mandatory core (connector, catalog, data port, type catalogue, capabilities) names no query

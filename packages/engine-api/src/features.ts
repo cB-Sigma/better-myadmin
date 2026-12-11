@@ -16,6 +16,8 @@ import type { LoginProvisioner } from './signon.ts'
 export interface FeaturePorts {
   sqlLanguage: SqlLanguagePort
   ddl: DdlPort
+  /** Reverse-engineered definitions, for an engine that can write them before it can alter anything. */
+  definitions: DefinitionsPort
   accounts: AccountsPort
   /** Logins for sign-on, without the account pages. */
   provisioning: LoginProvisioner
@@ -32,6 +34,7 @@ export type FeatureKey = keyof FeaturePorts
 export const FEATURE_KEYS: readonly FeatureKey[] = [
   'sqlLanguage',
   'ddl',
+  'definitions',
   'accounts',
   'provisioning',
   'activity',
@@ -172,6 +175,10 @@ export interface ObjectKindSpec {
   actions: readonly ObjectAction[]
   /** The fields of the create and alter form. */
   properties: readonly PropertySpec[]
+  /** Switches of the create statement that are no property of the object (install what it needs). */
+  createOptions?: readonly PropertySpec[]
+  /** Switches of the drop (cascade, force). */
+  dropOptions?: readonly PropertySpec[]
 }
 
 export interface ObjectSummary {
@@ -189,21 +196,62 @@ export interface ObjectProperties {
   values: Record<string, Cell>
 }
 
+/** create (`before` null), alter, or drop (`after` null). */
+export interface DdlChange {
+  /** The object; for a create, the reference the new object will have. */
+  ref: ObjectRef
+  before: ObjectProperties | null
+  after: ObjectProperties | null
+  /** Values of the kind's `createOptions` or `dropOptions`, by name. */
+  options?: Readonly<Record<string, Cell>>
+}
+
 export interface DdlPort {
   kinds(s: Session): ObjectKindSpec[]
   list(s: Session, parent: ObjectRef, kind: string): Promise<ObjectSummary[]>
   properties(s: Session, ref: ObjectRef): Promise<ObjectProperties>
   /** The statements that would recreate the object. */
   definition(s: Session, ref: ObjectRef): Promise<NativeQuery[]>
-  /** create (before null), alter, or drop (after null): the script, without running it. */
-  script(
-    s: Session,
-    change: { ref: ObjectRef; before: ObjectProperties | null; after: ObjectProperties | null },
-  ): Promise<NativeQuery[]>
+  /** The statements of a change, without running them. */
+  script(s: Session, change: DdlChange): Promise<NativeQuery[]>
+  /**
+   * Runs a change and returns what `script` returns: as one unit where the engine's DDL is
+   * transactional and the statements allow it.
+   */
+  apply(s: Session, change: DdlChange): Promise<NativeQuery[]>
+  /** What the object needs, and what goes when it goes. */
   dependencies?(s: Session, ref: ObjectRef): Promise<{ dependsOn: ObjectRef[]; dependents: ObjectRef[] }>
 }
 
+// ── Definitions ────────────────────────────────────────────────────────────────────────────────
+
+/** Switches of a definition, by the engine's option names (`DefinitionsPort.options`). */
+export type DefinitionOptions = Readonly<Record<string, boolean | undefined>>
+
+export interface Definition {
+  /** The statements, as one script of the engine's first query language. */
+  query: NativeQuery
+  /** What could not be written as it is in the source. */
+  warnings: string[]
+}
+
+/**
+ * "Show me the statements" without the rest of the `ddl` port (capability `structure.definitions`):
+ * what recreates a record container, a namespace, or anything else the engine can script.
+ */
+export interface DefinitionsPort {
+  /** The switches `definition` takes, as form fields. */
+  options(s: Session): PropertySpec[]
+  definition(s: Session, ref: ObjectRef, options?: DefinitionOptions): Promise<Definition>
+}
+
 // ── Server administration ──────────────────────────────────────────────────────────────────────
+
+/** A result as a table of cells, for pages that show what the server answered. */
+export interface ResultTable {
+  columns: ColumnMeta[]
+  rows: Cell[][]
+}
 
 export interface AccountSummary {
   /** How the engine names the account ('app'@'%', a role name). */
@@ -213,8 +261,47 @@ export interface AccountSummary {
   native: Record<string, unknown>
 }
 
+/**
+ * A change of accounts, memberships or privileges. `kind` is one of `AccountsPort.changeKinds`;
+ * the other members are the engine's, and the engine checks them: a change it cannot read is an
+ * `EngineError` of kind 'other', never a statement.
+ */
+export type AccountChange = { readonly kind: string } & Readonly<Record<string, unknown>>
+
+/** What privileges are read of: `kind` is the engine's ('database', 'table', 'function', …). */
+export type PrivilegeTarget = { readonly kind: string } & Readonly<Record<string, unknown>>
+
+export interface PrivilegeReport {
+  owner: string | null
+  /** False when the object has no grants of its own and `entries` are the engine's defaults. */
+  explicit: boolean
+  /** One entry per grantee and grantor, in the engine's shape. */
+  entries: readonly unknown[]
+  /** The privileges this kind of object has on this server. */
+  available: string[]
+}
+
+/**
+ * `list` is the whole port for an engine whose account pages are its own. The other members are
+ * absent, never functions that throw.
+ */
 export interface AccountsPort {
   list(s: Session): Promise<AccountSummary[]>
+  /** One account with everything the account page shows, in `native`; null when there is none. */
+  get?(s: Session, name: string): Promise<AccountSummary | null>
+  /** The kinds of change `previewChange` and `applyChange` take. */
+  readonly changeKinds?: readonly string[]
+  /** The statements of a change, secrets masked; nothing runs. */
+  previewChange?(s: Session, change: AccountChange): Promise<NativeQuery[]>
+  /** Runs a change as one unit and returns what `previewChange` returns. */
+  applyChange?(s: Session, change: AccountChange): Promise<NativeQuery[]>
+  /** The connected account's own password (capability `accounts.changeOwnPassword`). */
+  changeOwnPassword?(s: Session, password: string): Promise<void>
+  privileges?(s: Session, target: PrivilegeTarget): Promise<PrivilegeReport>
+  /** Every explicit grant to an account; null is the engine's "everyone". */
+  grantsTo?(s: Session, account: string | null): Promise<ResultTable>
+  /** Privileges that objects created later will get, in the engine's shape. */
+  defaultPrivileges?(s: Session): Promise<readonly unknown[]>
 }
 
 export interface ActivityPort {
@@ -222,6 +309,8 @@ export interface ActivityPort {
   sessions(s: Session): Promise<{ columns: ColumnMeta[]; rows: Cell[][]; idColumn: number }>
   cancel?(s: Session, id: string): Promise<void>
   terminate?(s: Session, id: string): Promise<void>
+  /** The locks held and awaited. */
+  locks?(s: Session): Promise<ResultTable>
 }
 
 export interface SettingRow {
@@ -233,9 +322,39 @@ export interface SettingRow {
   description?: string
   docUrl?: string
 }
+
+/**
+ * Where a value of a setting is written: the server's configuration (the default), this session
+ * only, or stored for a database and/or an account (null: every one).
+ */
+export type SettingScope =
+  | { level: 'system' }
+  | { level: 'session' }
+  | { level: 'stored'; database: string | null; account: string | null }
+
+export interface StoredSetting {
+  /** Null: for every database. */
+  database: string | null
+  /** Null: for every account. */
+  account: string | null
+  name: string
+  value: string
+}
+
 export interface SettingsPort {
   list(s: Session): Promise<SettingRow[]>
-  set?(s: Session, name: string, value: string): Promise<void>
+  /** The scopes `set` and `reset` take on this server, the default first. */
+  readonly scopes?: readonly SettingScope['level'][]
+  /** Without `scope`: the engine's default (MySQL: global; PostgreSQL: the configuration). */
+  set?(s: Session, name: string, value: string, scope?: SettingScope): Promise<void>
+  /** Back to the value the scope would have without this change. */
+  reset?(s: Session, name: string, scope?: SettingScope): Promise<void>
+  /** The statements `set` (a value) or `reset` (null) would run. */
+  preview?(s: Session, name: string, value: string | null, scope?: SettingScope): Promise<NativeQuery[]>
+  /** Makes the server read its configuration again. */
+  reload?(s: Session): Promise<void>
+  /** The values stored per database and per account. */
+  stored?(s: Session): Promise<StoredSetting[]>
 }
 
 export interface StatusSnapshot {
@@ -246,28 +365,115 @@ export interface StatusSnapshot {
 }
 export interface StatusPort {
   snapshot(s: Session): Promise<StatusSnapshot>
+  /** One row per database. */
+  databases?(s: Session): Promise<ResultTable>
+  /**
+   * The statements that cost most (capability `status.statements`); null when the server does not
+   * collect them. `orderBy` is one of `statementOrders`.
+   */
+  statements?(s: Session, opts?: { orderBy?: string; limit?: number }): Promise<ResultTable | null>
+  readonly statementOrders?: readonly string[]
+}
+
+export interface MaintenanceOperation {
+  id: string
+  label: string
+  /** The switches of the operation, as form fields. */
+  options?: readonly PropertySpec[]
 }
 
 export interface MaintenancePort {
-  operations(s: Session, ref: ObjectRef): Promise<{ id: string; label: string }[]>
-  run(s: Session, ref: ObjectRef, id: string): AsyncIterable<ResultItem>
+  operations(s: Session, ref: ObjectRef): Promise<MaintenanceOperation[]>
+  /** `options` are values of the operation's `options`, by name; an unknown name or value is refused. */
+  run(
+    s: Session,
+    ref: ObjectRef,
+    id: string,
+    options?: Readonly<Record<string, Cell>>,
+  ): AsyncIterable<ResultItem>
+  /** The statement `run` would send. */
+  statement?(s: Session, ref: ObjectRef, id: string, options?: Readonly<Record<string, Cell>>): NativeQuery
+  /** Sizes, estimates and the last maintenance of the containers below a namespace. */
+  overview?(s: Session, scope: ObjectRef): Promise<ResultTable>
+}
+
+/** A node of a query plan, as the tree view draws it. */
+export interface PlanNode {
+  /** The operation: 'Seq Scan', 'Hash Join', 'table scan', … */
+  type: string
+  relation: string | null
+  alias: string | null
+  index: string | null
+  /** The planner's cost, in the engine's unit. */
+  cost: { startup: number; total: number } | null
+  /** The planner's row estimate. */
+  rows: number | null
+  /** When the statement ran: per loop. */
+  actual: { startupMs: number | null; totalMs: number | null; rows: number; loops: number } | null
+  /** Time in the node itself, without its children; null when the engine does not time nodes. */
+  exclusiveMs: number | null
+  /** Conditions and filters, by the engine's label. */
+  conditions: Record<string, string>
+  /** Everything else the engine printed for the node. */
+  details: Record<string, unknown>
+  children: PlanNode[]
+}
+
+export interface PlanTree {
+  root: PlanNode
+  planningMs: number | null
+  executionMs: number | null
+  /** The statement that was sent. */
+  statement: string
+  /** What the engine printed beside the plan. */
+  details: Record<string, unknown>
+  /** The engine's own output as it was. */
+  raw: unknown
+}
+
+export type ExplainResult =
+  | { format: 'tree'; plan: PlanTree }
+  | { format: 'table'; plan: ResultTable }
+  /** An engine-specific document no generic view reads. */
+  | { format: 'json'; plan: unknown }
+
+export interface ExplainRequest {
+  /** Run the statement and report what happened. An engine runs a statement that changes data so that nothing stays. */
+  analyze: boolean
+  /** Values of the port's `options`, by name. */
+  options?: Readonly<Record<string, Cell>>
 }
 
 export interface ExplainPort {
-  explain(
-    s: Session,
-    q: NativeQuery,
-    opts: { analyze: boolean },
-  ): Promise<{ format: 'table' | 'json'; plan: unknown }>
+  /** The switches of a plan on this server, as form fields. */
+  options?(s: Session): PropertySpec[]
+  explain(s: Session, q: NativeQuery, opts: ExplainRequest): Promise<ExplainResult>
+  /** The statement `explain` would send. */
+  statement?(s: Session, q: NativeQuery, opts: ExplainRequest): NativeQuery
+}
+
+/** What a read-only replication page shows: facts by name, and the engine's own tables. */
+export interface ReplicationReport {
+  state: Record<string, Cell>
+  sections: { id: string; label: string; table: ResultTable }[]
+}
+
+/**
+ * The part of a replication port a generic, read-only page reads. `FeaturePorts.replication` stays
+ * the engine's own type: a port with this member has the generic page.
+ */
+export interface ReplicationReader {
+  report(s: Session): Promise<ReplicationReport>
 }
 
 // ── The engine's own dump format ───────────────────────────────────────────────────────────────
 
 export interface DumpRequest {
-  /** What to dump: databases, schemas or containers. */
+  /** What to dump: databases, schemas or containers. Empty: the namespace of the session. */
   objects: readonly ObjectRef[]
   /** Values of `exportOptions`, by name. */
   options: Record<string, Cell>
+  signal?: AbortSignal
 }
 /** Receives the dump in pieces; a write resolves when the piece is accepted (back-pressure). */
 export interface OutputHandler {
@@ -280,10 +486,54 @@ export interface ImportOptions {
   /** Stop at the first failing statement (default) or go on. */
   onError?: 'stop' | 'continue'
   options?: Record<string, Cell>
+  signal?: AbortSignal
+  /** Called as the import advances: input read, statements run, records stored, statements failed. */
+  onProgress?: (progress: ImportProgress) => void
 }
 
+export interface ImportProgress {
+  bytes: number
+  statements: number
+  records: number
+  errors: number
+}
+
+/** Records out of a container or a query, or into a container, in a format of the engine's bulk path. */
+export interface BulkFormat {
+  /** 'csv', 'text', … */
+  id: string
+  label: string
+  /** The switches of the format (delimiter, header, null text), as form fields. */
+  options: readonly PropertySpec[]
+}
+export interface BulkExportRequest {
+  source: { container: ObjectRef; fields?: readonly string[] } | { query: NativeQuery }
+  format: string
+  options?: Readonly<Record<string, Cell>>
+  signal?: AbortSignal
+}
+export interface BulkImportRequest {
+  container: ObjectRef
+  /** The fields the input's columns go to, in order; absent: the container's fields in their order. */
+  fields?: readonly string[]
+  format: string
+  options?: Readonly<Record<string, Cell>>
+  signal?: AbortSignal
+}
+
+/**
+ * The dump of the engine and its bulk path. The bulk members are members an engine may not have
+ * (capabilities `export.bulk`, `import.bulk`).
+ */
 export interface NativeDumpPort {
   exportOptions(s: Session): PropertySpec[]
+  /** Needs a session of its own (`Connector.openDedicated`): the dump holds a transaction for its whole length. */
   export(s: Session, req: DumpRequest, out: OutputHandler): Promise<void>
+  importOptions?(s: Session): PropertySpec[]
+  /** Yields a `done` or `error` item per statement that ran, and notices; needs a session of its own. */
   import(s: Session, input: AsyncIterable<Uint8Array>, opts: ImportOptions): AsyncIterable<ResultItem>
+  bulkFormats?(s: Session): BulkFormat[]
+  bulkExport?(s: Session, req: BulkExportRequest, out: OutputHandler): Promise<void>
+  /** The number of records stored. */
+  bulkImport?(s: Session, input: AsyncIterable<Uint8Array>, req: BulkImportRequest): Promise<number>
 }
