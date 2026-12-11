@@ -30,11 +30,7 @@ const HASH_HEX = 8
 const KEPT_BYTES = MAX_ROLE_NAME_BYTES - 1 - HASH_HEX
 const SCRAM_ITERATIONS = 4096
 
-export type ProvisionRefusal =
-  | 'invalid-name'
-  | 'invalid-password'
-  | 'not-a-login'
-  | 'not-found'
+export type ProvisionRefusal = 'invalid-name' | 'invalid-password' | 'not-a-login' | 'not-found'
 
 /** Why the provisioner would not act. Not a server error: nothing was sent, or nothing was changed. */
 export class LoginProvisionError extends Error {

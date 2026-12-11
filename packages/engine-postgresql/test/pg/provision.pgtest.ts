@@ -202,13 +202,17 @@ for (const [who, creds] of [
       )
       if (who === 'a superuser') {
         // as MySQL sign-on does: the password of an existing role of that name is set
-        expect((await provision.ensureLogin(s, { name: priv, password: 'taken-over' })).outcome).toBe('updated')
+        expect((await provision.ensureLogin(s, { name: priv, password: 'taken-over' })).outcome).toBe(
+          'updated',
+        )
         expect(await canLogin(priv, 'taken-over')).toBe(true)
         expect(await provision.lockLogin(s, priv)).toMatchObject({ changed: true })
         expect(await provision.unlockLogin(s, priv)).toEqual({ changed: true })
       } else {
         // whether the server lets a CREATEROLE role alter it depends on the major (16+: only its own roles)
-        const err = await provision.ensureLogin(s, { name: priv, password: 'taken-over' }).catch((e: unknown) => e)
+        const err = await provision
+          .ensureLogin(s, { name: priv, password: 'taken-over' })
+          .catch((e: unknown) => e)
         if (err instanceof Error) expect(err).not.toBeInstanceOf(LoginProvisionError)
       }
       await expect(provision.ensureLogin(s, { name: group, password: 'x-Secret-1' })).rejects.toMatchObject({
