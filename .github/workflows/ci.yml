@@ -79,18 +79,34 @@ jobs:
         with: { node-version: 22.23.4, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:int
+      # the engine's own ports and the shared conformance suite (packages/engine-api/src/conformance)
+      # against the same server, in databases named after BMA_DB_PREFIX. The newest release of each
+      # flavour only: those are the versions the suite's type list is written for.
+      - name: engine-mysql against ${{ matrix.db }}
+        if: matrix.db == 'mysql:8.4' || matrix.db == 'mariadb:11.4'
+        env:
+          BMA_TEST_PORT: "3306"
+          BMA_DB_PREFIX: bma_ci_eng
+        run: pnpm --filter @bettermyadmin/engine-mysql test:db
 
-  # The PostgreSQL suites (tests/pg, docs/architecture/18-multi-engine.md): one major a job, the
-  # server started from docker/dev.compose.yml so that the roles and settings are the dev ones.
-  # pg_dump and psql run inside the container (docker exec), so nothing is installed on the runner.
+  # The PostgreSQL suites (docs/architecture/18-multi-engine.md): one major a job, the server started
+  # from docker/dev.compose.yml so that the roles and settings are the dev ones. pg_dump and psql run
+  # inside the container (docker exec), so nothing is installed on the runner.
+  #   pnpm test:pg                 the `pg` project: tests/pg, the pg_dump oracles of packages/pg-ddl
+  #                                and packages/pg-dump, the server's HTTP API (apps/server/test/pg)
+  #   engine-postgresql test:pg    the engine's ports and the shared conformance suite
+  # The oldest and the newest supported major here; nightly.yml runs all five.
   postgres:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        pg: [15, 16, 17, 18, 19]
+        pg: [15, 19]
     env:
       BMA_PG_VERSION: ${{ matrix.pg }}
+      # the port docker/dev.compose.yml publishes postgres<major> on; the engine's suite has no
+      # default per major (packages/engine-postgresql/vitest.pg.config.ts)
+      BMA_PG_PORT: 54${{ matrix.pg }}
     steps:
       - uses: actions/checkout@v4
       - name: docker compose up (with retry)
@@ -108,6 +124,7 @@ jobs:
         with: { node-version: 22.23.4, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:pg
+      - run: pnpm --filter @bettermyadmin/engine-postgresql test:pg
 
   # NOTE: the live-reference parity jobs (parity mysql / mariadb) are intentionally NOT here. They
   # start a live reference phpMyAdmin and compare live output, which is inherently flaky on shared
