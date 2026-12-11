@@ -127,6 +127,7 @@ describe('capabilities', () => {
         'structure.rename',
         'structure.comments',
         'ddl.preview',
+        'structure.compare',
         'objects.extension',
         'export.nativeDump',
         'import.nativeDump',

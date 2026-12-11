@@ -62,7 +62,8 @@ describe('object kinds of the change planner', () => {
       'sequence',
       ...PG_OBJECT_KINDS,
     ])
-    for (const k of kinds.filter((x) => PG_OBJECT_KINDS.includes(x.kind))) {
+    // a user mapping is named by its role and server
+    for (const k of kinds.filter((x) => PG_OBJECT_KINDS.includes(x.kind) && x.kind !== 'user-mapping')) {
       expect(k.properties.find((p) => p.name === 'name')?.required, k.kind).toBe(true)
       for (const p of k.properties)
         if (p.type === 'select') expect(p.options?.length, `${k.kind}.${p.name}`).toBeGreaterThan(0)

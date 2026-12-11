@@ -26,6 +26,7 @@ import {
   describeObject,
   isEarly,
 } from './context.ts'
+import { alterServer, alterUserMapping, alterWrapper, renamedForeign } from './foreign.ts'
 import {
   alterConstraint,
   alterEventTrigger,
@@ -81,6 +82,10 @@ export function target(o: DbObject): { word: string; name: string } | null {
       return { word: 'EXTENSION', name: qi(o.name) }
     case 'collation':
       return { word: 'COLLATION', name }
+    case 'foreignDataWrapper':
+      return { word: 'FOREIGN DATA WRAPPER', name: qi(o.name) }
+    case 'server':
+      return { word: 'SERVER', name: qi(o.name) }
     default:
       return null
   }
@@ -201,6 +206,7 @@ function applyRenames(ctx: PlanContext, cur: DbObject[]): void {
         `The object moves with what belongs to it (a table's indexes, constraints and owned sequences). ${BRIEF}.`,
       )
     }
+    if (o.kind === 'foreignDataWrapper' || o.kind === 'server') renamedForeign(cur, o.kind, o.name, w.name)
     o.name = w.name
     if (o.kind !== 'index') o.schema = w.schema
     const after = qn(o.schema, o.name)
@@ -600,6 +606,15 @@ function alterOne(ctx: PlanContext, cur: DbObject, want: DbObject): void {
       defaultPrivileges(ctx, cur as typeof want, want)
       return
     case 'schema':
+      return
+    case 'foreignDataWrapper':
+      alterWrapper(ctx, cur as typeof want, want)
+      return
+    case 'server':
+      alterServer(ctx, cur as typeof want, want)
+      return
+    case 'userMapping':
+      alterUserMapping(ctx, cur as typeof want, want)
       return
     default:
       alterOther(ctx, cur, want)

@@ -16,6 +16,8 @@ export const CAPABILITIES = [
   'structure.definitions',
   'ddl.transactional',
   'ddl.preview',
+  /** Two namespaces can be compared and the statements that close the difference written. */
+  'structure.compare',
   // queries
   /** A console exists, in whatever language; `query.sql`: the language is SQL. */
   'query.native',

@@ -31,6 +31,12 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     signed-in role can use. `AllowRoot: false` refuses `postgres` and every superuser.
   - Nothing changes for MySQL and MariaDB servers. The documentation has a page:
     "PostgreSQL (experimental)".
+  - Server side, without pages yet: comparing two databases or schemas (also on two servers) into
+    a script with a safety class per statement; foreign data wrappers, servers, user mappings and
+    foreign tables created, changed and dropped, with secrets in options masked; publications,
+    subscriptions and replication slots created, changed and dropped; collations, casts,
+    languages, operators, aggregates, text search objects and extended statistics listed, scripted
+    and dropped; roles and tablespaces as a script (what `pg_dumpall --globals-only` writes).
 - **The engine-neutral API on MySQL and MariaDB (experimental, off by default).** The new server
   directive `neutral_api` makes the API that serves PostgreSQL servers answer for a MySQL or MariaDB
   server too: the tree, table descriptions, rows with filters, editing rows, SQL scripts with

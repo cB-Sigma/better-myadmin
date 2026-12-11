@@ -34,6 +34,8 @@ export interface FeaturePorts {
   nativeDump: NativeDumpPort
   /** MySQL only today: typed by the engine package. */
   replication: unknown
+  /** The statements that make one namespace look like another (capability `structure.compare`). */
+  compare: ComparePort
 }
 export type FeatureKey = keyof FeaturePorts
 export const FEATURE_KEYS: readonly FeatureKey[] = [
@@ -50,6 +52,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'explain',
   'nativeDump',
   'replication',
+  'compare',
 ]
 
 // ── SQL as a query language ────────────────────────────────────────────────────────────────────
@@ -476,6 +479,82 @@ export interface ReplicationReport {
  */
 export interface ReplicationReader {
   report(s: Session): Promise<ReplicationReport>
+}
+
+/**
+ * Actions on what the replication report lists, for an engine whose port has them: the kinds of
+ * object that can be changed, what can be done to each, and the statements of one action.
+ */
+export interface ReplicationAction {
+  /** 'create', 'alter', 'drop', 'enable', … */
+  id: string
+  label: string
+  /** The form of the action. */
+  properties: readonly PropertySpec[]
+  /** The action removes something or cannot be taken back. */
+  destructive?: boolean
+}
+export interface ReplicationActionKind {
+  /** 'publication', 'subscription', 'slot', … */
+  kind: string
+  label: string
+  actions: readonly ReplicationAction[]
+}
+export interface ReplicationActionRequest {
+  kind: string
+  action: string
+  /** The object the action is about; absent for 'create'. */
+  name?: string
+  values: Readonly<Record<string, Cell>>
+}
+export interface ReplicationActions {
+  actionKinds(s: Session): ReplicationActionKind[]
+  /** The statements of the action, with secrets masked. Runs nothing. */
+  previewAction(s: Session, req: ReplicationActionRequest): Promise<NativeQuery[]>
+  /** Runs the action and returns what ran, with secrets masked. */
+  applyAction(s: Session, req: ReplicationActionRequest): Promise<NativeQuery[]>
+}
+
+// ── Comparing two namespaces ───────────────────────────────────────────────────────────────────
+
+/** One side of a comparison: a session in the namespace, and the namespace (a database or a schema). */
+export interface CompareSide {
+  session: Session
+  scope: ObjectRef
+}
+/** One statement of the plan that makes the target look like the source. */
+export interface CompareStatement {
+  query: NativeQuery
+  /** What running it costs, in the engine's own classes ('metadata', 'rewrite', 'destructive', …). */
+  safety: readonly string[]
+  note: string
+  /** The object it is about, as a person reads it. */
+  object: string
+}
+export interface CompareDifference {
+  object: string
+  change: 'create' | 'alter' | 'drop'
+}
+export interface CompareResult {
+  differences: CompareDifference[]
+  /** In the order they run, on the target. */
+  statements: CompareStatement[]
+  warnings: string[]
+  /** Differences the engine has no statement for. */
+  refused: string[]
+}
+export interface ComparePort {
+  /** The switches of a comparison (owners, comments, privileges), as form fields. */
+  compareOptions(s: Session): PropertySpec[]
+  /**
+   * What has to run on `target` for it to hold what `source` holds. The two sessions may be of two
+   * servers of the same engine. Changes nothing on either side.
+   */
+  compare(
+    source: CompareSide,
+    target: CompareSide,
+    options?: Readonly<Record<string, Cell>>,
+  ): Promise<CompareResult>
 }
 
 // ── The engine's own dump format ───────────────────────────────────────────────────────────────

@@ -10,6 +10,7 @@ export { planOnServer, type ServerPlanOptions } from './server.ts'
 export { apply, type ApplyReport } from './apply.ts'
 export { describeObject } from './context.ts'
 export { keepsStorage } from './table.ts'
+export { mappingName, optionChanges } from './foreign.ts'
 export {
   dependentsOf,
   planCreate,
