@@ -13,7 +13,7 @@ export interface AdminTable {
 export type TextRecord = Record<string, string | null>
 
 /** Throws what the server answered in neutral form, so a caller reads `engineError.kind`. */
-export function rethrow(e: unknown, statement: string): never {
+export function rethrowNeutral(e: unknown, statement: string): never {
   if (e instanceof PgEngineError) throw e
   const n = normalisePgError(e, statement)
   if (n === null) throw e
@@ -31,7 +31,7 @@ export async function run(
   try {
     return await s.q(text, params, label)
   } catch (e) {
-    rethrow(e, text)
+    rethrowNeutral(e, text)
   }
 }
 

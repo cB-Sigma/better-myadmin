@@ -10,7 +10,7 @@ import { split } from '@bettermyadmin/pg-sql'
 import { PG_SQL } from '../../descriptor/index.ts'
 import { PgEngineError } from '../errors.ts'
 import { type PgSession, pg } from '../session.ts'
-import { rethrow } from './run.ts'
+import { rethrowNeutral } from './run.ts'
 
 const V16 = 160000
 const V17 = 170000
@@ -276,7 +276,7 @@ export function createExplainPort(): PgExplainPort {
           await s.q(undo, [], 'explain').catch(() => {})
         }
       } catch (e) {
-        rethrow(e, text)
+        rethrowNeutral(e, text)
       }
     },
   }
