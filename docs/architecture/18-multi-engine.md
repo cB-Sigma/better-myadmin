@@ -1093,6 +1093,17 @@ These are the decisions the design above depends on. The feature list and page d
 - **Non-superuser is the normal case** (managed services): `pg_roles` not `pg_authid`, statistics views degrade without `pg_read_all_stats`, `ALTER SYSTEM` may be disabled.
 - **External programs**: none. Export, import and maintenance run over the connection; `pg_dump` and `psql` are used only by tests.
 
+### A connection that ends under the application
+
+The server can end a backend at any moment: `pg_terminate_backend` (the Activity page, an administrator), `DROP DATABASE … WITH (FORCE)`, a restart, a network that drops. node-postgres reports that with an `'error'` event on the client, also while a statement runs, and a pool listens only to the clients that wait in it. An `'error'` event without a listener ends a Node process.
+
+- **Every client has a listener from its first moment** (`stateOf` in `server/session.ts`, attached when a pool makes a client and when a dedicated one connects). It records why the connection is gone (`lost`).
+- **A lost client is never used again.** The statement that ran gets the server's error (`57P01`, kind `connection`) or, when the server said nothing, `08006`. Every later statement on that session is refused at once with the same kind; a pooled client is removed from its pool on release instead of going back; closing a cursor does not wait for an answer that cannot come.
+- **A console tab says what it lost.** `execute` answers `sessionLost` and, when the tab's session had a transaction open, `transactionLost`: in the response when a statement met the loss, in the error (`502 ENGINE_ERROR`, kind `connection`) when the session was gone before a statement could run. The tab's next run opens another session.
+- **A last resort in `main.ts`**: an uncaught error of a database connection is logged with its origin and does not end the process; any other uncaught error ends it as before. It is there for a listener that is missing somewhere else, not instead of one.
+
+Tests: `packages/engine-postgresql/test/pg/lost.pgtest.ts` and `apps/server/test/pg/connection-lost.pg.test.ts` (under a statement of a pooled, a dedicated and a tab's session, under a cursor, a browse, an export and an import, while waiting in the pool, and `DROP DATABASE … WITH (FORCE)`); the suites fail on any unhandled error.
+
 ## Borrowing and licences
 
 BetterMyAdmin is GPL-2.0-only. Code and runtime dependencies must be under MIT, BSD, ISC, the PostgreSQL Licence or similar; Apache-2.0 and GPL-3.0 code can be neither copied nor linked. `pnpm licenses:check` enforces it for dependencies.

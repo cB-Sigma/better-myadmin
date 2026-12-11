@@ -147,6 +147,11 @@ export interface Session {
    */
   readonly transaction: TransactionStatus | null
   /**
+   * The connection is gone (the server ended it, the network dropped): nothing more runs on this
+   * session, and a transaction it had open is lost. A member an engine may not have.
+   */
+  readonly lost?: boolean
+  /**
    * The account the session runs as and whether it is an administrator. A member an engine may not
    * have: absent, the login name is the account and only the descriptor's `rootAccounts` are
    * administrators.

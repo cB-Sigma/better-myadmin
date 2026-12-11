@@ -55,15 +55,30 @@ interface ClientState {
   scs: boolean
   /** Command tags as the server sent them ('CREATE TABLE', 'INSERT 0 3'), while a statement collects them. */
   tags: string[] | null
+  /**
+   * Why the connection is gone (the server ended the backend, the network dropped), once it is.
+   * Such a client is never used or pooled again.
+   */
+  lost: Error | null
 }
 const STATES = new WeakMap<object, ClientState>()
 
 export function stateOf(client: AnyClient): ClientState {
   let st = STATES.get(client)
   if (st === undefined) {
-    const created: ClientState = { tx: 'I', initialised: false, scs: true, tags: null }
+    const created: ClientState = { tx: 'I', initialised: false, scs: true, tags: null, lost: null }
     st = created
     STATES.set(client, created)
+    // A client always has an 'error' listener. node-postgres emits 'error' when a connection ends
+    // that it did not end itself, whether a statement is running or not, and a pool listens only
+    // while a client is idle: without this one a backend that is terminated while its client is
+    // checked out is an unhandled 'error' event, which ends the process.
+    client.on('error', (e: Error) => {
+      created.lost ??= e
+    })
+    client.once('end', () => {
+      created.lost ??= new Error('Connection terminated')
+    })
     // node-postgres does not expose the transaction status; the protocol message carries it
     const conn = (
       client as unknown as {
@@ -92,6 +107,37 @@ export function stateOf(client: AnyClient): ClientState {
     })
   }
   return st
+}
+
+/** Resolves when the client's connection ends, by an error or not; `off` stops waiting. */
+function untilGone(client: AnyClient): { promise: Promise<void>; off(): void } {
+  let done: () => void = () => {}
+  const promise = new Promise<void>((resolve) => {
+    done = resolve
+  })
+  client.once('error', done)
+  client.once('end', done)
+  return {
+    promise,
+    off: () => {
+      client.off('error', done)
+      client.off('end', done)
+    },
+  }
+}
+
+/**
+ * What a session answers once its connection is gone. The server's own words when it said why
+ * (57P01 for a terminated backend), else 08006.
+ */
+export function connectionLost(cause: Error): PgEngineError {
+  const known = normalisePgError(cause)
+  const sqlState = known?.sqlState ?? '08006'
+  return new PgEngineError(
+    'connection',
+    `The connection to the server was lost${known !== null && known.message !== '' ? `: ${known.message}` : ''}`,
+    { code: sqlState, sqlState },
+  )
 }
 
 /**
@@ -287,6 +333,13 @@ export class PgSession implements Session {
 
   #check(): void {
     if (this.#closed) throw new PgEngineError('connection', 'The session was already released')
+    const lost = stateOf(this.#client).lost
+    if (lost !== null) throw connectionLost(lost)
+  }
+
+  /** The connection is gone: nothing more can run on this session, and what it had open is lost. */
+  get lost(): boolean {
+    return stateOf(this.#client).lost !== null
   }
 
   /** One statement with parameters (extended protocol), or a script without (simple protocol; the last result). */
@@ -615,7 +668,12 @@ export class PgSession implements Session {
         if (rows.length < want) break
       }
     } finally {
-      await cursor.close().catch(() => {})
+      // closing asks the server and waits for its answer: a connection that is gone gives none
+      if (stateOf(this.#client).lost === null) {
+        const gone = untilGone(this.#client)
+        await Promise.race([cursor.close().catch(() => {}), gone.promise])
+        gone.off()
+      }
     }
     yield* notices.splice(0)
     yield {
@@ -648,6 +706,11 @@ export class PgSession implements Session {
       return
     }
     const pooled = client as PoolClient
+    // a connection that is gone does not go back to the pool
+    if (stateOf(client).lost !== null) {
+      pooled.release(true)
+      return
+    }
     void this.#clean().then(
       () => pooled.release(),
       () => pooled.release(true),

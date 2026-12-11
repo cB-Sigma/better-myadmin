@@ -376,6 +376,13 @@ export interface EngineExecuteResponse {
    * rolled back with it. Later with an open transaction than without. Null without a tab's session.
    */
   idleExpiresAt?: string | null
+  /**
+   * The connection broke during the run (a statement's error is of kind `connection`): the tab's
+   * session is gone with its temporary tables and settings, and the next run starts another.
+   */
+  sessionLost?: boolean
+  /** With `sessionLost`: the session had a transaction open, which the server rolled back. */
+  transactionLost?: boolean
 }
 
 /**

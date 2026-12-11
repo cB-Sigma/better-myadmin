@@ -13,6 +13,7 @@ import type { ServerEnv } from '../routes/server.ts'
 import { ConsoleBusyError, ConsoleExpiredError } from './console-sessions.ts'
 import {
   type EngineCtx,
+  EngineHttpError,
   engineCtxOf,
   neutralEngine,
   openRequest,
@@ -272,6 +273,8 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
     name !== undefined ? engines.consoles.running(request.loginKey, name, session.target) : () => {}
   let broken = false
   let finished = false
+  // what the tab's session had open when the run began: lost with the connection
+  const before = sticky ? session.transaction : null
   try {
     const ctx = await engineCtxOf(c, session, request)
     const lang = engine.feature('queryLanguage')
@@ -304,6 +307,9 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
       skipped,
       transaction: broken ? null : session.transaction,
       tab: sticky ? (req.tab as string) : null,
+      ...(broken
+        ? { sessionLost: sticky, transactionLost: sticky && (before === 'open' || before === 'failed') }
+        : {}),
     }
     stopped()
     finish(broken)
@@ -311,7 +317,19 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
     // the idle period starts where the run ends
     return { ...body, idleExpiresAt: broken ? null : expires() }
   } catch (e) {
-    if (engine.connector.normaliseError(e)?.kind === 'connection') broken = true
+    const error = e instanceof BmaError ? null : engine.connector.normaliseError(e)
+    if (error?.kind === 'connection') {
+      broken = true
+      // the tab's session was gone before a statement could run: said with the error
+      if (sticky) {
+        const lost = new EngineHttpError(error)
+        Object.assign(lost.extra, {
+          sessionLost: true,
+          transactionLost: before === 'open' || before === 'failed',
+        })
+        throw lost
+      }
+    }
     throw rethrow(engine.connector, e)
   } finally {
     if (!finished) {

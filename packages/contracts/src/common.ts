@@ -39,6 +39,9 @@ export const ErrorEnvelope = z.object({
     // ENGINE_ERROR (EngineError of packages/engine-api): the engine, the neutral class of the error,
     // what the server adds to its message, and the zero-based offset of the error in `sql`
     transactionRolledBack: z.boolean().optional(),
+    // of a console tab whose connection is gone (EngineExecuteResponse has the same two)
+    sessionLost: z.boolean().optional(),
+    transactionLost: z.boolean().optional(),
     engine: z.string().optional(),
     kind: z.string().optional(),
     detail: z.string().optional(),
