@@ -693,6 +693,17 @@ Turned down:
 
 What an engine had to change for revision 1 is small where the port was already implemented with private extras (PostgreSQL's truncation, count mode, insert defaults and transaction status became the neutral members) and mechanical elsewhere.
 
+**Requested for revision 2** (by the server wiring of PostgreSQL). Until the revision, the registry carries these as `EngineExtras` next to the engine (`apps/server/src/engines/registry.ts`), implemented in `packages/engine-postgresql/src/server/extras.ts`:
+
+| Request | Reason |
+|---|---|
+| Reading a definition without the whole `ddl` port (a `definitions` port, or `DdlPort.definition` split off), and a capability key for it | The structure view and the tree need "show me the statements" long before an engine can alter anything. PostgreSQL has `pg-ddl` and no `ddl` port, so the scope payload says `neutral.definitions` instead of a capability. |
+| `DataPort.identify(session, container, columns, rows)` | The console marks a result editable and needs the `RecordId` of each row; only the engine knows how its identities are made. `SqlLanguagePort.editableSource` says which container, not which records. |
+| A privileged-account check on `Connector` or `Session` (`isPrivileged`), and the engine's root names in the descriptor | `AllowRoot` is checked by name before the connection (`root`, `postgres`) and, for an engine where any role can be a superuser, by asking the server after it. |
+| `Session.currentUser` | The role a connection runs as can differ from the login name (`SET ROLE`, a pooler); the scope payload shows it. |
+| A cancel target for a pooled run | `Connector.cancel` takes a `SessionTarget`; the application has to remember which connection a run without a tab is on. A `Session.target` member would make that one line. |
+| The transaction status settled when `execute` yields an error | Fixed in the PostgreSQL session (the driver reports the error before the server's ReadyForQuery); the contract of `Session.transaction` should say "valid once the iteration of `execute` has ended". |
+
 ### What the ports replace
 
 | Today | Where | Becomes |
@@ -737,11 +748,22 @@ The routers for pages that several engines share are mounted under both prefixes
 
 **Strings.** PostgreSQL pages add interface text that phpMyAdmin's catalogue does not have. Each new msgid carries an `// i18n-new:` annotation, as the knowledge graph's do, and is English until translated. New pages are registered as parity exceptions (`docs/reference/parity-exceptions.md`).
 
+**As built for the first non-MySQL engine** (phases 2 and 3, `packages/contracts/src/engine.ts` and `apps/server/src/routes/engine.ts`; the routes are listed in [05 — API reference](./05-api-reference.md#engine-neutral-api-experimental)):
+
+- *Two sets of pages, one selection point.* `ServerEngines.neutral(i)` answers the whole `Engine` of a server, or null for a MySQL-family server, whose pages stay the phpMyAdmin-ported services. The neutral router is mounted first below `/api/servers/:s` and passes a MySQL server's request on; a guard after it answers `404 UNSUPPORTED` for every MySQL page route on a neutral server. No handler compares an engine id.
+- *A container is `<kind>s/:name`* below its namespace (`tables/`, `views/`, `matviews/`, `foreign-tables/`), the kind being one of the descriptor's `containers`. The kind in the path must be the object's: a table is not answered under `views/`. Objects that are not record containers are named by reference (`definition?ref=`).
+- *The answers are the engine model.* The neutral contracts validate requests; the responses are `TreeNode`, `ContainerDescription`, `BrowsePage` and the others of `packages/engine-api`, which `packages/contracts` now depends on. Two things are wrapped: a record's `id` becomes a signed token, and a console result carries the statement's place in the script.
+- *Record tokens.* The application signs the engine's `RecordId` for the login and the container and verifies it before the engine sees it, as the design asked ("opaque, signed by the application"). The token is `<40 hex of the HMAC>.<RecordId>`; the engine identity is not secret, only unforgeable.
+- *Errors.* Two codes were added to the envelope: `ENGINE_ERROR` (an `EngineError`, with the HTTP status chosen by its `kind`) and `UNSUPPORTED` (with the missing `capability`). `MYSQL_ERROR` is unchanged.
+- *`ServerScope.neutral`* (`label`, `containers`, `languages`, `ports`, `definitions`, `user`) is present only for a neutral server, and `ServerListEntry.engine` likewise: the payloads of a MySQL server are byte for byte what they were.
+- *The console* runs a script statement by statement on one session. A tab's session is held by the application (`engines/console-sessions.ts`: one per login and tab, eight per login, ten idle minutes), outside the connector's pool. A statement that failed inside the limiting query with a syntax error is sent again as written, so that the message and the place are those of the user's text.
+- *What is not there yet:* preferences, the home page, navigation settings, two-factor and the stored metadata for a neutral server; the query history of the console; export and import; the agent API (it answers `UNSUPPORTED`); DDL other than reading definitions.
+
 ## Configuration
 
-- **`Servers[i].engine`** (BetterMyAdmin only, default `'mysql'`). It exists since phase 0 and accepts only `'mysql'`; `'postgresql'` is added when that engine can log in. A configuration imported from phpMyAdmin (`pma-import.ts`) and the Docker environment variables (`docker-env.ts`) produce MySQL servers as before. `BMA_ENGINE` / `BMA_ENGINES` are added with the PostgreSQL engine.
+- **`Servers[i].engine`** (BetterMyAdmin only, default `'mysql'`): `'mysql'` or `'postgresql'`. A configuration imported from phpMyAdmin (`pma-import.ts`) produces MySQL servers as before. In the Docker environment `BMA_ENGINE` sets the engine of the one server and `BMA_ENGINES` (a comma list, like `PMA_HOSTS`) that of each; neither has a `PMA_` name. PostgreSQL support is experimental until phase 4 is done.
 - **Shared keys keep their meaning**: `host`, `port` (empty: the engine's default port), `socket`, `ssl` and the `ssl_*` keys, `user`, `password`, `auth_type` and the sign-on keys, `only_db`, `hide_db`, `verbose`, `max_connections`, `AllowNoPassword`, `AllowRoot` (PostgreSQL: the `postgres` role and any superuser), `AllowDeny`.
-- **Engine keys** are declared by the engine's descriptor (`connectionSettings`) and live in the same `Servers[i]` object, marked `bma`. PostgreSQL: `maintenance_db` (default `postgres`; the database of server-scope pages and of the login probe), `ssl_mode` (`disable`, `require`, `verify-ca`, `verify-full`; derived from `ssl` and `ssl_verify` when unset), `application_name` (default `BetterMyAdmin`), `show_system_schemas` (default false).
+- **Engine keys** are declared by the engine's descriptor (`connectionSettings`) and live in the same `Servers[i]` object, marked `bma`. PostgreSQL: `maintenance_db` (default `postgres`; the database of server-scope pages and of the login probe), `ssl_mode` (`disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full`; when unset derived from the shared keys: `prefer` without `ssl`, `require` with `ssl` and `ssl_verify` off, `verify-full` otherwise), `application_name` (default `BetterMyAdmin`), `show_system_schemas` (default false).
 - **Keys that only MySQL reads** (`compress`, `DisableIS`, `SessionTimeZone`, `pmadb` and its table names, the `control*` keys, `tracking_*`) are ignored for other engines; the setup checks say so when one is set on a non-MySQL server.
 - **`MysqlMinVersion`** stays MySQL's. PostgreSQL's minimum is a constant of its engine (15), with a message of the same form.
 
@@ -849,7 +871,7 @@ Rules that hold for every engine: the created login has no privileges, access is
 
 The creator account's user and password are given by the module (`admin`, one or per server); there is no configuration key for them yet. The provisioning connection is outside the logins' pools and none of its statements reach a statement log. A module written before the helper existed receives the same context as before plus this one field, and the `SignonSession` cookie it writes is unchanged; `apps/server/examples/signon-oidc.mjs`, `signon-cloudflare.mjs` and `signon-netbird.mjs` are whole modules of about twenty lines.
 
-The server side selects the provisioner by `Servers[i].engine` from a table in `auth/signon-context.ts` that holds MySQL today. It becomes `engine.feature('provisioning')` when the registry returns whole engines; the PostgreSQL provisioner is tested directly against servers until `Servers[i].engine` accepts `'postgresql'`.
+The server side selects the provisioner by `Servers[i].engine` from a table in `auth/signon-provisioning.ts` that holds MySQL and PostgreSQL. The PostgreSQL entry opens its own one-connection sessions with the creator's credentials through the engine's connector and hands them to `engine.feature('provisioning')`; a login the helper made on a PostgreSQL server of the configuration signs on through the ordinary `signon` gate (`apps/server/test/pg/auth.pg.test.ts`). The table becomes a call on the registry when the MySQL provisioner is a port of its engine too.
 
 ### Identity sources
 
@@ -1055,6 +1077,18 @@ Phase 1 is the largest and changes nothing a user can see. Its order follows the
 - `@bettermyadmin/engine-mysql/language` (`src/language/`, also re-exported by the server half) has two layers. `mysqlLanguage({ versionInt, isMariaDb, sqlMode })` is the dialect of one server: `split`, `analyse`, `appendsLimit`, `withLimit`, `format`, `lint`, `quoteIdentifier` and `quoteLiteral` return exactly what `splitSql`, `parseAnalyze`, `Sql::isAppendLimitClause`, `replaceClause`, `formatSql`, `lintQuery`, `backquote` and `quoteString` return, with the parser context and `NO_BACKSLASH_ESCAPES` taken from the settings. `mysqlSqlLanguagePort(languageOf)` is `SqlLanguagePort` on top of it.
 - `query/pipeline.ts`, the `/sql/lint` and `/sql/format` routes and the web lint worker still call `sql-lexer` directly. They move to the dialect when `SqlLanguagePort` can carry what they read; until then the unit tests of the adapter hold the two to the same results on a corpus of statements and scripts.
 - [Revision 1](#interface-revisions) made the port carry what was missing: the sql_mode and the server index come from the session (`settings.sqlMode`, `server.index`; `connection/session.ts` supplies them), `split` takes a starting delimiter, `format` the session and `singleLine`, `lint` the editor type and the translated too-long message, and `classify` answers `reloads` and `target` from `parseAnalyze`. Lint messages are plain text with `near` apart (the dialect layer still returns phpMyAdmin's HTML, which the `/sql/lint` route compares). `rewrite` replaces the ORDER BY clause as the grid's sorting does. `compileFilter` waits for the MySQL type catalogue.
+
+### Phase 2 and 3 progress: PostgreSQL in the server
+
+**Done (experimental).** A server configured with `engine: 'postgresql'` can be logged in to and used through the HTTP API.
+
+- *Configuration.* `engine` accepts `postgresql`; `maintenance_db`, `ssl_mode`, `application_name` and `show_system_schemas` are directives; `BMA_ENGINE` and `BMA_ENGINES` in the Docker environment.
+- *Registry.* `ServerEngines` resolves every configured server to its engine: `of(i)` is the MySQL core for the ported pages, `neutral(i)` the whole engine for the neutral ones, `connector(i)` either. Logout, the session sweep and shutdown end the connections of every engine (`dropSession`, `dropSessionsExcept`, `closeAll`).
+- *Login.* `cookie`, `config`, `http` and `signon` log in to a PostgreSQL server through the engine's `probe`. `AllowNoPassword` is checked before the connection; `AllowRoot` refuses `postgres` by name before it and any superuser after it. A refused connection shows the server's message with its SQLSTATE, or the neutral text with `hide_connection_errors`. Sign-on provisioning creates PostgreSQL logins on a server of the configuration.
+- *Neutral API.* Tree, search, completion, the type catalogue, descriptions, browse with filters, sorting, paging, counts and truncation, signed record tokens, change sets with preview, the insert form, the console (split, per-statement results, error places, limit and offset, editable results, sticky tabs, cancel) and definitions through `pg-ddl`.
+- *Tests.* `apps/server/test/pg/*.pg.test.ts` in the `pg` project (`BMA_PG_VERSION=<major> pnpm vitest run --project pg apps/server/test/pg`), over HTTP against PostgreSQL 15 and 19; unit tests of the contracts, the registry, the console sessions and the record tokens.
+
+**Not done.** The web pages (a parallel track consumes these contracts); the SQL dump (`nativeDump` is null, `packages/pg-dump` is not wired); export and import; preferences, home, two-factor and stored metadata on a neutral server; the query history; the agent API on PostgreSQL; the `server/no-engine-id-checks` rule (the word `engine` is MySQL's storage engine in too many places for a cheap rule; it comes with `engine/no-flavour-checks`); definitions on PostgreSQL 13 and 14 (`pg-ddl` starts at 15).
 
 ## Testing
 

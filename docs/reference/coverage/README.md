@@ -55,6 +55,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `%s (released)`
 - `(the first %d values)`
 - `<br><br>`
+- `A type name is needed.`
 - `A3`
 - `A4`
 - `A5`
@@ -68,6 +69,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Add CREATE VIEW`
 - `Add DROP TABLE / VIEW / PROCEDURE / FUNCTION / EVENT / TRIGGER`
 - `Allow the interruption of an import when it gets close to the time limit (ExecTimeLimit).`
+- `An object reference is needed.`
 - `Average time`
 - `Base IRI`
 - `Base64`
@@ -162,6 +164,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `OR REPLACE view`
 - `ORACLE`
 - `Only a single SELECT, INSERT, UPDATE, DELETE, REPLACE or TABLE statement can be explained.`
+- `Only a single statement can be sorted.`
 - `Open in the SQL tab`
 - `OpenDocument`
 - `PK`
@@ -206,10 +209,12 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Tables become datasets, columns fields, and foreign keys relationships. A database holds no metrics, so the file has none: add them yourself.`
 - `Temporary tables on disk`
 - `The Designer works best on a larger screen. Drag to scroll, pinch to zoom.`
+- `The database server rejected the connection. You should check the host, username and password in your configuration and make sure that they correspond to the information given by the administrator of the database server.`
 - `The diagram is too large for a PNG on this device. Use Export as SVG instead.`
 - `The export of %s has started.`
 - `The page you requested was not found.`
 - `The preview shows the start of the file, from at most 20 rows per table.`
+- `The record identity is not valid. Reload the page.`
 - `The replication lag is not shown: reading the replica status needs the REPLICATION CLIENT privilege (REPLICA MONITOR or SLAVE MONITOR on MariaDB).`
 - `The server does not record statements (performance_schema is off): names and values only.`
 - `The slow query log is off: SET GLOBAL slow_query_log = ON; (long_query_time decides which statements are logged).`
@@ -218,7 +223,11 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `The statements_digest consumer is disabled, so new statements are not summarized: UPDATE performance_schema.setup_consumers SET ENABLED = 'YES' WHERE NAME = 'statements_digest';`
 - `The tables have changed since: check again for an up-to-date list.`
 - `The uploaded file exceeds the maximum upload size (MaxUploadSize).`
+- `This console is still running a query.`
 - `This format describes the schema only.`
+- `This is not available for this server's database engine.`
+- `This server, or your account on it, does not support this operation.`
+- `This statement cannot be sorted.`
 - `Threads running`
 - `Toggle console`
 - `Too many failed login attempts. Please try again in %s seconds.`
@@ -315,8 +324,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 |---|---|---|
 | [routes.json](../../../tools/parity/inventory/routes.json) | 200 | src/Routing/Routes.php::collect (FastRoute collector, executed) + Routing::callSetupController |
 | [controls.json](../../../tools/parity/inventory/controls.json) | 1102 | resources/templates/**/*.twig (HTML controls, links, link_or_button) + PHP helpers (tools/parity/php/helpers.php) |
-| [directives.json](../../../tools/parity/inventory/directives.json) | 474 | packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php) |
+| [directives.json](../../../tools/parity/inventory/directives.json) | 478 | packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php) |
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 306 API endpoints, 90 SPA routes (3 placeholders/catch-alls), 2045 control claims, 2662 tests.
+Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 312 API endpoints, 90 SPA routes (3 placeholders/catch-alls), 2045 control claims, 2706 tests.
