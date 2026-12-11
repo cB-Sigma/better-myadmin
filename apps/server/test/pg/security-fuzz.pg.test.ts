@@ -505,9 +505,9 @@ describe('requests no client of ours would write', () => {
   // root as S-12. Fix: refuse U+0000 in a name of the path in namespaceOf / containerOf
   // (apps/server/src/engines/http.ts) with 400, and have the connector turn quoting errors into an
   // `invalid-value` engine error.
-  it.fails('a NUL in the schema of the path is a refusal, not an internal error', async () => {
+  it('a NUL in the schema of the path is a refusal, not an internal error', async () => {
     const r = await t.get(`${dbPath}/schemas/%00/tables/%00`)
-    expect(r.status).toBeLessThan(500)
+    expect(r.status).toBe(400)
   })
 
   it('headers that lie about the body do not confuse the reader', async () => {

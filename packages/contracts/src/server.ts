@@ -116,6 +116,12 @@ export const ServerScope = z.object({
   /** BetterMyAdmin version for `@PHPMYADMIN@` in page titles. */
   appVersion: z.string(),
   /**
+   * Does the server have the page services ported from phpMyAdmin (every MySQL-family server,
+   * whether or not the engine-neutral API answers for it too)? With `neutral` set as well, both
+   * sets of routes answer and `isMariaDb`, `capabilities` are the page services' own.
+   */
+  mysqlPages: z.boolean().optional(),
+  /**
    * Set when the server's pages are the engine-neutral ones (packages/contracts/src/engine.ts):
    * what the shell needs of the engine and of the connection. Absent for MySQL and MariaDB, whose
    * pages are the ports of phpMyAdmin's; there `isMariaDb`, `versionInt`, `capabilities` and `tabs`
@@ -136,6 +142,23 @@ export const ServerScope = z.object({
       definitions: z.boolean(),
       /** The role or user the connection runs as. */
       user: z.string(),
+      /**
+       * The keys of the administration tabs of the server level, in their order, as the
+       * connection's capabilities and the engine's ports give them: `status`, `engine-activity`,
+       * `rights`, `engine-settings`, `replication`. The tabs of a database, a schema or a table
+       * are in their scope (`EngineScope.tabs`).
+       */
+      adminTabs: z.array(z.string()).optional(),
+      /** ExactCountLimit: up to how many expected records a count that chooses by itself is exact. */
+      exactCountLimit: z.number().int().optional(),
+      /**
+       * The idle limits of a console tab's session, in seconds (ConsoleIdleTimeout,
+       * ConsoleTransactionIdleTimeout); null when the connection keeps no session per tab.
+       */
+      console: z
+        .object({ idleTimeout: z.number().int(), transactionIdleTimeout: z.number().int() })
+        .nullable()
+        .optional(),
     })
     .optional(),
 })

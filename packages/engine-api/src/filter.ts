@@ -60,6 +60,9 @@ export interface FilterRules {
   maxNodes?: number
 }
 
+/** The most values one list of a filter (`in`, `notIn`) may hold. */
+export const MAX_FILTER_VALUES = 10_000
+
 /** What is wrong with a value received as a filter; empty when it is a well-formed `Filter`. */
 export function filterIssues(value: unknown, rules: FilterRules = {}): Issue[] {
   const issues: Issue[] = []
@@ -111,6 +114,8 @@ export function filterIssues(value: unknown, rules: FilterRules = {}): Issue[] {
         issues.push({ path: sub('value'), message: 'must be a cell value' })
       if ('values' in o && !(Array.isArray(o.values) && o.values.every(isCell))) {
         issues.push({ path: sub('values'), message: 'must be a list of cell values' })
+      } else if (Array.isArray(o.values) && o.values.length > MAX_FILTER_VALUES) {
+        issues.push({ path: sub('values'), message: `must have at most ${MAX_FILTER_VALUES} values` })
       }
     }
     const extra = Object.keys(o).filter((k) =>

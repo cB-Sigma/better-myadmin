@@ -1155,3 +1155,23 @@ export const KINDS: readonly Kind[] = [
 ]
 export const kindOf = (kind: string): Kind | undefined => KINDS.find((k) => k.spec.kind === kind)
 export { onTable }
+
+/** What the kinds of ./more-kinds.ts are built from. */
+export const kindParts = {
+  p,
+  text,
+  need,
+  flag,
+  lines,
+  choices,
+  NAME,
+  OWNER,
+  COMMENT,
+  CASCADE,
+  own,
+  withComment,
+  fresh,
+  optionsText,
+  wanted,
+  table,
+} as const

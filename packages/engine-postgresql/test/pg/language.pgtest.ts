@@ -205,8 +205,8 @@ describe('rewrite', () => {
     ] as const
     const sorted = port.rewrite('SELECT id, qty FROM app.item ORDER BY id -- by id', { orderBy: by }, s)
     expect(sorted).toBe(
-      // the comment after the statement is not part of it
-      'SELECT * FROM (\nSELECT id, qty FROM app.item ORDER BY id\n) AS bma_sort\nORDER BY "qty" DESC, "id" ASC',
+      // the comment after the statement is not part of what is wrapped, and is sent after it
+      'SELECT * FROM (\nSELECT id, qty FROM app.item ORDER BY id\n) AS bma_sort\nORDER BY "qty" DESC, "id" ASC\n-- by id',
     )
     expect((await run(sorted as string)).slice(0, 3)).toEqual([
       ['4', '4'],

@@ -391,7 +391,7 @@ describe('another server of the configuration', () => {
   // `+1` and ` 1` all name server 1. No login is bypassed (the answer is server 1's, to its own
   // login), but one resource has many addresses, which defeats path-based rules of a proxy or a WAF
   // in front. Fix: accept /^[1-9][0-9]*$/ only (routes/server.ts) and answer 404 otherwise.
-  it.fails('the server index of the path has one spelling', async () => {
+  it('the server index of the path has one spelling', async () => {
     const answers: [string, number][] = []
     for (const s of ['1e0', '01', '1.0', '0x1', '+1', '%201']) {
       answers.push([s, (await a.get(`/api/servers/${s}/tree`)).status])
@@ -658,7 +658,7 @@ describe('the logout', () => {
   // number of never-ending statements behind, and logging out does not stop a runaway statement.
   // Fix: ConsoleSessions.dropLogin (engines/console-sessions.ts) calls the session's cancel() for
   // every tab in `running` before close(), as execute/cancel does; the same for dropSession.
-  it.fails('cancels the statement of a tab that is still running', async () => {
+  it('cancels the statement of a tab that is still running', async () => {
     const { endedInTime } = await logoutWhileRunning()
     expect(endedInTime).toBe(true)
   })

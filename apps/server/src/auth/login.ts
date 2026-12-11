@@ -93,7 +93,19 @@ async function connectNeutralLogin(
     else if (ee.kind === 'auth' && server.hide_connection_errors) message = ''
     else message = ee.code !== null && ee.code !== '' ? `${ee.code}: ${ee.message}` : ee.message
     if (message === '') message = tr.gettext(AuthMessages.serverDenied)
-    return new LoginFailure('server-denied', message, undefined, network ? 'unreachable' : 'rejected')
+    // the parts of the server's answer on their own, unless the configuration hides it
+    const hidden = ee === null || (ee.kind === 'auth' && server.hide_connection_errors)
+    const parts = hidden
+      ? {}
+      : {
+          engine: ee.engine,
+          kind: ee.kind,
+          serverMessage: ee.message,
+          ...(ee.sqlState !== null ? { sqlstate: ee.sqlState } : {}),
+          ...(ee.detail !== null ? { detail: ee.detail } : {}),
+          ...(ee.hint !== null ? { hint: ee.hint } : {}),
+        }
+    return new LoginFailure('server-denied', message, undefined, network ? 'unreachable' : 'rejected', parts)
   }
   try {
     await connector.probe(target, login)

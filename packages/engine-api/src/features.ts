@@ -34,6 +34,8 @@ export interface FeaturePorts {
   nativeDump: NativeDumpPort
   /** MySQL only today: typed by the engine package. */
   replication: unknown
+  /** The statements that make one namespace look like another (capability `structure.compare`). */
+  compare: ComparePort
 }
 export type FeatureKey = keyof FeaturePorts
 export const FEATURE_KEYS: readonly FeatureKey[] = [
@@ -50,6 +52,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'explain',
   'nativeDump',
   'replication',
+  'compare',
 ]
 
 // ── SQL as a query language ────────────────────────────────────────────────────────────────────
@@ -141,6 +144,17 @@ export interface QueryLanguagePort {
    * or the engine has no rewrite for one of the options). With no option set, the statement itself.
    */
   rewrite(statement: string, opts: RewriteOptions, s: Session): string | null
+  /**
+   * A statement that answers one row with one value: the number of rows `statement` returns. null
+   * when the statement is not one `rewrite` could limit. A member an engine may not have.
+   */
+  countQuery?(statement: string, s: Session): string | null
+  /**
+   * The statement as it may be written to a log: what it holds of secrets (the operand of a
+   * password clause, a secret option) replaced. The same text when it holds none. A member an
+   * engine may not have.
+   */
+  redact?(statement: string, s: Session): string
   format?(text: string, s: Session, opts?: FormatOptions): string
   lint?(text: string, s: Session, opts?: LintOptions): LintMessage[]
   /**
@@ -208,6 +222,16 @@ export interface ObjectProperties {
   values: Record<string, Cell>
 }
 
+/**
+ * What an object is, read from the catalogue and described by itself: `properties` says what each
+ * value is. For a page that shows an object, whether or not the engine has a form to change it.
+ */
+export interface ObjectFacts {
+  kind: string
+  properties: readonly PropertySpec[]
+  values: Record<string, Cell>
+}
+
 /** create (`before` null), alter, or drop (`after` null). */
 export interface DdlChange {
   /** The object; for a create, the reference the new object will have. */
@@ -221,6 +245,12 @@ export interface DdlChange {
 export interface DdlPort {
   kinds(s: Session): ObjectKindSpec[]
   list(s: Session, parent: ObjectRef, kind: string): Promise<ObjectSummary[]>
+  /**
+   * The facts of an object for reading (a routine's arguments and result, a type's labels or
+   * attributes, a table's storage). A member an engine may not have; an object it has none for is
+   * refused.
+   */
+  facts?(s: Session, ref: ObjectRef): Promise<ObjectFacts>
   properties(s: Session, ref: ObjectRef): Promise<ObjectProperties>
   /** The statements that would recreate the object. */
   definition(s: Session, ref: ObjectRef): Promise<NativeQuery[]>
@@ -283,6 +313,18 @@ export type AccountChange = { readonly kind: string } & Readonly<Record<string, 
 /** What privileges are read of: `kind` is the engine's ('database', 'table', 'function', …). */
 export type PrivilegeTarget = { readonly kind: string } & Readonly<Record<string, unknown>>
 
+/** A class of future objects whose privileges can be preset (PostgreSQL: ALTER DEFAULT PRIVILEGES). */
+export interface DefaultPrivilegeClass {
+  /** The value a default-privilege change names the class by. */
+  key: string
+  label: string
+  /** The kind of privilege target an object of the class is. */
+  targetKind: string
+  privileges: string[]
+  /** False when the class can only be set for every namespace at once. */
+  perNamespace: boolean
+}
+
 export interface PrivilegeReport {
   owner: string | null
   /** False when the object has no grants of its own and `entries` are the engine's defaults. */
@@ -309,7 +351,16 @@ export interface AccountsPort {
   applyChange?(s: Session, change: AccountChange): Promise<NativeQuery[]>
   /** The connected account's own password (capability `accounts.changeOwnPassword`). */
   changeOwnPassword?(s: Session, password: string): Promise<void>
+  /**
+   * The kinds of change the account of this connection may ask for at all (a role that may not
+   * create roles is not offered `create-role`). Without it: every one of `changeKinds`.
+   */
+  changeKindsFor?(s: Session): Promise<readonly string[]>
   privileges?(s: Session, target: PrivilegeTarget): Promise<PrivilegeReport>
+  /** The privilege target that an object of the tree is; null when it has no privileges of its own. */
+  targetOf?(ref: ObjectRef): PrivilegeTarget | null
+  /** The classes of object that default privileges are set for, each with what can be granted. */
+  defaultPrivilegeClasses?(s: Session): readonly DefaultPrivilegeClass[]
   /** Every explicit grant to an account; null is the engine's "everyone". */
   grantsTo?(s: Session, account: string | null): Promise<ResultTable>
   /** Privileges that objects created later will get, in the engine's shape. */
@@ -478,6 +529,82 @@ export interface ReplicationReader {
   report(s: Session): Promise<ReplicationReport>
 }
 
+/**
+ * Actions on what the replication report lists, for an engine whose port has them: the kinds of
+ * object that can be changed, what can be done to each, and the statements of one action.
+ */
+export interface ReplicationAction {
+  /** 'create', 'alter', 'drop', 'enable', … */
+  id: string
+  label: string
+  /** The form of the action. */
+  properties: readonly PropertySpec[]
+  /** The action removes something or cannot be taken back. */
+  destructive?: boolean
+}
+export interface ReplicationActionKind {
+  /** 'publication', 'subscription', 'slot', … */
+  kind: string
+  label: string
+  actions: readonly ReplicationAction[]
+}
+export interface ReplicationActionRequest {
+  kind: string
+  action: string
+  /** The object the action is about; absent for 'create'. */
+  name?: string
+  values: Readonly<Record<string, Cell>>
+}
+export interface ReplicationActions {
+  actionKinds(s: Session): ReplicationActionKind[]
+  /** The statements of the action, with secrets masked. Runs nothing. */
+  previewAction(s: Session, req: ReplicationActionRequest): Promise<NativeQuery[]>
+  /** Runs the action and returns what ran, with secrets masked. */
+  applyAction(s: Session, req: ReplicationActionRequest): Promise<NativeQuery[]>
+}
+
+// ── Comparing two namespaces ───────────────────────────────────────────────────────────────────
+
+/** One side of a comparison: a session in the namespace, and the namespace (a database or a schema). */
+export interface CompareSide {
+  session: Session
+  scope: ObjectRef
+}
+/** One statement of the plan that makes the target look like the source. */
+export interface CompareStatement {
+  query: NativeQuery
+  /** What running it costs, in the engine's own classes ('metadata', 'rewrite', 'destructive', …). */
+  safety: readonly string[]
+  note: string
+  /** The object it is about, as a person reads it. */
+  object: string
+}
+export interface CompareDifference {
+  object: string
+  change: 'create' | 'alter' | 'drop'
+}
+export interface CompareResult {
+  differences: CompareDifference[]
+  /** In the order they run, on the target. */
+  statements: CompareStatement[]
+  warnings: string[]
+  /** Differences the engine has no statement for. */
+  refused: string[]
+}
+export interface ComparePort {
+  /** The switches of a comparison (owners, comments, privileges), as form fields. */
+  compareOptions(s: Session): PropertySpec[]
+  /**
+   * What has to run on `target` for it to hold what `source` holds. The two sessions may be of two
+   * servers of the same engine. Changes nothing on either side.
+   */
+  compare(
+    source: CompareSide,
+    target: CompareSide,
+    options?: Readonly<Record<string, Cell>>,
+  ): Promise<CompareResult>
+}
+
 // ── The engine's own dump format ───────────────────────────────────────────────────────────────
 
 export interface DumpRequest {
@@ -526,11 +653,26 @@ export interface BulkExportRequest {
 }
 export interface BulkImportRequest {
   container: ObjectRef
-  /** The fields the input's columns go to, in order; absent: the container's fields in their order. */
-  fields?: readonly string[]
+  /**
+   * The fields the input's columns go to, in order; absent: the container's fields in their order.
+   * null: the input's column at that place is read and left out.
+   */
+  fields?: readonly (string | null)[]
+  /**
+   * A record whose key (or any unique constraint) is already there: 'error' (the default) ends the
+   * import with nothing stored, 'skip' leaves the stored record and goes on.
+   */
+  onConflict?: 'error' | 'skip'
   format: string
   options?: Readonly<Record<string, Cell>>
   signal?: AbortSignal
+}
+
+/** What a bulk import stored, where the engine counts what it left out too. */
+export interface BulkImportResult {
+  records: number
+  /** Records of the input that were not stored because of `onConflict: 'skip'`. */
+  skipped: number
 }
 
 /**
@@ -547,5 +689,9 @@ export interface NativeDumpPort {
   bulkFormats?(s: Session): BulkFormat[]
   bulkExport?(s: Session, req: BulkExportRequest, out: OutputHandler): Promise<void>
   /** The number of records stored. */
-  bulkImport?(s: Session, input: AsyncIterable<Uint8Array>, req: BulkImportRequest): Promise<number>
+  bulkImport?(
+    s: Session,
+    input: AsyncIterable<Uint8Array>,
+    req: BulkImportRequest,
+  ): Promise<number | BulkImportResult>
 }

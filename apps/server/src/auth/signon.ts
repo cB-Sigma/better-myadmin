@@ -234,6 +234,32 @@ export function signonRedirect(
   return `${url}${url.includes('?') ? '&' : '?'}server=${server}${hash === '' ? '' : `#${hash}`}`
 }
 
+/**
+ * Where a client that is told "not signed on to this server" sends the browser: the sign-on URL
+ * of the server. A SignonPage of this application is always told the server (`?server=N`) and
+ * takes the page to come back to in the query parameter `returnParam`; another application's
+ * login page gets its URL as configured and no return address (`returnParam` null). Null for a
+ * server that is not a signon server or has no SignonURL.
+ */
+export function signonEntry(
+  servers: Record<string, ServerConfig>,
+  server: number,
+): { url: string; returnParam: string | null } | null {
+  const srv = servers[String(server)]
+  if (srv === undefined || srv.auth_type !== 'signon' || srv.SignonURL === '') return null
+  const own = srv.SignonPage !== '' && srv.SignonURL.startsWith('/') && !srv.SignonURL.startsWith('//')
+  if (!own) return { url: signonRedirect(servers, server, srv), returnParam: null }
+  if (/[?&]server=/.test(srv.SignonURL)) return { url: srv.SignonURL, returnParam: SIGNON_RETURN_PARAM }
+  const [url, hash = ''] = srv.SignonURL.split('#') as [string, string?]
+  return {
+    url: `${url}${url.includes('?') ? '&' : '?'}server=${server}${hash === '' ? '' : `#${hash}`}`,
+    returnParam: SIGNON_RETURN_PARAM,
+  }
+}
+
+/** The query parameter a SignonPage reads the page to return to from (a path on this host). */
+export const SIGNON_RETURN_PARAM = 'return'
+
 function writeSignonSession(c: Context<AppEnv>, srv: ServerConfig, data: SignonSessionData): void {
   setCookie(
     c,

@@ -99,13 +99,24 @@ export type EngineOwnPasswordRequest = z.infer<typeof EngineOwnPasswordRequest>
 export const EngineGrantsQuery = z.object({ account: AccountName.optional() })
 export type EngineGrantsQuery = z.infer<typeof EngineGrantsQuery>
 
-export const EnginePrivilegesRequest = z.object({ target: tagged })
+/**
+ * What the privileges are read of: `target` in the engine's shape, or `ref`, an object of the tree
+ * (a database, a schema, a table, a column, a routine named with its arguments, a type). With
+ * `ref` the report carries the `target` the engine made of it, for the changes that follow.
+ */
+export const EnginePrivilegesRequest = z
+  .object({ target: tagged.optional(), ref: RefPath.min(1).optional() })
+  .refine((v) => (v.target === undefined) !== (v.ref === undefined), {
+    message: 'target or ref: one of them is needed',
+  })
 export type EnginePrivilegesRequest = z.infer<typeof EnginePrivilegesRequest>
 
 export interface EngineAccountsResponse {
   accounts: { name: string; canLogin: boolean | null; native: Record<string, unknown> }[]
   /** The kinds of change the engine takes; empty when its account pages only read. */
   changeKinds: string[]
+  /** Every kind the engine has, whatever the account of the connection may do. */
+  allChangeKinds?: string[]
   /** The account of the connection. */
   current: string
 }
@@ -114,6 +125,14 @@ export interface EngineAccountResponse {
 }
 export interface EngineDefaultPrivileges {
   entries: unknown[]
+  /** The classes of future object a default privilege is set for, each with what can be granted. */
+  classes?: {
+    key: string
+    label: string
+    targetKind: string
+    privileges: string[]
+    perNamespace: boolean
+  }[]
 }
 
 // ── activity ───────────────────────────────────────────────────────────────────────────────────

@@ -27,9 +27,16 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     and altering objects through forms, the configuration storage features (bookmarks, saved
     preferences, two-factor authentication), the agent API.
   - New directives for PostgreSQL servers: `maintenance_db`, `ssl_mode`, `application_name`,
-    `show_system_schemas`. `AllowRoot: false` refuses `postgres` and every superuser.
+    `show_system_schemas`, `show_inaccessible`. The tree, search and completion list what the
+    signed-in role can use. `AllowRoot: false` refuses `postgres` and every superuser.
   - Nothing changes for MySQL and MariaDB servers. The documentation has a page:
     "PostgreSQL (experimental)".
+  - Server side, without pages yet: comparing two databases or schemas (also on two servers) into
+    a script with a safety class per statement; foreign data wrappers, servers, user mappings and
+    foreign tables created, changed and dropped, with secrets in options masked; publications,
+    subscriptions and replication slots created, changed and dropped; collations, casts,
+    languages, operators, aggregates, text search objects and extended statistics listed, scripted
+    and dropped; roles and tablespaces as a script (what `pg_dumpall --globals-only` writes).
 - **The engine-neutral API on MySQL and MariaDB (experimental, off by default).** The new server
   directive `neutral_api` makes the API that serves PostgreSQL servers answer for a MySQL or MariaDB
   server too: the tree, table descriptions, rows with filters, editing rows, SQL scripts with
@@ -48,7 +55,10 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   - An optional access gate decides whether an identity may sign on to a server and until when; the
     sign-on ends at that time. Ready-made gates (`allowGroups`, `allowEmailDomains`, `allowClients`,
     `allOf`, `anyOf`) and `httpGate`, which asks a service of yours and fails closed. Answers are
-    remembered for `gateCacheMs` (30 seconds by default).
+    remembered for `gateCacheMs` (30 seconds by default). A list admits its members only: a list
+    of groups or domains refuses machine clients and a list of clients refuses people, unless told
+    otherwise (`services`, `people`, `sources`). A bearer token is a machine client's only when it
+    carries the provider's mark of the client credentials grant.
   - The sign-on page can offer the password form next to the provider (`signon.page`, `?form`,
     `?sso`), with several sources logging out leads to the log-out page of the one that identified
     the person, and

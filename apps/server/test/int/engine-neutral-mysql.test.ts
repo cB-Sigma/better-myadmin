@@ -111,7 +111,8 @@ describe('the server scope', () => {
   it('an account that is not an administrator is told so', async () => {
     const r = await plain.get('/api/servers/1')
     expect(r.status).toBe(200)
-    expect(r.json.capabilities).toMatchObject({ isSuperUser: false, currentUser: [user, ''] })
+    expect(r.json.capabilities).toMatchObject({ isSuperUser: false })
+    expect(r.json.capabilities.currentUser[0]).toBe(user)
     expect(r.json.neutral.user).toBe(user)
   })
 })
@@ -695,11 +696,14 @@ describe('record identities and change sets', () => {
       ['/api/servers/1/accounts', 'accounts'],
       ['/api/servers/1/activity', 'activity'],
       ['/api/servers/1/settings', 'settings'],
-      ['/api/servers/1/status', 'status'],
       [`${base}/objects/kinds`, 'ddl'],
       [`${base}/maintenance`, 'maintenance'],
-      ['/api/servers/1/replication', 'replication'],
     ]
+    // `status` and `replication` are addresses of the MySQL page services too: those answer
+    for (const path of ['/api/servers/1/status', '/api/servers/1/replication']) {
+      const r = await t.get(path)
+      expect([path, errorOf(r)?.code]).not.toEqual([path, 'UNSUPPORTED'])
+    }
     for (const [path, capability] of gets) {
       const r = await t.get(path)
       expect([path, r.status, errorOf(r)?.code, errorOf(r)?.capability]).toEqual([

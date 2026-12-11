@@ -140,6 +140,7 @@ interface ConRow {
   parent: number
   indid: number
   index_name: string | null
+  index_options: string[]
   clustered: boolean | null
   replident: boolean | null
   parent_index: { schema: string; name: string } | null
@@ -701,7 +702,8 @@ async function read(conn: DdlConnection, scope: SnapshotScope): Promise<Snapshot
     `SELECT k.oid, k.conname AS name, k.contype, k.conrelid AS relid, k.contypid AS typid,
             pg_catalog.pg_get_constraintdef(k.oid) AS def, k.conislocal AS local, k.convalidated AS validated,
             k.conparentid AS parent, k.conindid AS indid,
-            ic.relname AS index_name, i.indisclustered AS clustered, i.indisreplident AS replident,
+            ic.relname AS index_name, ${options('ic.reloptions')} AS index_options,
+            i.indisclustered AS clustered, i.indisreplident AS replident,
             (SELECT pg_catalog.json_build_object('schema', pn.nspname, 'name', pc.relname)
                FROM pg_catalog.pg_inherits h JOIN pg_catalog.pg_class pc ON pc.oid = h.inhparent
                JOIN pg_catalog.pg_namespace pn ON pn.oid = pc.relnamespace
@@ -755,6 +757,7 @@ async function read(conn: DdlConnection, scope: SnapshotScope): Promise<Snapshot
       tableIsPartitioned: table.relkind === 'p',
       def: r.def,
       indexName: r.index_name,
+      ...(r.index_name !== null && r.index_options.length > 0 ? { indexOptions: r.index_options } : {}),
       parentIndex: r.parent_index,
       clustered: r.clustered ?? false,
       replicaIdentity: r.replident ?? false,

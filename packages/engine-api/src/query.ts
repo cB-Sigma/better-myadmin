@@ -45,6 +45,8 @@ export interface ColumnMeta {
    * (['address', 'city']), absent for a top-level field.
    */
   source: { container: ObjectRef; field: string; path?: FieldPath } | null
+  /** The object of the column's type (of its elements, for an array), when it is one the user defined. */
+  typeRef?: ObjectRef | null
   /** Engine-private metadata, read only by that engine's own code. */
   native?: unknown
 }

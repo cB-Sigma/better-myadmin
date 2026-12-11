@@ -12,6 +12,7 @@ import type {
   TableObject,
 } from '@bettermyadmin/pg-ddl'
 import { Phase, type PlanContext } from './context.ts'
+import { alterForeignTable } from './foreign.ts'
 import { diffOptions, qi, qn } from './sql.ts'
 
 const BRIEF = 'ACCESS EXCLUSIVE lock, held for an instant'
@@ -114,6 +115,7 @@ export function alterTable(ctx: PlanContext, cur: TableObject, want: TableObject
     )
     return
   }
+  if (want.relkind === 'f') alterForeignTable(ctx, cur, want)
   if (cur.partitionKey !== want.partitionKey)
     ctx.refused.push(
       `${T}: the partition key cannot be changed (it decides where every row already is). Create a table partitioned the new way and move the rows.`,

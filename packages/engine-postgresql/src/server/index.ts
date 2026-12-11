@@ -9,6 +9,7 @@ import { postgresqlDescriptor } from '../descriptor/index.ts'
 import { ADMIN_PORT_KEYS, createAdminPorts } from './admin/index.ts'
 import { createCapabilityProbe } from './capabilities.ts'
 import { createCatalog } from './catalog.ts'
+import { createComparePort } from './compare.ts'
 import { PgConnector, type PgConnectorOptions } from './connector.ts'
 import { createDataPort } from './data.ts'
 import { createDdlPort } from './ddl.ts'
@@ -27,6 +28,7 @@ const PORTS: ReadonlySet<FeatureKey> = new Set([
   'definitions',
   'ddl',
   'nativeDump',
+  'compare',
   ...ADMIN_PORT_KEYS,
 ])
 
@@ -45,6 +47,7 @@ export function createPostgresqlEngine(opts: PgConnectorOptions = {}): Engine {
       definitions: createDefinitionsPort(),
       ddl: withObjectKinds(createDdlPort()),
       nativeDump: createNativeDumpPort(),
+      compare: createComparePort(),
       ...createAdminPorts(),
     },
   })
@@ -52,6 +55,7 @@ export function createPostgresqlEngine(opts: PgConnectorOptions = {}): Engine {
 
 export * from '../descriptor/index.ts'
 export * from './admin/index.ts'
+export { COMPARE_OPTIONS, compareSnapshots, createComparePort } from './compare.ts'
 export { type ConnectionFacts, connectionFacts, deriveCapabilities } from './capabilities.ts'
 export {
   type PgAddress,

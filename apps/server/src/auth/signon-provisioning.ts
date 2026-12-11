@@ -210,6 +210,10 @@ export type SignOnResult =
 export interface PageOptions extends SignOnOptions {
   /** The page title and heading. */
   title?: string
+  /** The heading of the page for an approval that is waited for. Default 'Waiting for approval'. */
+  pendingTitle?: string
+  /** The heading of the page for a refusal of the gate. Default 'No access'. */
+  deniedTitle?: string
   /**
    * What a browser gets that carries no identity. 'redirect' (default): it is sent to the login
    * page of the interactive source at once. 'choose': a page with a button that leads there (and
@@ -305,7 +309,29 @@ export interface SignonHelper extends SignonProvisioning {
   /** Access gates to compose: allow-lists, `allOf` / `anyOf`, and a gate that asks an HTTP service. */
   gates: Gates
   IdentityRejected: typeof IdentityRejected
+  /**
+   * What this helper can do, for a module that also runs on older versions:
+   * `ctx.signon.features?.includes('gates.sources')`. Names are only ever added.
+   */
+  readonly features: readonly string[]
 }
+
+/** The names of {@link SignonHelper.features}. */
+export const SIGNON_FEATURES: readonly string[] = [
+  // list gates refuse the other kind of identity and take `services` / `people`
+  'gates.closed-lists',
+  // list gates take `sources`
+  'gates.sources',
+  // oidc: `bearer.service` decides what a machine client's token is
+  'oidc.bearer-service',
+  // page(): with landing 'choose', a person already signed on through the provider on another
+  // server of the page is sent to the provider without the page in between
+  'page.silent-switch',
+  // page(): a pending approval and a refusal are different pages (X-Signon-Status)
+  'page.pending',
+  // page(): a login the engine cannot make is explained instead of reported as an outage
+  'page.provision-errors',
+]
 
 export interface SignonEnvironment {
   cfg: AppConfig
@@ -589,7 +615,11 @@ export function createSignonHelper(
       PMA_single_signon_cfgupdate: { verbose: identity.displayName ?? identity.email ?? login.name },
       ...(expiresAt !== null ? { BMA_signon_expires: Math.floor(expiresAt.getTime() / 1000) } : {}),
       // several sources: log out must find the page of the one that was used
-      ...(source.logoutUrlOf !== undefined ? { BMA_signon_source: identity.source } : {}),
+      // which source it was: for the log-out page of several sources, and so that the page knows
+      // a session that came through the provider's login
+      ...(source.logoutUrlOf !== undefined || source.loginRedirect !== undefined
+        ? { BMA_signon_source: identity.source }
+        : {}),
     }
     return {
       status: 'ok',
@@ -605,6 +635,18 @@ export function createSignonHelper(
 
   // ── the ready-made page ──────────────────────────────────────────────────────────────────────
 
+  /**
+   * The reason an engine's provisioner gave for not acting, when it is one that can be shown:
+   * a name or a password it does not take. Told by shape, the engines' classes are theirs.
+   */
+  const provisionRefusal = (e: unknown): string | null => {
+    if (!(e instanceof Error) || !/LoginProvisionError$/.test(e.name)) return null
+    const reason = (e as { reason?: unknown }).reason
+    if (reason !== 'invalid-name' && reason !== 'invalid-password') return null
+    const text = e.message.trim().slice(0, 300)
+    return /[.!?]$/.test(text) ? text : `${text}.`
+  }
+
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
   function message(
     status: number,
@@ -612,8 +654,13 @@ export function createSignonHelper(
     text: string,
     link?: { href: string; label: string },
     cookies: string[] = [],
+    more: Record<string, string> = {},
   ) {
-    const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+    const headers = new Headers({
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...more,
+    })
     for (const c of cookies) headers.append('Set-Cookie', c)
     return new Response(
       `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title></head>
@@ -877,7 +924,25 @@ export function createSignonHelper(
         }
         if (finished.result === null) {
           const asked = url.searchParams.has('sso')
-          if (interactive && (asked || (opts.landing !== 'choose' && !url.searchParams.has('form')))) {
+          // with the choice page, someone who came through the provider to another server of this
+          // page has made the choice already: switching servers does not ask again
+          const chosen =
+            !url.searchParams.has('form') &&
+            servers.some((other) => {
+              if (other.index === server.index) return false
+              const theirs = currentSession(request, other)
+              return (
+                theirs !== null &&
+                theirs.BMA_signon_source === (source.interactiveId ?? source.id) &&
+                theirs.PMA_single_signon_user !== undefined &&
+                theirs.PMA_single_signon_user !== '' &&
+                !signonExpired(theirs, now())
+              )
+            })
+          if (
+            interactive &&
+            (asked || chosen || (opts.landing !== 'choose' && !url.searchParams.has('form')))
+          ) {
             return await (source.loginRedirect as NonNullable<AppIdentitySource['loginRedirect']>)(
               request,
               packReturn(server.index, req.returnTo),
@@ -901,10 +966,39 @@ export function createSignonHelper(
           retry(serverIndex),
           cookies,
         )
-      if (result.status !== 'ok') return message(403, title, result.message, undefined, cookies)
+      if (result.status === 'pending') {
+        // not a refusal: the same request is worth making again
+        return message(
+          403,
+          opts.pendingTitle ?? 'Waiting for approval',
+          result.message,
+          { href: retry(result.server).href, label: 'Check again' },
+          cookies,
+          { 'X-Signon-Status': 'pending', 'Retry-After': '30' },
+        )
+      }
+      if (result.status !== 'ok') {
+        return message(403, opts.deniedTitle ?? 'No access', result.message, undefined, cookies, {
+          'X-Signon-Status': 'denied',
+        })
+      }
       return redirect(returnTo, [...cookies, result.cookie])
     } catch (e) {
       if (e instanceof IdentityRejected) return message(403, title, e.message, retry(serverIndex))
+      const cannot = provisionRefusal(e)
+      if (cannot !== null) {
+        // nothing was sent to the server and nothing is secret about why: the name or the
+        // password the policy derives is one this engine does not take
+        console.error('[signon]', e)
+        return message(
+          403,
+          title,
+          `A database login cannot be made for you on this server: ${cannot} Ask an administrator.`,
+          undefined,
+          [],
+          { 'X-Signon-Status': 'unprovisionable' },
+        )
+      }
       console.error('[signon]', e)
       return message(
         502,
@@ -924,6 +1018,7 @@ export function createSignonHelper(
     }: { server?: number; admin: { user: string; password: string }; login: ProvisionLogin }) =>
       asAdmin(pick(server), admin, (p, s) => p.ensureLogin(s, login)),
     loginName,
+    features: SIGNON_FEATURES,
     request: { clientIp: req.clientIp, peerIp: req.peerIp ?? '' },
     identify,
     forgetAccess(identity) {

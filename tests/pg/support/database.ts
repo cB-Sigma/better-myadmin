@@ -21,7 +21,7 @@ const created = new Set<string>()
 
 /** A fresh name: `bma_<label>_<random>` (lower case, so it never needs quoting). */
 export function databaseName(label: string): string {
-  return `bma_${label.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${randomBytes(4).toString('hex')}`
+  return `bma_${label.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${process.pid}_${randomBytes(4).toString('hex')}`
 }
 
 async function withMaintenance<T>(fn: (client: pg.Client) => Promise<T>): Promise<T> {

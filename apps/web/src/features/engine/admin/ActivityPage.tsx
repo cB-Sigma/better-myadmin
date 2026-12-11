@@ -17,7 +17,7 @@ import { capsOf } from '../../../lib/engine/caps.ts'
 import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineErrorBox } from '../common.tsx'
-import { CellTable, CellText, Mark, Pills, cellDisplay } from '../objects/forms.tsx'
+import { CellTable, CellText, Mark, Pills, cellDisplay, isEmptyList } from '../objects/forms.tsx'
 
 const INTERVALS = [0, 2, 5, 15, 60] as const
 
@@ -181,8 +181,12 @@ export default function ActivityPage({ server }: { server: number }) {
               <tbody>
                 {(d?.rows ?? []).map((row) => {
                   const id = cellDisplay(row[d?.idColumn ?? 0]).text
+                  const blockedBy = blockedAt >= 0 ? cellDisplay(row[blockedAt]) : null
                   const blocked =
-                    blockedAt >= 0 && !['{}', '', 'NULL'].includes(cellDisplay(row[blockedAt]).text)
+                    blockedBy !== null &&
+                    !blockedBy.isNull &&
+                    blockedBy.text !== '' &&
+                    !isEmptyList(blockedBy.text)
                   // a row without a state is a process of the server itself, not a session to signal
                   const session = stateAt < 0 || row[stateAt] !== null
                   return (
@@ -219,9 +223,13 @@ export default function ActivityPage({ server }: { server: number }) {
                           key={i}
                           data-column={columns[i]?.name}
                           className={
-                            i === queryAt
-                              ? 'min-w-64 max-w-[36rem] font-mono text-xs break-words'
-                              : 'whitespace-nowrap'
+                            // cut short the statement stays on one line, so every row is as tall
+                            // as the next; in full it wraps and keeps its line breaks
+                            i !== queryAt
+                              ? 'whitespace-nowrap'
+                              : full
+                                ? 'min-w-64 max-w-[36rem] font-mono text-xs break-words whitespace-pre-wrap'
+                                : 'whitespace-nowrap font-mono text-xs'
                           }
                         >
                           {i === stateAt && cell !== null ? (
@@ -231,7 +239,11 @@ export default function ActivityPage({ server }: { server: number }) {
                           ) : cell === null ? (
                             ''
                           ) : (
-                            <CellText cell={cell} max={i === queryAt && !full ? 90 : 4000} />
+                            <CellText
+                              cell={cell}
+                              max={i === queryAt && !full ? 90 : 4000}
+                              oneLine={i === queryAt && !full}
+                            />
                           )}
                         </td>
                       ))}

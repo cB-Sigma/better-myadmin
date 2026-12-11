@@ -45,9 +45,17 @@ export interface OidcOptions {
   /**
    * Accept `Authorization: Bearer <JWT>` signed by the issuer on requests without a browser (the
    * agent API): an ID token, or a JWT access token whose audience is `audience` (default: the
-   * client id). A token without an email claim is a service identity.
+   * client id). The token is a person's unless it is one the provider issued to a client for
+   * itself (the client credentials grant), which makes a service identity. `service` says how
+   * that is told: 'detect' (default) knows the markers of RFC 9068 and the common providers
+   * (`sub` equal to `client_id`, `azp` or `cid`; `gty: client-credentials`; `idtyp: app`;
+   * `sub` of the form `<client>@clients`), 'never' takes every token for a person's, and a
+   * function decides from the verified claims (Keycloak: `(c) => typeof c.client_id === 'string'`
+   * with the service-account mapper). A missing email never makes a service.
    */
-  bearer?: boolean | { audience?: string }
+  bearer?:
+    | boolean
+    | { audience?: string; service?: 'detect' | 'never' | ((claims: Record<string, unknown>) => boolean) }
   /** The provider's end-session URL, for "log out". */
   logoutUrl?: string
   /** Encrypts and authenticates the state cookie (SecretBox of the application's secret). */
@@ -87,6 +95,24 @@ const stripSlash = (s: string) => s.replace(/\/+$/, '')
 const same = (a: string, b: string) => {
   const [x, y] = [Buffer.from(a), Buffer.from(b)]
   return x.length === y.length && timingSafeEqual(x, y)
+}
+
+/**
+ * Whether the verified claims are of a token a client was issued for itself (the client
+ * credentials grant), by the markers providers put on such a token.
+ */
+export function clientCredentialsToken(claims: Record<string, unknown>): boolean {
+  const sub = claims.sub
+  if (typeof sub !== 'string' || sub === '') return false
+  if (claims.gty === 'client-credentials') return true // Auth0
+  if (claims.idtyp === 'app') return true // Microsoft Entra ID
+  for (const name of ['client_id', 'azp', 'cid']) {
+    const client = claims[name]
+    // RFC 9068: without a resource owner the subject is the client itself (Okta: cid)
+    if (typeof client === 'string' && client !== '' && (sub === client || sub === `${client}@clients`))
+      return true
+  }
+  return false
 }
 
 function claimAt(claims: Record<string, unknown>, path: string): unknown {
@@ -223,8 +249,11 @@ export function oidc(opts: OidcOptions): AppIdentitySource {
       if (m === null || (m[1] as string).split('.').length !== 3) return null
       const audience = (typeof opts.bearer === 'object' ? opts.bearer.audience : undefined) ?? opts.clientId
       const { claims } = await checked(m[1] as string, audience, 'bearer token')
-      const email = claimAt(claims, opts.emailClaim ?? 'email')
-      return identityOf(claims, !(typeof email === 'string' && email !== ''))
+      const how = (typeof opts.bearer === 'object' ? opts.bearer.service : undefined) ?? 'detect'
+      // a token without an email is not thereby a client's: a person's access token often has none
+      const service =
+        how === 'never' ? false : how === 'detect' ? clientCredentialsToken(claims) : how(claims) === true
+      return identityOf(claims, service)
     },
 
     async loginRedirect(_request, returnTo) {

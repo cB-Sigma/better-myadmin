@@ -9,6 +9,7 @@ import { requestClientIp } from './login.ts'
 import { pageHelper, signonPagePath } from './signon-context.ts'
 import type { SignonHelper } from './signon-provisioning.ts'
 import {
+  SIGNON_RETURN_PARAM,
   type SignonSessionData,
   decodeSignonSession,
   encodeSignonSession,
@@ -52,9 +53,13 @@ export interface SignonPageContext {
 export const RETURN_COOKIE = 'bma_signon_return'
 
 /** A same-host path that is not the signon page itself, else '/'. */
-function safeReturn(value: string | undefined, base: string): string {
+export function safeReturn(value: string | undefined, base: string): string {
   if (value === undefined || !value.startsWith('/') || value.startsWith('//') || value.includes('\\'))
     return '/'
+  // a control character (a tab or a line break is dropped by a browser's URL parser, so "/\t/host"
+  // would be read as "//host") is never part of a path the application redirected from
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is refused
+  if (/[\u0000-\u001f\u007f]/.test(value)) return '/'
   const path = value.split(/[?#]/)[0] ?? ''
   return path === base || path.startsWith(`${base}/`) ? '/' : value
 }
@@ -140,6 +145,12 @@ export function signonPages(deps: AppDeps): MiddlewareHandler<AppEnv> {
     const file = signonPageFile(hit.srv)
     const handler = await loadHandler(file)
     const cookie = getCookie(c, hit.srv.SignonSession)
+    // The page to come back to: the one the request names (`?return=`, what a client sends that
+    // was told to sign on to another server), else the one the page gate interrupted. Either is
+    // a path on this host and nothing else.
+    const named = c.req.query(SIGNON_RETURN_PARAM)
+    const asked = named !== undefined ? safeReturn(named, hit.base) : '/'
+    const returnTo = asked !== '/' ? asked : safeReturn(getCookie(c, RETURN_COOKIE), hit.base)
     const ctx: SignonPageContext = {
       server: { index: hit.index, config: hit.srv },
       clientIp: requestClientIp(c, cfg.TrustedProxies) || '',
@@ -150,18 +161,26 @@ export function signonPages(deps: AppDeps): MiddlewareHandler<AppEnv> {
           ? serialize(hit.srv.SignonSession, '', { ...opts, maxAge: 0 })
           : serialize(hit.srv.SignonSession, encodeSignonSession(cfg.blowfish_secret, data), opts)
       },
-      returnTo: safeReturn(getCookie(c, RETURN_COOKIE), hit.base),
-      signon: pageHelper(cfg, c, hit.index, hit.base, safeReturn(getCookie(c, RETURN_COOKIE), hit.base)),
+      returnTo,
+      signon: pageHelper(cfg, c, hit.index, hit.base, returnTo),
     }
     const res = await handler(c.req.raw, ctx)
     if (!(res instanceof Response)) throw new Error(`SignonPage ${file} did not return a Response`)
-    // the page sent the user on: the interrupted page is used up
-    if (res.status >= 300 && res.status < 400 && getCookie(c, RETURN_COOKIE) !== undefined) {
-      try {
+    const sentOn = res.status >= 300 && res.status < 400
+    try {
+      // the page sent the user on: the interrupted page is used up
+      if (sentOn && getCookie(c, RETURN_COOKIE) !== undefined) {
         res.headers.append('Set-Cookie', serialize(RETURN_COOKIE, '', { path: '/', maxAge: 0 }))
-      } catch {
-        // immutable headers: the cookie expires on its own
+      } else if (!sentOn && asked !== '/') {
+        // the page answered with a form or went to an identity provider first: the address the
+        // request named is kept for the request that completes the sign-on
+        res.headers.append(
+          'Set-Cookie',
+          serialize(RETURN_COOKIE, asked, { path: '/', httpOnly: true, sameSite: 'Lax', maxAge: 600 }),
+        )
       }
+    } catch {
+      // immutable headers: the cookie expires on its own
     }
     c.res = res
   }

@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useMemo } from 'react'
 import { capsOf, engineInfoOf } from '../../lib/engine/caps.ts'
 import { markNeutralServer } from '../../lib/engine/neutralServers.ts'
 import { objectFromRest, refFromPathname, refHref } from '../../lib/engine/ref.ts'
+import { useTableVisit } from '../navigation/engine/EngineQuickWarp.tsx'
 import { TabLink } from '../shell/ScopeTabBars.tsx'
 import { Sticky } from '../shell/layout/ScopeLayouts.tsx'
 import { useServerScope } from '../shell/scope.ts'
@@ -22,7 +23,7 @@ import { SqlConsolePage } from './SqlConsolePage.tsx'
 import { TableSearchPage } from './TableSearchPage.tsx'
 import { LevelActions, adminPage } from './admin/pages.tsx'
 import { adminTabKeys } from './admin/tabs.ts'
-import { EngineErrorBox, NotAvailable, useContainer } from './common.tsx'
+import { EngineErrorBox, NotAvailable, isNotFound, useContainer } from './common.tsx'
 
 // The Definition tab: the statements that recreate an object. Only the neutral pages have it.
 registerTab('table', 'definition', { text: 'Definition', icon: 'b_report', path: 'definition' })
@@ -228,6 +229,7 @@ function ContainerLevel({
   definitions: boolean
 }) {
   const q = useContainer(pageRef, kinds)
+  useTableVisit(pageRef, q.isSuccess ? 'found' : q.isError && isNotFound(q.error) ? 'missing' : 'pending')
   const scope = useServerScope(pageRef.server).data
   const d = q.data
   const features = d?.features ?? []

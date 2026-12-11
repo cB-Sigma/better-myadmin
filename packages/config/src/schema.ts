@@ -208,6 +208,7 @@ export const serverNode = group({
   }),
   application_name: str('BetterMyAdmin', { bma: true }),
   show_system_schemas: bool(false, { bma: true }),
+  show_inaccessible: bool(false, { bma: true }),
 })
 
 // ---------------------------------------------------------------------------
@@ -899,6 +900,22 @@ export const configNode = group({
    * connection. 0: never automatically (the "Check now" button still works). Default: one day.
    */
   SuggestRelationsInterval: int(86400, { min: 0, bma: true }),
+  /**
+   * Engine-neutral pages: how long, in seconds, a console tab that runs nothing keeps its session
+   * on the database server (temporary tables, settings). Default: ten minutes.
+   */
+  ConsoleIdleTimeout: int(600, { min: 10, bma: true }),
+  /**
+   * The same for a tab whose session has an open transaction: ending that session rolls the
+   * transaction back, so it is kept longer. Never shorter than ConsoleIdleTimeout. Default: one hour.
+   */
+  ConsoleTransactionIdleTimeout: int(3600, { min: 10, bma: true }),
+  /**
+   * Engine-neutral pages: a count that may be an estimate is taken exactly while the server
+   * expects no more than this many records, and is the server's estimate above. 0: always the
+   * estimate when there is one. Default: 50000.
+   */
+  ExactCountLimit: int(50000, { min: 0, bma: true }),
   /**
    * Knowledge graph (X66): write the high-confidence suggested relations into every export
    * without review (marked as inferred in the file). Off by default.

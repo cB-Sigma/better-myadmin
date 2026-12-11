@@ -1,12 +1,19 @@
 /**
- * Replication, read only (`engine.feature('replication')`): the state of recovery, the standbys
+ * Replication (`engine.feature('replication')`): the state of recovery, the standbys
  * that stream from this server, replication slots, publications and subscriptions. Columns are the
  * server's own, so a newer version shows what it added; a role without `pg_monitor` sees the rows
- * with the details of other roles' connections blank, as the views give them.
+ * with the details of other roles' connections blank, as the views give them. What can be done to
+ * publications, subscriptions and slots is in ./replication-actions.ts.
  */
-import type { ReplicationReader, ReplicationReport, Session } from '@bettermyadmin/engine-api/server'
+import type {
+  ReplicationActions,
+  ReplicationReader,
+  ReplicationReport,
+  Session,
+} from '@bettermyadmin/engine-api/server'
 import { pg } from '../session.ts'
 import { atLeast, major } from '../version.ts'
+import { createReplicationActions } from './replication-actions.ts'
 import { type AdminTable, adminTable, isTrue, run } from './run.ts'
 
 export interface ReplicationState {
@@ -26,7 +33,7 @@ export interface ReplicationState {
   archiveMode: string | null
 }
 
-export interface PgReplicationPort extends ReplicationReader {
+export interface PgReplicationPort extends ReplicationReader, ReplicationActions {
   state(s: Session): Promise<ReplicationState>
   /** The connected standbys and other WAL receivers (pg_stat_replication). */
   senders(s: Session): Promise<AdminTable>
@@ -87,6 +94,7 @@ SELECT u.subname AS name, pg_catalog.pg_get_userbyid(u.subowner) AS owner, u.sub
 export function createReplicationPort(): PgReplicationPort {
   const text = (v: string | boolean | null) => (typeof v === 'boolean' ? String(v) : v)
   const port: PgReplicationPort = {
+    ...createReplicationActions(),
     /** Everything at once, one statement after the other on the same connection. */
     async report(s): Promise<ReplicationReport> {
       const state = await port.state(s)

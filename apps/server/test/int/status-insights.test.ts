@@ -15,8 +15,8 @@ import { isMariaDb } from '../support/vendor.ts'
  * real server: MySQL 8.4 (:3306, performance_schema on) and MariaDB 11 (BMA_TEST_PORT=3307,
  * performance_schema off by default), plus the dev replica (:3308) when it is up.
  */
-const DB = 'm65sq_it'
-const USER = 'm65sq_it_user'
+const DB = `m65sq_it_${process.pid}`
+const USER = `m65sq_it_u${process.pid}`
 let t: ReturnType<typeof testApp>
 let limited: ReturnType<typeof testApp>
 let root: mysql.Connection

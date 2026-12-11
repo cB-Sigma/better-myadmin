@@ -4,6 +4,7 @@ import { allOf, allowClients, allowEmailDomains, allowGroups, anyOf, httpGate } 
 import { firstOf } from '../../src/auth/identity/index.ts'
 import { type AppIdentitySource, IdentityRejected } from '../../src/auth/identity/index.ts'
 import { signonPagePath } from '../../src/auth/signon-context.ts'
+import { safeReturn } from '../../src/auth/signon-page.ts'
 import {
   type AccessGate,
   type EngineProvisioning,
@@ -955,12 +956,13 @@ describe('gates', () => {
   const server = { index: 1, name: 'db1', engine: 'mysql' }
   const service: Identity = { subject: 'reporting-job', kind: 'service', verified: true, source: 'oidc' }
 
-  it('allow-lists judge their kind of identity and let the other pass', async () => {
+  it('allow-lists admit their members and refuse the other kind of identity unless told otherwise', async () => {
     const bare: Identity = { subject: 'u-123', kind: 'person', verified: true, source: 'fixed' }
     expect(await allowGroups(['dba'])(person, server)).toEqual({ allow: true })
     expect(await allowGroups(['ops'])(person, server)).toMatchObject({ allow: false })
     expect(await allowGroups(['ops'])(bare, server)).toMatchObject({ allow: false })
-    expect(await allowGroups(['ops'])(service, server)).toEqual({ allow: true })
+    expect(await allowGroups(['ops'])(service, server)).toMatchObject({ allow: false })
+    expect(await allowGroups(['ops'], { services: 'allow' })(service, server)).toEqual({ allow: true })
     expect(await allowGroups(['ops'], { message: 'no' })(person, server)).toEqual({
       allow: false,
       message: 'no',
@@ -974,12 +976,38 @@ describe('gates', () => {
     expect(await allowEmailDomains(['example.com'])(bare, server)).toMatchObject({
       allow: false,
     })
-    expect(await allowEmailDomains(['example.org'])(service, server)).toEqual({ allow: true })
+    expect(await allowEmailDomains(['example.org'])(service, server)).toMatchObject({ allow: false })
+    expect(await allowEmailDomains(['example.org'], { services: 'allow' })(service, server)).toEqual({
+      allow: true,
+    })
 
     expect(await allowClients(['reporting-job'])(service, server)).toEqual({ allow: true })
     expect(await allowClients(['other'])(service, server)).toMatchObject({ allow: false })
     expect(await allowClients(['*'])(service, server)).toEqual({ allow: true })
-    expect(await allowClients([])(person, server)).toEqual({ allow: true })
+    expect(await allowClients(['*'])(person, server)).toMatchObject({ allow: false })
+    expect(await allowClients([], { people: 'allow' })(person, server)).toEqual({ allow: true })
+  })
+
+  it('an allow-list of some sources leaves the identities of the others unjudged', async () => {
+    const fromCloudflare: Identity = { ...person, groups: [], source: 'cloudflare-access' }
+    const fromOidc: Identity = { ...person, groups: [], source: 'oidc' }
+    const groups = allowGroups(['dba'], { sources: ['oidc'] })
+    expect(await groups(fromCloudflare, server)).toEqual({ allow: true })
+    expect(await groups(fromOidc, server)).toMatchObject({ allow: false })
+    expect(await groups({ ...fromOidc, groups: ['dba'] }, server)).toEqual({ allow: true })
+    // a client of a judged source is still refused by a list of people; of another source it passes
+    expect(await groups(service, server)).toMatchObject({ allow: false })
+    expect(await groups({ ...service, source: 'cloudflare-access' }, server)).toEqual({ allow: true })
+    const domains = allowEmailDomains(['example.org'], { sources: ['oidc'] })
+    expect(await domains(fromCloudflare, server)).toEqual({ allow: true })
+    expect(await domains(fromOidc, server)).toMatchObject({ allow: false })
+    const clients = allowClients(['reporting-job'], { sources: ['oidc'] })
+    expect(await clients({ ...service, subject: 'x', source: 'cloudflare-access' }, server)).toEqual({
+      allow: true,
+    })
+    expect(await clients({ ...service, subject: 'x' }, server)).toMatchObject({ allow: false })
+    // no source at all: nothing is judged by this list
+    expect(await allowGroups(['dba'], { sources: [] })(fromOidc, server)).toEqual({ allow: true })
   })
 
   it('allOf needs every gate and keeps the earliest end; anyOf needs one', async () => {
@@ -1125,5 +1153,157 @@ describe('gates', () => {
       'anyOf',
       'httpGate',
     ])
+  })
+})
+
+describe('what the page tells apart', () => {
+  const idp = (identity: Identity): AppIdentitySource & { started: string[] } => {
+    const started: string[] = []
+    return {
+      started,
+      id: 'idp',
+      identify: async () => null,
+      async loginRedirect(_r, returnTo) {
+        started.push(returnTo)
+        return new Response(null, { status: 302, headers: { Location: 'https://idp.example/authorize' } })
+      },
+      async handleCallback() {
+        return { identity, returnTo: started.at(-1) ?? '' }
+      },
+    }
+  }
+
+  it('an approval that is waited for is not a refusal', async () => {
+    const { helper } = setup()
+    const policy = helper.policies.legacy({ salt: 's' })
+    const pending = await helper.page(get(), {
+      sources: fixed(person),
+      policy,
+      admin,
+      gate: () => ({ allow: false, pending: true, message: 'Waiting for Grace.' }),
+    })
+    expect(pending.status).toBe(403)
+    expect(pending.headers.get('X-Signon-Status')).toBe('pending')
+    expect(pending.headers.get('Retry-After')).toBe('30')
+    const html = await pending.text()
+    expect(html).toContain('<title>Waiting for approval</title>')
+    expect(html).toContain('Waiting for Grace.')
+    expect(html).toContain('Check again')
+    const denied = await helper.page(get(), {
+      sources: fixed(person),
+      policy,
+      admin,
+      gate: () => ({ allow: false, message: 'Not for you.' }),
+      deniedTitle: 'Closed <here>',
+    })
+    expect(denied.status).toBe(403)
+    expect(denied.headers.get('X-Signon-Status')).toBe('denied')
+    expect(denied.headers.get('Retry-After')).toBeNull()
+    const text = await denied.text()
+    expect(text).toContain('<title>Closed &#60;here&#62;</title>')
+    expect(text).not.toContain('Check again')
+  })
+
+  it('a login the engine cannot make is explained; any other failure stays in the log', async () => {
+    const { helper } = setup()
+    class LoginProvisionError extends Error {
+      readonly reason: string
+      constructor(reason: string, message: string) {
+        super(message)
+        this.name = 'LoginProvisionError'
+        this.reason = reason
+      }
+    }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const failing = (e: Error) =>
+        helper.page(get(), {
+          sources: fixed(person),
+          policy: {
+            credentials: () => {
+              throw e
+            },
+          },
+          admin,
+        })
+      const shown = await failing(
+        new LoginProvisionError('invalid-name', 'The name is longer than 32 characters'),
+      )
+      expect(shown.status).toBe(403)
+      expect(shown.headers.get('X-Signon-Status')).toBe('unprovisionable')
+      expect(await shown.text()).toContain('The name is longer than 32 characters. Ask an administrator.')
+      for (const hidden of [
+        new LoginProvisionError('not-found', 'There is no role "secret_role"'),
+        new Error('connect ECONNREFUSED 10.0.0.7:5432'),
+      ]) {
+        const res = await failing(hidden)
+        expect(res.status).toBe(502)
+        const html = await res.text()
+        expect(html).not.toContain('secret_role')
+        expect(html).not.toContain('10.0.0.7')
+      }
+    } finally {
+      errors.mockRestore()
+    }
+  })
+
+  it('with the choice page, switching servers after a provider login does not ask again', async () => {
+    const { helper } = setup()
+    const source = idp({ ...person, source: 'idp' })
+    const opts = {
+      sources: source,
+      policy: helper.policies.legacy({ salt: 's' }),
+      admin,
+      landing: 'choose' as const,
+      passwordForm: true,
+    }
+    // nobody is signed on anywhere: the choice is shown, for either server
+    expect((await helper.page(get('/signon/?server=2'), opts)).status).toBe(200)
+    expect(source.started).toEqual([])
+    await helper.page(get('/signon/?server=1&sso'), opts)
+    const back = await helper.page(get('/signon/callback?state=x'), opts)
+    expect(back.status).toBe(302)
+    const session = (cookiesOf(back).find((c) => c.startsWith('SignonSession=')) as string).split(
+      ';',
+    )[0] as string
+    // signed on to server 1 through the provider: server 2 goes there without the page
+    const other = await helper.page(get('/signon/?server=2', { cookie: session }), opts)
+    expect(other.status).toBe(302)
+    expect(other.headers.get('Location')).toBe('https://idp.example/authorize')
+    expect(source.started.at(-1)).toBe('2|/s/1/db/shop')
+    // asking for the form still shows it, and a cookie that is not a session changes nothing
+    expect((await helper.page(get('/signon/?server=2&form', { cookie: session }), opts)).status).toBe(200)
+    expect(
+      (await helper.page(get('/signon/?server=2', { cookie: 'SignonSession=forged' }), opts)).status,
+    ).toBe(200)
+  })
+
+  it('the helper says what it can do', () => {
+    const { helper } = setup()
+    expect(helper.features).toEqual(
+      expect.arrayContaining(['gates.closed-lists', 'gates.sources', 'page.silent-switch', 'page.pending']),
+    )
+  })
+})
+
+describe('the page to return to', () => {
+  it('is a path of this host without control characters, else the start page', () => {
+    expect(safeReturn('/s/1/db/shop?x=1#y', '/signon')).toBe('/s/1/db/shop?x=1#y')
+    for (const bad of [
+      undefined,
+      '',
+      'https://evil.example/',
+      '//evil.example/',
+      '/\\evil.example/',
+      '/\t/evil.example/',
+      '/\n/evil.example/',
+      '/a\r\nSet-Cookie: x=1',
+      '/a\u0000b',
+      '/a\u007fb',
+      '/signon',
+      '/signon/?server=2',
+    ]) {
+      expect(safeReturn(bad, '/signon'), JSON.stringify(bad)).toBe('/')
+    }
   })
 })

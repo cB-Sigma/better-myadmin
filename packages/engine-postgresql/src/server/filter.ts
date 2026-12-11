@@ -31,12 +31,23 @@ export interface FilterColumn {
   /** The element type of an array column, as `cast`. */
   elementCast: string | null
   bytea: boolean
+  /**
+   * The operators the type catalogue declares for the column's type. With it, only these are
+   * compiled: a filter cannot ask for a comparison no control offers for the type.
+   */
+  operators?: ReadonlySet<string>
 }
+
+/** The most values one list of a filter takes here; a statement has at most 65535 parameters. */
+export const MAX_STATEMENT_PARAMS = 65_535
 
 /** Collects parameters; `add` returns the placeholder. */
 export class PgParams {
   readonly values: (string | null)[] = []
   add(value: string | null): string {
+    // a Bind message counts its parameters in 16 bits: one more would be sent as a broken message
+    if (this.values.length >= MAX_STATEMENT_PARAMS)
+      throw new PgEngineError('invalid-value', 'The request has more values than a statement can take')
     this.values.push(value)
     return `$${this.values.length}`
   }
@@ -151,6 +162,8 @@ export function compileFilter(
     const col = columnOf(columns, field)
     const def = OPERATORS.get(op)
     if (def === undefined) throw bad(`Unknown filter operator "${op}"`)
+    if (col.operators !== undefined && !col.operators.has(op))
+      throw bad(`"${op}" does not apply to the type of "${col.name}"`)
     const x = columnExpr(col.name)
     const asText = `${x}::pg_catalog.text`
     const one = (): string => {

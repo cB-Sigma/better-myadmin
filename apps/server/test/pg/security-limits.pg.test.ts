@@ -146,7 +146,7 @@ describe('secrets', () => {
   // are logged with the operand hidden. Fix: pass console statements through the same redaction as
   // role-sql.ts before they are recorded (engines/http.ts statementLog): mask the literal after
   // PASSWORD and the values of `password` / `passfile` / `sslpassword` options.
-  it.fails('a password typed in the console is not written to the statement log', async () => {
+  it('a password typed in the console is not written to the statement log', async () => {
     const lines: string[] = []
     const spy = vi
       .spyOn(console, 'error')
@@ -298,7 +298,7 @@ describe('what one request may cost', () => {
   // Fix: give execute the `truncate` of browse with a default from the configuration (phpMyAdmin:
   // LimitChars / the blob placeholders), mark a cut cell, and stop reading a result whose encoded
   // size passes a configured bound (hasMore with a reason) in engines/execute.ts.
-  it.fails('the console does not answer with a cell of tens of megabytes in full', async () => {
+  it('the console does not answer with a cell of tens of megabytes in full', async () => {
     const r = await run(t, "SELECT repeat('x', 20000000) AS c")
     expect(r.status).toBe(200)
     expect(JSON.stringify(r.json).length).toBeLessThan(5_000_000)
@@ -355,7 +355,7 @@ describe('what one request may cost', () => {
   // Fix: apply the limit as the abort signal of execute / browse / explain / maintenance (the
   // signal is already passed down in engines/execute.ts), or document that the limit is the
   // server's statement_timeout and set it on the session when ExecTimeLimit > 0.
-  it.fails('a console statement is ended by ExecTimeLimit, as a script of an import is', async () => {
+  it('a console statement is ended by ExecTimeLimit, as a script of an import is', async () => {
     const app = pgApp(pgConfig({}, { ExecTimeLimit: 2 }))
     try {
       await app.loginAs('super')
@@ -433,7 +433,7 @@ describe('what one login may hold at once', () => {
   // does not bound what it was written to bound, and with S-01 they outlive the logout.
   // Fix: reserve the slot before `await open()` (count pending opens), and when the login is at the
   // cap with no idle tab throw ConsoleBusyError (409) instead of opening.
-  it.fails('console tabs are capped for a login when all of them are busy', async () => {
+  it('console tabs are capped for a login when all of them are busy', async () => {
     const app = unique('app')
     const one = pgApp(pgConfig({ application_name: app }))
     try {
@@ -460,33 +460,30 @@ describe('what one login may hold at once', () => {
   // Fix: a per-login semaphore for dedicated sessions in ServerEngines (the console's cap is 8;
   // 2–4 transfers at once is what a person does), answering 429 / CONFLICT over it, and a global
   // bound of the process.
-  it.fails(
-    'transfers are capped for a login: twelve downloads at once do not hold twelve connections',
-    async () => {
-      const app = unique('app')
-      const one = pgApp(pgConfig({ application_name: app }))
-      try {
-        await one.loginAs('super')
-        const ids: string[] = []
-        for (let i = 0; i < 12; i++) {
-          const ticket = await one.post(`${dbPath}/export`, {
-            kind: 'bulk',
-            source: { query: { language: LANG, text: 'SELECT pg_sleep(1.5)' } },
-            format: 'csv',
-          })
-          ids.push(ticket.json.id as string)
-        }
-        const before = await connectionsOf(app)
-        const downloads = ids.map((id) => one.get(`/api/servers/1/transfer/download/${id}`))
-        await new Promise((r) => setTimeout(r, 900))
-        const during = await connectionsOf(app)
-        await Promise.all(downloads)
-        expect(during - before).toBeLessThanOrEqual(8)
-      } finally {
-        await one.close()
+  it('transfers are capped for a login: twelve downloads at once do not hold twelve connections', async () => {
+    const app = unique('app')
+    const one = pgApp(pgConfig({ application_name: app }))
+    try {
+      await one.loginAs('super')
+      const ids: string[] = []
+      for (let i = 0; i < 12; i++) {
+        const ticket = await one.post(`${dbPath}/export`, {
+          kind: 'bulk',
+          source: { query: { language: LANG, text: 'SELECT pg_sleep(1.5)' } },
+          format: 'csv',
+        })
+        ids.push(ticket.json.id as string)
       }
-    },
-  )
+      const before = await connectionsOf(app)
+      const downloads = ids.map((id) => one.get(`/api/servers/1/transfer/download/${id}`))
+      await new Promise((r) => setTimeout(r, 900))
+      const during = await connectionsOf(app)
+      await Promise.all(downloads)
+      expect(during - before).toBeLessThanOrEqual(8)
+    } finally {
+      await one.close()
+    }
+  })
 
   it('a download that is given up frees its backend', async () => {
     const ticket = await t.post(`${dbPath}/export`, {
@@ -637,7 +634,7 @@ describe('a hostile file to import', () => {
   // success: silent corruption of the data it was asked to store.
   // Fix: decode with `fatal: true` in the script reader of the import (pg-dump load) and report an
   // issue with the line; or honour the file's client_encoding by sending the bytes as they are.
-  it.fails('bytes that are not UTF-8 are reported, not stored as U+FFFD', async () => {
+  it('bytes that are not UTF-8 are reported, not stored as U+FFFD', async () => {
     await setup(['CREATE TABLE IF NOT EXISTS public.enc (v text)', 'TRUNCATE public.enc'], db)
     const bytes = Buffer.concat([
       Buffer.from("INSERT INTO public.enc VALUES ('caf"),

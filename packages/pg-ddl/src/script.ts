@@ -113,6 +113,26 @@ function withOptions(options: string[], prefix = ''): string[] {
   })
 }
 
+/**
+ * The definition of a key constraint with the storage parameters of its index. The server's text
+ * of a constraint has no WITH (…): for a primary key or a unique constraint it goes after the
+ * column lists, before what says when the constraint is checked. An exclusion constraint may end
+ * in a predicate, whose place the text does not mark, so its parameters are set on the index after
+ * the constraint is added.
+ */
+function keyWithOptions(o: ConstraintObject): { def: string; after: string[] } {
+  const options = o.indexOptions ?? []
+  if (options.length === 0 || o.indexName === null) return { def: o.def, after: [] }
+  const list = withOptions(options).join(', ')
+  if (o.variety === 'p' || o.variety === 'u') {
+    const m = /^([\s\S]*\))((?: NOT DEFERRABLE| DEFERRABLE)?(?: INITIALLY (?:DEFERRED|IMMEDIATE))?)$/.exec(
+      o.def,
+    )
+    if (m !== null) return { def: `${m[1]} WITH (${list})${m[2]}`, after: [] }
+  }
+  return { def: o.def, after: [`ALTER INDEX ${qn(o.schema, o.indexName)} SET (${list});`] }
+}
+
 /** `key=value` entries of an FDW options array as `key 'value'`. */
 function fdwOptions(options: string[]): string {
   if (options.length === 0) return ''
@@ -752,8 +772,10 @@ export function scriptWithReport(model: Snapshot, options: ScriptOptions = {}): 
           o.variety === 'u' ||
           o.variety === 'x' ||
           (o.variety === 'f' && !o.tableIsPartitioned)
+        const stored = keyWithOptions(o)
         return [
-          `ALTER TABLE ${only ? 'ONLY ' : ''}${table}\n    ADD CONSTRAINT ${qi(o.name)} ${o.def};`,
+          `ALTER TABLE ${only ? 'ONLY ' : ''}${table}\n    ADD CONSTRAINT ${qi(o.name)} ${stored.def};`,
+          ...stored.after,
           ...(o.indexName ? indexExtras(o, o.indexName) : []),
           ...commentsOf(o),
         ]

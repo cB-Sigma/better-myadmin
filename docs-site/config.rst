@@ -294,8 +294,9 @@ BetterMyAdmin adds :config:option:`$cfg['Servers'][$i]['SignonPage']`,
 :config:option:`$cfg['Servers'][$i]['engine']` (with
 :config:option:`$cfg['Servers'][$i]['maintenance_db']`,
 :config:option:`$cfg['Servers'][$i]['ssl_mode']`,
-:config:option:`$cfg['Servers'][$i]['application_name']` and
-:config:option:`$cfg['Servers'][$i]['show_system_schemas']` for PostgreSQL servers),
+:config:option:`$cfg['Servers'][$i]['application_name']`,
+:config:option:`$cfg['Servers'][$i]['show_system_schemas']` and
+:config:option:`$cfg['Servers'][$i]['show_inaccessible']` for PostgreSQL servers),
 :config:option:`$cfg['Export']['csv_escape_formulas']`,
 :config:option:`$cfg['Export']['jsmodule_structure_or_data']` and
 :config:option:`$cfg['Import']['MaxDecompressedSize']`, and it honours
@@ -2085,6 +2086,20 @@ Server connection settings
     BetterMyAdmin only, PostgreSQL servers. Lists ``pg_catalog``,
     ``information_schema`` and the ``pg_toast`` and ``pg_temp`` schemas in the
     navigation tree.
+
+    .. seealso:: :ref:`postgresql-tree`
+
+.. config:option:: $cfg['Servers'][$i]['show_inaccessible']
+
+    :type: boolean
+    :default: false
+
+    BetterMyAdmin only, PostgreSQL servers. By default the navigation tree,
+    the search and the completion of the SQL editor show the databases,
+    schemas and objects the signed-in role can use (``CONNECT`` on a
+    database, ``USAGE`` on a schema, any privilege on an object or on one of
+    its columns). With ``true`` every name the system catalogs hold is
+    listed, whatever the role's privileges.
 
     .. seealso:: :ref:`postgresql-tree`
 

@@ -451,7 +451,7 @@ describe('a role that may do little', () => {
   // applied. Nothing leaks; the page degrades to "cannot edit" for column-level grants.
   // Fix: return the columns the role may SELECT (has_column_privilege, already known to the
   // description) in the change builder of packages/engine-postgresql/src/server/data.ts.
-  it.fails('an edit that asks for the row back returns the columns the role may read', async () => {
+  it('an edit that asks for the row back returns the columns the role may read', async () => {
     const some = await browse(cols, 'partial', { projection: [['id'], ['shown']] })
     const id = some.json.records[0].id as string
     const back = await change(

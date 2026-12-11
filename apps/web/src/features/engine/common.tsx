@@ -112,17 +112,19 @@ export function useContainer(pageRef: ObjectRef, kinds: readonly string[] | unde
         (n) => n.ref.path.at(-1)?.name === name && list.includes(n.kind),
       )
       if (found !== undefined) return engineApi.describe(found.ref)
-      let last: unknown = null
+      // nothing of any kind has the name: the answer for the first kind (the table) is the one
+      // shown, not the one for whichever kind happened to be asked last
+      let missing: unknown = null
       for (const kind of list) {
         try {
           return await engineApi.describe(withKind(pageRef, kind))
         } catch (e) {
           if (!isNotFound(e)) throw e
-          last = e
+          missing ??= e
         }
       }
       // i18n-new: the address names a table, view or other record container that does not exist
-      throw last ?? new Error(t('Table not found'))
+      throw missing ?? new Error(t('Table not found'))
     },
   })
 }
