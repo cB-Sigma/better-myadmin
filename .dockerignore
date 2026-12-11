@@ -15,3 +15,9 @@ playwright-report
 docker
 bettermyadmin.config.*
 .env
+# test-only code that lives outside a test/ directory: the pg_dump oracle suites, the engine
+# conformance kit (it imports vitest) and throw-away spikes
+**/oracle
+packages/engine-api/src/conformance
+**/spikes
+**/vitest.*.config.ts
