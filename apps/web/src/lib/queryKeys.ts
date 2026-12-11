@@ -40,6 +40,27 @@ export const qk = {
     ['srv', parent.server, 'nav', 'engine', refKey(parent), q] as const,
   /** the catalog's description of a record container (the neutral Structure page) */
   engineDescription: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'description', refKey(ref)] as const,
+  /** the object search of the generic tree */
+  engineSearch: (scope: ObjectRef, text: string) =>
+    ['srv', scope.server, 'nav', 'engine-search', refKey(scope), text] as const,
+  /** everything the neutral pages hold of one record container (records, counts, forms) */
+  engineContainer: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'container', refKey(ref)] as const,
+  engineRecords: (ref: ObjectRef, req: object) =>
+    ['srv', ref.server, 'engine', 'container', refKey(ref), 'records', req] as const,
+  engineInsertForm: (ref: ObjectRef) =>
+    ['srv', ref.server, 'engine', 'container', refKey(ref), 'insert-form'] as const,
+  engineTypeInfo: (ns: ObjectRef, nativeType: string) =>
+    ['srv', ns.server, 'engine', 'type', refKey(ns), nativeType] as const,
+  engineDefinition: (ref: ObjectRef, options: object) =>
+    ['srv', ref.server, 'engine', 'definition', refKey(ref), options] as const,
+  /** one record, whole (the value viewer of the grid) */
+  engineWholeRecord: (ref: ObjectRef, id: string) =>
+    ['srv', ref.server, 'engine', 'container', refKey(ref), 'record', id] as const,
+  /** everything the generic tree holds of a server */
+  engineNav: (server: number) => ['srv', server, 'nav'] as const,
+  /** everything the neutral pages hold of a server */
+  engineAll: (server: number) => ['srv', server, 'engine'] as const,
+  engineCompletion: (ns: ObjectRef) => ['srv', ns.server, 'engine', 'completion', refKey(ns)] as const,
   sqlForm: (s: number, db: string, table: string, q: string) =>
     ['srv', s, 'db', db, 't', table, 'sqlForm', q] as const,
   autocomplete: (s: number, db: string) => ['srv', s, 'db', db, 'autocomplete'] as const,

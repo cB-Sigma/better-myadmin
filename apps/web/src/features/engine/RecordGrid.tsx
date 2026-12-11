@@ -1,0 +1,818 @@
+import type { Cell, ColumnMeta, EngineError, FieldPath, ObjectRef } from '@bettermyadmin/engine-api'
+import { isBinaryCell } from '@bettermyadmin/engine-api'
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  MessageBox,
+  NativeCheckbox,
+  PreviewSqlDialog,
+  Table,
+  showMessage,
+  useConfirm,
+} from '@bettermyadmin/ui'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowDown, ArrowUp, Expand, Lock } from 'lucide-react'
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { engineApi } from '../../lib/engine/api.ts'
+import { type NeutralColumn, cellView, neutralColumn } from '../../lib/engine/grid.ts'
+import { ngettext, t } from '../../lib/i18n'
+import { qk } from '../../lib/queryKeys.ts'
+import { EngineErrorBox, errorParts, fill } from './common.tsx'
+import { type ChangeOrigin, type SortKey, buildChanges, hexDump, prettyJson, previewText } from './records.ts'
+
+/** A record of the grid: its identity token (null: it cannot be addressed) and its cells. */
+export interface GridRecord {
+  id: string | null
+  values: readonly Cell[]
+  truncated?: readonly FieldPath[] | undefined
+}
+
+export interface RecordGridProps {
+  columns: readonly ColumnMeta[]
+  records: readonly GridRecord[]
+  /** The container the records belong to; null: the grid only shows. */
+  container: ObjectRef | null
+  /** What the container lets this connection do. */
+  can: { update: boolean; delete: boolean; insert: boolean }
+  /** The records have no key: their identity is where the row is stored, and it moves. */
+  keyless?: boolean
+  sort?: readonly SortKey[]
+  /** A click on a column heading; absent: the headings do not sort. */
+  onSort?: (field: string, add: boolean) => void
+  /** After changes were stored: the page reloads its records. */
+  onApplied?: () => void
+  /** Texts longer than this are cut for display. */
+  limitChars?: number
+  testId?: string
+}
+
+const NS = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
+
+/**
+ * Records as a grid (docs/architecture/18-multi-engine.md#records): every cell by its
+ * representation, long and structured values in a viewer that fetches the whole value, and — when
+ * the container allows — editing in place: a double click edits a cell, a new row is typed into
+ * the last line, ticked rows are deleted. Nothing is written until Save; what will be written can
+ * be previewed, and what the server refuses is shown on the row it refused.
+ */
+export function RecordGrid({
+  columns,
+  records,
+  container,
+  can,
+  keyless = false,
+  sort = [],
+  onSort,
+  onApplied,
+  limitChars = 60,
+  testId = 'engine-grid',
+}: RecordGridProps) {
+  const cols = useMemo(() => columns.map(neutralColumn), [columns])
+  const confirm = useConfirm()
+  const [updates, setUpdates] = useState<Map<string, Map<string, Cell>>>(new Map())
+  const [inserts, setInserts] = useState<Map<string, Cell>[]>([])
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [editing, setEditing] = useState<{ row: string; col: number; initial: Cell } | null>(null)
+  const [errors, setErrors] = useState<Map<string, EngineError>>(new Map())
+  const [failure, setFailure] = useState<unknown>(null)
+  const [viewer, setViewer] = useState<{ record: GridRecord; col: number } | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  // a new page of records starts clean
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the records are the trigger
+  useEffect(() => {
+    setUpdates(new Map())
+    setInserts([])
+    setSelected(new Set())
+    setEditing(null)
+    setErrors(new Map())
+    setFailure(null)
+  }, [records])
+
+  const writable = container !== null
+  const pendingCount = [...updates.values()].filter((m) => m.size > 0).length + inserts.length
+  const editableCol = (c: NeutralColumn) => writable && c.editor !== null
+
+  const startEdit = async (record: GridRecord, rowKey: string, c: NeutralColumn) => {
+    if (!can.update || !editableCol(c) || record.id === null || container === null) return
+    const pending = updates.get(record.id)?.get(c.name)
+    let initial: Cell = pending !== undefined ? pending : (record.values[c.index] ?? null)
+    const cut = (record.truncated ?? []).some((p) => p.length === 1 && p[0] === c.name)
+    if (pending === undefined && cut) {
+      // a cut value is only its beginning: the whole one is fetched before it is edited
+      try {
+        const whole = await engineApi.record(container, record.id)
+        if (whole.record === null) {
+          // i18n-new: the record behind a grid row is no longer what the grid shows
+          showMessage(t('This row has changed or was deleted. Reload the page.'), null, 'error')
+          return
+        }
+        initial = (whole.record.values as Cell[])[c.index] ?? null
+      } catch (e) {
+        showMessage(errorParts(e).message, null, 'error')
+        return
+      }
+    }
+    if (typeof initial !== 'string' && initial !== null) return
+    setEditing({ row: rowKey, col: c.index, initial })
+  }
+
+  const commitEdit = (
+    record: GridRecord | null,
+    insertIndex: number | null,
+    c: NeutralColumn,
+    value: Cell,
+  ) => {
+    setEditing(null)
+    if (record !== null && record.id !== null) {
+      const id = record.id
+      const original = record.values[c.index] ?? null
+      const cut = (record.truncated ?? []).some((p) => p.length === 1 && p[0] === c.name)
+      setUpdates((prev) => {
+        const next = new Map(prev)
+        const cells = new Map(next.get(id) ?? [])
+        if (!cut && value === original) cells.delete(c.name)
+        else cells.set(c.name, value)
+        next.set(id, cells)
+        return next
+      })
+    } else if (insertIndex !== null) {
+      setInserts((prev) => prev.map((m, i) => (i === insertIndex ? new Map(m).set(c.name, value) : m)))
+    }
+  }
+
+  const requestOf = (deletes: readonly string[] = []) =>
+    buildChanges({
+      updates: deletes.length > 0 ? new Map() : updates,
+      inserts: deletes.length > 0 ? [] : inserts,
+      deletes,
+    })
+
+  const rowKeyOf = (o: ChangeOrigin) => (o.kind === 'insert' ? `new:${o.index}` : `id:${o.id}`)
+
+  const apply = async (deletes: readonly string[] = []) => {
+    if (container === null) return
+    const { changes, origins } = requestOf(deletes)
+    if (changes.length === 0) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      const r = await engineApi.applyChanges(container, { changes })
+      const refused = new Map<string, EngineError>()
+      r.results.forEach((res, i) => {
+        const origin = origins[i]
+        if (res.error !== undefined && origin !== undefined) refused.set(rowKeyOf(origin), res.error)
+      })
+      setErrors(refused)
+      if (r.ok) {
+        const affected = r.results.reduce((n, res) => n + res.affected, 0)
+        showMessage(
+          fill(ngettext('%1$d row affected.', '%1$d rows affected.', affected), affected),
+          null,
+          'success',
+        )
+        onApplied?.()
+      } else if (r.atomicity === 'each' && r.results.some((res) => res.error === undefined)) {
+        // some were stored: the page shows them, the refusals stay on their rows until then
+        onApplied?.()
+      }
+    } catch (e) {
+      setFailure(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const showPreview = async (deletes: readonly string[] = []) => {
+    if (container === null) return
+    const { changes } = requestOf(deletes)
+    try {
+      const r = await engineApi.previewChanges(container, { changes })
+      setPreview(previewText(r.statements))
+    } catch (e) {
+      setFailure(e)
+    }
+  }
+
+  const removeSelected = async () => {
+    const ids = [...selected]
+    if (ids.length === 0) return
+    const ok = await confirm({
+      question: fill(
+        // i18n-new: confirmation before the ticked rows of the grid are deleted
+        ngettext(
+          'Do you really want to delete %1$d row?',
+          'Do you really want to delete %1$d rows?',
+          ids.length,
+        ),
+        ids.length,
+      ),
+      destructive: true,
+      force: true,
+    })
+    if (ok) await apply(ids)
+  }
+
+  const discard = () => {
+    setUpdates(new Map())
+    setInserts([])
+    setErrors(new Map())
+    setFailure(null)
+    setEditing(null)
+  }
+
+  const selectable = writable && can.delete && records.some((r) => r.id !== null)
+  const allIds = records.flatMap((r) => (r.id === null ? [] : [r.id]))
+  const sortOf = (name: string) => sort.find((k) => k.field === name)
+  const span = cols.length + (selectable ? 1 : 0) + 1
+
+  return (
+    <div data-testid={testId}>
+      {failure !== null && <EngineErrorBox error={failure} className="mb-2" />}
+      {writable && keyless && (can.update || can.delete) && records.length > 0 && (
+        <MessageBox type="notice" className="mb-2">
+          <span data-testid="engine-keyless">
+            {/* i18n-new: shown above the rows of a table that has neither a primary key nor a unique index */}
+            {t(
+              'This table has no unique key. A row is addressed by where it is stored and by its content: an edit is refused when the row has changed in the meantime.',
+            )}
+          </span>
+        </MessageBox>
+      )}
+      <div className="overflow-x-auto">
+        <Table zebra className="min-w-full" data-testid={`${testId}-table`}>
+          <thead>
+            <tr>
+              {selectable && (
+                <th className="w-6">
+                  <NativeCheckbox
+                    aria-label={t('Check all')}
+                    checked={allIds.length > 0 && allIds.every((id) => selected.has(id))}
+                    onChange={(e) => setSelected(e.target.checked ? new Set(allIds) : new Set())}
+                  />
+                </th>
+              )}
+              <th className="w-6" />
+              {cols.map((c) => {
+                const s = sortOf(c.name)
+                const label = (
+                  <>
+                    <span>{c.name}</span>
+                    {s !== undefined &&
+                      (s.dir === 'asc' ? (
+                        <ArrowUp className="size-3.5" aria-label={t('Ascending')} />
+                      ) : (
+                        <ArrowDown className="size-3.5" aria-label={t('Descending')} />
+                      ))}
+                  </>
+                )
+                return (
+                  <th
+                    key={c.index}
+                    data-column={c.name}
+                    className={c.align === 'end' ? 'text-end!' : ''}
+                    aria-sort={s === undefined ? 'none' : s.dir === 'asc' ? 'ascending' : 'descending'}
+                  >
+                    {onSort !== undefined ? (
+                      <button
+                        type="button"
+                        className="inline-flex cursor-pointer items-center gap-1 font-semibold text-accent hover:underline"
+                        onClick={(e) => onSort(c.name, e.shiftKey)}
+                      >
+                        {label}
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1">{label}</span>
+                    )}
+                    <div className="font-normal text-[11px] text-fg-muted">{c.nativeType}</div>
+                  </th>
+                )
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {records.length === 0 && inserts.length === 0 && (
+              <tr>
+                <td colSpan={span} className="text-fg-muted" data-testid="engine-grid-empty">
+                  {/* i18n-new: shown in a grid that has no rows */}
+                  {t('No rows.')}
+                </td>
+              </tr>
+            )}
+            {records.map((record, ri) => {
+              const rowKey = record.id !== null ? `id:${record.id}` : `row:${ri}`
+              const cells = record.id !== null ? updates.get(record.id) : undefined
+              const error = errors.get(rowKey)
+              const cut = new Set((record.truncated ?? []).map((p) => p.join('\u0000')))
+              return (
+                <RowFragment key={rowKey} error={error} span={span}>
+                  <tr
+                    data-row={ri}
+                    data-dirty={cells !== undefined && cells.size > 0 ? 'true' : undefined}
+                    className={record.id !== null && selected.has(record.id) ? 'bg-bg-inset!' : ''}
+                  >
+                    {selectable && (
+                      <td>
+                        {record.id !== null && (
+                          <NativeCheckbox
+                            // i18n-new: label of the checkbox that ticks a grid row
+                            aria-label={t('Select row')}
+                            checked={selected.has(record.id)}
+                            onChange={(e) => {
+                              const id = record.id as string
+                              setSelected((prev) => {
+                                const next = new Set(prev)
+                                if (e.target.checked) next.add(id)
+                                else next.delete(id)
+                                return next
+                              })
+                            }}
+                          />
+                        )}
+                      </td>
+                    )}
+                    <td className="text-fg-muted">
+                      {writable && record.id === null && (
+                        <span
+                          // i18n-new: tooltip of the lock on a row the server cannot address
+                          title={t('This row cannot be addressed, so it cannot be edited.')}
+                          data-testid="engine-row-locked"
+                        >
+                          <Lock className="size-3.5" aria-hidden />
+                        </span>
+                      )}
+                    </td>
+                    {cols.map((c) => {
+                      const pending = cells?.get(c.name)
+                      const value: Cell = pending !== undefined ? pending : (record.values[c.index] ?? null)
+                      const isEditing = editing !== null && editing.row === rowKey && editing.col === c.index
+                      const view = cellView(value, c, {
+                        limitChars,
+                        partial: pending === undefined && cut.has(c.name),
+                      })
+                      const canEdit = can.update && record.id !== null && editableCol(c)
+                      const big = view.truncated || view.kind === 'bytes' || view.code === 'json'
+                      return (
+                        <td
+                          key={c.index}
+                          data-column={c.name}
+                          data-pending={pending !== undefined ? 'true' : undefined}
+                          className={[
+                            'group relative max-w-[28rem] align-top',
+                            c.align === 'end' ? 'text-end tabular-nums' : '',
+                            pending !== undefined ? 'bg-warning-bg!' : '',
+                            canEdit ? 'cursor-cell' : '',
+                          ].join(' ')}
+                          onDoubleClick={() => void startEdit(record, rowKey, c)}
+                        >
+                          {isEditing && container !== null ? (
+                            <CellEditor
+                              column={c}
+                              ns={NS(container)}
+                              initial={editing.initial}
+                              onCommit={(v) => commitEdit(record, null, c, v)}
+                              onCancel={() => setEditing(null)}
+                            />
+                          ) : (
+                            <>
+                              <CellText view={view} />
+                              {big && (
+                                <button
+                                  type="button"
+                                  className="absolute end-0.5 top-0.5 hidden cursor-pointer rounded bg-bg-elevated p-0.5 text-fg-muted shadow-sm hover:text-accent group-hover:block focus-visible:block"
+                                  // i18n-new: button on a grid cell that opens the whole value in a dialog
+                                  aria-label={t('Show the whole value')}
+                                  // i18n-new: button on a grid cell that opens the whole value in a dialog
+                                  title={t('Show the whole value')}
+                                  onClick={() => setViewer({ record, col: c.index })}
+                                >
+                                  <Expand className="size-3.5" aria-hidden />
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                </RowFragment>
+              )
+            })}
+            {inserts.map((record, ii) => {
+              const rowKey = `new:${ii}`
+              const error = errors.get(rowKey)
+              return (
+                <RowFragment key={rowKey} error={error} span={span}>
+                  <tr data-new-row={ii} className="bg-bg-inset!">
+                    {selectable && <td />}
+                    <td>
+                      <button
+                        type="button"
+                        className="cursor-pointer text-fg-muted hover:text-error"
+                        // i18n-new: removes a not-yet-saved new row from the grid
+                        aria-label={t('Remove this new row')}
+                        // i18n-new: removes a not-yet-saved new row from the grid
+                        title={t('Remove this new row')}
+                        onClick={() => setInserts((prev) => prev.filter((_, i) => i !== ii))}
+                      >
+                        ×
+                      </button>
+                    </td>
+                    {cols.map((c) => {
+                      const has = record.has(c.name)
+                      const value = record.get(c.name) ?? null
+                      const isEditing = editing !== null && editing.row === rowKey && editing.col === c.index
+                      return (
+                        <td
+                          key={c.index}
+                          data-column={c.name}
+                          className={`max-w-[28rem] cursor-cell align-top ${c.align === 'end' ? 'text-end' : ''}`}
+                          onDoubleClick={() =>
+                            c.editor !== null &&
+                            setEditing({
+                              row: rowKey,
+                              col: c.index,
+                              initial: has ? (value as string | null) : '',
+                            })
+                          }
+                        >
+                          {isEditing && container !== null ? (
+                            <CellEditor
+                              column={c}
+                              ns={NS(container)}
+                              initial={editing.initial}
+                              onCommit={(v) => commitEdit(null, ii, c, v)}
+                              onCancel={() => setEditing(null)}
+                            />
+                          ) : has ? (
+                            <CellText view={cellView(value, c, { limitChars })} />
+                          ) : (
+                            // i18n-new: placeholder in a new row's cell that was not filled in: the column's default applies
+                            <span className="text-fg-subtle italic">{t('default')}</span>
+                          )}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                </RowFragment>
+              )
+            })}
+          </tbody>
+        </Table>
+      </div>
+
+      {writable && (can.insert || can.update || can.delete) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]" data-testid="engine-grid-actions">
+          {can.insert && (
+            <Button
+              size="sm"
+              onClick={() => setInserts((prev) => [...prev, new Map()])}
+              data-testid="engine-add-row"
+            >
+              {/* i18n-new: adds an empty line to the grid for typing a new row */}
+              {t('Add row')}
+            </Button>
+          )}
+          {can.delete && selectable && (
+            <>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={selected.size === 0 || busy}
+                onClick={() => void removeSelected()}
+                data-testid="engine-delete-rows"
+              >
+                {t('Delete')}
+                {selected.size > 0 ? ` (${selected.size})` : ''}
+              </Button>
+              {selected.size > 0 && (
+                <Button size="sm" variant="link" onClick={() => void showPreview([...selected])}>
+                  {t('Preview SQL')}
+                </Button>
+              )}
+            </>
+          )}
+          {pendingCount > 0 && (
+            <span className="ms-auto flex flex-wrap items-center gap-2" data-testid="engine-pending">
+              <span className="text-fg-muted">
+                {fill(
+                  // i18n-new: how many edited or new rows of the grid are not saved yet
+                  ngettext('%1$d unsaved row', '%1$d unsaved rows', pendingCount),
+                  pendingCount,
+                )}
+              </span>
+              <Button
+                size="sm"
+                variant="link"
+                onClick={() => void showPreview()}
+                data-testid="engine-preview"
+              >
+                {t('Preview SQL')}
+              </Button>
+              <Button size="sm" onClick={discard} disabled={busy}>
+                {/* i18n-new: throws away the unsaved edits of the grid */}
+                {t('Discard')}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => void apply()}
+                disabled={busy}
+                data-testid="engine-save"
+              >
+                {t('Save')}
+              </Button>
+            </span>
+          )}
+        </div>
+      )}
+
+      <PreviewSqlDialog sql={preview} onClose={() => setPreview(null)} />
+      {viewer !== null && (
+        <ValueViewer
+          container={container}
+          record={viewer.record}
+          column={cols[viewer.col] as NeutralColumn}
+          onClose={() => setViewer(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+/** A row, then what the server said when it refused the row's change. */
+function RowFragment({
+  children,
+  error,
+  span,
+}: {
+  children: ReactNode
+  error: EngineError | undefined
+  span: number
+}) {
+  return (
+    <>
+      {children}
+      {error !== undefined && (
+        <tr data-testid="engine-row-error">
+          <td colSpan={span}>
+            <EngineErrorBox error={error} />
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
+
+function CellText({ view }: { view: ReturnType<typeof cellView> }) {
+  if (view.kind === 'null') return <span className="text-fg-subtle italic">NULL</span>
+  if (view.kind === 'bytes')
+    return (
+      <span className="font-mono text-xs">
+        {view.text} <span className="text-fg-muted">({view.bytes} B)</span>
+      </span>
+    )
+  const cls = view.code !== null ? 'font-mono text-xs' : ''
+  return (
+    <span className={`whitespace-pre-wrap break-words ${cls}`}>
+      {view.text}
+      {view.partial && !view.text.endsWith('…') ? '…' : ''}
+    </span>
+  )
+}
+
+const BOOL = [
+  { value: 't', label: 'true' },
+  { value: 'f', label: 'false' },
+]
+
+/**
+ * The editor of one cell: by the column's representation a choice (booleans, enumerations) or a
+ * text. Enter stores it in the grid's pending changes, Escape gives up; a nullable column has NULL.
+ */
+export function CellEditor({
+  column,
+  ns,
+  initial,
+  onCommit,
+  onCancel,
+}: {
+  column: Pick<NeutralColumn, 'name' | 'rep' | 'nativeType' | 'nullable'>
+  ns: ObjectRef
+  initial: Cell
+  onCommit: (value: Cell) => void
+  onCancel: () => void
+}) {
+  const [text, setText] = useState(typeof initial === 'string' ? initial : '')
+  const [isNull, setIsNull] = useState(initial === null)
+  const box = useRef<HTMLDivElement>(null)
+  const done = useRef(false)
+  const type = useQuery({
+    queryKey: qk.engineTypeInfo(ns, column.nativeType),
+    queryFn: () => engineApi.typeInfo(ns, column.nativeType),
+    enabled: column.rep === 'enum',
+    staleTime: 300_000,
+  })
+  const choices =
+    column.rep === 'boolean'
+      ? BOOL
+      : column.rep === 'enum' && type.data?.enumValues !== undefined
+        ? type.data.enumValues.map((v) => ({ value: v, label: v }))
+        : null
+  const multiline = column.rep === 'text' || column.rep === 'json' || text.includes('\n') || text.length > 60
+
+  const commit = () => {
+    if (done.current) return
+    done.current = true
+    onCommit(isNull ? null : text)
+  }
+  const cancel = () => {
+    done.current = true
+    onCancel()
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      cancel()
+    } else if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      commit()
+    }
+  }
+  const control =
+    'w-full min-w-32 rounded-(--radius) border border-accent bg-bg px-1 py-0.5 text-[13px] text-fg text-start'
+  return (
+    <div
+      ref={box}
+      className="flex min-w-40 flex-col gap-1"
+      data-testid="engine-cell-editor"
+      onBlur={(e) => {
+        // leaving the editor stores the value; moving inside it (to NULL) does not
+        if (!box.current?.contains(e.relatedTarget as Node | null)) commit()
+      }}
+    >
+      {choices !== null ? (
+        <select
+          // biome-ignore lint/a11y/noAutofocus: the editor opens on the user's double click
+          autoFocus
+          className={control}
+          aria-label={column.name}
+          value={isNull ? '' : text}
+          onChange={(e) => {
+            setText(e.target.value)
+            setIsNull(false)
+          }}
+          onKeyDown={onKey}
+        >
+          {(isNull || !choices.some((c) => c.value === text)) && (
+            <option value={isNull ? '' : text}>{isNull ? '' : text}</option>
+          )}
+          {choices.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      ) : multiline ? (
+        <textarea
+          // biome-ignore lint/a11y/noAutofocus: the editor opens on the user's double click
+          autoFocus
+          className={`${control} font-mono`}
+          aria-label={column.name}
+          rows={Math.min(10, Math.max(2, text.split('\n').length, Math.ceil(text.length / 50)))}
+          value={isNull ? '' : text}
+          onChange={(e) => {
+            setText(e.target.value)
+            setIsNull(false)
+          }}
+          onKeyDown={onKey}
+        />
+      ) : (
+        <input
+          // biome-ignore lint/a11y/noAutofocus: the editor opens on the user's double click
+          autoFocus
+          className={control}
+          aria-label={column.name}
+          value={isNull ? '' : text}
+          onChange={(e) => {
+            setText(e.target.value)
+            setIsNull(false)
+          }}
+          onKeyDown={onKey}
+        />
+      )}
+      {column.nullable !== false && (
+        // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
+        <label className="flex items-center gap-1 text-start text-[11px] text-fg-muted">
+          <NativeCheckbox
+            checked={isNull}
+            onChange={(e) => setIsNull(e.target.checked)}
+            onKeyDown={onKey}
+            data-testid="engine-cell-null"
+          />
+          NULL
+        </label>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The whole value of a cell: fetched from the server when the grid only had its beginning. JSON is
+ * indented, bytes are a hex dump with their length, everything else is its text.
+ */
+function ValueViewer({
+  container,
+  record,
+  column,
+  onClose,
+}: {
+  container: ObjectRef | null
+  record: GridRecord
+  column: NeutralColumn
+  onClose: () => void
+}) {
+  const cut = (record.truncated ?? []).some((p) => p.length === 1 && p[0] === column.name)
+  const shown = record.values[column.index] ?? null
+  const binary = isBinaryCell(shown)
+  // bytes are cut by the server too: the grid has what it was sent
+  const needsWhole = container !== null && record.id !== null && (cut || binary)
+  const whole = useQuery({
+    queryKey: qk.engineWholeRecord(container ?? { server: 0, path: [] }, record.id ?? ''),
+    queryFn: () => engineApi.record(container as ObjectRef, record.id as string),
+    enabled: needsWhole,
+    staleTime: 0,
+    gcTime: 0,
+  })
+  let value: Cell = shown
+  let gone = false
+  if (needsWhole && whole.data !== undefined) {
+    if (whole.data.record === null) gone = true
+    else value = (whole.data.record.values as Cell[])[column.index] ?? null
+  }
+  let body: ReactNode
+  let text = ''
+  if (needsWhole && whole.isPending) body = <p className="text-fg-muted">{t('Loading…')}</p>
+  else if (whole.isError) body = <EngineErrorBox error={whole.error} />
+  else if (gone)
+    // i18n-new: the record behind a grid row is no longer what the grid shows
+    body = <MessageBox type="error">{t('This row has changed or was deleted. Reload the page.')}</MessageBox>
+  else if (value === null) body = <span className="text-fg-subtle italic">NULL</span>
+  else if (isBinaryCell(value)) {
+    text = hexDump(value.b64)
+    body = (
+      <>
+        <p className="mb-2 text-fg-muted" data-testid="engine-viewer-size">
+          {/* i18n-new: the length of a binary value in the value viewer */}
+          {fill(ngettext('%1$d byte', '%1$d bytes', value.bytes), value.bytes)}
+        </p>
+        <pre className="overflow-auto font-mono text-xs" dir="ltr">
+          {text}
+        </pre>
+      </>
+    )
+  } else {
+    text = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+    if (column.rep === 'json') text = prettyJson(text)
+    body = (
+      <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words font-mono text-xs" dir="ltr">
+        {text}
+      </pre>
+    )
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="lg" aria-describedby={undefined} closeLabel={t('Close')}>
+        <DialogHeader>
+          <DialogTitle>
+            {column.name} <span className="font-normal text-fg-muted text-xs">{column.nativeType}</span>
+          </DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div data-testid="engine-viewer">{body}</div>
+        </DialogBody>
+        <DialogFooter>
+          {text !== '' && (
+            <Button
+              onClick={() => {
+                void navigator.clipboard?.writeText(text)
+                // i18n-new: toast after a value or a definition was copied
+                showMessage(t('Copied to clipboard'), null, 'success')
+              }}
+            >
+              {t('Copy')}
+            </Button>
+          )}
+          <Button onClick={onClose}>{t('Close')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

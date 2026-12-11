@@ -1,12 +1,13 @@
 import { type ObjectRef, type TreeNode, refKey, serverRef } from '@bettermyadmin/engine-api'
-import { PmaIcon, type PmaIconName, pmaIcons } from '@bettermyadmin/ui'
-import { useQueryClient } from '@tanstack/react-query'
+import { PmaIcon } from '@bettermyadmin/ui'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import clsx from 'clsx'
 import { ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../../../lib/api.ts'
 import { engineApi } from '../../../lib/engine/api.ts'
+import { kindIcon, kindPlural } from '../../../lib/engine/kinds.ts'
 import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys.ts'
 import {
@@ -14,11 +15,16 @@ import {
   type LoadedLevel,
   ancestorsToOpen,
   buildEngineRows,
+  groupKey,
   mergeLevel,
+  nodeAddress,
+  nodeHref,
   treeNodeKey,
 } from './model.ts'
 
 const INDENT = 14
+/** Children fetched per request: a level is grouped by kind from what is loaded. */
+const PAGE = 500
 
 const message = (e: unknown): string => (e instanceof ApiError || e instanceof Error ? e.message : String(e))
 
@@ -50,8 +56,8 @@ export function EngineTree({ server, current }: { server: number; current: Objec
       flag(true)
       try {
         const page = await qc.fetchQuery({
-          queryKey: qk.engineTreeChildren(parent, { pos }),
-          queryFn: () => engineApi.treeChildren(parent, { pos }),
+          queryKey: qk.engineTreeChildren(parent, { pos, limit: PAGE }),
+          queryFn: () => engineApi.treeChildren(parent, { pos, limit: PAGE }),
           staleTime: 30_000,
         })
         if (live.current !== parent.server) return false
@@ -95,13 +101,37 @@ export function EngineTree({ server, current }: { server: number; current: Objec
         if (!levelsRef.current.has(key) && !(await load(a))) return
         setExpanded((s) => (s.has(key) ? s : new Set(s).add(key)))
       }
+      // where the level mixes kinds, the heading over the shown object opens too
+      const parent = ancestorsToOpen(current).at(-1)
+      if (cancelled || parent === undefined) return
+      // the level as it was just loaded (the cache has it; the state may not be rendered yet)
+      const level = await qc
+        .fetchQuery({
+          queryKey: qk.engineTreeChildren(parent, { pos: 0, limit: PAGE }),
+          queryFn: () => engineApi.treeChildren(parent, { pos: 0, limit: PAGE }),
+          staleTime: 30_000,
+        })
+        .catch(() => null)
+      if (cancelled || level === null) return
+      const shown = level.nodes.find((n) => refKey(nodeAddress(n) ?? n.ref) === refKey(current))
+      if (shown !== undefined) {
+        const gk = groupKey(parent, shown.kind)
+        setExpanded((s) => (s.has(gk) ? s : new Set(s).add(gk)))
+      }
     })()
     return () => {
       cancelled = true
     }
-  }, [currentKey, server, load])
+  }, [currentKey, server, load, qc])
   const levelsRef = useRef(levels)
   levelsRef.current = levels
+
+  const toggleGroup = (key: string) =>
+    setExpanded((s) => {
+      const next = new Set(s)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
 
   const toggle = (node: TreeNode) => {
     const key = treeNodeKey(node)
@@ -119,24 +149,131 @@ export function EngineTree({ server, current }: { server: number; current: Objec
 
   const rows = buildEngineRows({ root, levels, expanded, loading, current })
   const rootLevel = levels.get(refKey(root))
+  const [filter, setFilter] = useState('')
+  return (
+    <>
+      <div className="px-2 pb-1">
+        <input
+          type="search"
+          id="bma_engine_tree_filter"
+          className="h-6 w-full rounded border border-border bg-bg px-1.5 text-[13px]"
+          // i18n-new: placeholder of the object search of the generic navigation tree
+          placeholder={t('Search objects')}
+          // i18n-new: placeholder of the object search above the generic tree
+          aria-label={t('Search objects')}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      </div>
+      {filter.trim() !== '' ? (
+        <SearchResults server={server} text={filter.trim()} current={current} />
+      ) : (
+        <div
+          id="bma_engine_tree"
+          role="tree"
+          aria-label={t('Navigation panel')}
+          className="min-h-0 flex-1 overflow-auto pb-2"
+        >
+          {rootLevel === undefined && (
+            <div className="flex items-center gap-1 px-3 py-1 text-[13px] text-fg-muted">
+              <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> {t('Loading…')}
+            </div>
+          )}
+          {rootLevel !== undefined && rootLevel.nodes.length === 0 && rootLevel.error === undefined && (
+            <p className="px-3 py-1 text-[13px] text-fg-muted">{t('No databases')}</p>
+          )}
+          {rows.map((row) => (
+            <Row
+              key={row.key}
+              row={row}
+              onToggle={toggle}
+              onToggleGroup={toggleGroup}
+              onMore={(parent, pos) => void load(parent, pos)}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
+ * What the search box finds: objects whose name contains the text, in the database of the page
+ * shown (in every schema of it), or the databases themselves when no database is open.
+ */
+function SearchResults({
+  server,
+  text,
+  current,
+}: { server: number; text: string; current: ObjectRef | null }) {
+  const [debounced, setDebounced] = useState(text)
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(text), 200)
+    return () => clearTimeout(id)
+  }, [text])
+  const scope: ObjectRef = useMemo(
+    () => ({ server, path: current?.path.slice(0, 1) ?? [] }),
+    [server, current],
+  )
+  const inDatabase = scope.path.length > 0
+  const q = useQuery({
+    queryKey: qk.engineSearch(scope, debounced),
+    queryFn: async () =>
+      inDatabase
+        ? (await engineApi.search(scope, debounced, { limit: 100 })).nodes
+        : (await engineApi.treeChildren(scope, { search: debounced, limit: 100 })).nodes,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  })
   return (
     <div
-      id="bma_engine_tree"
+      id="bma_engine_tree_results"
       role="tree"
-      aria-label={t('Navigation panel')}
+      // i18n-new: label of the list of objects the search found
+      aria-label={t('Search results')}
       className="min-h-0 flex-1 overflow-auto pb-2"
     >
-      {rootLevel === undefined && (
+      {q.isPending && (
         <div className="flex items-center gap-1 px-3 py-1 text-[13px] text-fg-muted">
           <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> {t('Loading…')}
         </div>
       )}
-      {rootLevel !== undefined && rootLevel.nodes.length === 0 && rootLevel.error === undefined && (
-        <p className="px-3 py-1 text-[13px] text-fg-muted">{t('No databases')}</p>
+      {q.isError && (
+        <p className="px-3 text-xs text-error" role="alert">
+          {message(q.error)}
+        </p>
       )}
-      {rows.map((row) => (
-        <Row key={row.key} row={row} onToggle={toggle} onMore={(parent, pos) => void load(parent, pos)} />
-      ))}
+      {q.data !== undefined && q.data.length === 0 && (
+        // i18n-new: shown when a name filter or the object search finds nothing
+        <p className="px-3 py-1 text-[13px] italic text-fg-muted">{t('No matches found')}</p>
+      )}
+      {q.data?.map((node) => {
+        const href = nodeHref(node)
+        const where = node.ref.path
+          .slice(1, -1)
+          .map((s) => s.name)
+          .join('.')
+        return (
+          <div
+            key={treeNodeKey(node)}
+            role="treeitem"
+            aria-selected={false}
+            data-kind={node.kind}
+            data-name={node.ref.path.at(-1)?.name}
+            className="flex h-[22px] items-center gap-1 whitespace-nowrap px-2 text-[13px] hover:bg-nav-pointer"
+          >
+            <NodeIcon name={node.icon} />
+            {href === null ? (
+              <span className="min-w-0 truncate text-fg">{node.label}</span>
+            ) : (
+              <Link to={href} className="min-w-0 truncate text-fg hover:text-accent hover:no-underline">
+                {node.label}
+              </Link>
+            )}
+            {where !== '' && <span className="shrink-0 text-[11px] text-fg-muted">{where}</span>}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -144,10 +281,12 @@ export function EngineTree({ server, current }: { server: number; current: Objec
 function Row({
   row,
   onToggle,
+  onToggleGroup,
   onMore,
 }: {
   row: EngineRow
   onToggle: (node: TreeNode) => void
+  onToggleGroup: (key: string) => void
   onMore: (parent: ObjectRef, pos: number) => void
 }) {
   const pad = { paddingLeft: `calc(var(--nav-guide-base, 0px) + ${4 + row.depth * INDENT}px)` }
@@ -175,6 +314,39 @@ function Row({
           {/* i18n-new: loads the next page of a long list in the generic navigation tree */}
           {t('Show more')}
         </button>
+      </div>
+    )
+  if (row.type === 'group')
+    return (
+      <div
+        role="treeitem"
+        aria-level={row.depth + 1}
+        aria-expanded={row.expanded}
+        aria-selected={false}
+        data-group={row.kind}
+        className="flex h-[22px] items-center gap-1 whitespace-nowrap pr-1 text-[13px] hover:bg-nav-pointer"
+        style={pad}
+      >
+        <button
+          type="button"
+          className="flex min-w-0 items-center gap-1 text-fg"
+          aria-label={kindPlural(row.kind)}
+          onClick={() => onToggleGroup(row.key)}
+        >
+          <span className="flex size-4 shrink-0 items-center justify-center text-fg-muted">
+            {row.expanded ? (
+              <ChevronDown className="nav-chevron size-3.5" aria-hidden />
+            ) : (
+              <ChevronRight className="nav-chevron size-3.5" aria-hidden />
+            )}
+          </span>
+          <NodeIcon name={row.kind} />
+          <span className="truncate">{kindPlural(row.kind)}</span>
+        </button>
+        <span className="shrink-0 text-[11px] text-fg-muted">
+          {row.count}
+          {row.partial ? '+' : ''}
+        </span>
       </div>
     )
   const { node } = row
@@ -235,8 +407,7 @@ function Row({
   )
 }
 
-/** A node's icon is a name of the UI kit's set; a name this build does not have draws the table icon. */
+/** A node's picture: the catalog's icon word, drawn with the UI kit's icon for it. */
 function NodeIcon({ name }: { name: string }) {
-  const known = Object.hasOwn(pmaIcons, name) ? (name as PmaIconName) : 's_tbl'
-  return <PmaIcon name={known} size={14} className="text-fg-muted" />
+  return <PmaIcon name={kindIcon(name)} size={14} className="shrink-0 text-fg-muted" />
 }

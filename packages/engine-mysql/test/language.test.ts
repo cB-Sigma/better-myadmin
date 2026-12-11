@@ -537,7 +537,28 @@ describe('SqlLanguagePort', () => {
     expect(await port.editableSource('', [], s, catalog)).toBeNull()
   })
 
-  it('does not compile filters before the type catalogue exists', async () => {
-    await expect(port.compileFilter({ and: [] }, {} as never, s)).rejects.toThrow(/type catalogue/)
+  it('compiles a filter from the description of the container, with the quoting of the session', async () => {
+    const container = {
+      fields: [
+        { path: ['id'], nativeType: 'int unsigned' },
+        { path: ['name'], nativeType: 'varchar(40)' },
+      ],
+    } as never
+    const filter = {
+      and: [
+        { field: ['id'], op: 'in', values: ['1', '2'] },
+        { field: ['name'], op: 'eq', value: "it's \\" },
+      ],
+    }
+    const ansi = session(SERVERS[3] as MysqlLanguageSettings)
+    expect(await port.compileFilter(filter, container, s)).toBe("(`id` IN (1, 2) AND `name` = 'it\\'s \\\\')")
+    expect(await port.compileFilter(filter, container, ansi)).toBe("(`id` IN (1, 2) AND `name` = 'it''s \\')")
+    expect(await port.compileFilter({ and: [] }, container, s)).toBe('TRUE')
+    expect(await port.compileFilter({ raw: { language: 'sql:mysql', text: 'id > 1' } }, container, s)).toBe(
+      '(id > 1\n)',
+    )
+    await expect(port.compileFilter({ field: ['nope'], op: 'isNull' }, container, s)).rejects.toThrow(
+      /no column/,
+    )
   })
 })

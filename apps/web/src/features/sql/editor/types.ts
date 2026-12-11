@@ -14,6 +14,12 @@ export interface SqlEditorHandle {
   /** True on the first / last line (the console's history navigation). */
   cursorOnFirstLine(): boolean
   cursorOnLastLine(): boolean
+  /**
+   * Marks places of the text as errors (the console of an engine that reports the offset of an
+   * error): each is underlined with its message, the first one is scrolled into view. An empty
+   * list clears the marks. Offsets are in UTF-16 code units of the text.
+   */
+  markErrors?(marks: readonly { from: number; to: number; message: string }[]): void
 }
 
 /** A key handled before CodeMirror's defaults; return true when handled. */

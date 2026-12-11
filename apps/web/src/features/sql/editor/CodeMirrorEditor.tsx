@@ -9,7 +9,7 @@ import {
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { type SQLDialect, sql } from '@codemirror/lang-sql'
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting } from '@codemirror/language'
-import { type Diagnostic, lintGutter, linter } from '@codemirror/lint'
+import { type Diagnostic, lintGutter, linter, setDiagnostics } from '@codemirror/lint'
 import { Compartment, EditorState, type Extension, Prec } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
@@ -124,6 +124,19 @@ export default function CodeMirrorEditor(props: SqlEditorProps & { handleRef?: R
       isDirty: () => (viewRef.current?.state.doc.toString() ?? '') !== cleanDoc.current,
       markClean: () => {
         cleanDoc.current = viewRef.current?.state.doc.toString() ?? ''
+      },
+      markErrors: (marks) => {
+        const v = viewRef.current
+        if (v === null) return
+        const len = v.state.doc.length
+        const diagnostics: Diagnostic[] = marks.map((m) => {
+          const from = Math.min(Math.max(m.from, 0), len)
+          return { from, to: Math.min(Math.max(m.to, from), len), severity: 'error', message: m.message }
+        })
+        v.dispatch(setDiagnostics(v.state, diagnostics))
+        const first = diagnostics[0]
+        if (first !== undefined)
+          v.dispatch({ selection: { anchor: first.from }, effects: EditorView.scrollIntoView(first.from) })
       },
       cursorOnFirstLine: () => {
         const v = viewRef.current

@@ -5,26 +5,34 @@ import { highlightSql } from './highlight.ts'
 import { editorDialectNow, loadEditorDialect, mysql } from './language.ts'
 
 describe('the editor language of a server', () => {
-  it('is MySQL unless the scope says otherwise', () => {
+  const pg = { id: 'sql:postgresql', label: 'SQL', editor: 'sql-postgresql' }
+
+  it('is MySQL unless the scope declares languages', () => {
     expect(editorLanguageOf(undefined)).toBe('sql-mysql')
     expect(editorLanguageOf({})).toBe('sql-mysql')
-    expect(editorLanguageOf({ engine: 'mysql' })).toBe('sql-mysql')
-    expect(editorLanguageOf({ engine: 'something-new' })).toBe('sql-mysql')
-    expect(queryLanguagesOf({ engine: 'mysql' })).toEqual([MYSQL_LANGUAGE])
+    expect(editorLanguageOf({ neutral: { languages: [] } })).toBe('sql-mysql')
+    expect(queryLanguagesOf({})).toEqual([MYSQL_LANGUAGE])
   })
 
   it('follows the languages the scope declares, the first being the default', () => {
-    expect(editorLanguageOf({ engine: 'postgresql' })).toBe('sql-postgresql')
+    expect(editorLanguageOf({ neutral: { languages: [pg] } })).toBe('sql-postgresql')
+    expect(queryLanguagesOf({ neutral: { languages: [pg] } })).toEqual([pg])
     expect(
       editorLanguageOf({
-        engine: 'mongodb',
-        languages: [
-          { id: 'mongodb:shell', label: 'Shell', editor: 'javascript' },
-          { id: 'mongodb:json', label: 'JSON', editor: 'json' },
-        ],
+        neutral: {
+          languages: [
+            { id: 'mongodb:shell', label: 'Shell', editor: 'javascript' },
+            { id: 'mongodb:json', label: 'JSON', editor: 'json' },
+          ],
+        },
       }),
     ).toBe('javascript')
-    expect(editorLanguageOf({ engine: 'postgresql', languages: [] })).toBe('sql-postgresql')
+  })
+
+  it('edits a language whose editor pack this build lacks as plain SQL', () => {
+    expect(editorLanguageOf({ neutral: { languages: [{ id: 'x:y', label: 'Y', editor: 'y-lang' }] } })).toBe(
+      'sql-mysql',
+    )
   })
 })
 

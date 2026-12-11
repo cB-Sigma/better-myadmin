@@ -1,5 +1,6 @@
+import type { AuthState } from '@bettermyadmin/contracts'
 import type { CapabilitySet, ObjectRef } from '@bettermyadmin/engine-api'
-import { useQuery } from '@tanstack/react-query'
+import { type QueryClient, useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import { api } from '../../lib/api'
@@ -7,6 +8,23 @@ import { type EngineInfo, capsOf, engineInfoOf } from '../../lib/engine/caps.ts'
 import { type EditorLanguageId, editorLanguageOf } from '../../lib/engine/language.ts'
 import { scopeRef } from '../../lib/engine/ref.ts'
 import { qk } from '../../lib/queryKeys.ts'
+import { listedAsNeutral } from '../navigation/engine/servers.ts'
+
+/**
+ * Is this server served by the engine-neutral pages (docs/architecture/18-multi-engine.md)? Read
+ * from the server list of the login state, which is there before any page of a server mounts, so
+ * a page ported from phpMyAdmin never mounts (and never asks its endpoints) on such a server. The
+ * list is only read here, never fetched: the login gate owns it.
+ */
+export function useNeutralServer(server: number): boolean {
+  const auth = useQuery<AuthState>({ queryKey: qk.auth, enabled: false })
+  return listedAsNeutral(auth.data?.servers, server)
+}
+
+/** The same for a route loader, from the query cache. */
+export function isNeutralServer(qc: QueryClient, server: number): boolean {
+  return listedAsNeutral(qc.getQueryData<AuthState>(qk.auth)?.servers, server)
+}
 
 /**
  * The scope of the current route (server, optional database and table), like CommonParams.
@@ -60,14 +78,21 @@ export function useServerScope(server: number) {
   return useQuery({ ...serverScopeQuery(server), enabled: server > 0 })
 }
 
+/** Disabled on a server of the engine-neutral pages: it has no database scope payload. */
 export function useDatabaseScope(server: number, db: string, schema?: string) {
-  return useQuery({ ...databaseScopeQuery(server, db, schema), enabled: server > 0 && db !== '' })
+  const neutral = useNeutralServer(server)
+  return useQuery({
+    ...databaseScopeQuery(server, db, schema),
+    enabled: server > 0 && db !== '' && !neutral,
+  })
 }
 
+/** Disabled on a server of the engine-neutral pages: a container's description says what it is. */
 export function useTableScope(server: number, db: string, table: string, schema?: string) {
+  const neutral = useNeutralServer(server)
   return useQuery({
     ...tableScopeQuery(server, db, table, schema),
-    enabled: server > 0 && db !== '' && table !== '',
+    enabled: server > 0 && db !== '' && table !== '' && !neutral,
   })
 }
 

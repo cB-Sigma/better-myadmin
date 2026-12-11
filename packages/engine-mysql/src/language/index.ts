@@ -6,3 +6,6 @@
  */
 export * from './dialect.ts'
 export * from './port.ts'
+export * from './engine-error.ts'
+export * from './types.ts'
+export * from './filter.ts'

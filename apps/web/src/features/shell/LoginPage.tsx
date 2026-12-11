@@ -8,6 +8,7 @@ import { ApiError, api } from '../../lib/api'
 import { PROJECT_URL, useConfig } from '../../lib/config'
 import { Trans, t, useLanguage } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys'
+import { engineBadges } from '../navigation/engine/servers.ts'
 import { LanguageLabel, LanguageSelect } from './LanguageSelect'
 import { DemoServerCard, isDemo } from './session/DemoNotice'
 
@@ -200,11 +201,15 @@ export function LoginPage({
                     if (state.allowArbitraryServer) setArbitrary('')
                   }}
                 >
-                  {state.servers.map((s) => (
-                    <option key={s.index} value={s.index}>
-                      {s.label}
-                    </option>
-                  ))}
+                  {state.servers.map((s) => {
+                    // servers of more than one engine: each entry names its engine
+                    const badge = engineBadges(state.servers).get(s.index)
+                    return (
+                      <option key={s.index} value={s.index}>
+                        {badge === undefined ? s.label : `${s.label} (${badge})`}
+                      </option>
+                    )
+                  })}
                 </select>
               </Row>
             )}

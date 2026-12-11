@@ -2015,6 +2015,8 @@ Server connection settings
     that only MySQL has (configuration storage, ``compress``, ``DisableIS``,
     ``SessionTimeZone``, tracking) are ignored.
 
+    .. seealso:: :ref:`postgresql`
+
 .. config:option:: $cfg['Servers'][$i]['maintenance_db']
 
     :type: string

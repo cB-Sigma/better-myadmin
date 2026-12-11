@@ -2,6 +2,39 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### New
+
+- **PostgreSQL servers (experimental).** A server whose `engine` is `postgresql` is a PostgreSQL
+  server, next to MySQL and MariaDB servers in the same installation (`BMA_ENGINE` / `BMA_ENGINES`
+  in the container image). PostgreSQL 15 to 19 are supported.
+  - Works: the four authentication modes, and through the API the tree of databases, schemas and
+    their objects, table descriptions, rows with filters, sorting and paging, editing rows with or
+    without a primary key, SQL scripts with per-statement results, error positions, transactions
+    and cancel, and the `CREATE` statements of a table, schema or database (compared with
+    `pg_dump`'s output in the tests).
+  - Not yet: the pages of the web interface for PostgreSQL, export and import, administration
+    pages, creating and altering objects, the configuration storage features, the agent API.
+  - New directives for PostgreSQL servers: `maintenance_db`, `ssl_mode`, `application_name`,
+    `show_system_schemas`. `AllowRoot: false` refuses `postgres` and every superuser.
+  - Nothing changes for MySQL and MariaDB servers. The documentation has a page:
+    "PostgreSQL (experimental)".
+- **Single sign-on helper.** A `SignonPage` module (and a `SignonScript` function) receives a
+  `signon` helper that identifies the person, derives their database login and creates it, on MySQL,
+  MariaDB or PostgreSQL. The module only says which parts to use.
+  - Identity sources: OpenID Connect (authorisation code with PKCE, checked ID token; the
+    recommended one), Cloudflare Access, the headers of NetBird's reverse proxy, and any trusted
+    header pair. Several can be asked in order, for a move from one to another. Header sources
+    require the list of the proxy's addresses.
+  - Login policies: `hmac` for new installations, `legacy` for logins made by the `phpmyadmin-sso`
+    image, which keep working.
+  - An optional access gate decides whether an identity may sign on to a server and until when; the
+    sign-on ends at that time.
+  - Servers of different engines can share one sign-on page (`?server=N`). Existing `SignonPage`
+    modules and the `SignonSession` cookie are unchanged.
+  - Examples: `apps/server/examples/signon-oidc.mjs`, `signon-cloudflare.mjs`, `signon-netbird.mjs`.
+
 ## 1.1.0 (2026-12-09)
 
 ### New

@@ -24,6 +24,18 @@ export type EngineRow =
       /** Where a click on the name goes; null for a node that only groups others. */
       href: string | null
     }
+  | {
+      /** A heading over the children of one kind (Tables, Views, Sequences), where a level mixes kinds. */
+      type: 'group'
+      key: string
+      kind: string
+      depth: number
+      expanded: boolean
+      /** How many children of the kind are loaded. */
+      count: number
+      /** The level has children that are not loaded yet: the count is a lower bound. */
+      partial: boolean
+    }
   | { type: 'more'; key: string; depth: number; parent: ObjectRef; pos: number; remaining: number | null }
   | { type: 'error'; key: string; depth: number; message: string }
   | { type: 'empty'; key: string; depth: number }
@@ -82,6 +94,16 @@ export function nodeAddress(node: TreeNode): ObjectRef | null {
   }
 }
 
+/** The key of the heading of one kind below a parent, in `expanded`. */
+export const groupKey = (parent: ObjectRef, kind: string): string => `${refKey(parent)}\u0001${kind}`
+
+/** The kinds of a level in order of first appearance; a level of one kind has no headings. */
+export function kindsOf(nodes: readonly TreeNode[]): string[] {
+  const kinds: string[] = []
+  for (const n of nodes) if (!kinds.includes(n.kind)) kinds.push(n.kind)
+  return kinds
+}
+
 /** Flattens the loaded, expanded part of the tree into rows. */
 export function buildEngineRows(s: EngineTreeState): EngineRow[] {
   const rows: EngineRow[] = []
@@ -96,21 +118,32 @@ export function buildEngineRows(s: EngineTreeState): EngineRow[] {
       rows.push({ type: 'error', key: `${pk}#error`, depth, message: level.error })
     if (level.nodes.length === 0 && level.error === undefined && depth > 0)
       rows.push({ type: 'empty', key: `${pk}#empty`, depth })
-    for (const node of level.nodes) {
+    const emit = (node: TreeNode, at: number) => {
       const key = treeNodeKey(node)
       const expanded = node.hasChildren && s.expanded.has(key)
       rows.push({
         type: 'node',
         key,
         node,
-        depth,
+        depth: at,
         expanded,
         loading: s.loading.has(key),
         current: s.current !== null && refWithin(s.current, nodeAddress(node) ?? node.ref),
         href: nodeHref(node),
       })
-      if (expanded) walk(node.ref, depth + 1)
+      if (expanded) walk(node.ref, at + 1)
     }
+    const kinds = kindsOf(level.nodes)
+    const partial = level.total === null || level.total > level.nodes.length
+    if (kinds.length <= 1) for (const node of level.nodes) emit(node, depth)
+    else
+      for (const kind of kinds) {
+        const key = groupKey(parent, kind)
+        const members = level.nodes.filter((n) => n.kind === kind)
+        const expanded = s.expanded.has(key)
+        rows.push({ type: 'group', key, kind, depth, expanded, count: members.length, partial })
+        if (expanded) for (const node of members) emit(node, depth + 1)
+      }
     const more = level.total === null ? null : level.total - level.nodes.length
     if (more !== null && more > 0 && level.error === undefined)
       rows.push({ type: 'more', key: `${pk}#more`, depth, parent, pos: level.nodes.length, remaining: more })

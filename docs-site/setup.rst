@@ -623,9 +623,9 @@ A separate login application writes the cookie itself, as in
 .. literalinclude:: ../apps/server/examples/signon.ts
     :language: ts
 
-phpMyAdmin's OpenID example (:file:`examples/openid.php`) has no
-BetterMyAdmin counterpart; an OpenID or other single signon front end can use
-either of the ways above.
+phpMyAdmin's OpenID example (:file:`examples/openid.php`) is replaced by the
+OpenID Connect source of the single sign-on helper (see
+:ref:`signon-pipeline`).
 
 If you intend to pass the credentials using some other means than the
 cookie, you have to implement a module to get that data and set it to
@@ -643,6 +643,110 @@ in :file:`apps/server/examples/signon-script.ts`:
     :config:option:`$cfg['Servers'][$i]['SignonURL']`,
     :config:option:`$cfg['Servers'][$i]['SignonPage']`,
     :ref:`example-signon`
+
+.. _signon-pipeline:
+
+Single sign-on with database logins made for you
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A common single sign-on setup gives every person a database login of their
+own: somebody proves who they are to an identity provider, and a database
+user named after them is created on first use. A
+:config:option:`$cfg['Servers'][$i]['SignonPage']` module (and a
+:config:option:`$cfg['Servers'][$i]['SignonScript']` function) receives a
+helper, ``signon``, that does this in four steps. The module only configures
+them and contains no SQL:
+
+#. **Identity source**: who is making the request.
+#. **Access gate** (optional): whether that identity may sign on to this
+   server now, and until when. Without a gate, everybody a source identifies
+   is let in.
+#. **Login policy**: the name and the password of the database login of that
+   identity.
+#. **Provisioning**: the login is created, or its password set, on the server
+   the person asked for, by an account you name (``admin``), and the
+   ``SignonSession`` cookie is written.
+
+The identity sources:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
+
+   * - Source
+     - What it reads
+   * - ``signon.sources.oidc``
+     - OpenID Connect, the recommended source. People log in at the provider
+       (Keycloak, Zitadel, Authentik, Entra ID, Okta, Google and others) and
+       BetterMyAdmin checks the signed ID token. Register the redirect URI
+       ``<SignonURL>/callback`` at the provider. With ``bearer: true``, the
+       agent API accepts a bearer token of the same issuer.
+   * - ``signon.sources.cloudflareAccess``
+     - The signed token Cloudflare Access adds to a request, service tokens
+       included. Set the team domain and the audience so that the signature
+       is checked.
+   * - ``signon.sources.netbirdProxy``
+     - The ``X-NetBird-User`` and ``X-NetBird-Groups`` headers of NetBird's
+       reverse proxy.
+   * - ``signon.sources.trustedHeader``
+     - Any pair of headers a reverse proxy sets (oauth2-proxy, Authelia and
+       similar).
+
+.. warning::
+
+    The two header sources read values that are **not signed**. They are
+    safe only when nothing but the proxy can connect to BetterMyAdmin. Both
+    require the list of the proxy's addresses (``trustedProxies``) and refuse
+    the headers from any other address; bind or firewall BetterMyAdmin's port
+    accordingly. Where you can, let people log in with OpenID Connect and use
+    the VPN or proxy only to limit who can reach the page.
+
+Several sources can be given in order; the first one that recognises the
+request decides. This lets two run side by side while you move from one to
+another. A request that carries a credential a source refuses (a forged
+token, headers from an unknown address) is rejected and not passed on to the
+next source.
+
+The login policies:
+
+* ``signon.policies.hmac({ secret })``: the login is named after the person's
+  email, and its password is derived from the identity and the server with a
+  secret of at least 32 bytes. Use it for new installations.
+* ``signon.policies.legacy(…)``: the derivation the ``phpmyadmin-sso`` image
+  used, so that logins it created keep working.
+
+What to know before using it:
+
+* The created login has **no privileges**. An administrator of the database
+  grants what the person may do.
+* The password of the login is set on sign-on. Do not name logins so that an
+  identity can coincide with an administrative account.
+* The creating account (``admin``) needs ``CREATE USER`` on MySQL and
+  MariaDB, and ``CREATEROLE`` (or superuser) on PostgreSQL. From PostgreSQL 16
+  a ``CREATEROLE`` account can only change roles it created itself, so one
+  account must create all the logins of a server.
+* Changing the identity source changes the identity. People keep their login
+  (the name is the email) and get a new derived password on the next sign-on;
+  a service gets a new login that must be granted again.
+* Servers of different engines can share one page. Each needs a
+  ``SignonSession`` name of its own; the page is told which server the person
+  asked for (``?server=N``).
+* A gate that answers ``{ allow: true, until }`` ends the sign-on at that
+  time. Requesting and approving timed access is not part of BetterMyAdmin.
+
+:file:`apps/server/examples/signon-oidc.mjs` is a complete module for OpenID
+Connect:
+
+.. literalinclude:: ../apps/server/examples/signon-oidc.mjs
+    :language: js
+
+:file:`apps/server/examples/signon-netbird.mjs` reads the headers of
+NetBird's reverse proxy, and
+:file:`apps/server/examples/signon-cloudflare.mjs` the token of Cloudflare
+Access:
+
+.. literalinclude:: ../apps/server/examples/signon-netbird.mjs
+    :language: js
 
 .. index:: pair: Config; Authentication mode
 

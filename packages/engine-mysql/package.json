@@ -10,7 +10,8 @@
     "./language": "./src/language/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test:db": "vitest run --config vitest.db.config.ts"
   },
   "dependencies": {
     "@bettermyadmin/config": "workspace:*",
@@ -21,5 +22,10 @@
     "@bettermyadmin/sql-gen": "workspace:*",
     "@bettermyadmin/sql-lexer": "workspace:*",
     "mysql2": "3.24.6"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "typescript": "5.8.3",
+    "vitest": "4.1.12"
   }
 }

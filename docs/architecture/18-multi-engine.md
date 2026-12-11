@@ -1105,35 +1105,62 @@ Phase 1 is the largest and changes nothing a user can see. Its order follows the
 - **Tree.** `features/navigation/engine/` renders `TreeNode`s one level per request (`model.ts` is the pure part: rows, the address of a node, paging). `NavigationPanel` keeps the phpMyAdmin-ported tree for MySQL and mounts the generic one for any other engine; it knows the engine from the scope payload, before that from the server list. The server selector names each server's engine when the configured servers are of more than one.
 - **Editor.** `features/sql/editor/language.ts` defines `EditorDialect` (CodeMirror dialect, identifier quoting, statement splitting, manual links). MySQL is in the editor chunk and set up as before; PostgreSQL is a chunk loaded on demand, built from CodeMirror's lexical options and the keyword list of `packages/pg-sql`. `SqlEditor` takes `language`; the SQL page and the console pass the server's. The lint gutter and the manual links run for MySQL only.
 - **Grid.** `lib/engine/grid.ts` reads `ColumnMeta` and `Cell` envelopes: alignment and editor per column from the representation; text, kind and truncation per cell; tabular pages and documents. `toGridCell` gives the `GridCell` the MySQL cell renderer draws.
-- **Neutral pages.** `features/engine/ObjectListPage.tsx` (Structure of a schema or database: the catalog's children, groups as sections) and `ContainerStructurePage.tsx` (Structure of a table: `ContainerDescription`), both read-only.
+- **Neutral pages.** See [the first PostgreSQL pages](#the-first-postgresql-pages) below.
 
-**Awaited from the contracts**, coded against local shapes in `apps/web/src/lib/engine/` until `packages/contracts` has them:
+#### The first PostgreSQL pages
 
-| Local shape | Where | Becomes |
+The pages of a server that the scope marks with a `neutral` block are in `apps/web/src/features/engine/`, joined to the contracts of [Engine-neutral API](05-api-reference.md#engine-neutral-api-experimental). They are one lazy chunk (`EnginePages`); a MySQL or MariaDB server never loads it.
+
+**How the shell decides.** `useNeutralServer(server)` (`features/shell/scope.ts`) reads the server list of the session state, which is in the query cache before the shell mounts: an entry with `engine` is a neutral server. `ShellLayout` then renders `EnginePages` in the page area instead of the route outlet, so no page ported from phpMyAdmin mounts and none of its requests is made. Decisions inside the pages go by capability or by what the payload offers (`description.features`, `neutral.definitions`, `caps`), never by the engine's id.
+
+| Shell part | On a neutral server |
+|---|---|
+| Command palette, shortcut layer, configuration-storage banner, drag-and-drop import, console | not mounted (their routes are MySQL's) |
+| User menu | the connection's user (`neutral.user`), the colour mode, Log out |
+| Navigation header | home, log out, the BetterMyAdmin manual, reload; no MySQL manual link, no settings gear |
+| Database and table scope requests, suggested-relations refresh | not made (`useDatabaseScope`, `useTableScope` and the database route's loader skip them) |
+| Server tab bar | the keys the scope sends (`databases`, `sql`) |
+
+**Dispatch.** `EnginePages` parses the address with `refFromPathname` and shows the tab bar of the level and the page. Tab bars below the server are computed in the client, because the neutral API has no database, schema or table scope: a namespace has Structure, SQL and (innermost namespace, when `neutral.definitions`) Definition; a record container has Browse, Structure, SQL, Insert and Definition as `ContainerDescription.features` allows. An address without a page shows "not available for this kind of database server" (`NotAvailable`).
+
+**The kind of a container.** A page address has one segment for every record container (`t/<name>`), while the API path needs the kind (`tables/`, `views/`, `matviews/`, `foreign-tables/`). `useContainer` looks the name up among the namespace's containers (`tree` with `kinds` and `search`) and, finding nothing, asks each kind of `neutral.containers` in turn; the description's `ref` then carries the real kind for every later request.
+
+| Page | File | What it does |
 |---|---|---|
-| `GET /servers/:s/tree?parent=<refKey>&kinds&search&pos` → `{ nodes: TreeNode[], total }` | `lib/engine/api.ts` | the neutral tree route over `Catalog.children` |
-| `GET <refPath>/description` → `ContainerDescription` | `lib/engine/api.ts` | the route over `Catalog.describe` |
-| `GET /servers/:s/databases/:db/schemas/:schema` → a `DatabaseScope` (`tabs`, `comment`) | `api.databaseScope` with `schema` | the schema scope payload |
-| `GET …/schemas/:schema/tables/:t/capabilities` → a `TableScope` | `api.tableScope` with `schema` | the table scope below a schema |
-| `ServerListEntry.engine`, `.engineLabel` | `features/navigation/engine/servers.ts` | fields of `GET /api/auth` |
-| `ServerScope.languages: QueryLanguage[]` | `lib/engine/language.ts` (derived from `engine` until sent) | the descriptor's languages in the scope payload |
-| tab keys as strings in the scope payloads | `tabItems` accepts any string | `ServerTabKey`, `DbTabKey`, `TableTabKey` opened up |
+| Server home | `ServerHomePage.tsx` | server, type, version, user, query languages; the capabilities of the connection by area |
+| Databases, a database, a schema | `ObjectListPage.tsx` | the children of the node from `tree`, one section per kind, name filter, paging by 500 |
+| Structure | `ContainerStructurePage.tsx` | fields, indexes, references, referenced-by, checks, the row estimate, and the engine's `native` facts |
+| Definition | `DefinitionPage.tsx` | `…/definition` with its options (drop, if-not-exists, owner, privileges, comments), highlighted, copy and download |
+| Browse | `BrowsePage.tsx`, `RecordGrid.tsx` | see below |
+| Insert | `InsertPage.tsx` | one line per field of `insert-form`: default / NULL / value, the type's functions and editor; stored through a change set with preview |
+| SQL | `SqlConsolePage.tsx` | see below |
 
-**How PostgreSQL pages fit the shell.** The shell is the same: breadcrumb (with a Schema crumb), tab bars, the page area, the console. Tabs whose concept is the same keep their key, label, icon and place: Browse, Structure, SQL, Search, Insert, Export, Import, Operations, and Privileges (which opens roles and grants). What differs: a schema level with its own tab bar between database and table; tree nodes for sequences, types, extensions, materialized views and foreign tables under each schema; no Events, Tracking, Designer or Central columns tabs (the server does not send their keys); Routines splits into functions and procedures as PostgreSQL has them. The MySQL-only parts of the shell still mount for every server and must be made conditional with the first PostgreSQL page: the user menu's account link and manual link, the navigation header's manual link and settings gear, the recent/favourite tables, the command palette (it searches the MySQL tree), the console (its configuration and bookmarks are MySQL routes) and the configuration-storage banner.
+**Tree.** `features/navigation/engine/EngineTree.tsx` asks `tree` one level at a time (500 per page, "Show more"). The server returns a schema's objects as one list of mixed kinds; `buildEngineRows` groups such a level under a heading per kind with its count (`Tables 3`), closed until opened. Opening the page of an object opens its ancestors and the heading above it. The search box asks `search` inside the current database (the tree's `search` at server level) and lists the hits with their schema.
 
-**Pages of the next web slice**, each with the contract it needs:
+**Browse.** The page, the order and the filter are in the query string (`pos`, `limit`, `sort=-total,name`, `match`, `filter=<rows as JSON>`; `records.ts` parses and formats it), so a reload or a link shows the same rows. A click on a heading orders ascending, then descending, then not; Shift adds a column to the order. The filter builder offers, per column, the operators `types/describe` declares for its type; an operator with two operands or a list sends `values`. The count is the server's `auto` count, labelled exact or estimated; an estimate has "Count exactly", which calls `count` with `mode: 'exact'`. Values are asked cut at 200 characters (`truncate`); a cut, binary or JSON cell has a viewer that fetches the whole record through `record` (bytes as a hex dump, JSON indented).
 
-| Page | Route | Needs |
-|---|---|---|
-| Database: schemas | `/s/:s/db/:db/structure` | tree route; database scope with string tab keys |
-| Schema: objects | `…/schema/:schema/structure` | tree route; schema scope |
-| Table: Structure (read-only) | `…/t/:table/structure` | `Catalog.describe`; table scope |
-| Table: Browse | `…/t/:table/browse` | `DataPort.browse` and `count` (`BrowsePage`, filter tree, sort, `truncate`), `DataPort.get` for a cut value |
-| SQL (server, database, schema, table) and the console | `…/sql` | execute as `ResultItem`s with `query: NativeQuery`, cancel, sticky session, `query.transactionStatus`; history |
-| Object definition (view, function, sequence, type) | `…/definition` | `DdlPort.script` for one object |
-| Search and Insert | `…/search`, `…/insert` | `TypeCatalog.describe` (operators, editors, functions), `DataPort.insertForm`, `apply` with a `ChangeSet` |
-| Export | `…/export` | the data-format exports over `DataPort.browse`; `nativeDump` later |
-| Login | `/login` | the engine's `connectionFields` and static capabilities in the auth state |
+**Editing.** A double click edits a cell (a choice for booleans and enumerations, text otherwise, NULL for a nullable column); a cut value is fetched whole first. "Add row" adds a line whose untouched cells take their defaults; ticked rows are deleted after a confirmation. Nothing is written until Save: the pending edits become one change set (`buildChanges`: updates, inserts, deletes), `changes/preview` shows its statements, and `changes` applies it. A refusal comes back as `ok: false` with an error per change; the grid shows each under the row it belongs to, with the server's SQLSTATE, detail and hint. A row whose `id` is null has a lock and is not edited; a table without a key says that its rows are addressed by place and content.
+
+**SQL.** The editor runs the server's language (`neutral.languages[0]`), completes from `…/completion`, and sends the whole script to `execute` with the page's `tab` when the connection has `query.session` (a `runId` otherwise). Each statement of the answer is a panel: its text, time, then its error (with a caret under a one-line statement), its notices, its message, or its rows in the same grid — editable when the server sent `editable`. The places of errors are marked in the editor (`SqlEditorHandle.markErrors`, CodeMirror diagnostics) from `scriptPosition`. "Continue after an error" sends `onError: 'continue'`. The transaction state of the session is shown after every run, with Commit and Rollback while one is open; Stop calls `execute/cancel`; leaving the page calls `execute/close`.
+
+**Tests.** `apps/web/src/features/engine/records.test.ts`, `lib/engine/api.test.ts`, `features/navigation/engine/model.test.ts`; `tests/e2e/pg/` is the Playwright suite against a real PostgreSQL (`pnpm test:e2e:pg`; `BMA_PG_PORT`, default 5419; it creates and drops its own database, and a second server process has a MySQL entry and a PostgreSQL entry for the server choice).
+
+**Not built yet** (each address says "not available"): Search, Export, Import, Operations, Privileges and the administration pages; creating and altering objects; pages for sequences, functions and types (the tree lists them without a link); query history and saved queries; paging and re-ordering of a query result beyond its first 250 rows; uploading binary values.
+
+**What the client works around**, to be settled in the contracts:
+
+| Gap | Workaround |
+|---|---|
+| No scope payload for a database, a schema or a table | tab bars computed in the client |
+| A container's API path needs its kind; a page address does not carry it | `useContainer` looks it up, then probes each kind |
+| `tree` returns a schema's objects as one mixed list, without group nodes or per-kind counts | grouped in the client; a count is of the loaded part until every page is loaded |
+| `TreeNode.icon` is a generic word (`table`, `matview`) | `lib/engine/kinds.ts` maps words to icons and labels |
+| No sizes or row estimates in `tree`; no server encoding in the scope | the lists show names and comments only |
+| `InsertFormField.nativeType` and `ColumnMeta.nativeType` are unqualified for a type of another schema | `types/describe` is asked in the container's schema |
+| A login failure carries the SQLSTATE inside the message (`28P01: …`) and no `hint` | shown as sent |
+
+**How PostgreSQL pages fit the shell.** The shell is the same: breadcrumb (with a Schema crumb), tab bars, the page area. Tabs whose concept is the same keep their key, label, icon and place: Browse, Structure, SQL, Insert. What differs: a schema level with its own tab bar between database and table; tree headings for sequences, functions, types, materialized views and foreign tables under each schema; a Definition tab.
+
 ### Phase 2 and 3 progress: PostgreSQL in the server
 
 **Done (experimental).** A server configured with `engine: 'postgresql'` can be logged in to and used through the HTTP API.
