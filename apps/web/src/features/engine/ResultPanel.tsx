@@ -2,7 +2,7 @@ import type { EngineStatementResult } from '@bettermyadmin/contracts'
 import type { Cell, ColumnMeta, ObjectRef } from '@bettermyadmin/engine-api'
 import { Button, MessageBox, NativeSelect, Panel, PanelBody, showMessage } from '@bettermyadmin/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { adminApi, adminKey } from '../../lib/engine/admin.ts'
 import { engineApi } from '../../lib/engine/api.ts'
 import { ngettext, pgettext, t } from '../../lib/i18n'
@@ -48,6 +48,7 @@ export function ResultPanel({
   session,
   onChanged,
   onStale,
+  replacing = false,
 }: {
   s: EngineStatementResult
   editorLanguage: string
@@ -56,13 +57,19 @@ export function ResultPanel({
   onChanged: () => void
   /** Rows were stored and this panel could not show them as stored by itself. */
   onStale: () => void
+  /** The page is running a script whose results replace this one: nothing is sent for it meanwhile. */
+  replacing?: boolean
 }) {
   const qc = useQueryClient()
   const [view, setView] = useState<ResultView>(() => viewOf(s))
   const [offset, setOffset] = useState(0)
   const [limit, setLimit] = useState(RESULT_PAGE_DEFAULT)
   const [sort, setSort] = useState<readonly SortKey[]>([])
-  const [busy, setBusy] = useState(false)
+  const [working, setBusy] = useState(false)
+  const busy = working || replacing
+  // the statement shown now: an answer for one a later run replaced is not put in its place
+  const current = useRef(s)
+  current.current = s
   const [failure, setFailure] = useState<unknown>(null)
   const [total, setTotal] = useState<number | null>(null)
   // a new run of the script starts from its first page
@@ -121,12 +128,13 @@ export function ResultPanel({
     setFailure(null)
     try {
       const again = await fetchPage(o, l, order)
+      if (current.current !== s) return
       setView(viewOf(again))
       setOffset(o)
       setLimit(l)
       setSort(order)
     } catch (e) {
-      setFailure(e)
+      if (current.current === s) setFailure(e)
     } finally {
       setBusy(false)
     }
@@ -146,13 +154,14 @@ export function ResultPanel({
         ...session.target,
       })
       const st = r.statements[0]
+      if (current.current !== s) return
       if (st === undefined || st.error !== null) throw st?.error ?? new Error(t('No data'))
       if (st.totalError != null) throw st.totalError
       if (typeof st.total === 'number') setTotal(st.total)
       // i18n-new: the server has no way to count the rows of this query result
       else showMessage(t('The rows of this result cannot be counted.'), null, 'warning')
     } catch (e) {
-      setFailure(e)
+      if (current.current === s) setFailure(e)
     } finally {
       setBusy(false)
     }

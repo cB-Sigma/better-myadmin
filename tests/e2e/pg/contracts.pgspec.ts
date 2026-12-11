@@ -102,7 +102,8 @@ test('the query page starts with the query the server writes, counts and exports
   // a paged result is counted by the server
   await typeQuery(page, 'SELECT id, total FROM shop.orders ORDER BY id')
   await page.getByTestId('engine-run').click()
-  await expect(result(page).locator('tr[data-row]').first()).toBeVisible()
+  // the rows of this query, not the ones of the run before it, which stay until its answer
+  await expect(result(page).locator('tr[data-row="0"] td[data-column="total"]')).toBeVisible()
   await page.getByTestId('engine-result-limit').selectOption('25')
   await expect(page.getByTestId('engine-result-count')).toHaveText('Rows 1 – 25')
   await page.getByTestId('engine-result-count-all').click()

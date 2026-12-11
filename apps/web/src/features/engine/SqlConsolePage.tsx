@@ -380,6 +380,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
             <ResultPanel
               key={s.index}
               s={s}
+              replacing={running}
               editorLanguage={language.editor}
               session={{
                 ns,
