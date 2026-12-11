@@ -32,11 +32,10 @@ import {
   useRef,
   useState,
 } from 'react'
-import { type DbRef, api, errorMessage } from '../../../lib/api'
+import { type DbRef, errorMessage } from '../../../lib/api'
 import { pgettext, t } from '../../../lib/i18n'
 import { useIsMobile } from '../../../lib/mobile'
 import { qk } from '../../../lib/queryKeys'
-import { path, dbBase, tableBase } from '../common'
 import {
   AddTablesModal,
   EditDeletePagesModal,
@@ -53,6 +52,7 @@ import {
   HistoryPanel,
   OptionsPane,
 } from './QueryBuilder'
+import { type DesignerHandle, useDesignerBackend } from './backend'
 import { type Line, colorByTarget, dragTo, hitsStart, line2, line3, relationLine, rgb } from './designer'
 import {
   type ContrRelation,
@@ -94,9 +94,10 @@ export function DesignerPage({
     ...(page !== undefined ? { page } : {}),
     ...(query !== undefined ? { query } : {}),
   }
+  const be = useDesignerBackend()
   const res = useQuery({
-    queryKey: qk.dbPage(r, 'designer', q),
-    queryFn: () => api.designer(r, q),
+    queryKey: [...qk.dbPage(r, 'designer', q), ...be.keys],
+    queryFn: () => be.api.designer(r, q),
     gcTime: 0,
   })
   if (res.isError) {
@@ -156,6 +157,7 @@ const SELECTED = rgb(255, 0, 0)
 function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const be = useDesignerBackend()
   const builder = data.visualBuilder
   const [tables, setTables] = useState<TState[]>(() => data.tables.map((x) => initial(x, data.displayPage)))
   const [displayField, setDisplayField] = useState<Record<string, string>>(() => {
@@ -232,10 +234,10 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
   const saveValue = useCallback(
     (index: string, value: string) => {
       settingQueue.current = settingQueue.current
-        .then(() => api.designerSetting(r, index, value))
+        .then(() => be.api.designerSetting(r, index, value))
         .catch((e: unknown) => showMessage(errorMessage(e).text, false))
     },
-    [r],
+    [r, be],
   )
 
   // setDefaultValuesFromSavedState: the buttons are re-applied, which stores their values again
@@ -336,7 +338,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
       return
     }
     void navigate({
-      to: path(`${dbBase(r.server, r.db)}/designer`),
+      to: be.hrefs.designer(r),
       search: (p !== null ? { page: String(p) } : {}) as never,
     })
     void qc.invalidateQueries({ queryKey: qk.dbPage(r, 'designer') })
@@ -467,7 +469,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
       return
     }
     const box = showMessage(PROCESSING_REQUEST)
-    api
+    be.api
       .designerSavePage(r, {
         save_page: 'same',
         selected_page: String(selectedPage),
@@ -513,7 +515,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
       return
     }
     const box = showMessage(PROCESSING_REQUEST)
-    api
+    be.api
       .designerSavePage(r, {
         save_page: 'new',
         selected_page: '0',
@@ -551,7 +553,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
         .catch(indexedDbError)
       return
     }
-    api
+    be.api
       .designerSavePage(r, {
         save_page: v.choice,
         selected_page: v.page,
@@ -589,7 +591,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
         .catch(indexedDbError)
       return
     }
-    api
+    be.api
       .designerDeletePage(r, p)
       .then((d) => {
         if (!d.success) {
@@ -606,7 +608,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
 
   const exportSchema = (exportType: string, options: Record<string, string>) => {
     setDialog(null)
-    api
+    be.api
       .schemaExport(r, {
         page_number: String(selectedPage),
         export_type: exportType,
@@ -646,7 +648,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
       return
     }
     setDialog(null)
-    api
+    be.api
       .designerTable(r, adb, table)
       .then((list) => {
         const one = list[0]
@@ -718,7 +720,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
       setOnDisplay(false)
       setHint('')
       const box = showMessage(PROCESSING_REQUEST)
-      api
+      be.api
         .designerDisplayField(r, { db: tb.db, table: tb.table, field })
         .then((d) => {
           if (!d.success) {
@@ -739,7 +741,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
     if (newRel === null) return
     setNewRel(null)
     const box = showMessage(PROCESSING_REQUEST)
-    api
+    be.api
       .designerAddRelation(r, {
         ...link.current,
         DB2: newRel.DB2,
@@ -775,7 +777,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
     const rel = updRel.rel
     setUpdRel(null)
     const box = showMessage(PROCESSING_REQUEST)
-    api
+    be.api
       .designerRemoveRelation(r, {
         T1: rel.foreignTable,
         F1: rel.foreignField,
@@ -827,7 +829,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
   }
 
   const openStructure = (x: TState) =>
-    void navigate({ to: path(`${tableBase(r.server, x.db, x.table)}/structure`) })
+    void navigate({ to: be.hrefs.structure(r.server, x.db, x.table) })
 
   /** selectTab: flash the table's header and scroll to it */
   const selectTab = (key: string) => {
@@ -957,6 +959,70 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
     })
   }
 
+  // ---------------------------------------------------------------- what the backend adds
+  const dbsOnCanvas = useMemo(() => new Set(tables.filter((x) => x.visible).map((x) => x.db)), [tables])
+  const handle: DesignerHandle = {
+    r,
+    pageName,
+    zoom,
+    setZoom: (z) => setZoom(clampZoom(z)),
+    arrange: (at) => {
+      setTables((ts) =>
+        ts.map((x) => {
+          const p = at.get(x.key)
+          return p === undefined ? x : { ...x, x: p.x, y: p.y, raw: { x: p.x, y: p.y } }
+        }),
+      )
+      markUnsaved()
+    },
+    snapshot: () => ({
+      width: size.w,
+      height: size.h,
+      tables: tables
+        .filter((x) => x.visible)
+        .flatMap((x) => {
+          const el = tableEls.current.get(x.key)
+          if (el === undefined) return []
+          const head = el.tHead?.offsetHeight ?? 0
+          return [
+            {
+              key: x.key,
+              owner: be.owner(x.db, dbsOnCanvas),
+              name: x.table,
+              x: x.x,
+              y: x.y,
+              width: el.offsetWidth,
+              height: el.offsetHeight,
+              head,
+              collapsed: x.collapsed,
+              rows: x.collapsed
+                ? []
+                : x.info.columns.map((c) => {
+                    const cell = cellEls.current.get(`${x.key}\u0000${c.name}`)
+                    return {
+                      name: c.name,
+                      type: c.type,
+                      key: c.key,
+                      top: cell?.offsetTop ?? head,
+                      height: cell?.offsetHeight ?? 0,
+                    }
+                  }),
+            },
+          ]
+        }),
+      lines: showLines
+        ? lines.map((l) => ({
+            color: l.color,
+            segments: angular ? line3(l.line) : line2(l.line),
+            from: [l.line.x1, l.line.y1] as [number, number],
+            to: [l.line.x2, l.line.y2] as [number, number],
+          }))
+        : [],
+      relations: data.relations.map((rel) => [rel.masterTable, rel.foreignTable] as [string, string]),
+    }),
+  }
+  const extras = builder ? [] : (be.extras?.(handle) ?? [])
+
   // ---------------------------------------------------------------- side menu
   const showText = pinned || hover
   const btn = (
@@ -1015,7 +1081,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
           fullscreen ? t('Exit fullscreen') : t('View in fullscreen'),
           toggleFullscreen,
         )}
-        {btn('addOtherDbTables', 'designer/other_table', t('Add tables from other databases'), () =>
+        {btn('addOtherDbTables', 'designer/other_table', be.addTables.title(), () =>
           setDialog({ kind: 'addTable' }),
         )}
         {!builder && (
@@ -1028,20 +1094,22 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
             {btn('SaveAs', 'designer/save_as', t('Save page as'), () => setDialog({ kind: 'saveAs' }))}
             {btn('delPages', 'designer/page_delete', t('Delete pages'), () => setDialog({ kind: 'delete' }))}
             {btn('StartTableNew', 'designer/table', t('Create table'), () =>
-              navigate({ to: path(`${dbBase(r.server, r.db)}/create-table`) }),
+              navigate({ to: be.hrefs.createTable(r) }),
             )}
             {btn('rel_button', 'designer/relation', t('Create relationship'), startRelation, onRelation)}
-            {btn(
-              'display_field_button',
-              'designer/display_field',
-              t('Choose column to display'),
-              startDisplayField,
-              onDisplay,
-            )}
+            {be.features.displayField &&
+              btn(
+                'display_field_button',
+                'designer/display_field',
+                t('Choose column to display'),
+                startDisplayField,
+                onDisplay,
+              )}
             {btn('reloadPage', 'designer/reload', t('Reload'), () => loadPage(selectedPage))}
-            {btn('', 'designer/help', t('Help'), () => undefined, false, {
-              href: pmaDocUrl('faq', 'faq6-31'),
-            })}
+            {be.features.help &&
+              btn('', 'designer/help', t('Help'), () => undefined, false, {
+                href: pmaDocUrl('faq', 'faq6-31'),
+              })}
           </>
         )}
         {btn(
@@ -1085,8 +1153,10 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
           showLines,
         )}
         {!builder
-          ? btn('exportPages', 'designer/export', t('Export schema'), () => setDialog({ kind: 'export' }))
+          ? be.features.schemaExport &&
+            btn('exportPages', 'designer/export', t('Export schema'), () => setDialog({ kind: 'export' }))
           : btn('build_query_button', 'designer/query_builder', t('Build Query'), runBuild)}
+        {extras.map((x) => btn(x.id, x.icon, x.text, x.onClick))}
         {btn(
           'key_Left_Right',
           right ? 'designer/2leftarrow_m' : 'designer/2rightarrow_m',
@@ -1233,6 +1303,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
                 key={x.key}
                 index={i}
                 t={x}
+                owner={be.owner(x.db, dbsOnCanvas)}
                 builder={builder}
                 displayField={displayField[x.table] ?? null}
                 highlight={highlight === x.key}
@@ -1247,7 +1318,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
                 onDragStart={() => setDragging(x.key)}
                 onSmall={() => smallTab(x.key)}
                 onStructure={() =>
-                  void navigate({ to: path(`${tableBase(r.server, x.db, x.table)}/structure`) })
+                  void navigate({ to: be.hrefs.structure(r.server, x.db, x.table) })
                 }
                 onField={(col, e) => clickTableField(x, col, e)}
                 checked={(col) => checkedCols.has(`${x.key}\u0000${col}`)}
@@ -1502,7 +1573,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
           onClose={() => setDialog(null)}
           onSubmit={(sql) => {
             setDialog(null)
-            void navigate({ to: path(`${dbBase(r.server, r.db)}/sql`), search: { sql } as never })
+            void navigate({ to: be.hrefs.sql(r), search: { sql } as never })
           }}
         />
       )}
@@ -1527,6 +1598,7 @@ function RefOption({ id, value, onChange }: { id: string; value: string; onChang
 function CanvasTable({
   index,
   t: x,
+  owner,
   builder,
   displayField,
   highlight,
@@ -1544,6 +1616,8 @@ function CanvasTable({
 }: {
   index: number
   t: TState
+  /** printed before the table's name */
+  owner: string
   builder: boolean
   displayField: string | null
   highlight: boolean
@@ -1607,7 +1681,7 @@ function CanvasTable({
             onFocus={() => undefined}
             onBlur={() => undefined}
           >
-            <span className="owner">{x.db}</span> {x.table}
+            <span className="owner">{owner}</span> {x.table}
           </td>
           {builder && <td className={`${zag} tab_zag_query`} id={`id_zag_${x.key}_2`} />}
         </tr>
