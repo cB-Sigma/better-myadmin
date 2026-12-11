@@ -29,8 +29,8 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 |---|---|---|---|---|---|---|
 | Server (connection) | B P C A D; groups, colours, SSH tunnel, post-connection SQL, tags, shared servers | from `Servers[i]` | built (version, flavour, capabilities) | n/a | configuration file and setup, as for MySQL | 3 |
 | Server group | B C A D | no | no | n/a | no | not planned: the server selector is a flat list, as in phpMyAdmin |
-| Database | B P C A D; encoding, template, tablespace, strategy, locale provider and ICU rules, connection limit, parameters, default privileges, security labels | built | built (list; owner, encoding, size: partly) | no (`CREATE DATABASE` is cluster-level) | none | 4: create, rename, drop, comment and owner belong with phase 4; parameters and locale with it |
-| Login / group role | B P C A D; attributes, validity, connection limit, membership with ADMIN / INHERIT / SET, per-role parameters, security labels; Reassign / Drop Owned | no | provisioning port only (`ensureLogin`, lock, unlock) | no (cluster-level) | none | 4 (`accounts` port, branch in progress) |
+| Database | B P C A D; encoding, template, tablespace, strategy, locale provider and ICU rules, connection limit, parameters, default privileges, security labels | built | built (list; owner, encoding, size: partly); `ddl` port and API: create (template, encoding, locale and provider, tablespace, connection limit), rename, owner, comment, drop (FORCE) | no (`CREATE DATABASE` is cluster-level) | none | 4: the form; stored parameters are in the `settings` API |
+| Login / group role | B P C A D; attributes, validity, connection limit, membership with ADMIN / INHERIT / SET, per-role parameters, security labels; Reassign / Drop Owned | no | `accounts` port and API: list, create, alter, drop, membership with ADMIN / INHERIT / SET, per-role parameters, privileges, default privileges, Reassign / Drop Owned; passwords sent as SCRAM verifiers | no (cluster-level) | none | 4: the pages |
 | Tablespace | B P C A D; location, options, ACL | no | no | no | none | 5 |
 | Replica node | B, read-only (WAL details, replication slot) | no | no | n/a | n/a | 5 with publications and subscriptions; read-only view is in the `replication` port in progress |
 | Replication slot | dashboard only | no | no | n/a | none | 5 (create and drop a slot) |
@@ -44,7 +44,7 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 |---|---|---|---|---|---|---|
 | Schema | B P C A D; owner, ACL, default privileges, security labels | built (system schemas behind `show_system_schemas`) | built | yes | none | 4 for create, rename, drop, owner; default privileges with grants in 4 |
 | Catalog (system schema) and catalog objects | B, read-only | built, hidden by default | built | no (never dumped) | n/a | 3 |
-| Extension | B P C A D; schema, version, cascade | no | capability facts only (`pg_stat_statements` detected) | yes (`CREATE EXTENSION`; member objects left to it) | none | 5 |
+| Extension | B P C A D; schema, version, cascade | no | `ddl` port and API: list, create (schema, version, cascade), update, move, drop; what depends on it listed | yes (`CREATE EXTENSION`; member objects left to it) | none | 4 server side; the page 5 |
 | Cast | B P C D | no | no | yes | none | 5, read-only |
 | Event trigger | B P C A D; enable state | no | no | yes | none | 5 |
 | Foreign data wrapper | B P C A D | no | no | yes | none | 5 |
@@ -65,7 +65,7 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 | Table | B P C A D S; see [table parts](#table-level) | built | built | yes, object | none | 3 read, 4 edit |
 | View | B P C A D S; security barrier, security invoker, check option | built | built (columns; definition through `pg-ddl`) | yes, object | none | 3 read, 4 edit |
 | Materialized view | B P C A D S; with data, tablespace, access method, storage parameters; refresh (concurrently) | built | built | yes, object | none | 3 read, 4 edit and refresh |
-| Sequence | B P C A D S; current value, owned by, unlogged | built | built | yes, object | none | 3 read, 4 edit |
+| Sequence | B P C A D S; current value, owned by, unlogged | built | built; `ddl` port and API: properties, create, alter (type, increment, bounds, cycle, cache, restart, owned by, owner, schema, name), drop | yes, object | none | 3 read, 4 edit (the form) |
 | Foreign table | B P C A D S; columns, constraints, options, inheritance | built | built | yes, object | none | 3 read; edit 5 |
 | Function | B P C A D S; arguments, language, volatility, strictness, security definer, leakproof, parallel, cost, rows, support function, configuration parameters, depends on extensions | built | name and signature | yes (`pg_get_functiondef`) | none | 3 read, 4 edit |
 | Procedure | as function | built | name and signature | yes | none | 3 read, 4 edit (with functions) |
@@ -120,7 +120,7 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 | Query Tool: cancel | Cancel the running query | console (existing) | `connector.cancel` (`query.cancel`) | built | 3 |
 | Query Tool: messages and notices | NOTICE, RAISE output, row counts | console (existing message area) | `ResultItem` messages | built | 3 |
 | Query Tool: notifications | LISTEN / NOTIFY panel | console (new panel) | none: needs an event item on a sticky session | not started | 5 |
-| Query Tool: EXPLAIN | Graphical plan, analysis table, statistics; options ANALYZE, BUFFERS, COSTS, TIMING, SETTINGS, WAL, SUMMARY | Explain view (existing page, new plan view) | `explain` (`query.explain`, `query.explain.visual`) | port in progress on a branch | 4 text, 5 visual ([decision 5](18-multi-engine.md#open-decisions)) |
+| Query Tool: EXPLAIN | Graphical plan, analysis table, statistics; options ANALYZE, BUFFERS, COSTS, TIMING, SETTINGS, WAL, SUMMARY | Explain view (existing page, new plan view) | `explain` (`query.explain`, `query.explain.visual`) | port and API built: options per version, typed plan tree with exclusive times, preview; ANALYZE of a changing statement is rolled back | 4 text, 5 visual ([decision 5](18-multi-engine.md#open-decisions)) |
 | Query Tool: history | Per user and database, kept across sessions | console history (existing) | engine-neutral store | exists for MySQL | 3 |
 | Query Tool: macros | Stored statements on keys, `$SELECTION$` | bookmarks (existing) | stored metadata, local store ([decision 7](18-multi-engine.md#open-decisions)) | exists for MySQL through pmadb | 4 (bookmarks without key bindings); key bindings 5 |
 | Query Tool: scratch pad | Free text beside the editor | none | none | not started | not planned: the console keeps drafts |
@@ -133,28 +133,28 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 | (none) search in data | pgAdmin has none | database and table Search (existing) | `DataPort.browse` with filters per type | filter compiler built | 4 |
 | Schema Diff | Compare two databases or schemas, generate the script; same major only | none | `pg-ddl` models of both sides | not started | 5, last |
 | ERD tool | Draw tables and relations, generate SQL, images; from a database, schema or table | Designer (existing) | `Catalog.describe` relations; stored pages | exists for MySQL | 5 |
-| Backup | `pg_dump` in custom, tar, plain, directory formats; sections, object filters, options | Export (existing) | `nativeDump` (`export.nativeDump`), `packages/pg-dump` | plain SQL dump built on a branch (COPY or INSERT, pre-data and post-data, filters); round trips against `pg_dump` exact on 15 to 19 | 4 |
+| Backup | `pg_dump` in custom, tar, plain, directory formats; sections, object filters, options | Export (existing) | `nativeDump` (`export.nativeDump`), `packages/pg-dump` | plain SQL dump (COPY or INSERT, pre-data and post-data, filters), round trips against `pg_dump` exact on 15 to 19; streamed download with gzip or zip over the API ([reference](05-api-reference.md#export-and-import)); page not started | 4 |
 | Backup: custom, tar, directory formats | Archive formats for `pg_restore` | none | none | no | not planned: no external programs ([engine notes](18-multi-engine.md#postgresql-engine-notes)); the SQL dump loads with `psql` |
 | Backup globals, backup server | `pg_dumpall` (roles, tablespaces, all databases) | Export at server level (existing) | `nativeDump` + `accounts` | not started; `pg-dump` writes no roles, tablespaces or database settings | 4 |
-| Restore | `pg_restore`, or `psql` for plain files | Import (existing) | `nativeDump` (`import.nativeDump`) | SQL loader built on a branch (COPY blocks streamed, stop or continue on error); custom-format archives not read | 4 |
-| Import / Export data | `COPY` through `psql`: CSV, text, binary; columns, delimiter, quote, null, encoding, header, ON_ERROR | Import and Export (existing), per table and per query | `import.bulk`, `export.bulk`; data formats of `packages/export` | CSV and COPY text export built on a branch; CSV import over `COPY FROM STDIN` not started | 3 export formats, 4 import |
-| Maintenance | VACUUM (all options), ANALYZE, REINDEX, CLUSTER on database, schema, table, index | table and database Operations (existing) | `maintenance` | port in progress on a branch | 4 |
-| Grant Wizard | Grant on many objects at once | Privileges (existing page, new mode) | `accounts` | ACL reading and grant SQL in progress on a branch | 4 single object; many objects at once 5 |
-| Reassign / Drop Owned, change ownership | Per role | Roles page | `accounts` | helpers in progress | 4 |
-| Change password | Own password | existing Change password | `accounts.changeOwnPassword` | in progress | 4 |
+| Restore | `pg_restore`, or `psql` for plain files | Import (existing) | `nativeDump` (`import.nativeDump`) | SQL loader (COPY blocks streamed, stop or continue on error, one transaction) behind a streamed upload with progress events, limits and cancellation; custom-format archives not read; page not started | 4 |
+| Import / Export data | `COPY` through `psql`: CSV, text, binary; columns, delimiter, quote, null, encoding, header, ON_ERROR | Import and Export (existing), per table and per query | `import.bulk`, `export.bulk`; data formats of `packages/export` | CSV and COPY text in both directions over COPY, of a table or (export) a query, with the format's options, over the API; binary format not offered; page not started | 3 export formats, 4 import |
+| Maintenance | VACUUM (all options), ANALYZE, REINDEX, CLUSTER on database, schema, table, index | table and database Operations (existing) | `maintenance` | port and API built ([API reference](05-api-reference.md#administration)); page not started | 4 |
+| Grant Wizard | Grant on many objects at once | Privileges (existing page, new mode) | `accounts` | ACL reading, grant and revoke with preview: port and API built | 4 single object; many objects at once 5 |
+| Reassign / Drop Owned, change ownership | Per role | Roles page | `accounts` | port and API built | 4 |
+| Change password | Own password | existing Change password | `accounts.changeOwnPassword` | port and API built | 4 |
 | PSQL tool | Terminal running `psql` | none | none | no | not planned: needs a binary and a shell. The console accepts `\.` COPY blocks; psql meta-commands are not executed |
 | Debugger | Step through PL/pgSQL (needs `pldbgapi` preloaded, superuser) | none | none | no | not planned until requested |
-| Dashboard: activity | Sessions, state, wait events, blocking pids; cancel, terminate; auto refresh | Processes (existing) | `activity` (`activity.cancel`, `activity.terminate`) | in progress on a branch | 4 |
-| Dashboard: locks | `pg_locks` | Processes, second tab (new) | `activity` | in progress | 4 |
+| Dashboard: activity | Sessions, state, wait events, blocking pids; cancel, terminate; auto refresh | Processes (existing) | `activity` (`activity.cancel`, `activity.terminate`) | port and API built ([API reference](05-api-reference.md#administration)); page not started | 4 |
+| Dashboard: locks | `pg_locks` | Processes, second tab (new) | `activity` | port and API built | 4 |
 | Dashboard: prepared transactions | `pg_prepared_xacts` | Processes, third tab (new) | `activity` | not started | 4 (list, commit prepared, rollback prepared) |
-| Dashboard: graphs | Sessions, transactions per second, tuples, block I/O | Status and Monitor (existing) | `status` | in progress | 4 |
-| Dashboard: configuration | `pg_settings` read-only | Variables (existing) | `settings`, `settings.write` (ALTER SYSTEM, reload) | in progress; pgAdmin's panel is read-only, ours edits | 4 |
+| Dashboard: graphs | Sessions, transactions per second, tuples, block I/O | Status and Monitor (existing) | `status` | snapshot, per-database counters and statement statistics: port and API built | 4 |
+| Dashboard: configuration | `pg_settings` read-only | Variables (existing) | `settings`, `settings.write` (ALTER SYSTEM, reload) | port and API built (system and stored scopes, preview, reset); pgAdmin's panel is read-only, ours edits | 4 |
 | Dashboard: logs | Server log through `pg_read_binary_file` (superuser or `pg_read_server_files`) | new page | none | not started | 5 |
 | Dashboard: system statistics | CPU, memory, disk (needs the `system_stats` extension) | none | none | no | not planned until requested |
-| Dashboard: replication | `pg_stat_replication`, slots | Replication (existing page, PostgreSQL view) | `replication` | read-only view in progress | 5 |
+| Dashboard: replication | `pg_stat_replication`, slots | Replication (existing page, PostgreSQL view) | `replication` | read-only report: port and API built | 5 |
 | Add named restore point | `pg_create_restore_point` | Replication page action | `replication` | not started | 5 |
 | Pause / resume WAL replay | `pg_wal_replay_pause`, `pg_wal_replay_resume` (**unverified** as a pgAdmin menu item) | Replication page action | `replication` | not started | 5 |
-| Reload configuration | `pg_reload_conf` | Variables page action | `settings.write` | in progress | 4 |
+| Reload configuration | `pg_reload_conf` | Variables page action | `settings.write` | port and API built | 4 |
 | Storage manager | Files on the pgAdmin host | import upload directory (existing `UploadDir` / `SaveDir`) | engine-neutral | exists | 3 |
 | Import / export servers | Server list as JSON | configuration import (existing) | engine-neutral | exists for MySQL keys | 3 with the `Servers[i]` keys |
 | Cloud deployment | Create RDS, Azure, Google instances | none | none | no | not planned |

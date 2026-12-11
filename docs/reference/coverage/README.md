@@ -53,6 +53,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `%1$d tables and views, %2$d relations.`
 - `%s (draft, may change)`
 - `%s (released)`
+- `%s: one of %s`
 - `(the first %d values)`
 - `<br><br>`
 - `A type name is needed.`
@@ -217,6 +218,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `The database server rejected the connection. You should check the host, username and password in your configuration and make sure that they correspond to the information given by the administrator of the database server.`
 - `The diagram is too large for a PNG on this device. Use Export as SVG instead.`
 - `The export of %s has started.`
+- `The import ran longer than ExecTimeLimit allows.`
+- `The import was cancelled.`
 - `The page you requested was not found.`
 - `The preview shows the start of the file, from at most 20 rows per table.`
 - `The record identity is not valid. Reload the page.`
@@ -334,4 +337,4 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 312 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 2773 tests.
+Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 312 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 2820 tests.

@@ -307,6 +307,56 @@ On such a server the MySQL page routes of this document (everything else below `
 
 **Errors.** An error of the engine is `ENGINE_ERROR` with `engine`, `kind` (the `ErrorKind` of `packages/engine-api`), `message`, and when the server gave them `detail`, `hint`, `sqlstate`, `position` and `docUrl`. The status follows the kind: `auth` 401, `permission` 403, `not-found` 404, `conflict` 409, `connection` 502, `timeout` 504, anything else 400. `UNSUPPORTED` (404) is a request for something the server's engine, or this connection, does not have; `capability` names the missing capability key or port.
 
+### Administration
+
+`apps/server/src/routes/engine-admin.ts`, contracts `packages/contracts/src/engine-admin.ts`. A route exists for a connection when the engine has the port and the connection the capability (the port's key, or the one named); otherwise `404 UNSUPPORTED`. `[db]` is an optional `databases/:db/` prefix that chooses the database the statements run in. Whatever changes something has a preview that returns `{statements: NativeQuery[]}` and runs nothing; the route that applies answers the statements it ran. A password is masked in both, in the query log and in errors. Changes of an engine's own shape (`change`, `target`, option values) are checked by the engine: a `400 VALIDATION` names the member.
+
+| Method | Path | Capability | Purpose |
+|---|---|---|---|
+| GET | `/accounts` | `accounts` | `{accounts: AccountSummary[], changeKinds, current}`: roles or users with their attributes under `native` |
+| GET | `/accounts/one?name=` | `accounts` | `{account}` or `404` |
+| POST | `/accounts/changes/preview`, `/accounts/changes` | `accounts` | `{change: {kind, …}}` → `{statements}`. PostgreSQL kinds: `create-role`, `alter-role`, `drop-roles`, `membership`, `setting`, `privilege`, `default-privilege`, `reassign-owned`, `drop-owned` |
+| POST | `/accounts/own-password` | `accounts.changeOwnPassword` | `{password}` → `{ok}`; the server receives a SCRAM verifier, never the password |
+| GET | `[db]/accounts/grants?account=` | `accounts` | `ResultTable`: what an account (default: the session's) was granted in the database |
+| GET | `[db]/accounts/default-privileges` | `accounts` | `{entries, objects}` |
+| POST | `[db]/privileges` | `accounts` | `{target: {kind, …}}` → `PrivilegeReport {owner, explicit, entries, available}` of one object |
+| GET | `/activity` | `activity` | `{columns, rows, idColumn, can: {cancel, terminate, locks}}` |
+| GET | `/activity/locks` | `activity` | `ResultTable` |
+| POST | `/activity/cancel`, `/activity/terminate` | `activity.cancel`, `activity.terminate` | `{id}` → `{ok}` |
+| GET | `[db]/settings` | `settings` | `{settings: SettingRow[], scopes, canReload}` |
+| GET | `/settings/stored` | `settings` | `{stored: [{database, account, name, value}]}`: per-database and per-role settings |
+| POST | `[db]/settings/preview`, `[db]/settings/apply` | `settings.write` (scope `system`) | `{name, value \| null, scope?}` → `{statements}`; `value: null` resets. Scopes: `{level: 'system'}` (ALTER SYSTEM), `{level: 'stored', database, account}` (ALTER DATABASE / ROLE … SET). A session-level change is not offered: a pooled connection would keep nothing |
+| POST | `/settings/reload` | `settings.write` | `{ok}` |
+| GET | `/status` | `status` | `StatusSnapshot` |
+| GET | `/status/databases` | `status` | `ResultTable`: counters per database |
+| GET | `[db]/status/statements?orderBy=&limit=` | `status.statements` | `{orders, table \| null}`; `null` when the server does not collect statement statistics in that database |
+| GET | `/databases/:db/maintenance`, `/databases/:db/schemas/:schema/maintenance` | `maintenance` | `ResultTable`: per relation dead rows, last vacuum and analyze, age |
+| POST | `/databases/:db/maintenance/operations` | `maintenance` | `{ref}` → `{operations: [{id, label, options?: PropertySpec[]}]}` for that object |
+| POST | `/databases/:db/maintenance/preview` | `maintenance` | `{ref, operation, options?}` → `{statements}` |
+| POST | `/databases/:db/maintenance/run` | `maintenance` | same → `{statement, ok, notices, table, message, ms, error}`; a refusal of the server is a `200` with `ok: false` |
+| GET | `[db]/explain/options` | `query.explain` | `{options: PropertySpec[]}` for this server version |
+| POST | `/explain`, `/:ns/explain` | `query.explain` | `{query, analyze?, options?, preview?}` → `{statement, result}`; `result` is `ExplainResult` (`tree`, `table` or `json`). With `analyze` a statement that changes data is rolled back |
+| GET | `[db]/replication` | `replication` | `ReplicationReport {state, sections: [{id, label, table}]}` |
+| GET | `[db]/objects/kinds` | `ddl` | `{kinds: ObjectKindSpec[]}`: per kind its properties, create and drop options. PostgreSQL: database, schema, extension, sequence |
+| POST | `[db]/objects/list` | same | `{parent, kind}` → `{objects}` |
+| POST | `[db]/objects/properties`, `/definition`, `/dependencies` | same | `{ref}` → `ObjectProperties`, `{statements}`, `{dependsOn, dependents}` |
+| POST | `[db]/objects/changes/preview` | `ddl.preview` | `{ref, before, after, options?}` → `{statements}`; `before: null` creates, `after: null` drops |
+| POST | `[db]/objects/changes` | `structure.create` (a create), `structure.alter` | same → `{statements}` as run. A drop that other objects depend on is `409` unless the drop option says cascade |
+
+### Export and import
+
+`apps/server/src/routes/engine-transfer.ts`, contracts `packages/contracts/src/engine-transfer.ts`. Nothing is held in memory: an export is a stream from the server's cursor to the response, an import reads the request body as it arrives.
+
+| Method | Path | Capability | Purpose |
+|---|---|---|---|
+| GET | `/databases/:db/transfer/options` | any of the four | `{dump, import, bulk, compressions, filenameTemplates, maxUploadSize}`: the `PropertySpec[]` of the dump and of a script import, the bulk formats with theirs; `compressions` follows `GZipDump` and `ZipDump` |
+| POST | `/databases/:db/export` | `export.nativeDump` (`kind: 'dump'`), `export.bulk` (`kind: 'bulk'`) | `{kind: 'dump', objects?, options?, compression?, filename?}` or `{kind: 'bulk', source: {container, fields?} \| {query}, format, options?, compression?, filename?}` → `{id, filename, mimeType}`. `objects` are schemas or relations of the database; empty is the whole database. `filename` is a template (`@SERVER@`, `@DATABASE@`, `@TABLE@`, strftime), default `Export.file_template_database` / `file_template_table` |
+| GET | `/transfer/download/:id` | | The file as an attachment, once, within ten minutes, for the login that asked. An error before the first byte is the usual JSON error; `ExecTimeLimit` or closing the request cancels the statement on the server |
+| POST | `/databases/:db/import?onError=&options=` | `import.nativeDump` | Body: the script (plain or gzip, any content type but a form), up to `MaxUploadSize`, decompressed up to `Import.MaxDecompressedSize`. Answer: `application/x-ndjson`, one `EngineImportEvent` per line (`progress`, `issue` with the line of the statement, `notice`, and last `done {ok, statements, records, errors}` or `failed {error}`). COPY blocks are streamed to the server. `options` (JSON): `singleTransaction`, `ignoreConnect`, `ignoreOtherCommands` |
+| POST | `/:c/import?format=&fields=&options=` | `import.bulk` | Body: the file (`csv` or `text`, plain or gzip) → `{records}`; one COPY, all or nothing |
+
+A zip holds one entry and is written without ZIP64: an export of more than 4 GiB as zip is refused when it gets there (gzip has no limit).
+
 ## Response envelope for `POST /query` (abridged)
 
 ```ts
