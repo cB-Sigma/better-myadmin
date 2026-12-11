@@ -193,8 +193,17 @@ export const serverNode = group({
   // BetterMyAdmin: mysql2 pool connectionLimit per (session, server)
   max_connections: int(4, { min: 1, bma: true }),
   // BetterMyAdmin: the database engine behind this server (docs/architecture/18-multi-engine.md). MySQL and
-  // MariaDB are one engine; other values are added with the engines that implement them.
-  engine: oneOf(['mysql'], 'mysql', { bma: true }),
+  // MariaDB are one engine; PostgreSQL is experimental.
+  engine: oneOf(['mysql', 'postgresql'], 'mysql', { bma: true }),
+  // BetterMyAdmin, PostgreSQL servers only (the engine's connectionSettings): the database of server-wide
+  // pages and of the login probe
+  maintenance_db: str('postgres', { bma: true }),
+  // libpq's sslmode; '' derives it from `ssl` and `ssl_verify`
+  ssl_mode: oneOf(['', 'disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], '', {
+    bma: true,
+  }),
+  application_name: str('BetterMyAdmin', { bma: true }),
+  show_system_schemas: bool(false, { bma: true }),
 })
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,340 @@
+import {
+  type BrowsePage,
+  type ChangeSet,
+  type ColumnMeta,
+  type CompletionSchema,
+  type ContainerDescription,
+  type Count,
+  type Cell as EngineCell,
+  type EngineError,
+  type Filter,
+  type InsertForm,
+  type RecordData,
+  type TreeNode,
+  type TypeGroup,
+  type TypeInfo,
+  changeSetIssues,
+  filterIssues,
+  isCell,
+} from '@bettermyadmin/engine-api'
+import { z } from 'zod'
+
+/**
+ * The engine-neutral API (docs/architecture/18-multi-engine.md#contracts-paths-and-pages): what the
+ * pages of a server that is not served by the phpMyAdmin-ported MySQL services call. Requests are
+ * validated here; the data model of the answers is the one of packages/engine-api (TreeNode,
+ * ContainerDescription, BrowsePage, …), which the web app imports from there.
+ *
+ * No query-language predicate crosses this API: a record is addressed by the identity token the
+ * server issued (`RecordToken`), an edit is a change set, a filter is a tree.
+ *
+ * Paths (all below /api/servers/:s; a database and schema are path segments, a record container is
+ * `<kind>s/<name>`, e.g. `tables/orders`, `views/v`, `matviews/m`, `foreign-tables/f`):
+ *
+ *   GET  tree                                             EngineTreeQuery      → EngineTreeResponse
+ *   GET  search                                           EngineSearchQuery    → EngineTreeResponse
+ *   GET  databases/:db[/schemas/:schema]/completion                            → CompletionSchema
+ *   GET  databases/:db[/schemas/:schema]/types                                 → EngineTypesResponse
+ *   GET  databases/:db[/schemas/:schema]/types/describe   ?type=               → TypeInfo
+ *   GET  databases/:db[/schemas/:schema]/definition       EngineDefinitionQuery → EngineDefinitionResponse
+ *   POST [databases/:db[/schemas/:schema]/]execute        EngineExecuteRequest → EngineExecuteResponse
+ *   POST execute/cancel                                   EngineCancelRequest  → EngineCancelResponse
+ *   POST execute/close                                    EngineCloseRequest   → { ok: true }
+ *   GET  databases/:db/schemas/:schema/<kind>s/:name                           → ContainerDescription
+ *   POST …/<kind>s/:name/browse                           EngineBrowseRequest  → EngineBrowseResponse
+ *   POST …/<kind>s/:name/count                            EngineCountRequest   → Count
+ *   POST …/<kind>s/:name/record                           EngineRecordRequest  → EngineRecordResponse
+ *   GET  …/<kind>s/:name/insert-form                                           → InsertForm
+ *   POST …/<kind>s/:name/changes/preview                  EngineChangesRequest → EngineChangesPreview
+ *   POST …/<kind>s/:name/changes                          EngineChangesRequest → EngineChangesResponse
+ *   GET  …/<kind>s/:name/definition                       EngineDefinitionQuery → EngineDefinitionResponse
+ */
+
+// ── addressing ─────────────────────────────────────────────────────────────────────────────────
+
+export const RefSegment = z.object({ kind: z.string().min(1), name: z.string().min(1) })
+export type RefSegment = z.infer<typeof RefSegment>
+
+/** The path of an ObjectRef: from the outermost namespace inwards. The server is the request's. */
+export const RefPath = z.array(RefSegment).max(8)
+export type RefPath = z.infer<typeof RefPath>
+
+/** A JSON value in a query-string parameter. */
+const jsonParam = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess((v) => {
+    if (typeof v !== 'string') return v
+    try {
+      return JSON.parse(v)
+    } catch {
+      // not JSON: left as the text it is, which no schema of a reference accepts
+      return v
+    }
+  }, schema)
+const intParam = (min: number, max: number, fallback: number) =>
+  z.preprocess(
+    (v) => (v === undefined || v === '' ? fallback : Number(v)),
+    z.number().int().min(min).max(max),
+  )
+const listParam = z.preprocess(
+  (v) => (typeof v === 'string' && v !== '' ? v.split(',') : undefined),
+  z.array(z.string().min(1)).max(32).optional(),
+)
+
+/**
+ * A record identity as the client holds it: the engine's identity and the server's signature over
+ * it, valid for the login and the container it was issued for. Opaque; sent back unchanged.
+ */
+export const RecordToken = z.string().min(1).max(16_384)
+export type RecordToken = z.infer<typeof RecordToken>
+
+// ── tree, search ───────────────────────────────────────────────────────────────────────────────
+
+/** GET tree: the children of a node; without `parent`, of the server. */
+export const EngineTreeQuery = z.object({
+  parent: jsonParam(RefPath.optional()),
+  kinds: listParam,
+  search: z.string().max(256).optional(),
+  pos: intParam(0, 1_000_000_000, 0),
+  limit: intParam(1, 1000, 250),
+})
+export type EngineTreeQuery = z.infer<typeof EngineTreeQuery>
+
+/** GET search: names matching `text` below `scope`. */
+export const EngineSearchQuery = z.object({
+  scope: jsonParam(RefPath.optional()),
+  text: z.string().max(256),
+  kinds: listParam,
+  limit: intParam(1, 500, 50),
+})
+export type EngineSearchQuery = z.infer<typeof EngineSearchQuery>
+
+export interface EngineTreeResponse {
+  nodes: TreeNode[]
+}
+
+export interface EngineTypesResponse {
+  groups: TypeGroup[]
+}
+
+// ── records ────────────────────────────────────────────────────────────────────────────────────
+
+const issuesOf = (ctx: z.RefinementCtx, issues: { path: string; message: string }[]) => {
+  for (const i of issues) ctx.addIssue({ code: 'custom', message: `${i.path}: ${i.message}` })
+}
+
+/** A filter tree. A `raw` node needs the capability `filter.raw`, which the server checks. */
+export const EngineFilter = z
+  .custom<Filter>((v) => v !== null && typeof v === 'object')
+  .superRefine((v, ctx) => issuesOf(ctx, filterIssues(v, { allowRaw: true })))
+
+const FieldPath = z.array(z.string().min(1)).min(1).max(16)
+
+/** POST …/browse */
+export const EngineBrowseRequest = z.object({
+  filter: EngineFilter.nullable().default(null),
+  sort: z
+    .array(z.object({ field: FieldPath, dir: z.enum(['asc', 'desc']) }))
+    .max(64)
+    .default([]),
+  page: z
+    .union([
+      z.object({ offset: z.number().int().min(0), limit: z.number().int().min(1).max(10_000) }),
+      z.object({ after: z.string().nullable(), limit: z.number().int().min(1).max(10_000) }),
+    ])
+    .default({ offset: 0, limit: 25 }),
+  projection: z.array(FieldPath).max(2000).optional(),
+  /** Cut long text and binary values at this many characters; the whole value comes from `record`. */
+  truncate: z.number().int().min(1).max(1_000_000).optional(),
+  /** Also count the records the filter accepts: 'auto' is the engine's choice of how. */
+  count: z.enum(['none', 'auto', 'exact', 'estimate']).default('auto'),
+})
+export type EngineBrowseRequest = z.input<typeof EngineBrowseRequest>
+
+/** A record of a page: `id` is a RecordToken, null when the record cannot be addressed. */
+export type EngineRecord = Omit<RecordData, 'id'> & { id: RecordToken | null }
+export interface EngineBrowseResponse extends Omit<BrowsePage, 'records' | 'count'> {
+  records: EngineRecord[]
+  count: Count | null
+}
+
+/** POST …/count */
+export const EngineCountRequest = z.object({
+  filter: EngineFilter.nullable().default(null),
+  mode: z.enum(['auto', 'exact', 'estimate']).default('auto'),
+})
+export type EngineCountRequest = z.input<typeof EngineCountRequest>
+
+/** POST …/record: one record, whole. */
+export const EngineRecordRequest = z.object({ id: RecordToken })
+export type EngineRecordRequest = z.infer<typeof EngineRecordRequest>
+export interface EngineRecordResponse {
+  /** null: the record is gone, or has changed since the identity was issued. */
+  record: EngineRecord | null
+}
+
+/**
+ * POST …/changes and …/changes/preview: the changes of a change set, for the container of the path.
+ * Each `id` is a RecordToken of that container.
+ */
+export const EngineChangesRequest = z.object({
+  changes: z
+    .custom<ChangeSet['changes']>((v) => Array.isArray(v))
+    .superRefine((v, ctx) =>
+      // the container is the path's: only the changes are the client's
+      issuesOf(
+        ctx,
+        changeSetIssues({ container: { server: 1, path: [{ kind: 'x', name: 'x' }] }, changes: v }),
+      ),
+    ),
+  /** Answer each inserted or updated record as stored (capability `edit.returning`). */
+  returning: z.boolean().default(false),
+})
+export type EngineChangesRequest = z.input<typeof EngineChangesRequest>
+
+export const EngineNativeQuery = z.object({
+  language: z.string().min(1).max(64),
+  text: z.string().max(64 * 1024 * 1024),
+  params: z.array(z.string().nullable()).max(65_535).optional(),
+})
+export type EngineNativeQuery = z.infer<typeof EngineNativeQuery>
+
+export interface EngineChangesPreview {
+  statements: EngineNativeQuery[]
+}
+export interface EngineChangesResponse {
+  /** 'all': one transaction, nothing is kept when a change fails. 'each': one by one. */
+  atomicity: 'all' | 'each'
+  /** True when every change was applied. */
+  ok: boolean
+  results: { affected: number; id: RecordToken | null; record?: EngineRecord; error?: EngineError }[]
+  executed: EngineNativeQuery[]
+}
+
+// ── definitions ────────────────────────────────────────────────────────────────────────────────
+
+const flag = z.preprocess(
+  (v) => (v === undefined ? undefined : v === '1' || v === 'true'),
+  z.boolean().optional(),
+)
+
+/** GET …/definition: the statements that recreate the object (or the schema, or the database). */
+export const EngineDefinitionQuery = z.object({
+  owner: flag,
+  privileges: flag,
+  comments: flag,
+  ifNotExists: flag,
+  drop: flag,
+})
+export type EngineDefinitionQuery = z.infer<typeof EngineDefinitionQuery>
+export interface EngineDefinitionResponse {
+  query: EngineNativeQuery
+  /** What could not be written as it is in the source. */
+  warnings: string[]
+}
+
+// ── the query console ──────────────────────────────────────────────────────────────────────────
+
+/** POST …/execute */
+export const EngineExecuteRequest = z.object({
+  query: EngineNativeQuery.omit({ params: true }),
+  /** Rows shown per result; a statement that can be limited is. */
+  limit: z.number().int().min(1).max(100_000).default(1000),
+  offset: z.number().int().min(0).default(0),
+  /** Replaces the order of a result (one statement only); a column is a column of the result. */
+  orderBy: z
+    .array(z.object({ column: z.string().min(1), dir: z.enum(['asc', 'desc']) }))
+    .max(64)
+    .optional(),
+  /** After a failing statement: stop (the default) or run the rest. */
+  onError: z.enum(['stop', 'continue']).default('stop'),
+  /**
+   * The console tab: with the capability `query.session` its statements run on one session that is
+   * kept between requests (temporary tables, SET and open transactions stay), until `execute/close`,
+   * the logout, or ten idle minutes. Without it each request runs on a pooled session.
+   */
+  tab: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/)
+    .optional(),
+  /** Names this run for `execute/cancel` when there is no `tab`. */
+  runId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/)
+    .optional(),
+})
+export type EngineExecuteRequest = z.input<typeof EngineExecuteRequest>
+
+export interface EngineStatementResult {
+  /** Position in the script. */
+  index: number
+  /** The statement as written; `start` and `end` are its offsets in the script (UTF-16 code units). */
+  text: string
+  start: number
+  end: number
+  /** The first keyword, upper case ('SELECT', 'CREATE'); '' when the engine has no SQL language port. */
+  type: string
+  effect: 'read' | 'data' | 'structure' | 'session' | 'other'
+  /** The object tree may have changed. */
+  reloads: boolean
+  /** The statement was run with the request's limit and offset. */
+  paged: boolean
+  /** null when the statement returned no rows. */
+  columns: ColumnMeta[] | null
+  rows: EngineCell[][]
+  /** More rows exist beyond `rows` (the limit, or the server's own cap). */
+  hasMore: boolean
+  /**
+   * Set when the rows are records of one container whose key is among the columns: `ids[i]` is the
+   * RecordToken of `rows[i]` (null when it cannot be addressed), for `…/changes` of that container.
+   */
+  editable: { container: { server: number; path: RefPath }; ids: (RecordToken | null)[] } | null
+  affected: number | null
+  message: string | null
+  ms: number
+  notices: { level: 'info' | 'warning'; message: string; code?: string }[]
+  /**
+   * `position` is the zero-based offset in `text`; `scriptPosition` the same in the script. Both
+   * null when the server names no place.
+   */
+  error: (EngineError & { scriptPosition: number | null }) | null
+}
+
+export interface EngineExecuteResponse {
+  statements: EngineStatementResult[]
+  /** Statements of the script that were not run because one before them failed. */
+  skipped: number
+  /** After the run; null when the engine does not know (capability `query.transactionStatus`). */
+  transaction: 'idle' | 'open' | 'failed' | null
+  /** The tab whose session ran it; null when the run used a pooled session. */
+  tab: string | null
+}
+
+/** POST execute/cancel: stops what a tab (or a run) is executing. */
+export const EngineCancelRequest = z
+  .object({
+    tab: z.string().max(64).optional(),
+    runId: z.string().max(64).optional(),
+  })
+  .refine((v) => v.tab !== undefined || v.runId !== undefined, { message: 'tab or runId is needed' })
+export type EngineCancelRequest = z.infer<typeof EngineCancelRequest>
+export interface EngineCancelResponse {
+  /** False: nothing of that name is running. */
+  cancelled: boolean
+}
+
+/** POST execute/close: ends a tab's session; an open transaction is rolled back. */
+export const EngineCloseRequest = z.object({ tab: z.string().max(64) })
+export type EngineCloseRequest = z.infer<typeof EngineCloseRequest>
+
+// ── answers that are the engine model itself ───────────────────────────────────────────────────
+
+export type {
+  BrowsePage as EngineBrowsePage,
+  CompletionSchema as EngineCompletionSchema,
+  ContainerDescription as EngineContainerDescription,
+  Count as EngineCount,
+  InsertForm as EngineInsertForm,
+  TreeNode as EngineTreeNode,
+  TypeInfo as EngineTypeInfo,
+}
+export const isEngineCell = isCell

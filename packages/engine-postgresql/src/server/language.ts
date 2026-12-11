@@ -131,7 +131,7 @@ export function createSqlLanguagePort(): SqlLanguagePort {
       return withLimit(text, opts.limit, opts.offset ?? 0, options)
     },
 
-    async editableSource(_statement, columns: readonly ColumnMeta[], s, catalog): Promise<ObjectRef | null> {
+    async editableSource(_statement, columns: readonly ColumnMeta[], s): Promise<ObjectRef | null> {
       let source: ObjectRef | null = null
       let key = ''
       const present = new Set<string>()
@@ -145,11 +145,13 @@ export function createSqlLanguagePort(): SqlLanguagePort {
         present.add(column.source.field)
       }
       if (source === null) return null
-      // a row of the result is a row of the relation only when it can be addressed: a whole key is there
-      const description = await catalog.describe(s, source)
-      const addressable = description.keys.some(
-        (k) => k.fields.length > 0 && k.fields.every((f) => f.length === 1 && present.has(f[0] as string)),
-      )
+      // a row of the result is a row of the relation only when it can be addressed: the key the
+      // record pages address it by (the primary key, or a unique index without nulls) is all there
+      const plan = await planRelation(pg(s), source)
+      const addressable =
+        plan.identity.kind === 'key' &&
+        plan.identity.columns.length > 0 &&
+        plan.identity.columns.every((name) => present.has(name))
       return addressable ? source : null
     },
 

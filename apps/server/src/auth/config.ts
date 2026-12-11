@@ -25,7 +25,7 @@ export async function configLogin(c: Context<AppEnv>, server: number): Promise<S
   const creds: Credentials = { user: s.user, password: s.password }
   const ip = requestClientIp(c, cfg.TrustedProxies)
   try {
-    checkRules(s, creds.user, creds.password, ip, tr)
+    checkRules(s, creds.user, creds.password, ip, tr, engines.extras(server).rootNames)
     await connectLogin(engines, server, creds, tr)
   } catch (e) {
     if (e instanceof LoginFailure) logUser(cfg, creds.user, e.failureType, ip)
@@ -37,6 +37,9 @@ export async function configLogin(c: Context<AppEnv>, server: number): Promise<S
 const TRIED_TO_CONNECT =
   'phpMyAdmin tried to connect to the MySQL server, and the server rejected the connection. You should check the host, username and password in your configuration and make sure that they correspond to the information given by the administrator of the MySQL server.'
 
+const REJECTED_NEUTRAL =
+  'The database server rejected the connection. You should check the host, username and password in your configuration and make sure that they correspond to the information given by the administrator of the database server.'
+
 /**
  * AuthenticationConfig::showFailure: the allow/deny notice, or the connection error (added by
  * DatabaseInterface::connect) then the setup hint (no configuration file) or the "rejected the
@@ -46,6 +49,10 @@ export function configFailure(e: LoginFailure, hasConfigFile: boolean, tr: Gette
   if (e.failureType === 'allow-denied') return { notice: e.message, noConfigFile: false, errors: [] }
   const errors = e.failureType === 'server-denied' ? [e.message] : []
   const noConfigFile = !hasConfigFile
-  if (hasConfigFile && e.errno !== 2002 && e.errno !== 2003) errors.push(tr.gettext(TRIED_TO_CONNECT))
+  if (e.neutral !== undefined) {
+    // the same advice without phpMyAdmin's "MySQL server" wording
+    // i18n-new: the config-auth failure page for a server that is not MySQL
+    if (hasConfigFile && e.neutral === 'rejected') errors.push(tr.gettext(REJECTED_NEUTRAL))
+  } else if (hasConfigFile && e.errno !== 2002 && e.errno !== 2003) errors.push(tr.gettext(TRIED_TO_CONNECT))
   return { notice: null, noConfigFile, errors }
 }

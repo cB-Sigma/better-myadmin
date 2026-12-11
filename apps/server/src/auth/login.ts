@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { type Credentials, versionInt } from '@bettermyadmin/engine-mysql'
 import { type Gettext, sprintf } from '@bettermyadmin/i18n'
 import type { Context } from 'hono'
@@ -21,6 +22,8 @@ export function checkRules(
   password: string,
   remoteIp: string | false,
   tr: Gettext,
+  /** The administrator names `AllowRoot = false` refuses: the engine's (MySQL: root). */
+  rootNames: readonly string[] = ['root'],
 ): void {
   if (server.AllowDeny.order !== '') {
     const forbidden = isForbiddenByRules(server.AllowDeny.order, {
@@ -31,7 +34,7 @@ export function checkRules(
     })
     if (forbidden) throw new LoginFailure('allow-denied', tr.gettext(AuthMessages.allowDenied))
   }
-  if (!server.AllowRoot && user === 'root')
+  if (!server.AllowRoot && rootNames.includes(user))
     throw new LoginFailure('root-denied', tr.gettext(AuthMessages.rootDenied))
   if (!server.AllowNoPassword && password === '')
     throw new LoginFailure('empty-denied', tr.gettext(AuthMessages.emptyDenied))
@@ -45,6 +48,7 @@ export async function connectLogin(
   tr: Gettext,
 ): Promise<void> {
   const server = engines.configured(serverIndex)
+  if (engines.neutral(serverIndex) !== null) return connectNeutralLogin(engines, serverIndex, creds, tr)
   let version: string
   try {
     version = (await engines.of(serverIndex).connector.probe(engines.server(serverIndex), creds)).version
@@ -64,6 +68,62 @@ export async function connectLogin(
       sprintf(tr.gettext('You should upgrade to %s %s or later.'), 'MySQL', MysqlMinVersion.human),
       500,
     )
+}
+
+/**
+ * The login of a server of an engine-neutral engine: the engine's probe checks the credentials and
+ * its own minimum version, and its error is shown in the engine's words. `AllowRoot = false` also
+ * refuses an account the engine calls an administrator whatever its name (a PostgreSQL superuser).
+ */
+async function connectNeutralLogin(
+  engines: ServerEngines,
+  serverIndex: number,
+  creds: Credentials,
+  tr: Gettext,
+): Promise<void> {
+  const server = engines.configured(serverIndex)
+  const connector = engines.connector(serverIndex)
+  const target = engines.server(serverIndex, creds)
+  const login = { user: creds.user, password: creds.password }
+  const denied = (e: unknown): LoginFailure => {
+    const ee = connector.normaliseError(e)
+    const network = connectionErrno(e) !== undefined || ee?.kind === 'connection' || ee?.kind === 'timeout'
+    let message: string
+    if (ee === null) message = network ? ((e as Error).message ?? '') : ''
+    else if (ee.kind === 'auth' && server.hide_connection_errors) message = ''
+    else message = ee.code !== null && ee.code !== '' ? `${ee.code}: ${ee.message}` : ee.message
+    if (message === '') message = tr.gettext(AuthMessages.serverDenied)
+    return new LoginFailure('server-denied', message, undefined, network ? 'unreachable' : 'rejected')
+  }
+  try {
+    await connector.probe(target, login)
+  } catch (e) {
+    throw denied(e)
+  }
+  const { isPrivileged } = engines.extras(serverIndex)
+  if (server.AllowRoot || isPrivileged === undefined) return
+  // a connection of its own, gone with the check: the login has no session yet
+  const key = `login-check:${randomUUID()}`
+  let privileged: boolean
+  try {
+    const session = await connector.open({
+      loginKey: key,
+      server: target,
+      creds: login,
+      scope: { level: 'server' },
+      log: { record: () => {} },
+    })
+    try {
+      privileged = await isPrivileged(session)
+    } finally {
+      session.release()
+    }
+  } catch (e) {
+    throw denied(e)
+  } finally {
+    await connector.dropLogin(key).catch(() => {})
+  }
+  if (privileged) throw new LoginFailure('root-denied', tr.gettext(AuthMessages.rootDenied))
 }
 
 /** The mysqli error number of a network failure (2003 refused/unreachable, 2002 host/socket). */

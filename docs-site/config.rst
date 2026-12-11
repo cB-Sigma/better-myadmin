@@ -290,7 +290,11 @@ These directives are BetterMyAdmin's own; phpMyAdmin has no equivalent, as
 they concern what PHP and the web server do for it. Besides those below,
 BetterMyAdmin adds :config:option:`$cfg['Servers'][$i]['SignonPage']`,
 :config:option:`$cfg['Servers'][$i]['max_connections']`,
-:config:option:`$cfg['Servers'][$i]['engine']`,
+:config:option:`$cfg['Servers'][$i]['engine']` (with
+:config:option:`$cfg['Servers'][$i]['maintenance_db']`,
+:config:option:`$cfg['Servers'][$i]['ssl_mode']`,
+:config:option:`$cfg['Servers'][$i]['application_name']` and
+:config:option:`$cfg['Servers'][$i]['show_system_schemas']` for PostgreSQL servers),
 :config:option:`$cfg['Export']['csv_escape_formulas']`,
 :config:option:`$cfg['Export']['jsmodule_structure_or_data']` and
 :config:option:`$cfg['Import']['MaxDecompressedSize']`, and it honours
@@ -1994,9 +1998,61 @@ Server connection settings
     :type: string
     :default: ``'mysql'``
 
-    BetterMyAdmin only. The database engine of this server. ``'mysql'``, for
-    MySQL and MariaDB servers, is the only value so far, so there is no need
-    to set it. A configuration imported from phpMyAdmin gets the default.
+    BetterMyAdmin only. The database engine of this server: ``'mysql'`` for
+    MySQL and MariaDB servers, ``'postgresql'`` for PostgreSQL. A configuration
+    imported from phpMyAdmin gets the default. In the container image,
+    ``BMA_ENGINE`` (or ``BMA_ENGINES``, one per server of ``BMA_HOSTS``) sets
+    it.
+
+    PostgreSQL support is experimental: a PostgreSQL server can be logged in
+    to and is served through the engine-neutral API, and the pages of the web
+    interface for it are being built. Versions 15 to 19 are supported. The
+    shared directives keep their meaning (``host``, ``port``, which defaults
+    to 5432, ``socket``, the ``ssl`` directives, ``auth_type``, ``user``,
+    ``password``, the sign-on directives, ``verbose``, ``AllowNoPassword``,
+    ``AllowDeny``); :config:option:`$cfg['Servers'][$i]['AllowRoot']` set to
+    false refuses the ``postgres`` role and every superuser. The directives
+    that only MySQL has (configuration storage, ``compress``, ``DisableIS``,
+    ``SessionTimeZone``, tracking) are ignored.
+
+.. config:option:: $cfg['Servers'][$i]['maintenance_db']
+
+    :type: string
+    :default: ``'postgres'``
+
+    BetterMyAdmin only, PostgreSQL servers. The database that server-wide
+    pages and the login connect to; roles, databases and settings are shared
+    by all databases of a server. ``template1`` is tried when it cannot be
+    opened.
+
+.. config:option:: $cfg['Servers'][$i]['ssl_mode']
+
+    :type: string
+    :default: ``''``
+
+    BetterMyAdmin only, PostgreSQL servers. When to use TLS and what to
+    verify, as libpq's ``sslmode``: ``disable``, ``allow``, ``prefer``,
+    ``require``, ``verify-ca`` or ``verify-full``. Empty derives it from
+    :config:option:`$cfg['Servers'][$i]['ssl']` and
+    :config:option:`$cfg['Servers'][$i]['ssl_verify']`: ``prefer`` without
+    ``ssl``, ``verify-full`` with both, ``require`` with ``ssl`` alone.
+
+.. config:option:: $cfg['Servers'][$i]['application_name']
+
+    :type: string
+    :default: ``'BetterMyAdmin'``
+
+    BetterMyAdmin only, PostgreSQL servers. The name of this application's
+    connections in ``pg_stat_activity`` and in the server log.
+
+.. config:option:: $cfg['Servers'][$i]['show_system_schemas']
+
+    :type: boolean
+    :default: false
+
+    BetterMyAdmin only, PostgreSQL servers. Lists ``pg_catalog``,
+    ``information_schema`` and the ``pg_toast`` and ``pg_temp`` schemas in the
+    navigation tree.
 
 Generic settings
 ----------------

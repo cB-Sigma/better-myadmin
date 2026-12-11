@@ -272,6 +272,41 @@ The setup script; no login, every endpoint answers 404 "Configuration already ex
 |---|---|---|---|
 | POST | `/api/gis/preview` | `{wkt | gisData}` → SVG + WKT (editor preview) | `/gis-data-editor` |
 
+## Engine-neutral API (experimental)
+
+Served for a server whose `Servers[i].engine` is not a MySQL-family engine (today: `postgresql`), from `apps/server/src/routes/engine.ts`; the request and response types are `packages/contracts/src/engine.ts`, and the data model of the answers (`TreeNode`, `ContainerDescription`, `BrowsePage`, `TypeInfo`, `InsertForm`, `Count`, `EngineError`) is the one of `packages/engine-api`. The design is [18 — Multi-engine](./18-multi-engine.md#contracts-paths-and-pages). phpMyAdmin has no counterpart of any of these routes.
+
+On such a server the MySQL page routes of this document (everything else below `/api/servers/:s/`, and the agent API) answer `404 UNSUPPORTED`; on a MySQL server the routes of this section do not exist and their paths fall through to the MySQL routers. `GET /api/auth/state` lists the server with `engine: {id, label}`, and `GET /api/servers/:s` answers the same `ServerScope` with `engine`, `flavor`, `caps`, `namespaceLevels` and a `neutral` block: `{label, containers, languages, ports, definitions, user}`.
+
+`:ns` stands for `databases/:db` or `databases/:db/schemas/:schema`; `:c` for a record container, `:ns/<kind>s/:name` with the schema level present (`tables/orders`, `views/v`, `matviews/m`, `foreign-tables/f`). A reference in a query string is the JSON of an `ObjectRef` path: `[{"kind":"database","name":"shop"},{"kind":"schema","name":"public"}]`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/servers/:s/tree?parent=&kinds=&search=&pos=&limit=` | `{nodes: TreeNode[]}`: the children of `parent` (without it, of the server), `kinds` a comma list, `limit` ≤ 1000 (default 250); each node carries `page {pos, total}` |
+| GET | `/api/servers/:s/search?scope=&text=&kinds=&limit=` | `{nodes}`: objects whose name contains `text` below `scope` |
+| GET | `/api/servers/:s/:ns/completion` | `CompletionSchema` for the editor: containers with their fields, routines, keywords |
+| GET | `/api/servers/:s/:ns/types` | `{groups: TypeGroup[]}`: the type catalogue |
+| GET | `/api/servers/:s/:ns/types/describe?type=` | `TypeInfo`: representation, editor, filter operators (`{op, label, operands}`), insert functions, enum values |
+| GET | `/api/servers/:s/:c` | `ContainerDescription`: fields, keys, indexes, relations, checks, row estimate, `features` |
+| POST | `/api/servers/:s/:c/browse` | `{filter?, sort?, page? ({offset, limit} or {after, limit}), projection?, truncate?, count? (none, auto, exact, estimate)}` → `{columns, records: [{id, values, truncated?}], next, count}`; `id` is a record token or null |
+| POST | `/api/servers/:s/:c/count` | `{filter?, mode? (auto, exact, estimate)}` → `Count {value, quality}` |
+| POST | `/api/servers/:s/:c/record` | `{id}` → `{record}` whole (no truncation); `null` when the record is gone or, for a record addressed by place and content, has changed |
+| GET | `/api/servers/:s/:c/insert-form` | `InsertForm`: per field its default, identity, whether it takes input and what the form starts with |
+| POST | `/api/servers/:s/:c/changes/preview` | `{changes}` → `{statements: NativeQuery[]}`; nothing is run |
+| POST | `/api/servers/:s/:c/changes` | `{changes, returning?}` → `{atomicity, ok, results: [{affected, id, record?, error?}], executed}`. A refusal of the server is a `200` with `ok: false` and the `EngineError` in the result; with `atomicity: 'all'` nothing is kept |
+| GET | `/api/servers/:s/:c/definition`, `/:ns/definition`, `/definition?ref=` | `?owner=&privileges=&comments=&ifNotExists=&drop=` → `{query: NativeQuery, warnings}`: the statements that recreate a relation, a schema, a database, or any object named by `ref` (a sequence) |
+| POST | `/api/servers/:s/execute`, `/:ns/execute` | `{query: {language, text}, limit? (1000), offset?, orderBy?, onError? (stop, continue), tab?, runId?}` → `{statements: EngineStatementResult[], skipped, transaction, tab}`. The schema of the path is first in the search path |
+| POST | `/api/servers/:s/execute/cancel` | `{tab?, runId?}` → `{cancelled}` |
+| POST | `/api/servers/:s/execute/close` | `{tab}` → `{ok: true}`: ends the tab's session, an open transaction is rolled back |
+
+**Filters.** A tree of `{and}`, `{or}`, `{not}`, `{field, op, value? | values?}` and `{raw: NativeQuery}` (capability `filter.raw`). `op` is one the field's type declares (`types/describe`); an operator with two operands or a list takes `values`.
+
+**Record tokens.** The `id` of a record is `<signature>.<engine identity>`: the engine's `RecordId` signed (HMAC-SHA-256 with the session's secret and `blowfish_secret`, over the login's user, the container and the identity). It is valid for the login and the container it was issued for and is sent back unchanged in `record` and `changes`; any other token is a `400 VALIDATION` before the engine sees it. No predicate in a query language crosses the API.
+
+**The console.** A script is split by the engine and run statement by statement; each result has the statement's `text`, `start` and `end` in the script, `type`, `effect`, `reloads`, `columns`, `rows`, `hasMore`, `affected`, `message`, `notices` and `error`. An error's `position` is the zero-based offset in the statement and `scriptPosition` the same in the script. A statement that can be limited is run with `limit` and `offset` (`paged: true`). `editable` is set when the rows are records of one container and its key is among the columns: its `ids` are record tokens for that container's `changes`. With `tab` (capability `query.session`) the statements run on one session that is kept between requests (temporary tables, settings and an open transaction stay; `transaction` reports `idle`, `open` or `failed`) until `execute/close`, the logout or ten idle minutes; a tab runs one request at a time (`409`). `execute/cancel` stops what a tab, or a run named by `runId`, is executing.
+
+**Errors.** An error of the engine is `ENGINE_ERROR` with `engine`, `kind` (the `ErrorKind` of `packages/engine-api`), `message`, and when the server gave them `detail`, `hint`, `sqlstate`, `position` and `docUrl`. The status follows the kind: `auth` 401, `permission` 403, `not-found` 404, `conflict` 409, `connection` 502, `timeout` 504, anything else 400. `UNSUPPORTED` (404) is a request for something the server's engine, or this connection, does not have; `capability` names the missing capability key or port.
+
 ## Response envelope for `POST /query` (abridged)
 
 ```ts

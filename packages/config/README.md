@@ -87,7 +87,11 @@ Values are coerced according to the directive's type:
 | `MaxUploadSize` | 512 MiB | upload limit (phpMyAdmin uses PHP's `upload_max_filesize`) |
 | `ConnectionPool.{idleTimeout,maxTotal,waitTimeout}` | `10, 50, 30` | MySQL connections kept between requests: idle seconds, cap for the whole process, seconds a request waits at the cap (X24) |
 | `Servers[i].max_connections` | `4` | mysql2 pool size |
-| `Servers[i].engine` | `'mysql'` | the database engine of the server; `'mysql'` (MySQL and MariaDB) is the only value so far ([multi-engine design](../../docs/architecture/18-multi-engine.md)) |
+| `Servers[i].engine` | `'mysql'` | the database engine of the server: `'mysql'` (MySQL and MariaDB) or `'postgresql'` (experimental) ([multi-engine design](../../docs/architecture/18-multi-engine.md)) |
+| `Servers[i].maintenance_db` | `'postgres'` | PostgreSQL: the database that server-wide pages and the login connect to |
+| `Servers[i].ssl_mode` | `''` | PostgreSQL: `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full` (libpq's sslmode); empty derives it from `ssl` and `ssl_verify` |
+| `Servers[i].application_name` | `'BetterMyAdmin'` | PostgreSQL: the name of the connections in `pg_stat_activity` |
+| `Servers[i].show_system_schemas` | `false` | PostgreSQL: list `pg_catalog`, `information_schema` and the `pg_toast` / `pg_temp` schemas |
 | `Export.csv_escape_formulas` | `false` | CSV formula escaping (X3) |
 | `Import.MaxDecompressedSize` | `0` (= 10 × `MaxUploadSize`) | decompression cap |
 

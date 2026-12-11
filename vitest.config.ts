@@ -64,7 +64,12 @@ export default defineConfig({
           // PostgreSQL (tests/pg/support/target.ts: BMA_PG_VERSION picks the major). Not part of the
           // MySQL tiers: it needs a postgres<major> container of docker/dev.compose.yml
           name: 'pg',
-          include: ['tests/pg/**/*.pg.test.ts', 'packages/*/oracle/**/*.pg.test.ts'],
+          include: [
+            'tests/pg/**/*.pg.test.ts',
+            'packages/*/oracle/**/*.pg.test.ts',
+            // the engine-neutral API of the server against PostgreSQL
+            'apps/*/test/pg/**/*.pg.test.ts',
+          ],
           testTimeout: 120000,
           // the first file to ask builds a fixture's template database (a psql load)
           hookTimeout: 180000,

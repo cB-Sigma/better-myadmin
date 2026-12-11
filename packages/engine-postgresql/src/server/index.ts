@@ -47,6 +47,14 @@ export {
   insertForm,
   planRelation,
 } from './data.ts'
+export {
+  type Definition,
+  type DefinitionOptions,
+  currentRole,
+  definition,
+  identifyRows,
+  isSuperuser,
+} from './extras.ts'
 export { createSqlLanguagePort } from './language.ts'
 export { PgEngineError, kindOfSqlState, normalisePgError } from './errors.ts'
 export {

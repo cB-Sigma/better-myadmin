@@ -1,0 +1,279 @@
+import type {
+  EngineExecuteRequest,
+  EngineExecuteResponse,
+  EngineStatementResult,
+} from '@bettermyadmin/contracts'
+import type { Cell, ColumnMeta, EngineError } from '@bettermyadmin/engine-api'
+import type { Scope, Session, StatementInfo } from '@bettermyadmin/engine-api/server'
+import type { Context } from 'hono'
+import type { z } from 'zod'
+import { BmaError, ValidationError } from '../http/errors.ts'
+import type { ServerEnv } from '../routes/server.ts'
+import { ConsoleBusyError } from './console-sessions.ts'
+import {
+  type EngineCtx,
+  engineCtxOf,
+  neutralEngine,
+  openRequest,
+  recordToken,
+  rethrow,
+  scopeKey,
+  unsupported,
+} from './http.ts'
+
+/**
+ * The query console of the engine-neutral API: a script is split by the engine's language port and
+ * run statement by statement, so each has its own result or error, and a statement that must run
+ * outside a transaction block (VACUUM, CREATE DATABASE) can be part of a script.
+ */
+
+// biome-ignore lint/suspicious/noExplicitAny: any route path/input
+type Ctx = Context<ServerEnv, any, any>
+type Request = z.output<typeof EngineExecuteRequest>
+
+const UNKNOWN: Pick<StatementInfo, 'type' | 'effect' | 'reloads' | 'pageable'> = {
+  type: '',
+  effect: 'other',
+  reloads: true,
+  pageable: false,
+}
+
+async function runStatement(
+  ctx: EngineCtx,
+  c: Ctx,
+  req: Request,
+  part: { text: string; start: number; end: number },
+  index: number,
+): Promise<EngineStatementResult> {
+  const { session, engine } = ctx
+  const lang = engine.feature('sqlLanguage')
+  const info = lang === null ? UNKNOWN : lang.classify(part.text, session)
+  let text = part.text
+  let paged = false
+  if (lang !== null && info.pageable) {
+    // one row more than is shown says whether there are more
+    const rewritten = lang.rewrite(
+      part.text,
+      { limit: req.limit + 1, offset: req.offset, ...(req.orderBy ? { orderBy: req.orderBy } : {}) },
+      session,
+    )
+    if (rewritten !== null) {
+      text = rewritten
+      paged = true
+    }
+  }
+  if (req.orderBy !== undefined && !paged) {
+    // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
+    throw new ValidationError(c.get('tr').gettext('This statement cannot be sorted.'))
+  }
+  const execute = async (sent: string) => {
+    let columns: ColumnMeta[] | null = null
+    let rows: Cell[][] = []
+    let affected: number | null = null
+    let message: string | null = null
+    let ms = 0
+    let error: EngineError | null = null
+    const notices: EngineStatementResult['notices'] = []
+    const started = performance.now()
+    for await (const item of session.execute(
+      { language: req.query.language, text: sent },
+      { maxRows: req.limit + 1, signal: c.req.raw.signal, label: 'console' },
+    )) {
+      if (item.kind === 'columns') {
+        // a statement with several results (a rule that adds commands): the last one is shown
+        columns = item.columns
+        rows = []
+      } else if (item.kind === 'rows') {
+        for (const row of item.rows) if (rows.length <= req.limit) rows.push(row)
+      } else if (item.kind === 'done') {
+        affected = item.affected
+        message = item.message
+        ms = item.ms
+      } else if (item.kind === 'notice') {
+        notices.push({ level: item.level, message: item.message, ...(item.code ? { code: item.code } : {}) })
+      } else if (item.kind === 'error') {
+        error = item.error
+      }
+    }
+    if (error !== null) ms = performance.now() - started
+    return { columns, rows, affected, message, ms, error: error as EngineError | null, notices }
+  }
+  let ran = await execute(text)
+  if (paged && ran.error?.kind === 'syntax' && session.transaction !== 'failed') {
+    // The statement was sent inside the limiting query, and what the parser refused may be that
+    // query's own words (`select 1 +` fails "at or near LIMIT"). Nothing ran: the statement is
+    // sent as it was written, so that the message and the place are the ones of its own text.
+    text = part.text
+    paged = false
+    ran = await execute(text)
+  }
+  const { columns, affected, message, ms, error, notices } = ran
+  let rows = ran.rows
+  const hasMore = rows.length > req.limit
+  if (hasMore) rows = rows.slice(0, req.limit)
+
+  let editable: EngineStatementResult['editable'] = null
+  if (
+    error === null &&
+    columns !== null &&
+    lang !== null &&
+    session.transaction !== 'failed' &&
+    ctx.extras.identifyRows !== undefined &&
+    ctx.caps.has('edit.rows')
+  ) {
+    try {
+      const source = await lang.editableSource(part.text, columns, session, engine.catalog)
+      if (source !== null) {
+        const ids = await ctx.extras.identifyRows(session, source, columns, rows)
+        if (rows.length === 0 || ids.some((id) => id !== null)) {
+          editable = {
+            container: { server: source.server, path: source.path.map((p) => ({ ...p })) },
+            ids: ids.map((id) => recordToken(c, source, id)),
+          }
+        }
+      }
+    } catch {
+      // the result is shown; it is only not editable
+    }
+  }
+
+  let shown: EngineStatementResult['error'] = null
+  if (error !== null) {
+    let position = error.position
+    if (position !== null && paged) {
+      // the statement ran inside the limiting query: the server's offset is in that text
+      const at = text.indexOf(part.text)
+      position = at >= 0 && position >= at && position <= at + part.text.length ? position - at : null
+    }
+    shown = {
+      ...error,
+      statement: part.text,
+      position,
+      scriptPosition: position === null ? null : part.start + position,
+    }
+  }
+  return {
+    index,
+    text: part.text,
+    start: part.start,
+    end: part.end,
+    type: info.type,
+    effect: info.effect,
+    reloads: info.reloads,
+    paged,
+    columns,
+    rows,
+    hasMore,
+    editable,
+    affected,
+    message,
+    ms: Math.round(ms * 1000) / 1000,
+    notices,
+    error: shown,
+  }
+}
+
+/** POST …/execute */
+export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise<EngineExecuteResponse> {
+  const { engine } = neutralEngine(c)
+  if (!engine.descriptor.languages.some((l) => l.id === req.query.language)) {
+    throw new ValidationError(`The server's engine has no query language "${req.query.language}"`)
+  }
+  const { engines } = c.get('deps')
+  const request = openRequest(c, scope)
+  const sticky = req.tab !== undefined && engine.descriptor.staticCapabilities.includes('query.session')
+  let session: Session
+  let finish: (broken: boolean) => void
+  try {
+    if (sticky) {
+      const taken = await engines.consoles.take(request.loginKey, req.tab as string, scopeKey(scope), () =>
+        engine.connector.openDedicated(request),
+      )
+      session = taken.session
+      finish = (broken) => (broken ? taken.discard() : taken.done())
+    } else {
+      const pooled = await engine.connector.open(request)
+      session = pooled
+      // a pooled session goes back clean: the engine ends what the script left open
+      finish = (broken) => (broken ? pooled.destroy() : pooled.release())
+    }
+  } catch (e) {
+    if (e instanceof ConsoleBusyError) {
+      throw new BmaError(
+        'CONFLICT',
+        // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
+        c
+          .get('tr')
+          .gettext('This console is still running a query.'),
+        409,
+      )
+    }
+    throw rethrow(engine.connector, e)
+  }
+  const name = req.tab ?? req.runId
+  const stopped =
+    name !== undefined ? engines.consoles.running(request.loginKey, name, session.target) : () => {}
+  let broken = false
+  try {
+    const ctx = await engineCtxOf(c, session, request)
+    const lang = engine.feature('sqlLanguage')
+    const text = req.query.text
+    const parts =
+      lang !== null
+        ? lang.split(text, session)
+        : text.trim() === ''
+          ? []
+          : [{ text, start: 0, end: text.length }]
+    if (req.orderBy !== undefined && parts.length !== 1) {
+      // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
+      throw new ValidationError(c.get('tr').gettext('Only a single statement can be sorted.'))
+    }
+    const statements: EngineStatementResult[] = []
+    let skipped = 0
+    for (const [index, part] of parts.entries()) {
+      const result = await runStatement(ctx, c, req, part, index)
+      statements.push(result)
+      if (result.error !== null) {
+        if (result.error.kind === 'connection') broken = true
+        if (broken || req.onError === 'stop') {
+          skipped = parts.length - index - 1
+          break
+        }
+      }
+    }
+    return {
+      statements,
+      skipped,
+      transaction: broken ? null : session.transaction,
+      tab: sticky ? (req.tab as string) : null,
+    }
+  } catch (e) {
+    if (engine.connector.normaliseError(e)?.kind === 'connection') broken = true
+    throw rethrow(engine.connector, e)
+  } finally {
+    stopped()
+    finish(broken)
+  }
+}
+
+/** POST execute/cancel: false when nothing of that name runs. */
+export async function cancelRun(c: Ctx, name: string): Promise<boolean> {
+  const { engine } = neutralEngine(c)
+  if (!engine.descriptor.staticCapabilities.includes('query.cancel')) throw unsupported(c, 'query.cancel')
+  const request = openRequest(c, { level: 'server' })
+  const target = c.get('deps').engines.consoles.target(request.loginKey, name)
+  if (target === null) return false
+  try {
+    await engine.connector.cancel(request, target)
+  } catch (e) {
+    throw rethrow(engine.connector, e)
+  }
+  return true
+}
+
+/** POST execute/close */
+export function closeConsoleTab(c: Ctx, tab: string): boolean {
+  neutralEngine(c)
+  const request = openRequest(c, { level: 'server' })
+  return c.get('deps').engines.consoles.close(request.loginKey, tab)
+}

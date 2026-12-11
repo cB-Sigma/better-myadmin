@@ -17,6 +17,7 @@
     "@bettermyadmin/contracts": "workspace:*",
     "@bettermyadmin/engine-api": "workspace:*",
     "@bettermyadmin/engine-mysql": "workspace:*",
+    "@bettermyadmin/engine-postgresql": "workspace:*",
     "@bettermyadmin/export": "workspace:*",
     "@bettermyadmin/graph-export": "workspace:*",
     "@bettermyadmin/i18n": "workspace:*",

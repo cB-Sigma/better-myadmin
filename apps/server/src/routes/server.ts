@@ -7,6 +7,7 @@ import { AuthMessages, LoginFailure } from '../auth/failure.ts'
 import { loginCredentials } from '../auth/session-login.ts'
 import { getServer } from '../config.ts'
 import type { AppConfig } from '../config.ts'
+import { UnsupportedError } from '../engines/http.ts'
 import { AuthExpiredError, AuthRequiredError, NotFoundError } from '../http/errors.ts'
 import { withMeta } from '../metadata/service.ts'
 import { syncLanguagePreference } from '../preferences/language-sync.ts'
@@ -17,6 +18,7 @@ import { aboutRoutes } from './about.ts'
 import { browseRoutes } from './browse.ts'
 import { consoleRoutes } from './console.ts'
 import { databaseRoutes } from './database.ts'
+import { engineRoutes } from './engine.ts'
 import { exportRoutes } from './export.ts'
 import { importRoutes } from './import.ts'
 import { insertEditRoutes } from './insert-edit.ts'
@@ -79,6 +81,12 @@ const resolveServer: MiddlewareHandler<ServerEnv> = async (c, next) => {
   session.currentServer = s
   c.set('serverIndex', s)
   c.set('creds', creds)
+  // a server of the engine-neutral pages: the user preferences and the tracker are the MySQL
+  // pages' (configuration storage), and their routers are not reached (below)
+  if (c.get('deps').engines.neutral(s) !== null) {
+    if (c.get('baseCfg') === undefined) c.set('baseCfg', c.get('deps').cfg)
+    return next()
+  }
   await applyUserPreferences(c)
   // Authentication middleware: Tracker::enable once the server is connected
   const endTracker = await enableTracker(c)
@@ -112,6 +120,20 @@ export { asServerRequest, loginCredentials } from '../auth/session-login.ts'
 
 serverRoutes.use('/:s', resolveServer)
 serverRoutes.use('/:s/*', resolveServer)
+
+// the engine-neutral API first: it passes the requests of a MySQL server on
+serverRoutes.route('/:s', engineRoutes)
+/**
+ * Everything below is the phpMyAdmin-ported MySQL page services. A server of another engine has
+ * none of them: the request's shape does not match the server's engine (404).
+ */
+const mysqlPagesOnly: MiddlewareHandler<ServerEnv> = (c, next) => {
+  if (c.get('deps').engines.neutral(c.get('serverIndex')) === null) return next()
+  // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
+  throw new UnsupportedError(c.get('tr').gettext("This is not available for this server's database engine."))
+}
+serverRoutes.use('/:s', mysqlPagesOnly)
+serverRoutes.use('/:s/*', mysqlPagesOnly)
 
 serverRoutes.route('/:s/query', queryRoutes)
 serverRoutes.route('/:s/browse', browseRoutes)

@@ -226,12 +226,24 @@ describe('validation errors are readable', () => {
     ).toContain('server index must be a positive integer (Servers are 1-based)')
   })
 
-  it("Servers[i].engine is 'mysql' by default and accepts no other engine yet", () => {
+  it("Servers[i].engine is 'mysql' by default and accepts 'postgresql' with its own keys", () => {
     expect(resolveConfig({ Servers: [{ host: 'db' }] }).Servers[1]?.engine).toBe('mysql')
     expect(resolveConfig({ Servers: [{ host: 'db', engine: 'mysql' }] }).Servers[1]?.engine).toBe('mysql')
-    const r = validateConfig({ Servers: [{ host: 'db', engine: 'postgresql' }] } as unknown as ConfigInput)
+    const pg = resolveConfig({
+      Servers: [{ host: 'db', engine: 'postgresql', ssl_mode: 'require', show_system_schemas: true }],
+    }).Servers[1]
+    expect(pg?.engine).toBe('postgresql')
+    expect(pg?.maintenance_db).toBe('postgres')
+    expect(pg?.application_name).toBe('BetterMyAdmin')
+    expect(pg?.ssl_mode).toBe('require')
+    expect(pg?.show_system_schemas).toBe(true)
+    // the port stays empty: the engine's default applies
+    expect(pg?.port).toBe('')
+    const r = validateConfig({ Servers: [{ host: 'db', engine: 'oracle' }] } as unknown as ConfigInput)
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.issues.map((i) => i.path)).toEqual(['Servers.1.engine'])
+    const m = validateConfig({ Servers: [{ host: 'db', ssl_mode: 'sometimes' }] } as unknown as ConfigInput)
+    expect(m.ok).toBe(false)
   })
 
   it('validateConfig returns issues instead of throwing', () => {

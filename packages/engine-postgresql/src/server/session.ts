@@ -94,6 +94,33 @@ export function stateOf(client: AnyClient): ClientState {
 }
 
 /**
+ * Resolves once the connection has answered its last query completely. node-postgres rejects a
+ * failing query at the server's ErrorResponse, which the server flushes before the ReadyForQuery
+ * that carries the transaction status: read at once, the status is the one before the failure.
+ */
+export function settled(client: AnyClient, ms = 2000): Promise<void> {
+  const c = client as unknown as {
+    readyForQuery?: boolean
+    connection?: {
+      once(ev: string, fn: () => void): void
+      removeListener(ev: string, fn: () => void): void
+    }
+  }
+  if (c.readyForQuery !== false || c.connection === undefined) return Promise.resolve()
+  const conn = c.connection
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      for (const ev of ['readyForQuery', 'end', 'error']) conn.removeListener(ev, done)
+      resolve()
+    }
+    // a connection that broke never says it is ready
+    const timer = setTimeout(done, ms)
+    for (const ev of ['readyForQuery', 'end', 'error']) conn.once(ev, done)
+  })
+}
+
+/**
  * Session settings every connection gets, so values read and written are exact and the same on
  * every connection of a login (record identities of keyless rows compare row text across them):
  * - bytea_output = hex: the one form this package decodes;
@@ -474,6 +501,8 @@ export class PgSession implements Session {
         rows: total,
       })
     } catch (e) {
+      // the error is reported before the server says in which state it left the transaction
+      await settled(client)
       yield* notices.splice(0)
       const error = normalisePgError(e, query.text)
       if (error === null) throw e

@@ -9,6 +9,7 @@ import { loginRateLimiter } from '../auth/rate-limit.ts'
 import { serverHelper } from '../auth/signon-context.ts'
 import { loadAgentCredentials, signonPageFile } from '../auth/signon-page.ts'
 import { getServer } from '../config.ts'
+import { UnsupportedError } from '../engines/http.ts'
 import { AuthRequiredError, BmaError, NotFoundError, isMysqlError } from '../http/errors.ts'
 import type { AgentCtx } from './service.ts'
 
@@ -78,6 +79,12 @@ export async function withAgent<T>(
   if (!cfg.AgentApi) throw new NotFoundError('The agent API is not enabled (AgentApi).')
   const server = getServer(cfg, serverIndex)
   if (server === undefined) throw new NotFoundError(`Unknown server ${serverIndex}.`)
+  // the agent API's operations are the MySQL page services
+  if (engines.neutral(serverIndex) !== null)
+    throw new UnsupportedError(
+      `The agent API does not serve ${engines.descriptor(serverIndex).label} servers yet.`,
+      'agent',
+    )
   checkAgentRequest(c)
 
   let creds: { user: string; password: string } | null = null
