@@ -16,6 +16,8 @@ import {
   appendsLimitClause,
   mysqlLanguage,
 } from './dialect.ts'
+import { type MysqlFilterColumn, compileMysqlFilter } from './filter.ts'
+import { parseMysqlType } from './types.ts'
 
 /** What the port needs to know about a session beyond its identity. */
 export interface MysqlSessionLanguage extends MysqlLanguageSettings {
@@ -249,9 +251,24 @@ export function mysqlSqlLanguagePort(
         })
     },
 
-    async compileFilter(_filter: Filter, _container: ContainerDescription, _s: Session): Promise<string> {
-      // The operators of a filter are those of the type catalogue, which this engine does not have yet.
-      throw new Error('mysql: compileFilter needs the type catalogue')
+    async compileFilter(filter: Filter, container: ContainerDescription, s: Session): Promise<string> {
+      // every type of the family is told from its name, so the description of the container is enough
+      const columns = new Map<string, MysqlFilterColumn>()
+      for (const field of container.fields) {
+        const name = field.path[0]
+        if (field.path.length === 1 && name !== undefined)
+          columns.set(name, { name, type: parseMysqlType(field.nativeType) })
+      }
+      const d = dialect(s)
+      // `filter.raw` is a capability of every MySQL-family connection
+      return (
+        compileMysqlFilter(filter, columns, {
+          quote: d.quoteLiteral,
+          allowRaw: true,
+          context: d.context,
+          noBackslashEscapes: d.noBackslashEscapes,
+        }) ?? 'TRUE'
+      )
     },
   }
 }

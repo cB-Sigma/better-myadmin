@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./server": "./src/server.ts"
+    "./server": "./src/server.ts",
+    "./conformance": "./src/conformance/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
