@@ -76,14 +76,25 @@ export function listColumns(
   objects: readonly ObjectSummary[],
 ): { key: string; label: string }[] {
   const keys: string[] = []
+  // what a feature already says (installed) is a badge beside the name, not a column
+  const features = new Set(objects.flatMap((o) => o.features))
   for (const o of objects)
     for (const [k, v] of Object.entries(o.summary)) {
-      if (k === 'name' || keys.includes(k)) continue
+      if (k === 'name' || keys.includes(k) || features.has(k)) continue
       if (v === null || (typeof v === 'object' && 'list' in v)) continue
       keys.push(k)
     }
   const labels = new Map<string, string>((kind?.properties ?? []).map((p: PropertySpec) => [p.name, p.label]))
-  return keys.map((key) => ({ key, label: labels.get(key) ?? key }))
+  return keys.map((key) => ({ key, label: labels.get(key) ?? humanize(key) }))
+}
+
+/** 'defaultVersion' → 'Default version': a heading for a value the kind does not describe. */
+export function humanize(key: string): string {
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/_/g, ' ')
+    .toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 /** The kinds that can be created directly below an object of `parentKind` (null: below the server). */

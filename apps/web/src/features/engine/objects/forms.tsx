@@ -194,7 +194,10 @@ export function PropertyForm({
   return (
     <div className="space-y-2">
       {[...groups].map(([group, fields]) => (
-        <fieldset key={group} className={group === '' ? '' : 'rounded-(--radius) border border-border p-2'}>
+        <fieldset
+          key={group}
+          className={group === '' ? '' : 'w-fit rounded-(--radius) border border-border p-2'}
+        >
           {group !== '' && <legend className="px-1 text-[13px] font-medium">{group}</legend>}
           <Table className="[&_td]:border-0 [&_th]:border-0">
             <tbody>

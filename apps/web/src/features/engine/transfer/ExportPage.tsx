@@ -336,7 +336,7 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
           {output === 'file' && (
             <div className="flex flex-wrap items-center gap-4">
               {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
-              <label className="flex items-center gap-1">
+              <label className="flex items-center gap-1 whitespace-nowrap">
                 {t('File name template:')}
                 <Input
                   className="w-64"

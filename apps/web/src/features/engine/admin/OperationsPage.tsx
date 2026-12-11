@@ -29,7 +29,7 @@ import {
   cleanValues,
   defaultValues,
 } from '../objects/forms.tsx'
-import { creatableBelow, parentOf } from '../objects/model.ts'
+import { creatableBelow, humanize, parentOf } from '../objects/model.ts'
 import { type EngineMaintenanceRun, adminApi, adminKey, statementsText } from './api.ts'
 
 /**
@@ -99,7 +99,7 @@ export default function OperationsPage({ target, actual }: { target: ObjectRef; 
                   .map(([name, value]) => (
                     <tr key={name} data-property={name}>
                       <th scope="row" className="font-normal">
-                        {spec.properties.find((p) => p.name === name)?.label ?? name}
+                        {spec.properties.find((p) => p.name === name)?.label ?? humanize(name)}
                       </th>
                       <td>
                         <CellText cell={value} max={400} />

@@ -509,7 +509,7 @@ export function ObjectsPage({
                     : null
                 return (
                   <tr key={o.label} data-object={o.label}>
-                    <th scope="row" className="font-normal whitespace-nowrap">
+                    <th scope="row" className="align-top font-normal whitespace-nowrap">
                       {href !== null ? <Link to={`${href}/` as never}>{o.label}</Link> : o.label}{' '}
                       {o.features.includes('installed') && <Badge tone="good">{t('Installed')}</Badge>}
                     </th>
@@ -522,7 +522,7 @@ export function ObjectsPage({
                         )}
                       </td>
                     ))}
-                    <td className="whitespace-nowrap">{actions(o)}</td>
+                    <td className="align-top whitespace-nowrap">{actions(o)}</td>
                   </tr>
                 )
               })}

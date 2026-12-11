@@ -81,14 +81,14 @@ describe('object lists', () => {
       ref: { server: 1, path: [...db.path, { kind: 'schema', name: 'b' }] },
       kind: 'schema',
       label: 'b',
-      summary: { name: 'b', owner: 'you', comment: null, size: '4' },
-      features: [],
+      summary: { name: 'b', owner: 'you', comment: null, size: '4', installed: 'true' },
+      features: ['installed'],
     },
   ]
   it('has a column per value some object has, labelled by the kind', () => {
     expect(listColumns(schema, objects)).toEqual([
       { key: 'owner', label: 'Owner' },
-      { key: 'size', label: 'size' },
+      { key: 'size', label: 'Size' },
     ])
   })
   it('finds what can be created below a kind', () => {

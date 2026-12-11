@@ -57,7 +57,8 @@ test('the shell of a PostgreSQL server asks for nothing MySQL-only and shows no 
 }) => {
   const bad = watchFailures(page)
   await login(page)
-  await expect(page.locator('#topmenu [data-tab]')).toHaveCount(2)
+  // Databases and SQL, then the administration tabs of a superuser's connection
+  await expect(page.locator('#topmenu [data-tab]')).toHaveCount(7)
   await page.locator('#topmenu [data-tab]').first().click()
   await expect(page.getByTestId('engine-object-list')).toContainText(DB)
   await page.goto(shop)
@@ -70,7 +71,7 @@ test('the shell of a PostgreSQL server asks for nothing MySQL-only and shows no 
     await expect(page.getByTestId('engine-not-available')).toHaveCount(0)
   }
   // an address of a MySQL-only page says so instead of breaking
-  await page.goto(`${shop}/t/orders/operations`)
+  await page.goto(`${shop}/t/orders/tracking`)
   await expect(page.getByTestId('engine-not-available')).toBeVisible()
   expect(bad).toEqual([])
 })
