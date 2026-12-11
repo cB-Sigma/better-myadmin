@@ -473,7 +473,7 @@ The vocabulary is one constant in `packages/engine-api`. A key names a product f
 |---|---|
 | Structure | `schemas`, `structure.create`, `structure.alter`, `structure.rename`, `structure.comments`, `ddl.transactional`, `ddl.preview` |
 | Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab), `query.transactionStatus` (the session knows whether a transaction is open or failed) |
-| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `filter.raw`, `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
+| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `filter.raw`, `types.spatial` (spatial values travel as the text of their bytes and can be prepared for a map), `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
 | Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey`, `objects.foreignTable` |
 | Accounts | `accounts`, `accounts.hosts` (`user@host`), `accounts.roles`, `accounts.memberships`, `accounts.changeOwnPassword`, `accounts.locking`, `accounts.authPlugins` (the authentication plugin of an account can be chosen), `accounts.activeRoles` (privileges held through the session's active roles count) |
 | Sign-on | `signon.provision` (this connection may create and lock logins) |
@@ -507,6 +507,7 @@ interface FeaturePorts {
   explain: ExplainPort
   nativeDump: NativeDumpPort
   replication: unknown        // MySQL only: the existing server-admin services, typed by engine-mysql
+  spatial: SpatialPort        // spatial values prepared for a map ('types.spatial'; see PostGIS below)
 }
 
 /** `format` and `lint` are members an engine may not have ('query.format', 'query.lint'): absent, never a function that throws. */

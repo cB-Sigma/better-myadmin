@@ -87,7 +87,7 @@ test('browse reads spatial values as text and draws them', async ({ page }) => {
   // values in EPSG:4326: on the base map, nothing converted
   await expect(page.getByTestId('engine-spatial-base')).toBeChecked()
   await expect(notes.locator('[data-note="reprojected"]')).toHaveCount(0)
-  await expect(dialog.locator('.visualization-target-ol canvas').first()).toBeVisible()
+  await expect(dialog.locator('.visualization-target-ol .ol-viewport').first()).toBeVisible()
   await dialog.locator('#engine-spatial-label').selectOption({ label: 'name' })
   await shots(page, 'spatial-map-osm')
 
@@ -103,9 +103,7 @@ test('browse reads spatial values as text and draws them', async ({ page }) => {
   await expect(notes.locator('[data-note="dimensions-dropped"]')).toBeVisible()
   await expect(notes.locator('[data-note="no-base-map"]')).toBeVisible()
   await expect(page.getByTestId('engine-spatial-base')).toBeDisabled()
-  await expect(
-    dialog.locator('.visualization-target-svg svg path, .visualization-target-svg svg polyline').first(),
-  ).toBeAttached()
+  await expect(dialog.locator('.visualization-target-svg svg g > *')).toHaveCount(3)
   await shots(page, 'spatial-map-svg')
   await page.keyboard.press('Escape')
 

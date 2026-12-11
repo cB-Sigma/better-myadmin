@@ -15,6 +15,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { engineApi } from '../../../lib/engine/api.ts'
 import { t } from '../../../lib/i18n'
+import { qk } from '../../../lib/queryKeys.ts'
 import { SvgPlot } from '../../gis/GisVisualizationPage'
 import { OlPlot } from '../../gis/OlPlot'
 import { olDataset, svgShapes } from '../../gis/visualization'
@@ -31,26 +32,26 @@ interface Row {
 /** What is said about values that are not drawn exactly as they are stored. */
 function noteText(note: SpatialNote, n: number): string {
   switch (note) {
-    case 'reprojected':
+    case 'reprojected': {
       // i18n-new: under a map of spatial values; %1$d is how many values were converted for display
-      return fill(
-        t(
-          '%1$d value(s) converted to WGS 84 (EPSG:4326) by the server for this map. The stored values are not changed.',
-        ),
-        n,
+      const text = t(
+        '%1$d value(s) converted to WGS 84 (EPSG:4326) by the server for this map. The stored values are not changed.',
       )
+      return fill(text, n)
+    }
     case 'curves-approximated':
       // i18n-new: under a map of spatial values; curved geometries are drawn as short straight segments
       return fill(t('%1$d curved value(s) drawn as straight segments.'), n)
     case 'dimensions-dropped':
       // i18n-new: under a map of spatial values; Z (height) and M (measure) coordinates are not drawn
       return fill(t('%1$d value(s) drawn without their Z or M coordinates.'), n)
-    case 'unknown-srid':
+    case 'unknown-srid': {
       // i18n-new: under a map of spatial values; the reference system (SRID) is not in spatial_ref_sys
-      return fill(
-        t('%1$d value(s) in a reference system the server does not know: drawn as plain coordinates.'),
-        n,
+      const text = t(
+        '%1$d value(s) in a reference system the server does not know: drawn as plain coordinates.',
       )
+      return fill(text, n)
+    }
     case 'not-drawable':
       // i18n-new: under a map of spatial values; surface types such as TIN cannot be drawn here
       return fill(t('%1$d value(s) of a type this map cannot draw (surfaces, triangles).'), n)
@@ -110,7 +111,7 @@ function SpatialMapDialog({
   const [label, setLabel] = useState(-1)
   const values = useMemo(() => mapValues(records, column), [records, column])
   const q = useQuery({
-    queryKey: ['engine-spatial-display', ns.server, ns.path[0] ?? '', values],
+    queryKey: qk.engineSpatialDisplay(ns, values),
     queryFn: () => engineApi.spatialDisplay(ns, values),
     staleTime: 0,
     gcTime: 0,
