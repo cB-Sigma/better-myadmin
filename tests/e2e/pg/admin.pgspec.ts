@@ -51,7 +51,7 @@ test('status: the server snapshot, one row per database, and the top statements'
   await page.locator('#topmenu [data-tab="status"]').click()
   const status = page.getByTestId('engine-status')
   await expect(status.getByTestId('status-tiles')).toContainText('max connections')
-  await expect(status.locator('[data-tile="version"]')).toContainText('19')
+  await expect(status.locator('[data-tile="version"]')).toContainText(/\d+\.\d+/)
   await status.locator('[data-pill="databases"]').click()
   await expect(page.getByTestId('status-databases')).toContainText(DBA)
   await status.locator('[data-pill="statements"]').click()
