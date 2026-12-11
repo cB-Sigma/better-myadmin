@@ -5,6 +5,7 @@ import type { AppDeps } from '../app.ts'
 import { readBasicCredentials } from '../auth/http.ts'
 import { checkRules, requestClientIp } from '../auth/login.ts'
 import { loginRateLimiter } from '../auth/rate-limit.ts'
+import { serverHelper } from '../auth/signon-context.ts'
 import { loadAgentCredentials, signonPageFile } from '../auth/signon-page.ts'
 import { getServer } from '../config.ts'
 import type { Conn } from '../db/connection.ts'
@@ -91,6 +92,7 @@ export async function withAgent<T>(
       creds = await hook(c.req.raw, {
         server: { index: serverIndex, config: server },
         clientIp: requestClientIp(c, cfg.TrustedProxies) || '',
+        signon: serverHelper(cfg, c, serverIndex),
       })
   }
   if (creds === null || creds.user === '')

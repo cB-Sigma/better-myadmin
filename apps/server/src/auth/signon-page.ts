@@ -6,6 +6,8 @@ import { serialize } from 'hono/utils/cookie'
 import type { AppDeps, AppEnv } from '../app.ts'
 import type { AppConfig, ServerConfig } from '../config.ts'
 import { requestClientIp } from './login.ts'
+import { pageHelper, signonPagePath } from './signon-context.ts'
+import type { SignonHelper } from './signon-provisioning.ts'
 import {
   type SignonSessionData,
   decodeSignonSession,
@@ -39,6 +41,11 @@ export interface SignonPageContext {
   sessionCookie: (data: SignonSessionData | null) => string
   /** the page the user asked for before being sent here (a path on this host), else '/' */
   returnTo: string
+  /**
+   * the sign-on pipeline (identity source → login policy → the engine's login provisioning →
+   * SignonSession), so a module holds configuration and no statements: auth/signon-provisioning.ts
+   */
+  signon: SignonHelper
 }
 
 /** The page a signon redirect interrupted (set by the page gate, cleared by the next redirect). */
@@ -61,7 +68,7 @@ type PageHandler = (request: Request, ctx: SignonPageContext) => Response | Prom
  */
 export type AgentCredentialsHook = (
   request: Request,
-  ctx: { server: { index: number; config: ServerConfig }; clientIp: string },
+  ctx: { server: { index: number; config: ServerConfig }; clientIp: string; signon: SignonHelper },
 ) => { user: string; password: string } | null | Promise<{ user: string; password: string } | null>
 
 interface SignonModule {
@@ -101,29 +108,34 @@ export async function loadAgentCredentials(file: string): Promise<AgentCredentia
   return typeof fn === 'function' ? (fn as AgentCredentialsHook) : null
 }
 
-/** The path a SignonURL names when it is on this host ('/signon/' → '/signon'), else null. */
-export function signonPagePath(url: string): string | null {
-  if (!url.startsWith('/') || url.startsWith('//')) return null
-  const path = url.split(/[?#]/)[0] ?? ''
-  return path.length > 1 ? path.replace(/\/+$/, '') : null
-}
+export { signonPagePath }
 
-/** The server whose SignonPage serves this request path, if any. */
-function pageServer(cfg: AppConfig, path: string): { index: number; srv: ServerConfig; base: string } | null {
+/**
+ * The server whose SignonPage serves this request path, if any. Several servers may share one
+ * page: `?server=N` then says which one the request is about, the first of them otherwise.
+ */
+function pageServer(
+  cfg: AppConfig,
+  path: string,
+  wanted?: string,
+): { index: number; srv: ServerConfig; base: string } | null {
+  let first: { index: number; srv: ServerConfig; base: string } | null = null
   for (const [key, srv] of Object.entries(cfg.Servers)) {
     if (srv.auth_type !== 'signon' || srv.SignonPage === '') continue
     const base = signonPagePath(srv.SignonURL)
-    if (base !== null && (path === base || path.startsWith(`${base}/`)))
-      return { index: Number(key), srv, base }
+    if (base === null || !(path === base || path.startsWith(`${base}/`))) continue
+    const hit = { index: Number(key), srv, base }
+    if (wanted === key && first !== null && first.base === base) return hit
+    first ??= hit
   }
-  return null
+  return first
 }
 
 /** Serves the SignonPage modules (mounted before the page gate, so SignonURL is not redirected to itself). */
 export function signonPages(deps: AppDeps): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const { cfg } = deps
-    const hit = pageServer(cfg, c.req.path)
+    const hit = pageServer(cfg, c.req.path, c.req.query('server'))
     if (hit === null) return next()
     const file = signonPageFile(hit.srv)
     const handler = await loadHandler(file)
@@ -139,6 +151,7 @@ export function signonPages(deps: AppDeps): MiddlewareHandler<AppEnv> {
           : serialize(hit.srv.SignonSession, encodeSignonSession(cfg.blowfish_secret, data), opts)
       },
       returnTo: safeReturn(getCookie(c, RETURN_COOKIE), hit.base),
+      signon: pageHelper(cfg, c, hit.index, hit.base, safeReturn(getCookie(c, RETURN_COOKIE), hit.base)),
     }
     const res = await handler(c.req.raw, ctx)
     if (!(res instanceof Response)) throw new Error(`SignonPage ${file} did not return a Response`)

@@ -792,25 +792,53 @@ interface SignonProvisioning {
 }
 ```
 
+Both engines' provisioners also have `lockLogin(admin, name)` and `unlockLogin(admin, name)`, which close and reopen a login without dropping it, and report `ensureLogin` as created, updated or unchanged. These are not in the version-0 interface above yet: the engine packages declare them on their own provisioner types, and `LoginProvisioner` takes them over at the next revision of `engine-api`.
+
 Per engine:
 
-| Engine | `ensureLogin` | Needs | Notes |
-|---|---|---|---|
-| MySQL, MariaDB | `CREATE USER IF NOT EXISTS 'name'@'host' IDENTIFIED BY …`, then `ALTER USER … IDENTIFIED BY …` | `CREATE USER` privilege | What the sign-on page does today; names up to 32 characters (MariaDB 80) |
-| PostgreSQL | Look the name up in `pg_roles`; `CREATE ROLE "name" LOGIN PASSWORD …` or `ALTER ROLE "name" PASSWORD …`. There is no `CREATE ROLE IF NOT EXISTS`. | `CREATEROLE` | The password is sent as a SCRAM-SHA-256 verifier computed by the engine, so the clear text is not in the server's statement log. Role names are cut at 63 bytes by the server, so `loginName` refuses or shortens longer identities deterministically. |
-| MongoDB (later) | `createUser` with `roles: []`, or `updateUser` | `userAdmin` on the authentication database | |
+| Engine | `ensureLogin` | `lockLogin` / `unlockLogin` | Needs | Notes |
+|---|---|---|---|---|
+| MySQL, MariaDB (`engine-mysql/src/server/provision.ts`) | `CREATE USER IF NOT EXISTS 'name'@'host' IDENTIFIED BY …`, then `ALTER USER … IDENTIFIED BY …`, the values escaped for the session's `sql_mode` | `ALTER USER … ACCOUNT LOCK` / `UNLOCK`. Open connections stay open; the application drops its own. | `CREATE USER` privilege | What the sign-on page did; names up to 32 characters (80 on a connected MariaDB), longer ones are refused |
+| PostgreSQL (`engine-postgresql/src/server/provision.ts`) | Look the name up in `pg_roles`; `CREATE ROLE "name" LOGIN PASSWORD …` (no other attribute) or `ALTER ROLE "name" PASSWORD …`. There is no `CREATE ROLE IF NOT EXISTS`; a concurrent create (42710) is retried as an alter. | `ALTER ROLE … NOLOGIN` / `LOGIN`, and `pg_terminate_backend` for the role's sessions when the creator may signal them | `CREATEROLE`, or a superuser | See below |
+| MongoDB (later) | `createUser` with `roles: []`, or `updateUser` | | `userAdmin` on the authentication database | |
+
+PostgreSQL details, as built and tested on 15 and 19:
+
+- **Password.** When `password_encryption` is `scram-sha-256` and the password is printable ASCII, the engine sends a SCRAM-SHA-256 verifier it computed (random 16-byte salt, 4096 iterations), so the clear text is not in the server's statement log. For any other password, or with `md5` encryption, the clear text is sent and the server hashes it (SASLprep is the server's job then).
+- **Unchanged or updated.** Only a superuser can read `pg_authid.rolpassword`. With one, a password that already matches is left alone (`passwordChanged: false`); a `CREATEROLE` creator always sets it.
+- **Names.** A name of up to 63 bytes (UTF-8) is kept, case included, and always quoted. A longer one is cut at a character boundary to at most 54 bytes and gets `~` and the first eight hexadecimal digits of the SHA-256 of the whole name. Empty names, names with NUL and names starting with `pg_` are refused.
+- **Roles it will not touch.** A role that is a superuser or has `CREATEROLE`, `REPLICATION` or `BYPASSRLS` is refused by `ensureLogin`, `lockLogin` and `unlockLogin`, before any statement. An existing `NOLOGIN` role is not given a password (it is a group, or a login that was locked: sign-on does not reopen it), and `unlockLogin` refuses a role that has members.
+- **PostgreSQL 16 and later.** A `CREATEROLE` role may only alter roles it has `ADMIN OPTION` on, which it gets for each role it creates. One creator account must therefore make all the logins of a server; a role made by someone else is answered with the server's permission error (42501). The same creator usually may not end the sessions of its roles (`lockLogin` then reports `terminated: null`) unless it is granted `pg_signal_backend`.
+
+`engine.feature('accounts')` of the PostgreSQL engine exists for this only (`provision`, and a bare role list); it is not among the ports the capability probe counts, so the `accounts*` capabilities stay off until role management is written.
 
 Rules that hold for every engine: the created login has no privileges, access is granted afterwards by an administrator, and revoking the identity at the proxy plus dropping the login ends access. Two PostgreSQL facts must be in the deployment notes because the tool cannot change them: `pg_hba.conf` decides whether a password login from BetterMyAdmin's address is accepted at all, and a new role can connect to every database that leaves `CONNECT` granted to `PUBLIC` (the default), although it can read nothing there until granted.
 
-**Several servers behind one sign-on.** Today `pageServer` picks the first server whose `SignonURL` path matches. With servers of different engines sharing one `SignonPage` and `SignonURL`, the page gate adds the server the user asked for to the redirect (`?server=N`), `ctx.server` is that server, `ctx.sessionCookie(data, server?)` writes that server's `SignonSession`, and the page provisions on it with `ensureLogin({ server })`. The agent API already resolves the server from the request path and passes it to `agentCredentials`; that hook receives the same `SignonProvisioning` helper so that a service token's login is created on the server it addresses. Each server keeps its own `SignonSession` cookie name when credentials differ per server.
+**Several servers behind one sign-on.** Servers of different engines can share one `SignonPage` and `SignonURL`. When more than one does, the page gate adds the server the user asked for to the redirect (`?server=N`; a SignonURL used by one server is redirected to exactly as configured), `ctx.server` is that server, and the pipeline signs on to it and writes that server's `SignonSession`. The agent API resolves the server from the request path and passes it to `agentCredentials`, which receives the same helper, so a service's login is created on the server it addresses. Servers that share a page need a `SignonSession` cookie name each.
+
+**The helper, as built** (`apps/server/src/auth/signon-provisioning.ts`). `ctx.signon` of a `SignonPage` module and of its `agentCredentials` hook, and the second argument `{ request, signon }` of a `SignonScript` function, implement `SignonProvisioning` and add the pipeline:
+
+| Member | What it does |
+|---|---|
+| `signOn(request, { sources, policy, admin, server?, gate?, requireVerified? })` | Source → gate → policy → `ensureLogin` on the server as the creator account → `{ status: 'ok', identity, server, credentials, data, cookie, expiresAt }`, `{ status: 'denied' \| 'pending', message }`, or null when no source knows the request |
+| `page(request, opts)` | A complete sign-on page over `signOn`: `?logout`, the callback of an interactive source at `<SignonURL>/callback`, the redirect to its login page, and plain pages for "no identity" (401), "refused" (403) and "the login could not be made" (502, the cause goes to the log) |
+| `agentCredentials(request, opts)` | `signOn` for the agent API. The login is made once per process, identity and password, then reused, as agent requests sign on each time |
+| `ensureLogin`, `loginName`, `lockLogin`, `unlockLogin`, `sessionCookie` | The single steps, for a module that needs its own flow |
+| `sources.*`, `policies.*` | The identity sources and login policies below, ready to configure |
+
+The creator account's user and password are given by the module (`admin`, one or per server); there is no configuration key for them yet. The provisioning connection is outside the logins' pools and none of its statements reach a statement log. A module written before the helper existed receives the same context as before plus this one field, and the `SignonSession` cookie it writes is unchanged; `apps/server/examples/signon-oidc.mjs`, `signon-cloudflare.mjs` and `signon-netbird.mjs` are whole modules of about twenty lines.
+
+The server side selects the provisioner by `Servers[i].engine` from a table in `auth/signon-context.ts` that holds MySQL today. It becomes `engine.feature('accounts').provision` when the registry returns whole engines; the PostgreSQL provisioner is tested directly against servers until `Servers[i].engine` accepts `'postgresql'`.
 
 ### Identity sources
 
-Who the user is and how a login is made for them are separate steps, and the first one must be replaceable: a deployment that signs on through Cloudflare Access today may move to NetBird or to plain OpenID Connect. The sign-on module is therefore a pipeline of four parts, each behind a small interface:
+Who the user is and how a login is made for them are separate steps, and the first one must be replaceable: a deployment that signs on through Cloudflare Access today may move to NetBird or to plain OpenID Connect. The sign-on module is therefore a pipeline, each part behind a small interface:
 
 ```
-IdentitySource  →  naming and password policy  →  engine provisioner (ensureLogin)  →  SignonSession cookie / agent credentials
+IdentitySource  →  AccessGate  →  naming and password policy  →  engine provisioner (ensureLogin)  →  SignonSession cookie / agent credentials
 ```
+
+**OpenID Connect is the default path for people**: they log in at the identity provider, the ID token is signed, its subject is stable, and its groups claim arrives in `Identity.groups`. NetBird (or any VPN) is then the network gate in front, not the identity. The header sources and Cloudflare Access remain for deployments that have them and for migrations.
 
 ```ts
 interface Identity {
@@ -843,26 +871,49 @@ interface LoginPolicy {
 }
 ```
 
-Several sources are configured in order and the first that identifies the request wins, so two can run side by side during a migration. The page tries header sources on every request and falls back to the first interactive source's `loginRedirect`. `agentCredentials` runs the same sources without the interactive steps.
+Several sources are configured in order and the first that identifies the request wins (`firstOf`), so two can run side by side during a migration. The page tries the sources on every request and falls back to the first interactive source's `loginRedirect`. `agentCredentials` runs the same sources without the interactive steps.
 
-Planned sources (designed here, none built in phase 0):
+A source answers null when the request carries nothing of its kind, and refuses (`IdentityRejected`) when it carries a credential that does not check out: a forged token or a header from the wrong peer ends the search instead of falling through to a weaker source. Sources receive the address of the connecting peer next to the client address after `TrustedProxies`, because a header source must check the proxy, not the forwarded client.
+
+The sources (`apps/server/src/auth/identity/`, unit-tested without a network: signing keys and a stand-in provider are injected):
 
 | Source | Reads | `verified` | Notes |
 |---|---|---|---|
 | `cloudflare-access` | The `Cf-Access-Jwt-Assertion` JWT: `email`, `sub`, `custom.name`; a service token has an empty `sub` and its client id in `common_name` (`kind: 'service'`) | true when the team domain and audience are configured and the signature, audience, issuer and expiry check out; otherwise false | What the deployment does today |
-| `netbird-proxy` | NetBird's reverse proxy in "NetBird-Only" mode: `X-NetBird-User` (the peer owner's email, else the peer's name) and `X-NetBird-Groups` (comma-separated group names) | false | The headers are plain and unsigned, and their values are not guaranteed unique or stable. Usable only when the backend is reachable solely through the proxy: the source requires a configured list of trusted proxy addresses and ignores the headers from any other peer. The mode needs a self-run proxy and was beta as of NetBird v0.85.0 (December 2026). |
-| `oidc` | Authorisation-code flow against the identity provider NetBird uses (its embedded one or an external one), or any other OpenID Connect provider: a signed ID token with a stable `sub`, `email`, `name`, groups claim | true | The interactive source; needs `loginRedirect` and `handleCallback`, a client id and secret, and a callback path under the sign-on URL |
+| `netbird-proxy` | NetBird's reverse proxy in "NetBird-Only" mode: `X-NetBird-User` (the peer owner's email, else the peer's name) and `X-NetBird-Groups` (comma-separated group names) | false | The headers are plain and unsigned, and their values are not guaranteed unique or stable. Usable only when the backend is reachable solely through the proxy: the source requires a configured list of trusted proxy addresses and refuses the headers from any other peer. The mode needs a self-run proxy and was beta as of NetBird v0.85.0 (December 2026). |
+| `oidc` (the default) | Authorisation-code flow with PKCE against any OpenID Connect provider (the one NetBird uses, Keycloak, Zitadel, Authentik, Entra ID, Okta, Google): discovery, redirect with state and nonce, the callback at `<SignonURL>/callback`, then the ID token's signature (RS256, PS256, ES256 against the provider's keys), issuer, audience, expiry and nonce. `sub`, `email`, `name`, and the groups claim: a configurable name or dotted path, default `groups`, optionally completed from UserInfo | true | Uses only `node:crypto` and `fetch`. Nothing is kept on the server between redirect and callback: state, nonce, PKCE verifier and the page to return to are in a ten-minute cookie sealed with the application's secret. An ID token whose `email_verified` is false is refused. With `bearer`, a request without a browser may send `Authorization: Bearer <JWT of the same issuer>`; a token without an email is a service identity |
 | `trusted-header` | A configurable header pair in the `Remote-User` / `Remote-Groups` style | false | Same trusted-proxy rule as `netbird-proxy` |
 
 An unverified identity is accepted only from a trusted proxy address, and a deployment can refuse unverified identities altogether. Groups are carried for the policy to use (a group can decide which servers a person may sign on to); they are not mapped to database privileges, which stay with the database administrator.
 
-The **policy** is what the deployment's module does today: the name is the email (or `svc-<client id prefix>` for a service), passed through the engine's `loginName`; the password is derived from the subject and a secret salt (`md5(sub . SSO_SALT)` with a static suffix today; an HMAC-SHA-256 of the subject, server index and salt is the planned default, with the old derivation selectable so existing logins keep working).
+The **policy** (`auth/login-policy.ts`) is what the deployment's module did: the name is the email (or `svc-<client id prefix>` for a service, the subject for a person without an email), passed through the engine's `loginName`. Two policies exist. `legacy` derives the password as before, `md5(sub . SSO_SALT)` with its tail replaced by a static suffix; golden tests hold it to the old module's output byte for byte, so existing logins keep working. `hmac` is HMAC-SHA-256 of the server index and the subject under a secret of at least 32 bytes, and is what new deployments should use.
 
 Changing the source changes the subject. Two consequences follow and belong in the migration notes of any deployment that switches: the derived password of every person changes, which `ensureLogin` absorbs by resetting it on the next sign-on (the login and its grants stay, because the name is the email); and a service identity gets a new name, so its login is new and must be granted again.
 
 Machine clients are the open point. A Cloudflare service token is an identity of its own; NetBird has no direct equivalent. The candidates are one NetBird peer per machine (the proxy then reports the peer's name as the user) or a bearer token checked by the proxy (which carries no identity, so every machine would share one login). See [open decision 13](#open-decisions).
 
-The sign-on module then contains the pipeline's configuration only (which sources, which policy) and no SQL. The helper lands with phase 1 for MySQL, behind `accounts.provisionLogin`; the deployment's module is switched to it in its own repository afterwards, and keeps working unchanged until then.
+The sign-on module then contains the pipeline's configuration only (which sources, which policy) and no SQL. The deployment's module is switched to the helper in its own repository, and keeps working unchanged until then.
+
+### Access gate
+
+Between identity and login sits one optional decision: may this identity sign on to this server now, and until when.
+
+```ts
+type AccessDecision =
+  | { allow: true; until?: Date }                              // until: the sign-on ends then
+  | { allow: false; pending?: boolean; message?: string }      // refused, or waiting for an approval
+
+type AccessGate = (identity: Identity, server: { index: number; name: string; engine: EngineId }) =>
+  AccessDecision | Promise<AccessDecision>
+```
+
+The pipeline has the seam and nothing behind it: `signOn` takes `gate`, and without one everybody a source identifies is let in, as before. What the seam guarantees:
+
+- The gate is asked on every sign-on, before any login is made or changed. `denied` and `pending` create nothing.
+- `until` caps the sign-on. The `SignonSession` carries it (`BMA_signon_expires`, a key that is absent without a gate, so the cookie is otherwise as phpMyAdmin's), the cookie's lifetime is the shorter of `SignonCookieParams.lifetime` and the time left, and a page request with a `SignonSession` past its end drops the server's login from the session and goes back to the sign-on page, where the gate is asked again.
+- The engines can close a login: `lockLogin` and `unlockLogin` (above). The pipeline never unlocks by itself: `ensureLogin` refuses a locked PostgreSQL role, and a locked MySQL account fails at the connection.
+
+Where grants come from is the gate's business. It may be a few lines in the module (a group in `identity.groups`), a call to an external system that owns requests and approvals (an API or webhook; the gate maps its answer to the three outcomes), or a workflow built into BetterMyAdmin. Timed access ("request with a reason, an administrator approves for some hours, the login is locked at the end") is the case in view. **The whole workflow is parked** ([open decision 14](#open-decisions)): who stores grants, the request and approval pages, notifications, the expiry sweep that locks logins and ends sessions, and the audit trail are not designed here and nothing of them is built. A gate that returns `until` today limits the sign-on cookie and the page gate; it does not lock the database login at expiry.
 
 ## PostgreSQL engine notes
 
@@ -1006,7 +1057,8 @@ Each has a default that is followed unless decided otherwise.
 | 10 | PostgreSQL forks and managed-service specifics | Not targeted; a fork becomes a flavour with its own capability computation when requested |
 | 11 | How the MongoDB engine is delivered | Out-of-process bridge, after phase 5; needs a legal review of the bridge approach before release |
 | 12 | `Servers[i]` keys for PostgreSQL (`maintenance_db`, `ssl_mode`, `application_name`, `show_system_schemas`) | As listed under [configuration](#configuration) |
-| 13 | Machine clients (agent API, scripts) when sign-on moves from Cloudflare Access to NetBird, and which NetBird method is used for people (proxy headers or OpenID Connect) | OpenID Connect for people, because it is signed and has a stable subject; one NetBird peer per machine for services; decided with the deployment |
+| 13 | Machine clients (agent API, scripts) when sign-on moves from Cloudflare Access to NetBird | People: decided, OpenID Connect, with NetBird as the network gate. Services: a bearer token of the same issuer (client credentials) through the `oidc` source, or one NetBird peer per machine; decided with the deployment |
+| 14 | Timed access: where requests, approvals and grants live (an external system behind the `AccessGate`, or built in), and who locks logins at expiry | Parked. The gate interface, the cookie cap and `lockLogin` / `unlockLogin` exist; no workflow, pages or storage are designed |
 
 ## Sources of the design
 

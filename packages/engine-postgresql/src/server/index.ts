@@ -11,6 +11,7 @@ import { createCatalog } from './catalog.ts'
 import { PgConnector, type PgConnectorOptions } from './connector.ts'
 import { createDataPort } from './data.ts'
 import { createSqlLanguagePort } from './language.ts'
+import { createProvisioningAccountsPort } from './provision.ts'
 import { createTypeCatalog } from './types.ts'
 
 /** The feature ports this build has. Capabilities that need a port are off without it. */
@@ -25,7 +26,7 @@ export function createPostgresqlEngine(opts: PgConnectorOptions = {}): Engine {
     data: createDataPort(),
     types: createTypeCatalog(),
     capabilities: createCapabilityProbe(PORTS),
-    features: { sqlLanguage: createSqlLanguagePort() },
+    features: { sqlLanguage: createSqlLanguagePort(), accounts: createProvisioningAccountsPort() },
   })
 }
 
@@ -56,6 +57,18 @@ export {
   compileSort,
 } from './filter.ts'
 export { type DecodedId, type IdentityPlan, decodeId, keyId, rowId } from './identity.ts'
+export {
+  type EnsureLoginResult,
+  type LockLoginResult,
+  LoginProvisionError,
+  MAX_ROLE_NAME_BYTES,
+  type PgLoginProvisioner,
+  type ProvisionRefusal,
+  createLoginProvisioner,
+  pgLoginName,
+  scramVerifier,
+  storedPasswordMatches,
+} from './provision.ts'
 export { PgSession, SESSION_SETUP, setUpClient } from './session.ts'
 export {
   OPERATORS,
