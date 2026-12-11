@@ -8,8 +8,8 @@ import { connect, rawQuery, rawScript } from '../../../tests/pg/support/client.t
 import { createDatabase, dropDatabase } from '../../../tests/pg/support/database.ts'
 import { firstDifference, pgDumpSchema } from '../../../tests/pg/support/dump.ts'
 import { pgTarget } from '../../../tests/pg/support/target.ts'
-import type { DbObject, Snapshot } from '../../pg-ddl/src/index.ts'
 import { snapshotOf, withConnection } from '../../pg-ddl/oracle/support.ts'
+import type { DbObject, Snapshot } from '../../pg-ddl/src/index.ts'
 import {
   type ApplyReport,
   type ColumnRename,
@@ -18,7 +18,7 @@ import {
   type PlanOptions,
   align,
   apply,
-  identityOf,
+  objectIdentity,
   plan,
   planOnServer,
 } from '../src/index.ts'
@@ -33,7 +33,7 @@ export interface Scenario {
   from: string
   /** state B, after `setup` */
   to: string
-  /** objects that keep their identity under a new name, as `identityOf` values */
+  /** objects that keep their identity under a new name, as `objectIdentity` values */
   renames?: ObjectRename[]
   /** columns that keep their data under a new name: `schema.table`, old, new */
   columnRenames?: Array<[table: string, from: string, to: string]>
@@ -132,14 +132,19 @@ export function scenarios(list: Scenario[]): void {
       const o = await transition(s)
       try {
         if (!o.report.ok)
-          throw new Error(`the plan failed at statement ${o.report.failed?.index}: ${o.report.failed?.message}\n${show(o.plan)}`)
+          throw new Error(
+            `the plan failed at statement ${o.report.failed?.index}: ${o.report.failed?.message}\n${show(o.plan)}`,
+          )
         if (s.refused) {
           for (const text of s.refused)
             expect(o.plan.refused.join('\n'), `refusals of:\n${show(o.plan)}`).toContain(text)
           return
         }
         expect(o.plan.refused, show(o.plan)).toEqual([])
-        const [da, db] = await Promise.all([pgDumpSchema(o.a, { owners: true }), pgDumpSchema(o.b, { owners: true })])
+        const [da, db] = await Promise.all([
+          pgDumpSchema(o.a, { owners: true }),
+          pgDumpSchema(o.b, { owners: true }),
+        ])
         const diff = firstDifference(da, db)
         if (diff !== null) throw new Error(`${diff}\n--- the plan\n${show(o.plan)}`)
         // every statement says what it costs
@@ -152,8 +157,13 @@ export function scenarios(list: Scenario[]): void {
         // planning again from the result finds nothing left to do
         const again = await snapshotOf(o.a)
         const wanted = await snapshotOf(o.b)
-        const rest = plan(again.objects, align(again.objects, wanted.objects), { versionNum: again.versionNum })
-        expect(rest.statements.map((x) => x.sql), 'a second plan from the result').toEqual([])
+        const rest = plan(again.objects, align(again.objects, wanted.objects), {
+          versionNum: again.versionNum,
+        })
+        expect(
+          rest.statements.map((x) => x.sql),
+          'a second plan from the result',
+        ).toEqual([])
       } finally {
         await dropDatabase(o.a)
         await dropDatabase(o.b)
@@ -162,5 +172,5 @@ export function scenarios(list: Scenario[]): void {
   }
 }
 
-export { identityOf }
+export { objectIdentity }
 export const sqlOf = (p: Plan): string[] => p.statements.map((x) => x.sql)

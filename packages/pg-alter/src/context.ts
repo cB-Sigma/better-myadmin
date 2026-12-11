@@ -103,7 +103,7 @@ export const hasParsedBody = (o: DbObject): boolean =>
 export const isEarly = (o: DbObject): boolean => EARLY_KINDS.has(o.kind) && !hasParsedBody(o)
 
 /** How statements and messages name an object. */
-export function describe(o: DbObject): string {
+export function describeObject(o: DbObject): string {
   switch (o.kind) {
     case 'constraint':
     case 'trigger':
@@ -127,7 +127,7 @@ export function describe(o: DbObject): string {
 
 export const FUNCTION_WORD = { f: 'FUNCTION', w: 'FUNCTION', p: 'PROCEDURE', a: 'AGGREGATE' } as const
 
-export class Context {
+export class PlanContext {
   readonly version: PgVersion
   readonly entries: Entry[] = []
   readonly warnings: string[] = []
@@ -157,7 +157,7 @@ export class Context {
       sql,
       safety: Array.isArray(safety) ? safety : [safety],
       note,
-      object: typeof o === 'string' ? o : describe(o),
+      object: typeof o === 'string' ? o : describeObject(o),
       owner,
     })
   }

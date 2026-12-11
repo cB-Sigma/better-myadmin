@@ -6,7 +6,7 @@
 import type { DbObject } from '@bettermyadmin/pg-ddl'
 
 /** What an object is called: its kind and the name SQL addresses it by. */
-export function identityOf(o: DbObject): string {
+export function objectIdentity(o: DbObject): string {
   const base = `${o.kind}:${o.schema ?? ''}.${o.name}`
   switch (o.kind) {
     case 'function':
@@ -29,7 +29,7 @@ export function identityOf(o: DbObject): string {
   }
 }
 
-/** An object that keeps its identity under another name: both are `identityOf` values. */
+/** An object that keeps its identity under another name: both are `objectIdentity` values. */
 export interface ObjectRename {
   from: string
   to: string
@@ -59,13 +59,13 @@ function rekey<T>(value: T, map: Map<string, string>): T {
  */
 export function align(current: DbObject[], desired: DbObject[], renames: ObjectRename[] = []): DbObject[] {
   const byIdentity = new Map<string, DbObject>()
-  for (const o of current) byIdentity.set(identityOf(o), o)
+  for (const o of current) byIdentity.set(objectIdentity(o), o)
   const renamedTo = new Map(renames.map((r) => [r.to, r.from]))
   const map = new Map<string, string>()
   const taken = new Set<string>()
   const unmatched: DbObject[] = []
   for (const o of desired) {
-    const id = identityOf(o)
+    const id = objectIdentity(o)
     const from = renamedTo.get(id)
     const match = from !== undefined ? byIdentity.get(from) : byIdentity.get(id)
     if (match && !taken.has(match.key) && (from !== undefined || !renames.some((r) => r.from === id))) {
@@ -88,7 +88,9 @@ export function align(current: DbObject[], desired: DbObject[], renames: ObjectR
     const moved = (schema: string | null) => (schema !== null ? (schemaFrom.get(schema) ?? schema) : null)
     let copy: DbObject = { ...o, schema: moved(o.schema) } as DbObject
     if ('tableSchema' in copy) {
-      const from = renamedTo.get(`table:${copy.tableSchema}.${copy.tableName}`) ?? renamedTo.get(`materializedView:${copy.tableSchema}.${copy.tableName}`)
+      const from =
+        renamedTo.get(`table:${copy.tableSchema}.${copy.tableName}`) ??
+        renamedTo.get(`materializedView:${copy.tableSchema}.${copy.tableName}`)
       const m = from === undefined ? null : /^[a-zA-Z]+:([^.]*)\.(.*)$/s.exec(from)
       if (m) {
         copy = { ...copy, tableSchema: m[1] as string, tableName: m[2] as string } as DbObject
@@ -99,15 +101,15 @@ export function align(current: DbObject[], desired: DbObject[], renames: ObjectR
       const m = from === undefined ? null : /^table:([^.]*)\./.exec(from)
       if (m) copy.schema = m[1] as string
     }
-    const id = identityOf(copy)
-    return id === identityOf(o) ? null : id
+    const id = objectIdentity(copy)
+    return id === objectIdentity(o) ? null : id
   }
   for (const o of unmatched) {
     let match: DbObject | undefined
     const before = earlier(o)
     if (before !== null) {
       match = byIdentity.get(before)
-      if (match && !taken.has(match.key) && !desired.some((d) => identityOf(d) === before)) {
+      if (match && !taken.has(match.key) && !desired.some((d) => objectIdentity(d) === before)) {
         map.set(o.key, match.key)
         taken.add(match.key)
         continue
@@ -127,7 +129,7 @@ export function align(current: DbObject[], desired: DbObject[], renames: ObjectR
             `table:${c.tableSchema}.${c.tableName}` === table &&
             c.def === o.def &&
             c.variety === o.variety &&
-            !desired.some((d) => d.kind === 'constraint' && identityOf(d) === identityOf(c)),
+            !desired.some((d) => d.kind === 'constraint' && objectIdentity(d) === objectIdentity(c)),
         )
     }
     if (match && !taken.has(match.key)) {

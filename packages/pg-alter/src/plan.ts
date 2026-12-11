@@ -17,7 +17,15 @@ import {
   topoSort,
 } from '@bettermyadmin/pg-ddl'
 import { splitScript } from '@bettermyadmin/pg-sql'
-import { Context, type Entry, FUNCTION_WORD, KIND_ORDER, Phase, describe, isEarly } from './context.ts'
+import {
+  type Entry,
+  FUNCTION_WORD,
+  KIND_ORDER,
+  Phase,
+  PlanContext,
+  describeObject,
+  isEarly,
+} from './context.ts'
 import {
   alterConstraint,
   alterEventTrigger,
@@ -34,7 +42,7 @@ import {
   defaultPrivileges,
   sequenceOwner,
 } from './objects.ts'
-import { lit, qi, qn } from './sql.ts'
+import { pgLit, qi, qn } from './sql.ts'
 import { alterTable } from './table.ts'
 import type { Plan, PlanOptions, PlannedStatement, Safety } from './types.ts'
 
@@ -81,7 +89,10 @@ export function target(o: DbObject): { word: string; name: string } | null {
 const onTable = (o: DbObject): o is Extract<DbObject, { tableSchema: string }> => 'tableSchema' in o
 
 /** The statement that drops one object, without its semicolon; null when it goes with something else. */
-export function dropStatement(o: DbObject, opts: { cascade?: boolean; concurrently?: boolean } = {}): string | null {
+export function dropStatement(
+  o: DbObject,
+  opts: { cascade?: boolean; concurrently?: boolean } = {},
+): string | null {
   const cascade = opts.cascade ? ' CASCADE' : ''
   switch (o.kind) {
     case 'constraint':
@@ -143,7 +154,7 @@ function renameIn(identity: string, from: string, to: string): string {
   return identity
 }
 
-function applyRenames(ctx: Context, cur: DbObject[]): void {
+function applyRenames(ctx: PlanContext, cur: DbObject[]): void {
   const note = `Only the name changes; what refers to the object follows, as references are by OID. Functions that name it in their text do not. ${BRIEF}.`
   const everyComment = (fn: (c: CommentEntry) => void) => {
     for (const o of cur) for (const c of o.comments) fn(c)
@@ -173,7 +184,7 @@ function applyRenames(ctx: Context, cur: DbObject[]): void {
   // what lives in a schema
   for (const o of cur) {
     const w = ctx.desired.get(o.key)
-    if (!w || w.kind !== o.kind || o.kind === 'schema' || onTable(o) && o.kind !== 'index') continue
+    if (!w || w.kind !== o.kind || o.kind === 'schema' || (onTable(o) && o.kind !== 'index')) continue
     if (o.name === w.name && o.schema === w.schema) continue
     const t = target(o)
     if (!t || o.kind === 'extension' || o.kind === 'eventTrigger' || o.kind === 'collation') continue
@@ -194,8 +205,7 @@ function applyRenames(ctx: Context, cur: DbObject[]): void {
     if (o.kind !== 'index') o.schema = w.schema
     const after = qn(o.schema, o.name)
     if (o.kind === 'function' && o.def !== null) o.def = o.def.replace(` ${before.q}(`, ` ${after}(`)
-    if (o.kind === 'index')
-      o.def = o.def.replace(` INDEX ${qi(before.name)} ON `, ` INDEX ${qi(o.name)} ON `)
+    if (o.kind === 'index') o.def = o.def.replace(` INDEX ${qi(before.name)} ON `, ` INDEX ${qi(o.name)} ON `)
     if (o.kind === 'table' || o.kind === 'view' || o.kind === 'materializedView') {
       for (const x of cur) {
         if (onTable(x) && x.tableSchema === before.schema && x.tableName === before.name) {
@@ -203,12 +213,17 @@ function applyRenames(ctx: Context, cur: DbObject[]): void {
           x.tableName = o.name
           if (x.kind === 'index') {
             if (o.schema !== before.schema) x.schema = o.schema
-            x.def = x.def.replace(new RegExp(` ON (ONLY )?${escapeRegExp(before.q)} USING `), (_m, only: string | undefined) => ` ON ${only ?? ''}${after} USING `)
+            x.def = x.def.replace(
+              new RegExp(` ON (ONLY )?${escapeRegExp(before.q)} USING `),
+              (_m, only: string | undefined) => ` ON ${only ?? ''}${after} USING `,
+            )
           }
           if (x.kind === 'constraint' && o.schema !== before.schema) x.schema = o.schema
         }
-        if (x.kind === 'table') for (const p of x.parents) if (p.key === o.key) Object.assign(p, { schema: o.schema, name: o.name })
-        if (x.kind === 'sequence' && x.ownedBy?.tableKey === o.key) Object.assign(x.ownedBy, { schema: o.schema, table: o.name })
+        if (x.kind === 'table')
+          for (const p of x.parents) if (p.key === o.key) Object.assign(p, { schema: o.schema, name: o.name })
+        if (x.kind === 'sequence' && x.ownedBy?.tableKey === o.key)
+          Object.assign(x.ownedBy, { schema: o.schema, table: o.name })
       }
     }
     everyComment((c) => {
@@ -232,9 +247,9 @@ function applyRenames(ctx: Context, cur: DbObject[]): void {
     )
     column.name = r.to
     for (const x of cur)
-      if (x.kind === 'sequence' && x.ownedBy?.tableKey === o.key && x.ownedBy.column === r.from) x.ownedBy.column = r.to
-    for (const c of o.comments)
-      if (c.identity === `${q}.${qi(r.from)}`) c.identity = `${q}.${qi(r.to)}`
+      if (x.kind === 'sequence' && x.ownedBy?.tableKey === o.key && x.ownedBy.column === r.from)
+        x.ownedBy.column = r.to
+    for (const c of o.comments) if (c.identity === `${q}.${qi(r.from)}`) c.identity = `${q}.${qi(r.to)}`
   }
 
   // what hangs on a table, and event triggers
@@ -243,7 +258,13 @@ function applyRenames(ctx: Context, cur: DbObject[]): void {
     if (!w || w.kind !== o.kind || o.name === w.name) continue
     const from = o.name
     if (o.kind === 'eventTrigger')
-      ctx.add(Phase.rename, w, `ALTER EVENT TRIGGER ${qi(from)} RENAME TO ${qi(w.name)}`, 'metadata', 'Only the name changes.')
+      ctx.add(
+        Phase.rename,
+        w,
+        `ALTER EVENT TRIGGER ${qi(from)} RENAME TO ${qi(w.name)}`,
+        'metadata',
+        'Only the name changes.',
+      )
     else if (o.kind === 'constraint') {
       ctx.add(
         Phase.rename,
@@ -262,7 +283,10 @@ function applyRenames(ctx: Context, cur: DbObject[]): void {
         `Only the name changes. ${BRIEF}.`,
       )
       if (o.kind !== 'policy' && o.def !== null)
-        o.def = o.def.replace(` ${o.kind.toUpperCase()} ${qi(from)} `, ` ${o.kind.toUpperCase()} ${qi(w.name)} `)
+        o.def = o.def.replace(
+          ` ${o.kind.toUpperCase()} ${qi(from)} `,
+          ` ${o.kind.toUpperCase()} ${qi(w.name)} `,
+        )
     } else continue
     o.name = w.name
     const table = o.kind === 'eventTrigger' ? '' : qn(o.tableSchema, o.tableName)
@@ -293,16 +317,28 @@ export function commentTarget(c: Pick<CommentEntry, 'type' | 'identity'>): strin
   return `${COMMENT_KEYWORD[c.type] ?? c.type.toUpperCase()} ${c.identity}`
 }
 
-function comments(ctx: Context, cur: DbObject, want: DbObject): void {
+function comments(ctx: PlanContext, cur: DbObject, want: DbObject): void {
   const id = (c: CommentEntry) => `${c.type}\u0000${c.identity}`
   const old = new Map(cur.comments.map((c) => [id(c), c]))
   const now = new Map(want.comments.map((c) => [id(c), c]))
   for (const [k, c] of now)
     if (old.get(k)?.text !== c.text)
-      ctx.add(Phase.post, want, `COMMENT ON ${commentTarget(c)} IS ${lit(c.text)}`, 'metadata', 'A description kept in the catalogs.')
+      ctx.add(
+        Phase.post,
+        want,
+        `COMMENT ON ${commentTarget(c)} IS ${pgLit(c.text)}`,
+        'metadata',
+        'A description kept in the catalogs.',
+      )
   for (const [k, c] of old)
     if (!now.has(k) && stillThere(want, c))
-      ctx.add(Phase.post, want, `COMMENT ON ${commentTarget(c)} IS NULL`, 'metadata', 'The description is removed.')
+      ctx.add(
+        Phase.post,
+        want,
+        `COMMENT ON ${commentTarget(c)} IS NULL`,
+        'metadata',
+        'The description is removed.',
+      )
 }
 
 /** A comment on a column or constraint that is dropped goes with it. */
@@ -314,7 +350,7 @@ function stillThere(want: DbObject, c: CommentEntry): boolean {
   return want.columns.some((col) => c.identity === `${q}.${qi(col.name)}`)
 }
 
-function owner(ctx: Context, cur: DbObject, want: DbObject): void {
+function owner(ctx: PlanContext, cur: DbObject, want: DbObject): void {
   if (!cur.owner || !want.owner || cur.owner === want.owner) return
   const t = target(want)
   if (!t || want.kind === 'index' || want.kind === 'extension') return
@@ -335,12 +371,21 @@ interface Scripted {
   note: string
 }
 
-function classify(sql: string, ctx: Context, partitioned: ReadonlySet<string>): Scripted[] {
+function classify(sql: string, ctx: PlanContext, partitioned: ReadonlySet<string>): Scripted[] {
   const low = ctx.options.lowLock ?? false
   const index = /^CREATE (UNIQUE )?INDEX /.exec(sql)
   if (index) {
-    if (/^CREATE (UNIQUE )?INDEX \S+ ON ONLY /.test(sql) || / ON ONLY /.test(sql.slice(0, sql.indexOf(' USING '))))
-      return [{ sql, safety: ['metadata'], note: 'The index of the partitioned table itself, empty: the indexes of the partitions are attached to it.' }]
+    if (
+      /^CREATE (UNIQUE )?INDEX \S+ ON ONLY /.test(sql) ||
+      / ON ONLY /.test(sql.slice(0, sql.indexOf(' USING ')))
+    )
+      return [
+        {
+          sql,
+          safety: ['metadata'],
+          note: 'The index of the partitioned table itself, empty: the indexes of the partitions are attached to it.',
+        },
+      ]
     if (ctx.options.concurrently)
       return [
         {
@@ -361,13 +406,27 @@ function classify(sql: string, ctx: Context, partitioned: ReadonlySet<string>): 
   if (constraint) {
     const [, , table, name, def] = constraint as unknown as [string, string, string, string, string]
     if (def.endsWith(' NOT VALID'))
-      return [{ sql, safety: ['metadata'], note: `New and updated rows are checked from now on; the rows that exist are not read. ${BRIEF}.` }]
+      return [
+        {
+          sql,
+          safety: ['metadata'],
+          note: `New and updated rows are checked from now on; the rows that exist are not read. ${BRIEF}.`,
+        },
+      ]
     if (def.startsWith('FOREIGN KEY') || def.startsWith('CHECK')) {
       const fk = def.startsWith('FOREIGN KEY')
       if (low && !/ NOT ENFORCED$/.test(def))
         return [
-          { sql: `${sql} NOT VALID`, safety: ['metadata'], note: `New and updated rows are checked from now on; the rows that exist are not read yet. ${fk ? 'SHARE ROW EXCLUSIVE lock on both tables' : BRIEF}, held for an instant.` },
-          { sql: `ALTER TABLE ${table} VALIDATE CONSTRAINT ${name}`, safety: ['scan'], note: 'The rows are read once to make sure all pass; reads and writes go on (SHARE UPDATE EXCLUSIVE lock).' },
+          {
+            sql: `${sql} NOT VALID`,
+            safety: ['metadata'],
+            note: `New and updated rows are checked from now on; the rows that exist are not read yet. ${fk ? 'SHARE ROW EXCLUSIVE lock on both tables' : BRIEF}, held for an instant.`,
+          },
+          {
+            sql: `ALTER TABLE ${table} VALIDATE CONSTRAINT ${name}`,
+            safety: ['scan'],
+            note: 'The rows are read once to make sure all pass; reads and writes go on (SHARE UPDATE EXCLUSIVE lock).',
+          },
         ]
       return [
         {
@@ -406,16 +465,57 @@ function classify(sql: string, ctx: Context, partitioned: ReadonlySet<string>): 
   if (/^CREATE MATERIALIZED VIEW /.test(sql) && !/WITH NO DATA$/.test(sql))
     return [{ sql, safety: ['scan'], note: 'The query runs once and its result is stored.' }]
   if (/^REFRESH MATERIALIZED VIEW /.test(sql))
-    return [{ sql, safety: ['rewrite', 'long-lock'], note: 'The query runs and its result replaces the contents; the view cannot be read meanwhile.' }]
-  if (/^CREATE (UNLOGGED |FOREIGN )?TABLE /.test(sql)) return [{ sql, safety: ['metadata'], note: 'A new, empty table.' }]
-  if (/ATTACH PARTITION /.test(sql)) return [{ sql, safety: ['metadata'], note: 'Joins the partition to its partitioned table (or its index to the partitioned index).' }]
-  if (/^(GRANT|REVOKE|ALTER DEFAULT PRIVILEGES) /.test(sql)) return [{ sql, safety: ['metadata'], note: 'Privileges.' }]
-  if (/^COMMENT ON /.test(sql)) return [{ sql, safety: ['metadata'], note: 'A description kept in the catalogs.' }]
+    return [
+      {
+        sql,
+        safety: ['rewrite', 'long-lock'],
+        note: 'The query runs and its result replaces the contents; the view cannot be read meanwhile.',
+      },
+    ]
+  if (/^CREATE (UNLOGGED |FOREIGN )?TABLE /.test(sql))
+    return [{ sql, safety: ['metadata'], note: 'A new, empty table.' }]
+  if (/ATTACH PARTITION /.test(sql))
+    return [
+      {
+        sql,
+        safety: ['metadata'],
+        note: 'Joins the partition to its partitioned table (or its index to the partitioned index).',
+      },
+    ]
+  if (/^(GRANT|REVOKE|ALTER DEFAULT PRIVILEGES) /.test(sql))
+    return [{ sql, safety: ['metadata'], note: 'Privileges.' }]
+  if (/^COMMENT ON /.test(sql))
+    return [{ sql, safety: ['metadata'], note: 'A description kept in the catalogs.' }]
   if (/ OWNER TO /.test(sql)) return [{ sql, safety: ['metadata'], note: 'The owner of the new object.' }]
   return [{ sql, safety: ['metadata'], note: 'Creates the object; nothing that exists is touched.' }]
 }
 
-function scripted(ctx: Context, objects: DbObject[], phase: number): void {
+/** The object a scripted statement is about: the one it names first, an object on a table before the table. */
+function subject(sql: string, objects: DbObject[]): string | null {
+  const head = sql.slice(0, 400)
+  const where = (name: string): number => {
+    const at = head.indexOf(name)
+    return at >= 0 && !/[\w$"]/.test(head.charAt(at + name.length)) && !/[\w$".]/.test(head.charAt(at - 1))
+      ? at
+      : -1
+  }
+  let found: DbObject | null = null
+  let first = head.length
+  for (const o of objects) {
+    if ('tableName' in o) {
+      if (where(qi(o.name)) >= 0 && head.includes(qn(o.tableSchema, o.tableName))) return describeObject(o)
+      continue
+    }
+    const at = where(o.schema === null ? qi(o.name) : qn(o.schema, o.name))
+    if (at >= 0 && at < first) {
+      first = at
+      found = o
+    }
+  }
+  return found ? describeObject(found) : null
+}
+
+function scripted(ctx: PlanContext, objects: DbObject[], phase: number): void {
   if (objects.length === 0) return
   const keys = new Set(objects.map((o) => o.key))
   const prepared = objects.map((o): DbObject => {
@@ -446,49 +546,64 @@ function scripted(ctx: Context, objects: DbObject[], phase: number): void {
     const body = (m[2] ?? '').trim()
     if (comment !== '') title = comment.split('\n')[0]?.replace(/^--\s*/, '') ?? title
     if (body === '' || /^SET /.test(body)) continue
-    for (const s of classify(body, ctx, partitioned)) ctx.add(phase, title, s.sql, s.safety, s.note)
+    const about = subject(body, objects) ?? title
+    for (const s of classify(body, ctx, partitioned)) ctx.add(phase, about, s.sql, s.safety, s.note)
   }
 }
 
 // ---- the plan --------------------------------------------------------------------------------------
 
-function alterOne(ctx: Context, cur: DbObject, want: DbObject): void {
+function alterOne(ctx: PlanContext, cur: DbObject, want: DbObject): void {
   if (cur.kind !== want.kind) {
-    ctx.recreate.set(cur.key, `${describe(cur)} becomes ${describe(want)}`)
+    ctx.recreate.set(cur.key, `${describeObject(cur)} becomes ${describeObject(want)}`)
     return
   }
   switch (want.kind) {
     case 'table':
-      return alterTable(ctx, cur as TableObject, want)
+      alterTable(ctx, cur as TableObject, want)
+      return
     case 'index':
-      return alterIndex(ctx, cur as typeof want, want)
+      alterIndex(ctx, cur as typeof want, want)
+      return
     case 'constraint':
-      return alterConstraint(ctx, cur as typeof want, want)
+      alterConstraint(ctx, cur as typeof want, want)
+      return
     case 'view':
     case 'materializedView':
-      return alterView(ctx, cur as typeof want, want)
+      alterView(ctx, cur as typeof want, want)
+      return
     case 'sequence':
-      return alterSequence(ctx, cur as typeof want, want)
+      alterSequence(ctx, cur as typeof want, want)
+      return
     case 'function':
-      return alterFunction(ctx, cur as typeof want, want)
+      alterFunction(ctx, cur as typeof want, want)
+      return
     case 'trigger':
-      return alterTrigger(ctx, cur as typeof want, want)
+      alterTrigger(ctx, cur as typeof want, want)
+      return
     case 'rule':
-      return alterRule(ctx, cur as typeof want, want)
+      alterRule(ctx, cur as typeof want, want)
+      return
     case 'policy':
-      return alterPolicy(ctx, cur as typeof want, want)
+      alterPolicy(ctx, cur as typeof want, want)
+      return
     case 'eventTrigger':
-      return alterEventTrigger(ctx, cur as typeof want, want)
+      alterEventTrigger(ctx, cur as typeof want, want)
+      return
     case 'statistics':
-      return alterStatistics(ctx, cur as typeof want, want)
+      alterStatistics(ctx, cur as typeof want, want)
+      return
     case 'type':
-      return alterType(ctx, cur as typeof want, want)
+      alterType(ctx, cur as typeof want, want)
+      return
     case 'defaultPrivileges':
-      return defaultPrivileges(ctx, cur as typeof want, want)
+      defaultPrivileges(ctx, cur as typeof want, want)
+      return
     case 'schema':
       return
     default:
-      return alterOther(ctx, cur, want)
+      alterOther(ctx, cur, want)
+      return
   }
 }
 
@@ -508,7 +623,7 @@ function tableOf(objects: Iterable<DbObject>, o: DbObject): DbObject | undefined
 const DATA_KINDS = new Set(['table', 'materializedView', 'sequence', 'schema', 'type', 'extension'])
 
 export function plan(current: DbObject[], desired: DbObject[], options: PlanOptions): Plan {
-  const ctx = new Context(options)
+  const ctx = new PlanContext(options)
   for (const o of desired) ctx.desired.set(o.key, o)
   const cur = structuredClone(current)
   applyRenames(ctx, cur)
@@ -527,7 +642,7 @@ export function plan(current: DbObject[], desired: DbObject[], options: PlanOpti
     if (onTable(o)) continue
     for (const d of ctx.dependents(o.key))
       if (ctx.desired.has(d.key) && d.kind !== 'table' && !ctx.recreate.has(d.key))
-        ctx.recreate.set(d.key, `${describe(o)}, which it needs, is dropped`)
+        ctx.recreate.set(d.key, `${describeObject(o)}, which it needs, is dropped`)
   }
 
   // ---- what is recreated takes what depends on it along ----
@@ -553,13 +668,13 @@ export function plan(current: DbObject[], desired: DbObject[], options: PlanOpti
     if (blocked || !allowRecreate) {
       ctx.recreate.delete(root)
       ctx.refused.push(
-        `${describe(rootObject)}: ${reason}${blocked ? `, and ${describe(blocked)} depends on it: dropping it would take the table's data along` : '; dropping and creating again was not allowed'}.`,
+        `${describeObject(rootObject)}: ${reason}${blocked ? `, and ${describeObject(blocked)} depends on it: dropping it would take the table's data along` : '; dropping and creating again was not allowed'}.`,
       )
       continue
     }
     for (const d of closure.values())
       if (!ctx.recreate.has(d.key) && ctx.desired.has(d.key))
-        ctx.recreate.set(d.key, `${describe(rootObject)}, which it depends on, is created again`)
+        ctx.recreate.set(d.key, `${describeObject(rootObject)}, which it depends on, is created again`)
   }
 
   // ---- drops ----
@@ -585,11 +700,15 @@ export function plan(current: DbObject[], desired: DbObject[], options: PlanOpti
     const concurrently = (options.concurrently ?? false) && o.kind === 'index'
     const sql = dropStatement(o, { concurrently })
     if (sql === null) {
-      ctx.warnings.push(`${describe(o)}: no statement drops it on its own.`)
+      ctx.warnings.push(`${describeObject(o)}: no statement drops it on its own.`)
       continue
     }
     const data = DATA_KINDS.has(o.kind)
-    const safety: Safety[] = again ? (o.kind === 'materializedView' ? ['long-lock'] : ['metadata']) : ['destructive']
+    const safety: Safety[] = again
+      ? o.kind === 'materializedView'
+        ? ['long-lock']
+        : ['metadata']
+      : ['destructive']
     if (concurrently) safety.push('non-transactional')
     const note = again
       ? `Dropped to be created again below: ${ctx.recreate.get(o.key)}. Privileges granted on it are not kept.`
@@ -628,7 +747,9 @@ export function plan(current: DbObject[], desired: DbObject[], options: PlanOpti
     const freshPartition =
       table?.kind === 'table' &&
       table.isPartition &&
-      (tableCur?.kind !== 'table' || !tableCur.isPartition || tableCur.parents[0]?.key !== table.parents[0]?.key)
+      (tableCur?.kind !== 'table' ||
+        !tableCur.isPartition ||
+        tableCur.parents[0]?.key !== table.parents[0]?.key)
     if (isNew && freshPartition) {
       if ((want.kind === 'index' || want.kind === 'constraint') && want.parentIndex) {
         const p = want.parentIndex
@@ -639,7 +760,12 @@ export function plan(current: DbObject[], desired: DbObject[], options: PlanOpti
         )
         if (parent && ctx.current.has(parent.key) && !ctx.recreate.has(parent.key)) continue
       }
-      if (want.kind === 'trigger' && want.parentKey && ctx.current.has(want.parentKey) && !ctx.recreate.has(want.parentKey))
+      if (
+        want.kind === 'trigger' &&
+        want.parentKey &&
+        ctx.current.has(want.parentKey) &&
+        !ctx.recreate.has(want.parentKey)
+      )
         continue
     }
     creating.push(want)
@@ -661,8 +787,16 @@ export function plan(current: DbObject[], desired: DbObject[], options: PlanOpti
   }
 
   // ---- the order ----
-  const kept = ctx.entries.filter((e) => e.phase === Phase.rename || e.owner === null || !ctx.recreate.has(e.owner))
-  if (kept.some((e) => (e.phase === Phase.createEarly || e.phase === Phase.createLate) && /^CREATE (OR REPLACE )?(FUNCTION|PROCEDURE) /.test(e.sql)))
+  const kept = ctx.entries.filter(
+    (e) => e.phase === Phase.rename || e.owner === null || !ctx.recreate.has(e.owner),
+  )
+  if (
+    kept.some(
+      (e) =>
+        (e.phase === Phase.createEarly || e.phase === Phase.createLate) &&
+        /^CREATE (OR REPLACE )?(FUNCTION|PROCEDURE) /.test(e.sql),
+    )
+  )
     kept.push({
       phase: Phase.createEarly - 1,
       sql: 'SET LOCAL check_function_bodies = false',

@@ -11,7 +11,7 @@ import type {
   SequenceOptions,
   TableObject,
 } from '@bettermyadmin/pg-ddl'
-import { type Context, Phase } from './context.ts'
+import { Phase, type PlanContext } from './context.ts'
 import { diffOptions, qi, qn } from './sql.ts'
 
 const BRIEF = 'ACCESS EXCLUSIVE lock, held for an instant'
@@ -30,7 +30,8 @@ export function keepsStorage(from: string, to: string): boolean {
   if (an === 'text' && bn === 'character varying' && bp === undefined) return true
   if (an === 'character varying' && bn === 'character varying') return grows(ap, bp)
   if (an === 'bit varying' && bn === 'bit varying') return grows(ap, bp)
-  if (an === 'numeric' && bn === 'numeric') return bp === undefined || (grows(ap, bp) && (as ?? '0') === (bs ?? '0'))
+  if (an === 'numeric' && bn === 'numeric')
+    return bp === undefined || (grows(ap, bp) && (as ?? '0') === (bs ?? '0'))
   return false
 }
 
@@ -93,15 +94,19 @@ const definitionOf = (o: DbObject): string | null => {
   }
 }
 
-export function alterTable(ctx: Context, cur: TableObject, want: TableObject): void {
+export function alterTable(ctx: PlanContext, cur: TableObject, want: TableObject): void {
   const T = qn(want.schema, want.name)
   const A = want.relkind === 'f' ? 'ALTER FOREIGN TABLE' : 'ALTER TABLE'
   const v = ctx.version
   const low = ctx.options.lowLock ?? false
-  const add = (phase: number, sql: string, safety: Parameters<Context['add']>[3], note: string) =>
+  const add = (phase: number, sql: string, safety: Parameters<PlanContext['add']>[3], note: string) =>
     ctx.add(phase, want, sql, safety, note)
-  const alter = (action: string, safety: Parameters<Context['add']>[3], note: string, phase: number = Phase.alter) =>
-    add(phase, `${A} ${T} ${action}`, safety, note)
+  const alter = (
+    action: string,
+    safety: Parameters<PlanContext['add']>[3],
+    note: string,
+    phase: number = Phase.alter,
+  ) => add(phase, `${A} ${T} ${action}`, safety, note)
 
   if (cur.relkind !== want.relkind) {
     ctx.refused.push(
@@ -115,7 +120,12 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
     )
   if (cur.ofType !== want.ofType) {
     if (want.ofType === null) alter('NOT OF', 'metadata', `The table no longer follows its type. ${BRIEF}.`)
-    else alter(`OF ${want.ofType}`, 'metadata', `The table follows the type from now on; its columns must match already. ${BRIEF}.`)
+    else
+      alter(
+        `OF ${want.ofType}`,
+        'metadata',
+        `The table follows the type from now on; its columns must match already. ${BRIEF}.`,
+      )
   }
 
   // ---- what a parent's own change brings to this table -------------------------------------------
@@ -125,8 +135,12 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
     const cp = ctx.current.get(p.key)
     if (wp?.kind === 'table') parentPairs.push([cp?.kind === 'table' ? cp : undefined, wp])
   }
-  const sameParents = cur.parents.length === want.parents.length && cur.parents.every((p, i) => p.key === want.parents[i]?.key)
-  const viaParent = (name: string, same: (pc: Column | undefined, pw: Column | undefined) => boolean): boolean =>
+  const sameParents =
+    cur.parents.length === want.parents.length && cur.parents.every((p, i) => p.key === want.parents[i]?.key)
+  const viaParent = (
+    name: string,
+    same: (pc: Column | undefined, pw: Column | undefined) => boolean,
+  ): boolean =>
     sameParents &&
     parentPairs.some(([cp, wp]) =>
       same(
@@ -143,6 +157,10 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
     if (was && moved) {
       const parent = ctx.current.get(was.key)
       const name = parent ? qn(parent.schema, parent.name) : qn(was.schema, was.name)
+      if (ctx.options.concurrently && ctx.options.versionNum < 190000)
+        ctx.warnings.push(
+          `${T}: before PostgreSQL 19, DETACH PARTITION … CONCURRENTLY leaves a CHECK constraint on the table that repeats the partition bound. Drop it afterwards if it is not wanted.`,
+        )
       if (ctx.options.concurrently)
         add(
           Phase.alter,
@@ -193,9 +211,15 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
   for (const k of [...goneChecks]) {
     const renamed = newChecks.find((w) => w.def === k.def && !curChecks.some((c) => c.name === w.name))
     if (renamed && !wantChecks.some((w) => w.name === k.name)) {
-      alter(`RENAME CONSTRAINT ${qi(k.name)} TO ${qi(renamed.name)}`, 'metadata', `Only the name changes. ${BRIEF}.`, Phase.rename)
+      alter(
+        `RENAME CONSTRAINT ${qi(k.name)} TO ${qi(renamed.name)}`,
+        'metadata',
+        `Only the name changes. ${BRIEF}.`,
+        Phase.rename,
+      )
       newChecks.splice(newChecks.indexOf(renamed), 1)
-    } else alter(`DROP CONSTRAINT ${qi(k.name)}`, 'metadata', `Rows are no longer checked against it. ${BRIEF}.`)
+    } else
+      alter(`DROP CONSTRAINT ${qi(k.name)}`, 'metadata', `Rows are no longer checked against it. ${BRIEF}.`)
   }
 
   // ---- columns -----------------------------------------------------------------------------------
@@ -263,9 +287,17 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
     const col = `ALTER COLUMN ${qi(w.name)}`
     if ((c?.storage ?? null) !== w.storage) {
       if (w.storage !== null)
-        alter(`${col} SET STORAGE ${w.storage}`, 'metadata', `Applies to values stored from now on. ${BRIEF}.`)
-      else if (v.atLeast(16)) alter(`${col} SET STORAGE DEFAULT`, 'metadata', `Back to what the type stores by default. ${BRIEF}.`)
-      else ctx.warnings.push(`${T}.${qi(w.name)}: before PostgreSQL 16 the storage mode has to be named to set it back.`)
+        alter(
+          `${col} SET STORAGE ${w.storage}`,
+          'metadata',
+          `Applies to values stored from now on. ${BRIEF}.`,
+        )
+      else if (v.atLeast(16))
+        alter(`${col} SET STORAGE DEFAULT`, 'metadata', `Back to what the type stores by default. ${BRIEF}.`)
+      else
+        ctx.warnings.push(
+          `${T}.${qi(w.name)}: before PostgreSQL 16 the storage mode has to be named to set it back.`,
+        )
     }
     if (c && (c.compression ?? null) !== w.compression)
       alter(
@@ -280,8 +312,18 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
         'Used by the next ANALYZE. SHARE UPDATE EXCLUSIVE lock.',
       )
     const o = diffOptions(c?.options ?? [], w.options)
-    if (o.set.length > 0) alter(`${col} SET (${o.set.join(', ')})`, 'metadata', 'Planner settings of the column. SHARE UPDATE EXCLUSIVE lock.')
-    if (o.reset.length > 0) alter(`${col} RESET (${o.reset.join(', ')})`, 'metadata', 'Planner settings of the column. SHARE UPDATE EXCLUSIVE lock.')
+    if (o.set.length > 0)
+      alter(
+        `${col} SET (${o.set.join(', ')})`,
+        'metadata',
+        'Planner settings of the column. SHARE UPDATE EXCLUSIVE lock.',
+      )
+    if (o.reset.length > 0)
+      alter(
+        `${col} RESET (${o.reset.join(', ')})`,
+        'metadata',
+        'Planner settings of the column. SHARE UPDATE EXCLUSIVE lock.',
+      )
   }
 
   for (const w of want.columns) {
@@ -291,15 +333,27 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
     const inherited = w.inherited && (!w.local || want.isPartition)
     const typeChanged = c.type !== w.type || (c.collation ?? null) !== (w.collation ?? null)
     const fromParent = <K extends keyof Column>(field: K) =>
-      inherited && viaParent(w.name, (pc, pw) => pc !== undefined && pw !== undefined && pc[field] === c[field] && pw[field] === w[field])
+      inherited &&
+      viaParent(
+        w.name,
+        (pc, pw) => pc !== undefined && pw !== undefined && pc[field] === c[field] && pw[field] === w[field],
+      )
 
     if (c.identity && !w.identity && !want.isPartition)
-      alter(`${col} DROP IDENTITY`, 'metadata', `The column keeps its values; its sequence is dropped. ${BRIEF}.`)
+      alter(
+        `${col} DROP IDENTITY`,
+        'metadata',
+        `The column keeps its values; its sequence is dropped. ${BRIEF}.`,
+      )
 
     let defaultDropped = false
     if (c.generated !== w.generated) {
       if (c.generated === 's' && w.generated === '')
-        alter(`${col} DROP EXPRESSION`, 'metadata', `The column keeps the values it has and becomes an ordinary one. ${BRIEF}.`)
+        alter(
+          `${col} DROP EXPRESSION`,
+          'metadata',
+          `The column keeps the values it has and becomes an ordinary one. ${BRIEF}.`,
+        )
       else {
         ctx.refused.push(
           `${T}.${qi(w.name)}: ${w.generated === '' ? 'a virtual generated column cannot become an ordinary one' : 'an existing column cannot become a generated one'}. Drop the column and add it again; it then comes last.`,
@@ -369,7 +423,11 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
           'The rows are read once to make sure none holds NULL; reads and writes go on (SHARE UPDATE EXCLUSIVE lock).',
         )
         if (pending.name !== name)
-          alter(`RENAME CONSTRAINT ${qi(pending.name)} TO ${qi(name)}`, 'metadata', `Only the name changes. ${BRIEF}.`)
+          alter(
+            `RENAME CONSTRAINT ${qi(pending.name)} TO ${qi(name)}`,
+            'metadata',
+            `Only the name changes. ${BRIEF}.`,
+          )
       } else if (low && v.atLeast(18)) {
         alter(
           `ADD CONSTRAINT ${qi(name)} NOT NULL ${qi(w.name)}${k?.noInherit ? ' NO INHERIT' : ''} NOT VALID`,
@@ -417,7 +475,11 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
       const a = c.notNullConstraint
       const b = w.notNullConstraint
       if (a.name !== b.name)
-        alter(`RENAME CONSTRAINT ${qi(a.name)} TO ${qi(b.name)}`, 'metadata', `Only the name changes. ${BRIEF}.`)
+        alter(
+          `RENAME CONSTRAINT ${qi(a.name)} TO ${qi(b.name)}`,
+          'metadata',
+          `Only the name changes. ${BRIEF}.`,
+        )
       if (a.noInherit !== b.noInherit)
         alter(
           `ALTER CONSTRAINT ${qi(b.name)} ${b.noInherit ? 'NO INHERIT' : 'INHERIT'}`,
@@ -460,7 +522,11 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
         parts.push(...sequenceClauses(w.identity, true, c.identity))
         if (outOfBounds(c.identity, w.identity)) parts.push('RESTART')
         if (parts.length > 0)
-          alter(`${col} ${parts.join(' ')}`, 'metadata', `How values are made from now on; a new START only matters at the next RESTART. ${BRIEF}.`)
+          alter(
+            `${col} ${parts.join(' ')}`,
+            'metadata',
+            `How values are made from now on; a new START only matters at the next RESTART. ${BRIEF}.`,
+          )
         if (c.identity.sequenceName !== w.identity.sequenceName)
           add(
             Phase.alter,
@@ -525,9 +591,17 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
   const set = [...o.set, ...toast.set]
   const reset = [...o.reset, ...toast.reset]
   if (set.length > 0)
-    alter(`SET (${set.join(', ')})`, 'metadata', 'Storage parameters apply to pages written from now on (fillfactor) or to the next vacuum. SHARE UPDATE EXCLUSIVE lock for most of them.')
+    alter(
+      `SET (${set.join(', ')})`,
+      'metadata',
+      'Storage parameters apply to pages written from now on (fillfactor) or to the next vacuum. SHARE UPDATE EXCLUSIVE lock for most of them.',
+    )
   if (reset.length > 0)
-    alter(`RESET (${reset.join(', ')})`, 'metadata', 'Back to the defaults. SHARE UPDATE EXCLUSIVE lock for most of them.')
+    alter(
+      `RESET (${reset.join(', ')})`,
+      'metadata',
+      'Back to the defaults. SHARE UPDATE EXCLUSIVE lock for most of them.',
+    )
   if (cur.rowSecurity !== want.rowSecurity)
     alter(
       `${want.rowSecurity ? 'ENABLE' : 'DISABLE'} ROW LEVEL SECURITY`,
@@ -540,7 +614,9 @@ export function alterTable(ctx: Context, cur: TableObject, want: TableObject): v
     alter(
       `${want.forceRowSecurity ? 'FORCE' : 'NO FORCE'} ROW LEVEL SECURITY`,
       'metadata',
-      want.forceRowSecurity ? `The policies apply to the table's owner too. ${BRIEF}.` : `The owner sees every row again. ${BRIEF}.`,
+      want.forceRowSecurity
+        ? `The policies apply to the table's owner too. ${BRIEF}.`
+        : `The owner sees every row again. ${BRIEF}.`,
     )
   if (cur.replicaIdentity !== want.replicaIdentity && want.replicaIdentity !== 'i')
     alter(

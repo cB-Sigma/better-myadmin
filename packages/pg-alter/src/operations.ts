@@ -3,12 +3,16 @@
  * object, emptying tables, rebuilding indexes, refreshing materialized views, security labels.
  */
 import type { DbObject } from '@bettermyadmin/pg-ddl'
-import { describe } from './context.ts'
+import { describeObject } from './context.ts'
 import { dropStatement, plan } from './plan.ts'
-import { lit, qi, qn } from './sql.ts'
+import { pgLit, qi, qn } from './sql.ts'
 import type { Plan, PlanOptions, PlannedStatement } from './types.ts'
 
-const one = (s: PlannedStatement, warnings: string[] = []): Plan => ({ statements: [s], warnings, refused: [] })
+const one = (s: PlannedStatement, warnings: string[] = []): Plan => ({
+  statements: [s],
+  warnings,
+  refused: [],
+})
 
 /** The statements that create the objects in an empty place, in an order that works. */
 export const planCreate = (objects: DbObject[], options: PlanOptions): Plan => plan([], objects, options)
@@ -29,7 +33,8 @@ export function dependentsOf(objects: DbObject[], key: string): DbObject[] {
     const k = queue.shift() as string
     for (const d of objects) {
       if (d.key === key || out.has(d.key)) continue
-      const needs = d.deps.includes(k) || (d.kind === 'table' && (d.defaultDeps.includes(k) || d.checkDeps.includes(k)))
+      const needs =
+        d.deps.includes(k) || (d.kind === 'table' && (d.defaultDeps.includes(k) || d.checkDeps.includes(k)))
       if (!needs) continue
       queue.push(d.key)
       if (!partOf(root, d) && !(root.kind === 'schema' && d.schema === root.name)) out.set(d.key, d)
@@ -53,19 +58,27 @@ export function planDrop(objects: DbObject[], key: string, options: DropOptions 
   const o = objects.find((x) => x.key === key)
   if (!o) return { statements: [], warnings: [], refused: ['The object is not there (any more).'] }
   const dependents = dependentsOf(objects, key)
-  const inside = o.kind === 'schema' ? objects.filter((x) => x.schema === o.name && x.kind !== 'schema' && !('tableSchema' in x)) : []
-  const listed = [...inside, ...dependents].map(describe)
+  const inside =
+    o.kind === 'schema'
+      ? objects.filter((x) => x.schema === o.name && x.kind !== 'schema' && !('tableSchema' in x))
+      : []
+  const listed = [...inside, ...dependents].map(describeObject)
   if (listed.length > 0 && !options.cascade)
     return {
       statements: [],
       warnings: [],
       refused: [
-        `${describe(o)} cannot be dropped on its own: ${listed.join(', ')} ${listed.length === 1 ? 'depends' : 'depend'} on it. Drop ${listed.length === 1 ? 'it' : 'them'} first, or drop with CASCADE to take ${listed.length === 1 ? 'it' : 'them'} along.`,
+        `${describeObject(o)} cannot be dropped on its own: ${listed.join(', ')} ${listed.length === 1 ? 'depends' : 'depend'} on it. Drop ${listed.length === 1 ? 'it' : 'them'} first, or drop with CASCADE to take ${listed.length === 1 ? 'it' : 'them'} along.`,
       ],
     }
   const concurrently = (options.concurrently ?? false) && o.kind === 'index' && listed.length === 0
   const sql = dropStatement(o, { cascade: listed.length > 0, concurrently })
-  if (sql === null) return { statements: [], warnings: [], refused: [`${describe(o)} is dropped with the object it belongs to.`] }
+  if (sql === null)
+    return {
+      statements: [],
+      warnings: [],
+      refused: [`${describeObject(o)} is dropped with the object it belongs to.`],
+    }
   const data = o.kind === 'table' ? ' with its rows, indexes, constraints, triggers and policies' : ''
   return one(
     {
@@ -75,7 +88,7 @@ export function planDrop(objects: DbObject[], key: string, options: DropOptions 
         listed.length > 0
           ? `Gone for good${data}, and with it (CASCADE): ${listed.join(', ')}. Where the dependent is a table, only the column, default or constraint that needs the object goes, not the table.`
           : `Gone for good${data}.${concurrently ? ' Waits for running queries instead of blocking them.' : ''}`,
-      object: describe(o),
+      object: describeObject(o),
     },
     listed.length > 0 ? [`Also dropped: ${listed.join(', ')}.`] : [],
   )
@@ -86,7 +99,10 @@ export interface TruncateOptions {
   restartIdentity?: boolean
 }
 
-export function planTruncate(tables: Array<{ schema: string | null; name: string }>, options: TruncateOptions = {}): Plan {
+export function planTruncate(
+  tables: Array<{ schema: string | null; name: string }>,
+  options: TruncateOptions = {},
+): Plan {
   const names = tables.map((t) => qn(t.schema, t.name))
   return one({
     sql: `TRUNCATE TABLE ${names.join(', ')}${options.restartIdentity ? ' RESTART IDENTITY' : ''}${options.cascade ? ' CASCADE' : ''}`,
@@ -109,7 +125,11 @@ export function planReindex(
   const opts = options.tablespace ? ` (TABLESPACE ${qi(options.tablespace)})` : ''
   return one({
     sql: `REINDEX${opts} ${what.kind.toUpperCase()} ${options.concurrently ? 'CONCURRENTLY ' : ''}${name}`,
-    safety: options.concurrently ? ['non-transactional', 'scan'] : what.kind === 'schema' ? ['long-lock', 'non-transactional'] : ['long-lock'],
+    safety: options.concurrently
+      ? ['non-transactional', 'scan']
+      : what.kind === 'schema'
+        ? ['long-lock', 'non-transactional']
+        : ['long-lock'],
     note: options.concurrently
       ? 'A new index is built beside the old one and takes its place; the table stays writable. When it fails, an INVALID index with a _ccnew suffix is left behind that has to be dropped.'
       : 'The index is written again from the table. Writes to the table wait, and so do reads that would use the index (ACCESS EXCLUSIVE lock on the index).',
@@ -122,7 +142,10 @@ export interface RefreshOptions {
   withData?: boolean
 }
 
-export function planRefresh(view: { schema: string | null; name: string }, options: RefreshOptions = {}): Plan {
+export function planRefresh(
+  view: { schema: string | null; name: string },
+  options: RefreshOptions = {},
+): Plan {
   const name = qn(view.schema, view.name)
   const noData = options.withData === false
   return one({
@@ -140,7 +163,7 @@ export function planRefresh(view: { schema: string | null; name: string }, optio
 /** `target` is what SECURITY LABEL names, e.g. `TABLE public.t` or `COLUMN public.t.c`; label null removes it. */
 export function planSecurityLabel(target: string, provider: string | null, label: string | null): Plan {
   return one({
-    sql: `SECURITY LABEL${provider ? ` FOR ${qi(provider)}` : ''} ON ${target} IS ${label === null ? 'NULL' : lit(label)}`,
+    sql: `SECURITY LABEL${provider ? ` FOR ${qi(provider)}` : ''} ON ${target} IS ${label === null ? 'NULL' : pgLit(label)}`,
     safety: ['metadata'],
     note: 'A label for a label provider (such as sepgsql) that is loaded in the server; PostgreSQL itself only stores it.',
     object: target,

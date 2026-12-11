@@ -4,7 +4,13 @@
  * transaction that is rolled back, the database is read again as it looks after them, and the rest
  * is planned from there. Nothing is changed.
  */
-import { type DbObject, type DdlConnection, type Snapshot, type SnapshotScope, snapshot } from '@bettermyadmin/pg-ddl'
+import {
+  type DbObject,
+  type DdlConnection,
+  type Snapshot,
+  type SnapshotScope,
+  snapshot,
+} from '@bettermyadmin/pg-ddl'
 import { Phase } from './context.ts'
 import { plan } from './plan.ts'
 import type { Plan, PlanOptions } from './types.ts'
@@ -19,7 +25,11 @@ export interface ServerPlanOptions extends Omit<PlanOptions, 'versionNum'> {
  * `desired` holds the keys of the current objects it stands for (see `align`); `conn` must be one
  * session. The plan's renames come first and are exactly the statements that were tried.
  */
-export async function planOnServer(conn: DdlConnection, desired: DbObject[], options: ServerPlanOptions = {}): Promise<Plan> {
+export async function planOnServer(
+  conn: DdlConnection,
+  desired: DbObject[],
+  options: ServerPlanOptions = {},
+): Promise<Plan> {
   const { scope = {}, before: given, ...rest } = options
   const before = given ?? (await snapshot(conn, scope))
   const opts: PlanOptions = { ...rest, versionNum: before.versionNum }
@@ -36,14 +46,18 @@ export async function planOnServer(conn: DdlConnection, desired: DbObject[], opt
   }
   const second = plan(after, desired, { ...opts, columnRenames: [] })
   return {
-    statements: [...renames, ...second.statements.filter((s) => !renameStatement(s.sql) || !renames.some((r) => r.sql === s.sql))],
+    statements: [
+      ...renames,
+      ...second.statements.filter((s) => !renameStatement(s.sql) || !renames.some((r) => r.sql === s.sql)),
+    ],
     warnings: second.warnings,
     refused: second.refused,
   }
 }
 
 const renameStatement = (sql: string): boolean =>
-  /^ALTER [A-Z ]+ .* (RENAME TO|RENAME COLUMN|RENAME CONSTRAINT|RENAME VALUE|RENAME ATTRIBUTE|SET SCHEMA) /.test(sql) &&
-  !sql.includes('\n')
+  /^ALTER [A-Z ]+ .* (RENAME TO|RENAME COLUMN|RENAME CONSTRAINT|RENAME VALUE|RENAME ATTRIBUTE|SET SCHEMA) /.test(
+    sql,
+  ) && !sql.includes('\n')
 
 export { Phase }

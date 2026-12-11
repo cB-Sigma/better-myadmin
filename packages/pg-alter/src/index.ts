@@ -4,11 +4,11 @@
  * database; `apply` to run a plan.
  */
 export type { ColumnRename, Plan, PlanOptions, PlannedStatement, Safety } from './types.ts'
-export { align, identityOf, type ObjectRename } from './align.ts'
+export { align, objectIdentity, type ObjectRename } from './align.ts'
 export { plan, dropStatement, commentTarget, target } from './plan.ts'
 export { planOnServer, type ServerPlanOptions } from './server.ts'
 export { apply, type ApplyReport } from './apply.ts'
-export { describe } from './context.ts'
+export { describeObject } from './context.ts'
 export { keepsStorage } from './table.ts'
 export {
   dependentsOf,
