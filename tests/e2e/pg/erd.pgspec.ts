@@ -153,6 +153,71 @@ test('a foreign key is dropped through the same preview', async ({ page }) => {
   expect(await fks(page, 'shop.tags')).toBe('')
 })
 
+test('a foreign key is dropped by clicking its line, after its statement is shown', async ({ page }) => {
+  await login(page)
+  await page.goto(`${shop}/designer`)
+  await expect(page.locator('[id="shop.orders"]')).toBeVisible()
+  expect(await fks(page, 'shop.orders')).toBe('orders_customer_id_fkey')
+  await expect.poll(() => page.locator('#canvas line').count()).toBeGreaterThan(0)
+  const lines = await page.locator('#canvas line').count()
+  // a click near the start of a line (its circle, within 10px across) picks that relation; the
+  // circle sits on its table's edge, so click beside the table where the canvas is uncovered
+  const layer = page.locator('#layer_upd_relation')
+  const dialog = page.getByTestId('erd-relation-dialog')
+  // the tables settle once their columns are measured; read the line starts after that
+  const circles = page.locator('#canvas circle')
+  const at = () =>
+    circles.evaluateAll((cs) => cs.map((c) => `${c.getAttribute('cx')},${c.getAttribute('cy')}`).join(' '))
+  let last = ''
+  await expect
+    .poll(async () => {
+      const now = await at()
+      const same = now === last
+      last = now
+      return same
+    })
+    .toBe(true)
+  const starts = await circles.evaluateAll((cs) =>
+    cs.flatMap((c) => {
+      const r = c.getBoundingClientRect()
+      const y = r.top + r.height / 2
+      const x = [-8, 8, -6, 6, -4, 4]
+        .map((d) => r.left + r.width / 2 + d)
+        .find((at) => document.elementFromPoint(at, y)?.closest('#canvas') !== null)
+      return x === undefined ? [] : [{ x, y }]
+    }),
+  )
+  expect(starts.length).toBeGreaterThan(0)
+  let found = false
+  for (const p of starts) {
+    await page.mouse.click(p.x, p.y)
+    const shown = await layer.waitFor({ state: 'visible', timeout: 1500 }).then(
+      () => true,
+      () => false,
+    )
+    if (!shown) continue
+    await expect(layer).toContainText('Delete relationship')
+    await layer.locator('#del_button').dispatchEvent('click')
+    await expect(dialog).toBeVisible()
+    if ((await dialog.textContent())?.includes('DROP CONSTRAINT orders_customer_id_fkey') === true) {
+      found = true
+      break
+    }
+    await page.getByTestId('erd-relation-cancel').click()
+    await expect(dialog).toHaveCount(0)
+  }
+  expect(found).toBe(true)
+  // nothing ran yet
+  expect(await fks(page, 'shop.orders')).toBe('orders_customer_id_fkey')
+  // a drop is destructive: Go waits for it to be acknowledged
+  await expect(page.getByTestId('erd-relation-go')).toBeDisabled()
+  await page.getByTestId('plan-understood').check()
+  await page.getByTestId('erd-relation-go').click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(() => fks(page, 'shop.orders')).toBe('')
+  await expect.poll(() => page.locator('#canvas line').count()).toBeLessThan(lines)
+})
+
 test('a page is saved with where its tables stand and is there after a reload', async ({ page }) => {
   await login(page)
   await page.goto(`${shop}/designer`)
@@ -192,4 +257,18 @@ test('the diagram is exported as an SVG file', async ({ page }) => {
   // the SQL definition of what is drawn is one click away
   await page.locator('#erdSql').click({ force: true })
   await expect(page).toHaveURL(new RegExp(`${shop}/definition`))
+})
+
+test('the diagram is exported as a PNG image', async ({ page }) => {
+  await login(page)
+  await page.goto(`${shop}/designer`)
+  await expect(page.locator('[id="shop.customers"]')).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.locator('#erdPng').click({ force: true })
+  const file = await download
+  expect(file.suggestedFilename()).toMatch(/\.png$/)
+  const png = readFileSync(await file.path())
+  // the PNG signature, and more than an empty picture
+  expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  expect(png.length).toBeGreaterThan(2000)
 })
