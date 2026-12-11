@@ -1162,7 +1162,7 @@ The pages of a server that the scope marks with a `neutral` block are in `apps/w
 | Database and table scope requests, suggested-relations refresh | not made (`useDatabaseScope`, `useTableScope` and the database route's loader skip them) |
 | Server tab bar | the keys the scope sends (`databases`, `sql`) |
 
-**Dispatch.** `EnginePages` parses the address with `refFromPathname` and shows the tab bar of the level and the page. Tab bars below the server are computed in the client, because the neutral API has no database, schema or table scope: a namespace has Structure, SQL and (innermost namespace, when `neutral.definitions`) Definition; a record container has Browse, Structure, SQL, Insert and Definition as `ContainerDescription.features` allows. An address without a page shows "not available for this kind of database server" (`NotAvailable`).
+**Dispatch.** `EnginePages` parses the address with `refFromPathname` and shows the tab bar of the level and the page. Tab bars below the server are computed in the client, because the neutral API has no database, schema or table scope: a namespace has Structure, SQL, Search and (innermost namespace, when `neutral.definitions`) Definition; a record container has Browse, Structure, SQL, Search, Insert and Definition as `ContainerDescription.features` allows. An address without a page shows "not available for this kind of database server" (`NotAvailable`).
 
 **The kind of a container.** A page address has one segment for every record container (`t/<name>`), while the API path needs the kind (`tables/`, `views/`, `matviews/`, `foreign-tables/`). `useContainer` looks the name up among the namespace's containers (`tree` with `kinds` and `search`) and, finding nothing, asks each kind of `neutral.containers` in turn; the description's `ref` then carries the real kind for every later request.
 
@@ -1186,7 +1186,7 @@ The pages of a server that the scope marks with a `neutral` block are in `apps/w
 
 **Tests.** `apps/web/src/features/engine/records.test.ts`, `lib/engine/api.test.ts`, `features/navigation/engine/model.test.ts`; `tests/e2e/pg/` is the Playwright suite against a real PostgreSQL (`pnpm test:e2e:pg`; `BMA_PG_PORT`, default 5419; it creates and drops its own database, and a second server process has a MySQL entry and a PostgreSQL entry for the server choice).
 
-**Not built yet** (each address says "not available"): Search, Export, Import, Operations, Privileges and the administration pages; creating and altering objects; pages for sequences, functions and types (the tree lists them without a link); query history and saved queries; paging and re-ordering of a query result beyond its first 250 rows; uploading binary values.
+**Not built yet** (each address says "not available"): Export, Import, Operations, Privileges and the administration pages; creating and altering objects; saved queries; uploading binary values. The second slice below adds Search, the pages of sequences, functions and types, the query history and paging of query results.
 
 **What the client works around**, to be settled in the contracts:
 
@@ -1199,8 +1199,45 @@ The pages of a server that the scope marks with a `neutral` block are in `apps/w
 | No sizes or row estimates in `tree`; no server encoding in the scope | the lists show names and comments only |
 | `InsertFormField.nativeType` and `ColumnMeta.nativeType` are unqualified for a type of another schema | `types/describe` is asked in the container's schema |
 | A login failure carries the SQLSTATE inside the message (`28P01: …`) and no `hint` | shown as sent |
+| `GET /servers/:s/definition?ref=` answers for a sequence and a record container only: a function, a procedure, an enum, a domain or a range type is "not found", a composite type is a 500 | the object pages take a routine's definition from `pg_get_functiondef` and describe a type from the catalog (`pgCatalog.ts`); a type has no CREATE statement on its page |
+| No neutral route describes a sequence, a routine or a type, nor a table's triggers, partitions and inheritance | catalog queries through `execute`, written in one module (`pgCatalog.ts`) and used only when the server's language is `sql:postgresql` — the one place the pages go by the query language's id |
+| `execute` takes no parameters | names in those catalog queries are written as quoted constants (`pgText`), never as text of the statement |
+| `execute` counts no rows of a paged result | "Count rows" wraps the statement in `SELECT count(*) FROM (…)`, for `sql:postgresql` only |
+| A change set answers a stored record as a list of values in the container's field order, while a result's columns are a selection of them | `mergeApplied` maps by `ColumnMeta.source.field` after asking the container's description for the order |
+| The ported `/s/N/databases` route validates search parameters with defaults, which the router writes into the address | `lib/engine/neutralServers.ts`: the neutral pages mark their server, the route's `validateSearch` then returns none |
+| Recent and favourite tables are a MySQL route keyed by `(db, table)` and stored in the configuration storage | not shown on a neutral server |
 
 **How PostgreSQL pages fit the shell.** The shell is the same: breadcrumb (with a Schema crumb), tab bars, the page area. Tabs whose concept is the same keep their key, label, icon and place: Browse, Structure, SQL, Insert. What differs: a schema level with its own tab bar between database and table; tree headings for sequences, functions, types, materialized views and foreign tables under each schema; a Definition tab.
+
+#### The PostgreSQL pages, second slice
+
+More pages over the routes the first slice used; no server route was added for them. Where a route for something does not exist yet, the page either reads the catalog through `execute` (the rows above) or is not built.
+
+**Addresses.** An object that is no record container has its page below its namespace at `o/<kind>/<name>` (`objectHref`, `objectFromRest` in `lib/engine/ref.ts`): `/s/1/db/shop/schema/public/o/sequence/orders_id_seq`. The name is one encoded segment, because the catalog's name of a function carries its argument list (`add(a integer, b integer)`), which is what tells overloads apart. `nodeHref` links such a node of the tree, of an object list and of a search result; a kind that is a record container (`neutral.containers`) opens as one at that address too. A statement one page writes for another to run travels in the query page's address as `?sql=`; it is put in the editor and never run by itself.
+
+| Page | File | What it does |
+|---|---|---|
+| Sequence | `ObjectPage.tsx` | type, start, increment, bounds, cache, cycle, owner, the column it belongs to, and the last value from `pg_sequences` (reading it takes no value); the definition from the neutral route |
+| Function, procedure | `ObjectPage.tsx` | signature, language, volatility, strictness, parallel safety, security, owner, comment; the arguments; the stored body (highlighted for SQL and PL/pgSQL) and `CREATE OR REPLACE`; an Execute form |
+| Type | `ObjectPage.tsx` | the sort of type and, by sort: enum labels in order, composite attributes, a domain's base type, default, nullability and constraints, a range's subtype, multirange type, collation and operator class |
+| Search (database, schema) | `ObjectSearchPage.tsx` | `search` by a part of the name, narrowed to kinds; the text and the kinds are in the address (`?q=…&kinds=…`) |
+| Search (record container) | `TableSearchPage.tsx`, `searchForm.ts` | query by example: per column the operators of its type from `types/describe`; the filled lines become the Browse page's `filter` in its address |
+
+**Execute.** The form of a routine has one line per input argument (IN, INOUT, VARIADIC): a value, NULL, or "Default" to leave it out. `callStatement` writes `SELECT * FROM f(…)` or `CALL p(…)` with each value as a quoted constant cast to the argument's type, and by name (`"b" => …`) after an argument that was left out. The statement is shown as it will be sent and opens in the query page; nothing runs from the object page, so the query page's session, transaction state and Stop apply. A materialized view's Structure page has "Refresh…", which hands `REFRESH MATERIALIZED VIEW` to the query page the same way.
+
+**Query results.** `ResultPanel.tsx` shows one statement of a run. A result the server ran with the request's limit (`paged`) and that only reads (`effect: 'read'`) is paged and re-ordered by sending that one statement again with `limit`, `offset` and `orderBy`; a statement that writes is never sent again, and two columns of one name cannot be ordered by. The panel says which rows it shows ("Rows 251 – 500"), and "Count rows" counts all of them. "Save as…" writes the rows as CSV (RFC 4180; NULL is an empty field, the empty string a quoted one) or JSON (an array of objects, values as the server's text) in the browser — "this page" from the rows held, "all rows" by sending the statement once more with the largest limit the contract allows (100 000) and saying so when the result is longer. "Copy rows" puts the page on the clipboard as tab-separated lines; Ctrl+C on a cell copies its value. (`resultExport.ts`, `results.ts`.)
+
+**After a save.** With `edit.returning` the change set is sent with `returning: true` and the panel puts each stored record into its row (`mergeApplied`): cells of columns that come from the container are replaced, computed columns keep what they showed, deleted rows leave, and the row is addressed by the identity the server answered. The page, its order and the other results stay. Without the capability the statement alone is asked again when it can be paged; otherwise the earlier rule holds: the script is run again only when every statement of it reads.
+
+**History.** The scripts run on a server and database are kept in the browser's `localStorage` (`history.ts`: 50 entries, newest first, a repeated script moves up, a script over 20 000 characters is not kept). A click puts a script back in the editor without running it; "Clear history" removes the list. Every access is guarded: without storage the page works and the list is empty.
+
+**Structure.** Next to what `describe` gives, a PostgreSQL table shows its triggers (definition, function linked to its page, enabled or not), the partitions of a partitioned table with their bounds, and the tables it inherits from or that inherit from it (`readRelationExtras`). The engine's `native` facts are shown by what they are (`structureFacts.ts`): keys as words, byte counts as sizes, a reference (`partitionOf`) as a link, a multi-line text (a view's query) as highlighted code. The column list has a filter over name, type and comment and "Copy column names"; a column of a foreign key shows its target as a link, and "Referenced by" links back.
+
+**Navigation.** The breadcrumb names the kind of a record container from its description ("Materialized view: order_totals") and has a crumb for an object page (`features/shell/neutralCrumb.ts`; it reads the query cache and asks nothing, and returns nothing on a MySQL or MariaDB server). The tree marks the object of an object page as current, and is one stop of the Tab order with the arrow keys, Home, End, Enter and Space of the ARIA tree pattern (`features/navigation/engine/keys.ts`). Recent and favourite tables are not on a neutral server: the existing implementation is a MySQL route over `(db, table)` pairs in the configuration storage.
+
+**Tests.** `features/engine/secondSlice.test.ts`, `features/navigation/engine/keys.test.ts`, the object-page cases of `lib/engine/ref.test.ts`; `tests/e2e/pg/more.pgspec.ts` (12 tests, its own database). The catalog queries were run against PostgreSQL 15 and 19.
+
+**Not in this slice.** Export and import, roles and privileges, activity, settings, status, maintenance, EXPLAIN, extensions and the lifecycle of databases and schemas wait for their server routes. Pages for aggregates, operators, foreign servers and other kinds the tree does not list; a type's CREATE statement; a trigger page of its own; editing a routine. A VARIADIC argument in the Execute form is one array constant (`VARIADIC '{2,3}'::integer[]`), not a list of values.
 
 ### Phase 2 and 3 progress: PostgreSQL in the server
 

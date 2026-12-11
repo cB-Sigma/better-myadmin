@@ -41,12 +41,20 @@ export const qk = {
   /** the catalog's description of a record container (the neutral Structure page) */
   engineDescription: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'description', refKey(ref)] as const,
   /** the object search of the generic tree */
-  engineSearch: (scope: ObjectRef, text: string) =>
-    ['srv', scope.server, 'nav', 'engine-search', refKey(scope), text] as const,
+  engineSearch: (scope: ObjectRef, text: string, q: object = {}) =>
+    ['srv', scope.server, 'nav', 'engine-search', refKey(scope), text, q] as const,
   /** everything the neutral pages hold of one record container (records, counts, forms) */
   engineContainer: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'container', refKey(ref)] as const,
   engineRecords: (ref: ObjectRef, req: object) =>
     ['srv', ref.server, 'engine', 'container', refKey(ref), 'records', req] as const,
+  /** what the catalog adds to a container's description (triggers, partitions, inheritance) */
+  engineContainerExtras: (ref: ObjectRef) =>
+    ['srv', ref.server, 'engine', 'container', refKey(ref), 'extras'] as const,
+  /** the field order of a container, to read a stored record answered as a list of values */
+  engineContainerFields: (ref: ObjectRef) =>
+    ['srv', ref.server, 'engine', 'container', refKey(ref), 'fields'] as const,
+  /** the facts of an object that is no record container (a sequence, a routine, a type) */
+  engineObject: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'object', refKey(ref)] as const,
   engineInsertForm: (ref: ObjectRef) =>
     ['srv', ref.server, 'engine', 'container', refKey(ref), 'insert-form'] as const,
   engineTypeInfo: (ns: ObjectRef, nativeType: string) =>

@@ -1,6 +1,15 @@
 import type { ObjectRef } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
-import { UnaddressableRefError, refFromPathname, refHref, refNames, refPath, scopeRef } from './ref.ts'
+import {
+  UnaddressableRefError,
+  objectFromRest,
+  objectHref,
+  refFromPathname,
+  refHref,
+  refNames,
+  refPath,
+  scopeRef,
+} from './ref.ts'
 
 const HOSTILE = [
   'a/b',
@@ -136,5 +145,35 @@ describe('refHref and refFromPathname', () => {
   it('refNames gives the names the pages work with', () => {
     expect(refNames(scopeRef(1, 'a', 'b', 'c'))).toEqual({ server: 1, db: 'a', schema: 'b', table: 'c' })
     expect(refNames(scopeRef(1))).toEqual({ server: 1, db: '', schema: '', table: '' })
+  })
+})
+
+describe('object pages', () => {
+  const ns = scopeRef(1, 'shop', 'public')
+  const fn = { server: 1, path: [...ns.path, { kind: 'function', name: 'add(a integer, b/c integer)' }] }
+  it('addresses an object of a namespace and reads the address back', () => {
+    const href = objectHref(fn)
+    expect(href).toBe('/s/1/db/shop/schema/public/o/function/add(a%20integer%2C%20b%2Fc%20integer)')
+    const parsed = refFromPathname(`${href}/definition`, { schemas: true })
+    expect(parsed?.ref).toEqual(ns)
+    expect(objectFromRest(ns, parsed?.rest ?? '')).toEqual({ ref: fn, page: 'definition' })
+    expect(objectFromRest(ns, 'o/sequence/s')).toEqual({
+      ref: { server: 1, path: [...ns.path, { kind: 'sequence', name: 's' }] },
+      page: '',
+    })
+  })
+  it('has no page for namespaces, tables, table parts and server-level refs', () => {
+    expect(objectHref(ns)).toBeNull()
+    expect(objectHref(scopeRef(1, 'shop', 'public', 'orders'))).toBeNull()
+    expect(
+      objectHref({
+        server: 1,
+        path: [...scopeRef(1, 'shop', 'public', 'orders').path, { kind: 'index', name: 'i' }],
+      }),
+    ).toBeNull()
+    expect(objectHref({ server: 1, path: [{ kind: 'role', name: 'r' }] })).toBeNull()
+    expect(objectFromRest(ns, 'structure')).toBeNull()
+    expect(objectFromRest(ns, 'o/sequence')).toBeNull()
+    expect(objectFromRest(scopeRef(1), 'o/sequence/s')).toBeNull()
   })
 })

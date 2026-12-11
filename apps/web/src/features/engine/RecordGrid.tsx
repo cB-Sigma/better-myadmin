@@ -1,3 +1,4 @@
+import type { EngineChangesResponse } from '@bettermyadmin/contracts'
 import type { Cell, ColumnMeta, EngineError, FieldPath, ObjectRef } from '@bettermyadmin/engine-api'
 import { isBinaryCell } from '@bettermyadmin/engine-api'
 import {
@@ -24,6 +25,7 @@ import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { EngineErrorBox, errorParts, fill } from './common.tsx'
 import { type ChangeOrigin, type SortKey, buildChanges, hexDump, prettyJson, previewText } from './records.ts'
+import { cellExportText, copyText } from './resultExport.ts'
 
 /** A record of the grid: its identity token (null: it cannot be addressed) and its cells. */
 export interface GridRecord {
@@ -44,11 +46,22 @@ export interface RecordGridProps {
   sort?: readonly SortKey[]
   /** A click on a column heading; absent: the headings do not sort. */
   onSort?: (field: string, add: boolean) => void
-  /** After changes were stored: the page reloads its records. */
-  onApplied?: () => void
+  /**
+   * After changes were stored: the page reloads its records, or, with `returning`, puts the stored
+   * records it is handed in place.
+   */
+  onApplied?: (applied: AppliedChanges) => void
+  /** Ask the server for each stored record (capability `edit.returning`). */
+  returning?: boolean
   /** Texts longer than this are cut for display. */
   limitChars?: number
   testId?: string
+}
+
+/** What a save did: the server's answer and which pending row each of its results belongs to. */
+export interface AppliedChanges {
+  response: EngineChangesResponse
+  origins: readonly ChangeOrigin[]
 }
 
 const NS = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
@@ -69,6 +82,7 @@ export function RecordGrid({
   sort = [],
   onSort,
   onApplied,
+  returning = false,
   limitChars = 60,
   testId = 'engine-grid',
 }: RecordGridProps) {
@@ -163,7 +177,10 @@ export function RecordGrid({
     setBusy(true)
     setFailure(null)
     try {
-      const r = await engineApi.applyChanges(container, { changes })
+      const r = await engineApi.applyChanges(
+        container,
+        returning ? { changes, returning: true } : { changes },
+      )
       const refused = new Map<string, EngineError>()
       r.results.forEach((res, i) => {
         const origin = origins[i]
@@ -177,10 +194,10 @@ export function RecordGrid({
           null,
           'success',
         )
-        onApplied?.()
+        onApplied?.({ response: r, origins })
       } else if (r.atomicity === 'each' && r.results.some((res) => res.error === undefined)) {
         // some were stored: the page shows them, the refusals stay on their rows until then
-        onApplied?.()
+        onApplied?.({ response: r, origins })
       }
     } catch (e) {
       setFailure(e)
@@ -225,6 +242,17 @@ export function RecordGrid({
     setErrors(new Map())
     setFailure(null)
     setEditing(null)
+  }
+
+  // Ctrl+C (Cmd+C) on a cell that has the focus copies its whole value, unless text is selected
+  const copyCell = (e: KeyboardEvent<HTMLTableCellElement>, value: Cell) => {
+    if (e.key.toLowerCase() !== 'c' || !(e.ctrlKey || e.metaKey) || e.target !== e.currentTarget) return
+    if ((window.getSelection()?.toString() ?? '') !== '') return
+    e.preventDefault()
+    void copyText(cellExportText(value) ?? 'NULL').then((ok) => {
+      // i18n-new: after Ctrl+C on a grid cell put its value on the clipboard
+      if (ok) showMessage(t('Copied to clipboard.'), null, 'success')
+    })
   }
 
   const selectable = writable && can.delete && records.some((r) => r.id !== null)
@@ -370,6 +398,8 @@ export function RecordGrid({
                             canEdit ? 'cursor-cell' : '',
                           ].join(' ')}
                           onDoubleClick={() => void startEdit(record, rowKey, c)}
+                          tabIndex={-1}
+                          onKeyDown={(e) => copyCell(e, value)}
                         >
                           {isEditing && container !== null ? (
                             <CellEditor

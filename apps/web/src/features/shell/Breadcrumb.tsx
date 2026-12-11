@@ -2,8 +2,10 @@ import { PmaIcon, iconParts, useUiSettings } from '@bettermyadmin/ui'
 import { Link } from '@tanstack/react-router'
 import type { MouseEvent, ReactNode } from 'react'
 import { useConfig } from '../../lib/config.ts'
+import { kindIcon, kindSingular } from '../../lib/engine/kinds.ts'
 import { t } from '../../lib/i18n'
 import { useIsMobile } from '../../lib/mobile'
+import { useNeutralCrumb } from './neutralCrumb.ts'
 import { useDatabaseScope, useServerScope, useTableScope } from './scope.ts'
 import { defaultDatabasePath, defaultServerPath, defaultTablePath } from './tabs.ts'
 
@@ -34,6 +36,8 @@ export function Breadcrumb({
   const dbScope = useDatabaseScope(server, db)
   const tblScope = useTableScope(server, db, table, schema === '' ? undefined : schema)
   const isView = tblScope.data?.isView === true
+  // a server of the engine-neutral pages says what kind the object is; null on every other server
+  const crumb = useNeutralCrumb(server, db, schema, table)
   const enc = encodeURIComponent
   const srvPath = defaultServerPath(cfg.DefaultTabServer)
 
@@ -52,7 +56,20 @@ export function Breadcrumb({
       ? `/s/${server}/db/${enc(db)}/t/${enc(table)}/${defaultTablePath(cfg.DefaultTabTable)}`
       : `${schemaHref}t/${enc(table)}/`
   const comment =
-    table !== '' ? (tblScope.data?.comment ?? '') : db !== '' ? (dbScope.data?.comment ?? '') : ''
+    crumb !== null
+      ? crumb.comment
+      : table !== ''
+        ? (tblScope.data?.comment ?? '')
+        : db !== ''
+          ? (dbScope.data?.comment ?? '')
+          : ''
+  // the kind word of a neutral container that is neither a table nor a view ("Materialized view:")
+  const kindPrefix =
+    crumb === null || crumb.kind === 'table'
+      ? t('Table:')
+      : crumb.kind === 'view'
+        ? t('View:')
+        : `${kindSingular(crumb.kind)}:`
 
   // phones: one line (styles/mobile-shell.css); the "Server:" / "Database:" prefixes stay for screen
   // readers when an icon already says it
@@ -106,10 +123,36 @@ export function Breadcrumb({
             <span aria-hidden className="breadcrumb-divider px-1">
               »
             </span>
-            {parts.icon && <PmaIcon name={isView ? 'b_views' : 's_tbl'} />}
-            <Link to={tableHref} search={{ pos: 0 } as never} data-raw-text={table} draggable={false}>
-              {parts.text && prefix(`${isView ? t('View:') : t('Table:')} `)}
+            {parts.icon && (
+              <PmaIcon name={crumb !== null ? kindIcon(crumb.kind) : isView ? 'b_views' : 's_tbl'} />
+            )}
+            <Link
+              to={tableHref}
+              search={{ pos: 0 } as never}
+              data-raw-text={table}
+              data-kind={crumb?.kind}
+              draggable={false}
+            >
+              {parts.text && prefix(`${crumb !== null ? kindPrefix : isView ? t('View:') : t('Table:')} `)}
               {table}
+            </Link>
+          </li>
+        )}
+        {crumb !== null && crumb.href !== null && (
+          <li className="breadcrumb-item inline-flex min-w-0 items-center gap-1">
+            <span aria-hidden className="breadcrumb-divider px-1">
+              »
+            </span>
+            {parts.icon && <PmaIcon name={kindIcon(crumb.kind)} />}
+            <Link
+              to={crumb.href as never}
+              data-raw-text={crumb.name}
+              data-kind={crumb.kind}
+              draggable={false}
+              className="min-w-0 truncate"
+            >
+              {parts.text && prefix(`${kindPrefix} `)}
+              {crumb.name}
             </Link>
           </li>
         )}

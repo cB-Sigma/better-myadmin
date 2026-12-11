@@ -1,0 +1,427 @@
+import type { EngineStatementResult } from '@bettermyadmin/contracts'
+import type { Cell, ColumnMeta, ObjectRef } from '@bettermyadmin/engine-api'
+import { Button, MessageBox, NativeSelect, Panel, PanelBody, showMessage } from '@bettermyadmin/ui'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { engineApi } from '../../lib/engine/api.ts'
+import { ngettext, pgettext, t } from '../../lib/i18n'
+import { qk } from '../../lib/queryKeys.ts'
+import { type AppliedChanges, type GridRecord, RecordGrid } from './RecordGrid.tsx'
+import { EngineCode, EngineErrorBox, fill } from './common.tsx'
+import { countStatement, speaksPostgres } from './pgCatalog.ts'
+import { type SortKey, nextSort } from './records.ts'
+import { copyText, resultCsv, resultJson, resultTsv, saveTextFile } from './resultExport.ts'
+import {
+  RESULT_ALL_LIMIT,
+  RESULT_PAGE_DEFAULT,
+  RESULT_PAGE_SIZES,
+  type ResultView,
+  canPage,
+  mergeApplied,
+  resultFileName,
+  sortableColumns,
+  viewOf,
+} from './results.ts'
+
+/** How a statement of the page is sent again: the language and the page's session. */
+export interface ResultSession {
+  ns: ObjectRef
+  language: string
+  /** `{ tab }` with a kept session, `{ runId }` without. */
+  target: { tab: string } | { runId: string }
+  /** The connection answers stored records (capability `edit.returning`). */
+  returning: boolean
+}
+
+/**
+ * One statement of a run (docs/architecture/18-multi-engine.md#the-postgresql-pages-second-slice):
+ * what it was, then its error, or its message, notices and rows. A result the server can page is
+ * browsed here page by page and re-ordered by its columns — each time the statement alone is sent
+ * again with a limit, an offset and an order — and can be saved as CSV or JSON, the page shown or
+ * all of it. Edits of an editable result are put in place from what the server stored.
+ */
+export function ResultPanel({
+  s,
+  editorLanguage,
+  session,
+  onChanged,
+  onStale,
+}: {
+  s: EngineStatementResult
+  editorLanguage: string
+  session: ResultSession
+  /** Rows were stored: other pages of the server may show them. */
+  onChanged: () => void
+  /** Rows were stored and this panel could not show them as stored by itself. */
+  onStale: () => void
+}) {
+  const qc = useQueryClient()
+  const [view, setView] = useState<ResultView>(() => viewOf(s))
+  const [offset, setOffset] = useState(0)
+  const [limit, setLimit] = useState(RESULT_PAGE_DEFAULT)
+  const [sort, setSort] = useState<readonly SortKey[]>([])
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<unknown>(null)
+  const [total, setTotal] = useState<number | null>(null)
+  // a new run of the script starts from its first page
+  useEffect(() => {
+    setView(viewOf(s))
+    setOffset(0)
+    setLimit(RESULT_PAGE_DEFAULT)
+    setSort([])
+    setFailure(null)
+    setTotal(null)
+  }, [s])
+
+  const columns = s.columns
+  const pageable = canPage(s)
+  const sortable = useMemo(() => (columns === null ? new Set<string>() : sortableColumns(columns)), [columns])
+  const records: GridRecord[] = useMemo(
+    () => view.rows.map((values, i) => ({ id: view.ids[i] ?? null, values })),
+    [view],
+  )
+
+  /** Sends the statement alone again; null when it failed (the failure is shown). */
+  const fetchPage = async (o: number, l: number, order: readonly SortKey[]) => {
+    const r = await engineApi.execute(session.ns, {
+      query: { language: session.language, text: s.text },
+      limit: l,
+      offset: o,
+      ...(order.length > 0 ? { orderBy: order.map((k) => ({ column: k.field, dir: k.dir })) } : {}),
+      onError: 'stop',
+      ...session.target,
+    })
+    const again = r.statements[0]
+    if (again === undefined) throw new Error(t('No data'))
+    if (again.error !== null) throw again.error
+    return again
+  }
+  const show = async (o: number, l: number, order: readonly SortKey[]) => {
+    if (busy) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      const again = await fetchPage(o, l, order)
+      setView(viewOf(again))
+      setOffset(o)
+      setLimit(l)
+      setSort(order)
+    } catch (e) {
+      setFailure(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const count = async () => {
+    setBusy(true)
+    setFailure(null)
+    try {
+      const r = await engineApi.execute(session.ns, {
+        query: { language: session.language, text: countStatement(s.text) },
+        limit: 1,
+        onError: 'stop',
+        ...session.target,
+      })
+      const st = r.statements[0]
+      if (st === undefined || st.error !== null) throw st?.error ?? new Error(t('No data'))
+      const n = Number(st.rows[0]?.[0])
+      if (Number.isFinite(n)) setTotal(n)
+    } catch (e) {
+      setFailure(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const save = async (format: 'csv' | 'json', all: boolean) => {
+    if (columns === null) return
+    let rows: readonly (readonly Cell[])[] = view.rows
+    let cut = false
+    if (all) {
+      setBusy(true)
+      setFailure(null)
+      try {
+        const whole = await fetchPage(0, RESULT_ALL_LIMIT, sort)
+        rows = whole.rows as Cell[][]
+        cut = whole.hasMore
+      } catch (e) {
+        setFailure(e)
+        return
+      } finally {
+        setBusy(false)
+      }
+    }
+    const text = format === 'csv' ? resultCsv(columns, rows) : resultJson(columns, rows)
+    saveTextFile(
+      resultFileName(columns[0]?.source?.container.path.at(-1)?.name ?? 'result', format),
+      format === 'csv' ? 'text/csv' : 'application/json',
+      text,
+    )
+    if (cut)
+      showMessage(
+        fill(
+          // i18n-new: after saving "all rows" of a query result that has more rows than one request answers
+          ngettext(
+            'The file holds the first %1$d row; the result has more.',
+            'The file holds the first %1$d rows; the result has more.',
+            rows.length,
+          ),
+          rows.length,
+        ),
+        null,
+        'warning',
+      )
+  }
+
+  const copyPage = async () => {
+    if (columns === null) return
+    const ok = await copyText(resultTsv(columns, view.rows))
+    if (ok)
+      showMessage(
+        fill(
+          // i18n-new: after the rows of a query result were put on the clipboard
+          ngettext(
+            '%1$d row copied to the clipboard.',
+            '%1$d rows copied to the clipboard.',
+            view.rows.length,
+          ),
+          view.rows.length,
+        ),
+        null,
+        'success',
+      )
+    // i18n-new: the browser refused to put text on the clipboard
+    else showMessage(t('The browser did not allow copying to the clipboard.'), null, 'error')
+  }
+
+  const applied = async (a: AppliedChanges) => {
+    onChanged()
+    const container = s.editable?.container
+    if (columns === null || container === undefined) return
+    const stored = a.response.results.filter((r) => r.error === undefined)
+    if (stored.length === 0) return
+    // every stored update came back as a record: the rows are put in place, the page and its order stay
+    const answered = a.response.results.every(
+      (r, i) => r.error !== undefined || a.origins[i]?.kind !== 'update' || r.record !== undefined,
+    )
+    if (session.returning && answered) {
+      // the container's field order reads a record the server answers as a list of values
+      let fields: string[] = []
+      try {
+        const d = await qc.fetchQuery({
+          queryKey: qk.engineContainerFields(container),
+          queryFn: () => engineApi.describe(container),
+          staleTime: 30_000,
+        })
+        fields = d.fields.map((f) => f.path.join('.'))
+      } catch {
+        // without it only records answered by field name are put in place
+      }
+      setView((v) => mergeApplied(v, columns, fields, a.response, a.origins))
+      return
+    }
+    // otherwise the statement alone is asked again when that is safe, else the page decides
+    if (pageable) await show(offset, limit, sort)
+    else onStale()
+  }
+
+  const ms = s.ms >= 1000 ? `${(s.ms / 1000).toFixed(2)} s` : `${s.ms.toFixed(1)} ms`
+  const first = offset + 1
+  const last = offset + view.rows.length
+  return (
+    <Panel
+      data-testid="engine-statement"
+      data-index={s.index}
+      data-error={s.error !== null ? 'true' : undefined}
+      title={
+        <span className="flex items-start gap-3 font-normal">
+          <span className="text-fg-muted text-xs tabular-nums">#{s.index + 1}</span>
+          <EngineCode
+            text={s.text.length > 600 ? `${s.text.slice(0, 600)}…` : s.text}
+            editor={editorLanguage}
+            className="min-w-0 flex-1"
+            mark={s.error?.position ?? null}
+          />
+          <span className="whitespace-nowrap text-fg-muted text-xs">{ms}</span>
+        </span>
+      }
+    >
+      <PanelBody className="space-y-2">
+        {s.error !== null && <EngineErrorBox error={s.error} />}
+        {s.notices.map((n, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: notices are positional
+          <MessageBox key={i} type={n.level === 'warning' ? 'error' : 'notice'}>
+            <span data-testid="engine-notice">
+              {n.message}
+              {n.code !== undefined && <span className="ml-2 font-mono text-xs opacity-80">[{n.code}]</span>}
+            </span>
+          </MessageBox>
+        ))}
+        {s.error === null && columns === null && (
+          <MessageBox type="success">
+            <span data-testid="engine-message">
+              {s.message ?? s.type}
+              {s.affected !== null && s.message === null
+                ? ` — ${fill(ngettext('%1$d row affected.', '%1$d rows affected.', s.affected), s.affected)}`
+                : ''}
+            </span>
+          </MessageBox>
+        )}
+        {columns !== null && (
+          <>
+            {failure !== null && <EngineErrorBox error={failure} />}
+            <div
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]"
+              data-testid="engine-result-bar"
+              aria-busy={busy}
+            >
+              <span data-testid="engine-result-count">
+                {view.rows.length === 0
+                  ? // i18n-new: a query result (or a page of it) without rows
+                    t('No rows.')
+                  : offset === 0 && !view.hasMore
+                    ? // i18n-new: how many rows a query result has
+                      fill(ngettext('%1$d row', '%1$d rows', view.rows.length), view.rows.length)
+                    : // i18n-new: which rows of a query result the page shows (first and last, counted from 1)
+                      t('Rows %1$d – %2$d', first, last)}
+                {total !== null && (
+                  <span data-testid="engine-result-total">
+                    {' '}
+                    {fill(
+                      // i18n-new: the counted number of rows of a query result, after "Rows 1 – 250"
+                      ngettext('of %1$d', 'of %1$d', total),
+                      total,
+                    )}
+                  </span>
+                )}
+                {view.hasMore && !pageable && (
+                  <>
+                    {' — '}
+                    {/* i18n-new: under a query result that was cut at the page's row limit */}
+                    {t('more rows exist; narrow the query or add a LIMIT to see others')}
+                  </>
+                )}
+              </span>
+              {pageable && (offset > 0 || view.hasMore) && (
+                <nav className="flex items-center gap-1" aria-label={t('Page number:')}>
+                  <Button
+                    size="sm"
+                    disabled={busy || offset === 0}
+                    onClick={() => void show(0, limit, sort)}
+                    aria-label={pgettext('First page', 'Begin')}
+                  >
+                    «
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={busy || offset === 0}
+                    onClick={() => void show(Math.max(0, offset - limit), limit, sort)}
+                    data-testid="engine-result-prev"
+                  >
+                    ‹ {pgettext('Previous page', 'Previous')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={busy || !view.hasMore}
+                    onClick={() => void show(offset + limit, limit, sort)}
+                    data-testid="engine-result-next"
+                  >
+                    {pgettext('Next page', 'Next')} ›
+                  </Button>
+                </nav>
+              )}
+              {pageable && (
+                // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
+                <label className="flex items-center gap-1">
+                  {t('Number of rows:')}
+                  <NativeSelect
+                    value={String(limit)}
+                    disabled={busy}
+                    onChange={(e) => void show(0, Number(e.target.value), sort)}
+                    data-testid="engine-result-limit"
+                  >
+                    {RESULT_PAGE_SIZES.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </label>
+              )}
+              {pageable && total === null && view.hasMore && speaksPostgres(session.language) && (
+                <Button
+                  size="sm"
+                  variant="link"
+                  disabled={busy}
+                  onClick={() => void count()}
+                  data-testid="engine-result-count-all"
+                >
+                  {/* i18n-new: counts the rows of a query result that is shown page by page */}
+                  {t('Count rows')}
+                </Button>
+              )}
+              <span className="ms-auto flex flex-wrap items-center gap-1.5">
+                <Button size="sm" onClick={() => void copyPage()} data-testid="engine-result-copy">
+                  {/* i18n-new: copies the shown rows of a query result to the clipboard, tab-separated */}
+                  {t('Copy rows')}
+                </Button>
+                <NativeSelect
+                  value=""
+                  disabled={busy}
+                  // i18n-new: label of the menu that saves a query result as a file
+                  aria-label={t('Save result as')}
+                  className="max-w-[16rem]"
+                  data-testid="engine-result-export"
+                  onChange={(e) => {
+                    const [format, scope] = e.target.value.split(':')
+                    if (format === 'csv' || format === 'json') void save(format, scope === 'all')
+                  }}
+                >
+                  {/* i18n-new: the closed state of the menu that saves a query result as a file */}
+                  <option value="">{t('Save as…')}</option>
+                  {/* i18n-new: saves the rows the page shows as a CSV file */}
+                  <option value="csv:page">{t('CSV — this page')}</option>
+                  {/* i18n-new: saves the rows the page shows as a JSON file */}
+                  <option value="json:page">{t('JSON — this page')}</option>
+                  {pageable && (
+                    <>
+                      {/* i18n-new: runs the query again without the page limit and saves every row as CSV */}
+                      <option value="csv:all">{t('CSV — all rows (runs the query again)')}</option>
+                      {/* i18n-new: runs the query again without the page limit and saves every row as JSON */}
+                      <option value="json:all">{t('JSON — all rows (runs the query again)')}</option>
+                    </>
+                  )}
+                </NativeSelect>
+              </span>
+            </div>
+            <div className={busy ? 'opacity-60' : ''}>
+              <RecordGrid
+                columns={columns as readonly ColumnMeta[]}
+                records={records}
+                container={s.editable?.container ?? null}
+                can={{ update: s.editable !== null, delete: s.editable !== null, insert: false }}
+                returning={session.returning}
+                onApplied={(a) => void applied(a)}
+                sort={sort}
+                {...(pageable
+                  ? {
+                      onSort: (field: string, add: boolean) => {
+                        if (!sortable.has(field)) {
+                          // i18n-new: a query result has two columns of this name, so it cannot be ordered by it
+                          showMessage(t('The result has more than one column of this name.'), null, 'warning')
+                          return
+                        }
+                        void show(0, limit, nextSort(sort, field, add))
+                      },
+                    }
+                  : {})}
+                testId="engine-result-grid"
+              />
+            </div>
+          </>
+        )}
+      </PanelBody>
+    </Panel>
+  )
+}

@@ -1,5 +1,5 @@
 import { type ObjectRef, type TreeNode, refKey, refWithin } from '@bettermyadmin/engine-api'
-import { UnaddressableRefError, refHref } from '../../../lib/engine/ref.ts'
+import { UnaddressableRefError, objectHref, refHref } from '../../../lib/engine/ref.ts'
 
 /**
  * The engine-neutral sidebar tree: nodes are `TreeNode`s an engine's catalog returns, loaded one
@@ -61,12 +61,16 @@ export interface EngineTreeState {
 
 /**
  * Where a node's name links to: the page of its object when it has an address (a database, a schema,
- * a table, and what says it opens like one with the `browse` or `open` feature), else nothing.
+ * a table, and what says it opens like one with the `browse` or `open` feature); for another
+ * object directly in a database or schema (a sequence, a function, a type) its object page; else
+ * nothing.
  */
 export function nodeHref(node: TreeNode): string | null {
   const address = nodeAddress(node)
   // the scope's index route shows its default page (the trailing slash, as the MySQL tree links)
-  return address === null ? null : `${refHref(address)}/`
+  if (address !== null) return `${refHref(address)}/`
+  // a node that only groups others (it has children and no page) links nowhere
+  return node.hasChildren ? null : objectHref(node.ref)
 }
 
 const isNamespace = (kind: string) => kind === 'database' || kind === 'schema'
