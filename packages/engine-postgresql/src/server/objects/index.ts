@@ -370,6 +370,9 @@ function failure(report: ApplyReport): never {
   )
 }
 
+/** The catalog kinds a kind of ./kinds.ts has the form of, besides its own. */
+const COVERED: ReadonlySet<string> = new Set(KINDS.flatMap((k) => k.spec.covers ?? []))
+
 /** The kinds of ./kinds.ts on top of a port for the others. */
 export function withObjectKinds(base: DdlPort): DdlPort {
   const mine = (ref: ObjectRef): boolean => {
@@ -380,8 +383,12 @@ export function withObjectKinds(base: DdlPort): DdlPort {
     // what is read of an object is the base port's, whatever form this port has for its kind
     ...(base.facts !== undefined ? { facts: base.facts.bind(base) } : {}),
     ...(base.statement !== undefined ? { statement: base.statement.bind(base) } : {}),
-    // a kind of this port replaces the base port's description of it (one that is only read)
-    kinds: (s) => [...base.kinds(s).filter((k) => kindOf(k.kind) === undefined), ...KINDS.map((k) => k.spec)],
+    // a kind of this port replaces the base port's description of it (one that is only read), and
+    // so does a kind of this port that covers it (procedures have the form of functions)
+    kinds: (s) => [
+      ...base.kinds(s).filter((k) => kindOf(k.kind) === undefined && !COVERED.has(k.kind)),
+      ...KINDS.map((k) => k.spec),
+    ],
 
     async list(session, parent, kind): Promise<ObjectSummary[]> {
       const k = kindOf(kind)

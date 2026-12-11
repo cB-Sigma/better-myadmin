@@ -532,13 +532,10 @@ describe('databases', () => {
     const name = unique('db')
     databases.push(name)
     const kinds = await t.get(`${S}/objects/kinds`)
-    // the kinds of the first port come first; the object kinds of a database follow
-    expect((kinds.json.kinds as Json[]).slice(0, 4).map((k) => k.kind)).toEqual([
-      'database',
-      'schema',
-      'extension',
-      'sequence',
-    ])
+    // the kinds with a form of their own come first; the kinds of the change planner follow
+    const listed = (kinds.json.kinds as Json[]).map((k) => k.kind)
+    expect(listed.slice(0, 4)).toEqual(['database', 'schema', 'extension', 'sequence'])
+    expect(listed).toEqual(expect.arrayContaining(['table', 'index', 'view', 'function']))
     const create = {
       ref: dbRef(name),
       before: null,

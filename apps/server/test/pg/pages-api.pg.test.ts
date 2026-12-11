@@ -306,7 +306,11 @@ describe('properties of sequences, routines and types', () => {
     const kinds = (r.json.kinds as Json[]).map((k) => k.kind as string)
     expect(kinds.slice(0, 4)).toEqual(['database', 'schema', 'extension', 'sequence'])
     expect(new Set(kinds).size).toBe(kinds.length)
-    expect(kinds).toEqual(expect.arrayContaining(['function', 'procedure', 'type', 'table']))
+    expect(kinds).toEqual(expect.arrayContaining(['function', 'type', 'table']))
+    // a procedure has the form of functions: it is not listed again as a kind that is only read
+    expect(kinds).not.toContain('procedure')
+    const fn = (r.json.kinds as Json[]).find((k) => k.kind === 'function')
+    expect(fn?.covers).toEqual(expect.arrayContaining(['procedure']))
     for (const ref of [
       obj('function', 'add(a integer, b integer)'),
       obj('type', 'mood'),
