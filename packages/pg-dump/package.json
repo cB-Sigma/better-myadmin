@@ -1,0 +1,25 @@
+{
+  "name": "@bettermyadmin/pg-dump",
+  "version": "1.1.0",
+  "private": true,
+  "license": "GPL-2.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@bettermyadmin/pg-ddl": "workspace:*",
+    "@bettermyadmin/pg-sql": "workspace:*",
+    "pg": "8.23.1",
+    "pg-copy-streams": "7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "@types/pg": "8.23.1",
+    "@types/pg-copy-streams": "1.2.5",
+    "typescript": "5.8.3"
+  }
+}
