@@ -45,10 +45,15 @@ function settings(signon) {
     policy: signon.policies.hmac({ secret: env('SIGNON_SECRET') }),
     admin: { user: env('CREATOR_USERNAME'), password: env('CREATOR_PASSWORD') },
     // Who may sign on. Without a gate, everybody the provider identifies may.
+    // A list admits its members only: people and machine clients are joined with anyOf.
     // gate: signon.gates.allOf(
-    //   signon.gates.allowEmailDomains(['example.com']),
-    //   signon.gates.allowGroups(['dba', 'developers']),   // people
-    //   signon.gates.allowClients(['reporting-job']),      // machine clients, by their subject
+    //   signon.gates.anyOf(
+    //     signon.gates.allOf(
+    //       signon.gates.allowEmailDomains(['example.com']),
+    //       signon.gates.allowGroups(['dba', 'developers']),   // people
+    //     ),
+    //     signon.gates.allowClients(['reporting-job']),        // machine clients, by their subject
+    //   ),
     //   // timed access and approvals live in a service of yours; nobody signs on while it is down
     //   // unless failOpen is set:
     //   signon.gates.httpGate({ url: env('ACCESS_SERVICE_URL'), token: env('ACCESS_SERVICE_TOKEN') }),

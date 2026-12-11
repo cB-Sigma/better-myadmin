@@ -230,8 +230,10 @@ describe('trusted headers', () => {
       )
       expect(message).toMatch(/trusted proxy/)
     }
-    // the forwarded client address is no substitute for the peer; without a peer it is all there is
-    expect(await netbird.identify(req({ 'X-NetBird-User': 'u' }), { clientIp: '10.0.0.2' })).not.toBeNull()
+    // the forwarded client address is no substitute for the peer, also when the peer is not known
+    expect(
+      await rejected(netbird.identify(req({ 'X-NetBird-User': 'u' }), { clientIp: '10.0.0.2' })),
+    ).toMatch(/trusted proxy/)
   })
 
   it('takes configurable header names', async () => {

@@ -955,12 +955,13 @@ describe('gates', () => {
   const server = { index: 1, name: 'db1', engine: 'mysql' }
   const service: Identity = { subject: 'reporting-job', kind: 'service', verified: true, source: 'oidc' }
 
-  it('allow-lists judge their kind of identity and let the other pass', async () => {
+  it('allow-lists admit their members and refuse the other kind of identity unless told otherwise', async () => {
     const bare: Identity = { subject: 'u-123', kind: 'person', verified: true, source: 'fixed' }
     expect(await allowGroups(['dba'])(person, server)).toEqual({ allow: true })
     expect(await allowGroups(['ops'])(person, server)).toMatchObject({ allow: false })
     expect(await allowGroups(['ops'])(bare, server)).toMatchObject({ allow: false })
-    expect(await allowGroups(['ops'])(service, server)).toEqual({ allow: true })
+    expect(await allowGroups(['ops'])(service, server)).toMatchObject({ allow: false })
+    expect(await allowGroups(['ops'], { services: 'allow' })(service, server)).toEqual({ allow: true })
     expect(await allowGroups(['ops'], { message: 'no' })(person, server)).toEqual({
       allow: false,
       message: 'no',
@@ -974,12 +975,38 @@ describe('gates', () => {
     expect(await allowEmailDomains(['example.com'])(bare, server)).toMatchObject({
       allow: false,
     })
-    expect(await allowEmailDomains(['example.org'])(service, server)).toEqual({ allow: true })
+    expect(await allowEmailDomains(['example.org'])(service, server)).toMatchObject({ allow: false })
+    expect(await allowEmailDomains(['example.org'], { services: 'allow' })(service, server)).toEqual({
+      allow: true,
+    })
 
     expect(await allowClients(['reporting-job'])(service, server)).toEqual({ allow: true })
     expect(await allowClients(['other'])(service, server)).toMatchObject({ allow: false })
     expect(await allowClients(['*'])(service, server)).toEqual({ allow: true })
-    expect(await allowClients([])(person, server)).toEqual({ allow: true })
+    expect(await allowClients(['*'])(person, server)).toMatchObject({ allow: false })
+    expect(await allowClients([], { people: 'allow' })(person, server)).toEqual({ allow: true })
+  })
+
+  it('an allow-list of some sources leaves the identities of the others unjudged', async () => {
+    const fromCloudflare: Identity = { ...person, groups: [], source: 'cloudflare-access' }
+    const fromOidc: Identity = { ...person, groups: [], source: 'oidc' }
+    const groups = allowGroups(['dba'], { sources: ['oidc'] })
+    expect(await groups(fromCloudflare, server)).toEqual({ allow: true })
+    expect(await groups(fromOidc, server)).toMatchObject({ allow: false })
+    expect(await groups({ ...fromOidc, groups: ['dba'] }, server)).toEqual({ allow: true })
+    // a client of a judged source is still refused by a list of people; of another source it passes
+    expect(await groups(service, server)).toMatchObject({ allow: false })
+    expect(await groups({ ...service, source: 'cloudflare-access' }, server)).toEqual({ allow: true })
+    const domains = allowEmailDomains(['example.org'], { sources: ['oidc'] })
+    expect(await domains(fromCloudflare, server)).toEqual({ allow: true })
+    expect(await domains(fromOidc, server)).toMatchObject({ allow: false })
+    const clients = allowClients(['reporting-job'], { sources: ['oidc'] })
+    expect(await clients({ ...service, subject: 'x', source: 'cloudflare-access' }, server)).toEqual({
+      allow: true,
+    })
+    expect(await clients({ ...service, subject: 'x' }, server)).toMatchObject({ allow: false })
+    // no source at all: nothing is judged by this list
+    expect(await allowGroups(['dba'], { sources: [] })(fromOidc, server)).toEqual({ allow: true })
   })
 
   it('allOf needs every gate and keeps the earliest end; anyOf needs one', async () => {

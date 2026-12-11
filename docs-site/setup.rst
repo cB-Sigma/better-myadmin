@@ -680,7 +680,12 @@ The identity sources:
        (Keycloak, Zitadel, Authentik, Entra ID, Okta, Google and others) and
        BetterMyAdmin checks the signed ID token. Register the redirect URI
        ``<SignonURL>/callback`` at the provider. With ``bearer: true``, the
-       agent API accepts a bearer token of the same issuer.
+       agent API accepts a bearer token of the same issuer. Such a token is
+       a person's unless the provider issued it to a client for itself
+       (client credentials): then it is a service. The marks of RFC 9068,
+       Okta, Auth0 and Entra ID are known; for another provider,
+       ``bearer: { service: (claims) => … }`` decides, and
+       ``bearer: { service: 'never' }`` takes every token for a person's.
    * - ``signon.sources.cloudflareAccess``
      - The signed token Cloudflare Access adds to a request, service tokens
        included. Set the team domain and the audience so that the signature
@@ -747,19 +752,38 @@ common ones ready, and two ways to combine them:
    * - Gate
      - Who it lets in
    * - ``allowGroups(['dba', …])``
-     - People who are in one of the groups. Services pass; judge them with
-       ``allowClients``.
+     - People who are in one of the groups. A service is refused.
    * - ``allowEmailDomains(['example.com'])``
-     - People whose email is of one of the domains. Services pass.
+     - People whose email is of one of the domains. A service is refused.
    * - ``allowClients(['reporting-job'])``
      - Services (machine clients) of the list; ``'*'`` is every service.
-       People pass.
+       A person is refused.
    * - ``allOf(a, b, …)``
      - Those every gate lets in. The earliest ``until`` holds.
    * - ``anyOf(a, b, …)``
      - Those one of the gates lets in.
    * - ``httpGate({ url, token, timeoutMs, failOpen })``
      - Those a service of yours lets in.
+
+A list lets in its members and nobody else: a list of groups or of domains
+refuses every service, a list of clients refuses every person. To let in
+people of some groups *and* some services, combine the lists with ``anyOf``::
+
+    gate: signon.gates.anyOf(
+      signon.gates.allOf(
+        signon.gates.allowEmailDomains(['example.com']),
+        signon.gates.allowGroups(['dba', 'developers']),
+      ),
+      signon.gates.allowClients(['reporting-job']),
+    )
+
+Three options change what a list judges. ``{ services: 'allow' }`` on a list
+of people (``{ people: 'allow' }`` on ``allowClients``) makes the list pass
+the other kind of identity on to the gates next to it in an ``allOf``.
+``{ sources: ['oidc'] }`` makes the list judge only the identities of the
+named sources; an identity of another source passes it unjudged, which suits
+a second provider that sends no groups. ``{ message: '…' }`` is what a
+refused person reads.
 
 ``httpGate`` sends ``POST <url>`` with ``Authorization: Bearer <token>`` (when
 a token is given) and the JSON body ``{ "identity": { "subject", "email",

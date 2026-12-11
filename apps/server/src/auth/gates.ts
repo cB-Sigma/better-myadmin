@@ -13,33 +13,77 @@ import type { Fetcher } from './identity/types.ts'
  *     gates.httpGate({ url: 'https://access.internal/decide', token: '…' }),
  *   )
  *
- * The allow-lists look at one kind of identity and let the other pass: a list of groups says
- * nothing about a machine client, a list of clients nothing about a person. Combine them with
- * `allOf`.
+ * An allow-list admits its members and nobody else: a list of groups or of email domains refuses
+ * a machine client, a list of clients refuses a person. To admit both kinds, say so with `anyOf`:
+ *
+ *   gate: gates.anyOf(
+ *     gates.allOf(gates.allowEmailDomains(['example.com']), gates.allowGroups(['dba'])),   // people
+ *     gates.allowClients(['reporting-job']),                                               // clients
+ *   )
+ *
+ * A list that should leave the other kind to the gates beside it in an `allOf` is told so with
+ * `{ services: 'allow' }` (lists of people) or `{ people: 'allow' }` (`allowClients`). A list
+ * that is only about the identities of some sources names them with `{ sources: ['oidc'] }`.
  */
 
 const ALLOW: AccessDecision = { allow: true }
 const lower = (list: readonly string[]) => new Set(list.map((v) => v.trim().toLowerCase()))
+const NOT_FOR_CLIENTS = 'Machine clients may not sign on here.'
+/** Whether a list with these options leaves the identity to other gates. */
+const unjudged = (opts: AllowListOptions, identity: Identity) =>
+  opts.sources !== undefined && !opts.sources.includes(identity.source)
+const NOT_FOR_PEOPLE = 'Only listed machine clients may sign on here.'
 
 export interface AllowListOptions {
   /** Shown to an identity the list does not hold. */
   message?: string
+  /**
+   * The identity sources (by their id: 'oidc', 'cloudflare-access', …) whose identities this list
+   * judges. An identity of another source passes this gate unjudged: for a provider that sends no
+   * groups, say, beside one that does. Default: identities of every source are judged.
+   */
+  sources?: readonly string[]
 }
 
-/** People must be in one of the groups. Machine clients are not judged here. */
-export function allowGroups(groups: readonly string[], opts: AllowListOptions = {}): AccessGate {
+export interface PeopleListOptions extends AllowListOptions {
+  /**
+   * What the list answers for a machine client. Default 'refuse': the list admits its members
+   * only. 'allow': the client passes this gate and is judged by the others of an `allOf`.
+   */
+  services?: 'refuse' | 'allow'
+}
+
+export interface ClientListOptions extends AllowListOptions {
+  /**
+   * What the list answers for a person. Default 'refuse'. 'allow': the person passes this gate
+   * and is judged by the others of an `allOf`.
+   */
+  people?: 'refuse' | 'allow'
+}
+
+/** People of one of the groups. A machine client is refused unless `services: 'allow'`. */
+export function allowGroups(groups: readonly string[], opts: PeopleListOptions = {}): AccessGate {
   const wanted = new Set(groups)
-  return (identity) =>
-    identity.kind !== 'person' || (identity.groups ?? []).some((g) => wanted.has(g))
+  return (identity) => {
+    if (unjudged(opts, identity)) return ALLOW
+    if (identity.kind !== 'person')
+      return opts.services === 'allow' ? ALLOW : { allow: false, message: opts.message ?? NOT_FOR_CLIENTS }
+    return (identity.groups ?? []).some((g) => wanted.has(g))
       ? ALLOW
       : { allow: false, message: opts.message ?? 'You are in none of the groups that may sign on here.' }
+  }
 }
 
-/** People must have an email address of one of the domains. Machine clients are not judged here. */
-export function allowEmailDomains(domains: readonly string[], opts: AllowListOptions = {}): AccessGate {
+/**
+ * People with an email address of one of the domains. A machine client is refused unless
+ * `services: 'allow'`.
+ */
+export function allowEmailDomains(domains: readonly string[], opts: PeopleListOptions = {}): AccessGate {
   const wanted = lower(domains)
   return (identity) => {
-    if (identity.kind !== 'person') return ALLOW
+    if (unjudged(opts, identity)) return ALLOW
+    if (identity.kind !== 'person')
+      return opts.services === 'allow' ? ALLOW : { allow: false, message: opts.message ?? NOT_FOR_CLIENTS }
     const email = identity.email ?? ''
     const at = email.lastIndexOf('@')
     return at > 0 && wanted.has(email.slice(at + 1).toLowerCase())
@@ -51,14 +95,21 @@ export function allowEmailDomains(domains: readonly string[], opts: AllowListOpt
   }
 }
 
-/** Machine clients must be listed by their subject (`*`: any). People are not judged here. */
-export function allowClients(clients: readonly string[], opts: AllowListOptions = {}): AccessGate {
+/**
+ * Machine clients listed by their subject (`*`: any client). A person is refused unless
+ * `people: 'allow'`.
+ */
+export function allowClients(clients: readonly string[], opts: ClientListOptions = {}): AccessGate {
   const wanted = new Set(clients)
   const any = wanted.has('*')
-  return (identity) =>
-    identity.kind !== 'service' || any || wanted.has(identity.subject)
+  return (identity) => {
+    if (unjudged(opts, identity)) return ALLOW
+    if (identity.kind !== 'service')
+      return opts.people === 'allow' ? ALLOW : { allow: false, message: opts.message ?? NOT_FOR_PEOPLE }
+    return any || wanted.has(identity.subject)
       ? ALLOW
       : { allow: false, message: opts.message ?? 'This client is not one that may sign on here.' }
+  }
 }
 
 /**

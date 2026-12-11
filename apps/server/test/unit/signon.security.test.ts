@@ -63,29 +63,35 @@ describe('the gates', () => {
     expect((await clients(service({ subject: 'client-1 ' }), server)).allow).toBe(false)
   })
 
-  // DEFECT S-16 (medium): each list gate decides for one kind of identity and answers "allow" for
-  // every other kind: allowGroups and allowEmailDomains admit every service identity, allowClients
-  // admits every person. A configuration that says `gate: allowGroups(['dba'])` therefore lets any
-  // bearer token of the issuer sign on; and the OIDC source classifies a bearer token WITHOUT an
-  // email claim as a service (identity/oidc.ts, identify), which is what a person's own access
-  // token usually is: a person who is in none of the groups passes the group gate by presenting
-  // their access token. The decision recorded for sign-on was "the gate fails closed".
-  // Fix: a list gate refuses identities of the other kind unless told otherwise
-  // (`allowGroups(groups, { services: 'allow' })`), `anyOf` remains the way to say "people of these
-  // groups or these clients"; and a bearer token is a service only when it carries the client
-  // credentials marker of the provider (`client_id` / `azp` equal to `sub`, or a configured claim).
-  it.fails('a gate that lists groups or domains does not admit an identity that is no person', async () => {
+  // S-16: a list gate admits its members only. An identity of the other kind is refused unless
+  // the list is told to leave it to other gates.
+  it('a gate that lists groups or domains does not admit an identity that is no person', async () => {
     expect((await allowGroups(['dba'])(service(), server)).allow).toBe(false)
     expect((await allowEmailDomains(['corp.example'])(service(), server)).allow).toBe(false)
     expect((await allowClients(['client-1'])(person(), server)).allow).toBe(false)
+    expect((await allowClients(['*'])(person(), server)).allow).toBe(false)
+    expect((await allowGroups(['dba'], { services: 'allow' })(service(), server)).allow).toBe(true)
+    expect((await allowClients(['client-1'], { people: 'allow' })(person(), server)).allow).toBe(true)
   })
 
-  it('combined with allOf, each kind is still decided by the gate that is for it', async () => {
-    const gate = allOf(allowGroups(['dba']), allowClients(['client-1']))
+  it('people of a group or listed clients is said with anyOf; allOf of the two lists admits nobody', async () => {
+    const gate = anyOf(allowGroups(['dba']), allowClients(['client-1']))
     expect((await gate(person({ groups: ['dba'] }), server)).allow).toBe(true)
     expect((await gate(person(), server)).allow).toBe(false)
     expect((await gate(service(), server)).allow).toBe(true)
     expect((await gate(service({ subject: 'other' }), server)).allow).toBe(false)
+    const both = allOf(allowGroups(['dba']), allowClients(['client-1']))
+    expect((await both(person({ groups: ['dba'] }), server)).allow).toBe(false)
+    expect((await both(service(), server)).allow).toBe(false)
+    // told to leave the other kind alone, the lists compose with allOf as well
+    const passing = allOf(
+      allowGroups(['dba'], { services: 'allow' }),
+      allowClients(['client-1'], { people: 'allow' }),
+    )
+    expect((await passing(person({ groups: ['dba'] }), server)).allow).toBe(true)
+    expect((await passing(person(), server)).allow).toBe(false)
+    expect((await passing(service(), server)).allow).toBe(true)
+    expect((await passing(service({ subject: 'other' }), server)).allow).toBe(false)
     // no gate at all in a combination decides nothing: anyOf of nothing refuses, allOf of nothing allows
     expect((await anyOf()(person(), server)).allow).toBe(false)
   })
@@ -201,14 +207,8 @@ describe('an identity read from a header', () => {
     ).toBeNull()
   })
 
-  // DEFECT S-17 (low): when the address of the connection is not known (`peerIp` undefined: a
-  // runtime that does not expose the socket), trustedPeers falls back to `clientIp`, which is the
-  // address TrustedProxies / X-Forwarded-For names: a value the client chooses whenever the proxy
-  // appends to that header instead of replacing it. The server's own entry point always passes
-  // `peerIp` (signon-context.ts, '' when unknown, which is refused), so this is reachable only by a
-  // sign-on script that builds the context itself. Fix: no fallback in identity/trusted-proxy.ts;
-  // an unknown peer is not a trusted proxy.
-  it.fails('is not believed when the address of the connection is unknown', async () => {
+  // S-17: the address forwarding headers name never stands in for the address of the connection.
+  it('is not believed when the address of the connection is unknown', async () => {
     const headers = { 'X-Forwarded-User': 'ada@corp.example' }
     await expect(source.identify(request(headers), { clientIp: '10.1.2.3' })).rejects.toThrow(/trusted proxy/)
   })

@@ -42,7 +42,10 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   - An optional access gate decides whether an identity may sign on to a server and until when; the
     sign-on ends at that time. Ready-made gates (`allowGroups`, `allowEmailDomains`, `allowClients`,
     `allOf`, `anyOf`) and `httpGate`, which asks a service of yours and fails closed. Answers are
-    remembered for `gateCacheMs` (30 seconds by default).
+    remembered for `gateCacheMs` (30 seconds by default). A list admits its members only: a list
+    of groups or domains refuses machine clients and a list of clients refuses people, unless told
+    otherwise (`services`, `people`, `sources`). A bearer token is a machine client's only when it
+    carries the provider's mark of the client credentials grant.
   - The sign-on page can offer the password form next to the provider (`signon.page`, `?form`,
     `?sso`), with several sources logging out leads to the log-out page of the one that identified
     the person, and

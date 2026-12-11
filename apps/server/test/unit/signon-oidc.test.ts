@@ -324,6 +324,7 @@ describe('bearer tokens', () => {
       iss: idp.issuer,
       aud: CLIENT,
       sub: 'svc-backup',
+      client_id: 'svc-backup',
       exp: NOW / 1000 + 60,
       groups: ['machines'],
     }
@@ -336,6 +337,29 @@ describe('bearer tokens', () => {
     })
     await rejected(source.identify(bearer(signJwt(key, { ...machine, aud: 'another-api' })), ctx))
     await rejected(source.identify(bearer(signJwt(makeKey('k1'), machine)), ctx))
+  })
+
+  it('take a token for a service only on the mark of the client credentials grant', async () => {
+    const { source, idp } = setup({ bearer: true })
+    const key = idp.keys[0] as never
+    const base = { iss: idp.issuer, aud: CLIENT, exp: NOW / 1000 + 60 }
+    const kindOf = async (claims: Record<string, unknown>, s = source) =>
+      (await s.identify(bearer(signJwt(key, { ...base, ...claims })), ctx))?.kind
+    // a person's access token often has no email: that does not make it a client's
+    expect(await kindOf({ sub: 'u-9' })).toBe('person')
+    expect(await kindOf({ sub: 'u-9', azp: 'web-app', client_id: 'web-app' })).toBe('person')
+    expect(await kindOf({ sub: 'job', client_id: 'job' })).toBe('service')
+    expect(await kindOf({ sub: 'job', azp: 'job' })).toBe('service')
+    expect(await kindOf({ sub: 'job', cid: 'job' })).toBe('service')
+    expect(await kindOf({ sub: 'job@clients', azp: 'job', gty: 'client-credentials' })).toBe('service')
+    expect(await kindOf({ sub: 'job@clients', azp: 'job' })).toBe('service')
+    expect(await kindOf({ sub: 'oid-1', idtyp: 'app' })).toBe('service')
+    expect(await kindOf({ sub: 'u-9', idtyp: 'user', gty: 'password' })).toBe('person')
+    const never = setup({ bearer: { service: 'never' } }, idp)
+    expect(await kindOf({ sub: 'job', client_id: 'job' }, never.source)).toBe('person')
+    const own = setup({ bearer: { service: (c) => c.typ_of === 'machine' } }, idp)
+    expect(await kindOf({ sub: 'x', typ_of: 'machine' }, own.source)).toBe('service')
+    expect(await kindOf({ sub: 'job', client_id: 'job' }, own.source)).toBe('person')
   })
 
   it('take a configured audience', async () => {
