@@ -52,6 +52,7 @@ Environment variables override: `BMA__Servers__1__host=127.0.0.1 pnpm dev`.
 | Unit + contract tests | `pnpm test` |
 | Integration tests (MySQL on :3306, `BMA_TEST_*` env to override) | `pnpm test:int` |
 | Golden parity tests (needs the reference phpMyAdmin, `BMA_PARITY_PMA_URL`) | `pnpm test:parity` |
+| PostgreSQL suites on one major (`BMA_PG_VERSION`, default 17) / on several, one after another (`BMA_PG_TARGETS=15,19`) | `pnpm test:pg` / `pnpm test:pg:all` |
 | Regenerate PHP-derived fixtures | `php packages/<pkg>/scripts/*.php` (each package README lists its scripts) |
 | Build the SPA | `pnpm --filter @bettermyadmin/web build` |
 | End-to-end tests (every Playwright suite in `tests/e2e`: shell, navigation, SQL editor/console, language; builds the SPA first; `PW_CHROMIUM` for a local Chromium) | `pnpm test:e2e` |
@@ -127,9 +128,38 @@ Second triage (parity and int, both targets green): no product difference; MySQL
 
 Locally without Docker for phpMyAdmin: start the containers with host networking (`docker run --network host mariadb:11.4 --port=3307 --server-id=11 --log-bin=mariadb-bin --general-log=1 --log-output=TABLE` with the three seeds; the replica with `--port=3309 --replicate-do-db=f06r_repl --slave-skip-errors=all` and `REPLICA_SOURCE_HOST=127.0.0.1 REPLICA_SOURCE_PORT=3307`) and the references with `docker/pma-ref/local-instance.sh /home/user/ref/pma-mariadb 8084 3307 pmadb` and `… /home/user/ref/pma-mariadb-replica 8085 3309 replica`.
 
+## PostgreSQL servers (`tests/pg`) <a id="postgresql"></a>
+
+`docker/dev.compose.yml` has one service per supported major, the official image with the dev roles and settings. Start only the ones you need: `docker compose -f docker/dev.compose.yml up -d --wait postgres17`.
+
+Services and ports: `postgres15` 5415, `postgres16` 5416, `postgres17` 5417, `postgres18` 5418, `postgres19` 5419. Every server has the same four roles:
+
+| Role | Password | What it is |
+|---|---|---|
+| `postgres` | `postgres` | superuser |
+| `bma_test` | `bma_test` | no superuser, `CREATEDB`: the ordinary tier |
+| `bma_managed` | `bma_managed` | no superuser, `CREATEDB`, `CREATEROLE`, member of `pg_monitor`: the administrator of a managed service |
+| `bma_plain` | `bma_plain` | no attribute |
+
+The roles come from `docker/seed/pg/10-roles.sql` (run once, when the data directory is created). Every server preloads `pg_stat_statements` (the extension is created in `postgres` and `template1`), allows prepared transactions and 200 connections, and runs with `fsync=off` and 64 MB of shared buffers: test servers, not for data you want to keep. Two optional profiles: `--profile postgis` (PostGIS 3.5 on PostgreSQL 17, port 5420) and `--profile pgbouncer` (PgBouncer in transaction mode in front of `postgres17`, port 6432). `POSTGRES_IMAGE`, `POSTGIS_IMAGE` and `PGBOUNCER_IMAGE` replace the image name without its tag, for a registry mirror (`POSTGRES_IMAGE=mirror.gcr.io/library/postgres`).
+
+`pnpm test:pg` runs the `pg` vitest project against one major:
+
+| Variable | Default | |
+|---|---|---|
+| `BMA_PG_VERSION` | `17` | the major; decides the default port and container |
+| `BMA_PG_PORT` | 5400 + major | the published port |
+| `BMA_PG_HOST` | `127.0.0.1` | |
+| `BMA_PG_CONTAINER` | `docker-postgres<major>-1` | where `pg_dump` and `psql` run (`docker exec`), so the client programs are the server's own version and nothing is installed on the host |
+| `BMA_PG_TARGETS` | all five | read by `pnpm test:pg:all` only: the majors to run one after another |
+| `BMA_PG_REGRESSION` | unset | `1` also builds and checks PostgreSQL's `regression` database (see doc 11) |
+| `BMA_PG_SOURCE_MIRROR` | `https://ftp.postgresql.org/pub/source` | where the source archive for the `regression` database comes from |
+
+A test file creates its databases with `createDatabase` / `createFromTemplate` (`tests/pg/support/database.ts`) and drops them in `afterAll`. Names carry the process id, so several checkouts can share a server. The fixture templates (`bma_tpl_<fixture>_<hash of its SQL>`) are built once per server under an advisory lock and stay; a changed fixture gets a new template, and the old one can be dropped by hand. A run on one major takes about 5 s once the templates exist (about 10 s the first time). CI (`postgres` job in `ci.yml`, one major a leg) starts the service with compose and runs `pnpm test:pg`; the nightly `postgres` job adds `BMA_PG_REGRESSION=1` and starts the two profiles.
+
 ## Directory for generated/runtime data
 
-`.data/` (git-ignored): SQLite session store, local metadata fallback, upload/save dirs, generated secret in non-dev runs.
+`.data/` (git-ignored): PostgreSQL source archives for the `regression` database (`.data/pg-src/`, about 23 MB a version), SQLite session store, local metadata fallback, upload/save dirs, generated secret in non-dev runs.
 
 ## Smoke test
 

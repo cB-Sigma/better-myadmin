@@ -9,9 +9,37 @@
 # - BMA_PARITY_TARGET=mariadb: mariadb11 (:3307) with phpmyadmin-ref-mariadb (:8084), and
 #   mariadb11-replica (:3309) with phpmyadmin-ref-mariadb-replica (:8085)
 # - redis (:6379, password s3cret): SessionStore 'redis' (apps/server/test/int/redis-session.test.ts)
+# - postgres15 … postgres19 (:5415 … :5419, postgres/postgres): the PostgreSQL targets of tests/pg
+#   (roles in seed/pg/10-roles.sql). Not needed by the MySQL suites: start the majors you test, e.g.
+#   `docker compose -f docker/dev.compose.yml up -d --wait postgres17`
+# - profiles (never started by a plain `up`): `postgis` (:5420, PostGIS on PostgreSQL 17) and
+#   `pgbouncer` (:6432, transaction pooling in front of postgres17)
 # the reference commit, passed as a build arg to every phpmyadmin-ref* image so the Dockerfile ARG
 # default and this stay together (docs/reference/reference-commit.txt; bump on an upstream sync).
 # Override with the PMA_COMMIT env var.
+# PostgreSQL test servers: small and unsafe-fast (no fsync), statement statistics preloaded. The image
+# registry can be replaced when Docker Hub rate-limits: POSTGRES_IMAGE=mirror.gcr.io/library/postgres
+x-postgres: &postgres
+  environment: { POSTGRES_PASSWORD: postgres }
+  command:
+    - -c
+    - shared_buffers=64MB
+    - -c
+    - fsync=off
+    - -c
+    - synchronous_commit=off
+    - -c
+    - full_page_writes=off
+    - -c
+    - max_connections=200
+    - -c
+    - shared_preload_libraries=pg_stat_statements
+    - -c
+    - max_prepared_transactions=10
+  volumes:
+    - "./seed/pg/10-roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro"
+  healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], interval: 3s, retries: 40 }
+
 x-pma-commit: &pma_commit "${PMA_COMMIT:-88c93628a4fbd5704539c585b7b53cdd41ac8340}"
 
 services:
@@ -107,3 +135,45 @@ services:
     environment: { PMA_HOST: mariadb11-replica, PMA_REPLICA: "1" }
     ports: ["8085:8081"]
     depends_on: { mariadb11-replica: { condition: service_healthy } }
+  postgres15:
+    <<: *postgres
+    image: "${POSTGRES_IMAGE:-postgres}:15"
+    ports: ["5415:5432"]
+  postgres16:
+    <<: *postgres
+    image: "${POSTGRES_IMAGE:-postgres}:16"
+    ports: ["5416:5432"]
+  postgres17:
+    <<: *postgres
+    image: "${POSTGRES_IMAGE:-postgres}:17"
+    ports: ["5417:5432"]
+  postgres18:
+    <<: *postgres
+    image: "${POSTGRES_IMAGE:-postgres}:18"
+    ports: ["5418:5432"]
+  postgres19:
+    <<: *postgres
+    image: "${POSTGRES_IMAGE:-postgres}:19"
+    ports: ["5419:5432"]
+  # extension types (geometry, geography) for the type-fidelity matrix; nightly only
+  postgis:
+    <<: *postgres
+    profiles: [postgis]
+    image: "${POSTGIS_IMAGE:-postgis/postgis}:17-3.5"
+    ports: ["5420:5432"]
+  # a pooler in transaction mode: no session state survives a statement, as on many managed services
+  pgbouncer:
+    profiles: [pgbouncer]
+    image: "${PGBOUNCER_IMAGE:-edoburu/pgbouncer}:latest"
+    environment:
+      DB_HOST: postgres17
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+      MAX_CLIENT_CONN: "200"
+      # every database, not one fixed name
+      DB_NAME: "*"
+    ports: ["6432:5432"]
+    depends_on: { postgres17: { condition: service_healthy } }
