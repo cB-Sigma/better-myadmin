@@ -29,7 +29,7 @@ describe('kindOfSqlState', () => {
       ['53300', 'connection'],
       ['08006', 'connection'],
       ['25P03', 'timeout'],
-      ['22P02', 'other'],
+      ['22P02', 'invalid-value'],
       ['XX000', 'other'],
     ]
     for (const [state, kind] of cases) expect(kindOfSqlState(state), state).toBe(kind)

@@ -831,6 +831,21 @@ export function createCatalog(): Catalog {
       return []
     },
     exists: (session, r) => exists(pg(session), r),
+    async resolveContainer(session, namespace, name) {
+      const [, schema] = namespace.path
+      if (namespace.path.length !== 2 || schema?.kind !== 'schema') return null
+      const relkind = await pg(session).value(
+        `SELECT c.relkind FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = $1::pg_catalog.name AND c.relname = $2::pg_catalog.name
+            AND c.relkind IN ('r', 'p', 'v', 'm', 'f')`,
+        [schema.name, name],
+        'exists',
+      )
+      const kind = { r: 'table', p: 'table', v: 'view', m: 'matview', f: 'foreign-table' }[relkind ?? '']
+      return kind === undefined
+        ? null
+        : { server: namespace.server, path: [...namespace.path, { kind, name }] }
+    },
     describe: (session, r) => describeRelation(pg(session), r),
     search: (session, scope, req) => search(pg(session), scope, req),
     completion: (session, scope) => completion(pg(session), scope),

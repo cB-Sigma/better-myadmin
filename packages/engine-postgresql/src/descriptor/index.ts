@@ -20,6 +20,7 @@ export const PG_CONTAINER_KINDS = ['table', 'view', 'matview', 'foreign-table'] 
  */
 export const PG_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'schemas',
+  'query.native',
   'query.sql',
   'query.multi',
   'query.cancel',

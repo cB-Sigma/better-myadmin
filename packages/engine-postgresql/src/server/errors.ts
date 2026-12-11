@@ -62,6 +62,8 @@ export function kindOfSqlState(state: string): EngineErrorKind {
   const cls = state.slice(0, 2)
   if (cls === '28') return 'auth'
   if (cls === '23') return 'constraint'
+  // data exceptions: a value that cannot be one of its type
+  if (cls === '22') return 'invalid-value'
   if (cls === '08') return 'connection'
   if (cls === '42') return 'syntax'
   return 'other'

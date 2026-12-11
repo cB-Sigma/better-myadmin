@@ -63,7 +63,7 @@ describe('descriptor', () => {
   })
 
   it('quotes identifiers for previews', () => {
-    expect(postgresqlDescriptor.quoteIdentifier('a"b')).toBe('"a""b"')
+    expect(postgresqlDescriptor.quoteIdentifier?.('a"b')).toBe('"a""b"')
   })
 })
 

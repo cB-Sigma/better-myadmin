@@ -20,6 +20,7 @@ import { createTypeCatalog } from './types.ts'
 
 /** The feature ports this build has. Capabilities that need a port are off without it. */
 const PORTS: ReadonlySet<FeatureKey> = new Set([
+  'queryLanguage',
   'sqlLanguage',
   'provisioning',
   'definitions',
