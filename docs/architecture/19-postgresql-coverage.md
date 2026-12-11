@@ -7,7 +7,7 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 ## Sources and limits
 
 - pgAdmin: the inventory of node modules, dialog fields, tools and dashboard panels read from pgAdmin 4 master on 2026-12-11 (version 9.20, released 2026-12-10), and its documentation pages (`*_dialog.rst`, `query_tool.rst`, `editgrid.rst`, `schema_diff.rst`, `erd_tool.rst`, `backup_and_restore.rst`, `dashboard` and others). pgAdmin is read for *what* it offers. No code, SQL template or text of it is used ([borrowing and licences](18-multi-engine.md#borrowing-and-licences)).
-- BetterMyAdmin: the code at the commit this file was written on. `packages/engine-postgresql` (connector, sessions, catalog, type catalogue, data port, SQL language, sign-on provisioning), `packages/pg-ddl` (definitions), `packages/pg-sql` (lexer and splitter). None of it is reachable from the application yet: the server wiring, the web pages, `packages/pg-dump` and the administration ports are being built on branches that are not merged.
+- BetterMyAdmin: the code at the commit this file was written on. `packages/engine-postgresql` (connector, sessions, catalog, type catalogue, data port, SQL language, sign-on provisioning), `packages/pg-ddl` (definitions), `packages/pg-sql` (lexer and splitter). Since then the server wiring (`apps/server/src/routes/engine*.ts`), the web pages for browsing, SQL, objects, administration and transfer, `packages/pg-dump`, `packages/pg-alter` (the change planner) and the administration ports were built and merged; the object tables below were written before that, and a cell that still says *none* or names a phase describes the plan, not necessarily the code. Rows changed since say what exists (*API*: an engine port with a route under `/api/servers/:s/engine`, no page yet).
 - **Unverified** marks a statement that was not checked against a primary source. In particular: which nodes show pgAdmin's Dependencies, Dependents and Statistics tabs was not enumerated node by node (pgAdmin shows them for most objects that `pg_depend` and the statistics views know); the Grant Wizard's and Search Objects' exact type lists were not extracted; PostgreSQL 19 details beyond what the test servers showed are from memory of the development cycle.
 
 ## Reading the tables
@@ -31,7 +31,7 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 | Server group | B C A D | no | no | n/a | no | not planned: the server selector is a flat list, as in phpMyAdmin |
 | Database | B P C A D; encoding, template, tablespace, strategy, locale provider and ICU rules, connection limit, parameters, default privileges, security labels | built | built (list; owner, encoding, size: partly); `ddl` port and API: create (template, encoding, locale and provider, tablespace, connection limit), rename, owner, comment, drop (FORCE) | no (`CREATE DATABASE` is cluster-level) | none | 4: the form; stored parameters are in the `settings` API |
 | Login / group role | B P C A D; attributes, validity, connection limit, membership with ADMIN / INHERIT / SET, per-role parameters, security labels; Reassign / Drop Owned | no | `accounts` port and API: list, create, alter, drop, membership with ADMIN / INHERIT / SET, per-role parameters, privileges, default privileges, Reassign / Drop Owned; passwords sent as SCRAM verifiers | no (cluster-level) | none | 4: the pages |
-| Tablespace | B P C A D; location, options, ACL | no | no | no | none | 5 |
+| Tablespace | B P C A D; location, options, ACL | no | no | no | none; `pg-dump` `dumpGlobals` writes them (owner, location, options, privileges, comment) | 5 |
 | Replica node | B, read-only (WAL details, replication slot) | no | no | n/a | n/a | 5 with publications and subscriptions; read-only view is in the `replication` port in progress |
 | Replication slot | dashboard only | no | no | n/a | none | 5 (create and drop a slot) |
 | pgAgent job, step, schedule | B P C A D (needs the pgAgent schema) | no | no | no | none | not planned: an external agent. See [scheduled jobs](#beyond-pgadmin) |
@@ -45,14 +45,14 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 | Schema | B P C A D; owner, ACL, default privileges, security labels | built (system schemas behind `show_system_schemas`) | built | yes | none | 4 for create, rename, drop, owner; default privileges with grants in 4 |
 | Catalog (system schema) and catalog objects | B, read-only | built, hidden by default | built | no (never dumped) | n/a | 3 |
 | Extension | B P C A D; schema, version, cascade | no | `ddl` port and API: list, create (schema, version, cascade), update, move, drop; what depends on it listed | yes (`CREATE EXTENSION`; member objects left to it) | none | 4 server side; the page 5 |
-| Cast | B P C D | no | no | yes | none | 5, read-only |
-| Event trigger | B P C A D; enable state | no | no | yes | none | 5 |
-| Foreign data wrapper | B P C A D | no | no | yes | none | 5 |
-| Foreign server | B P C A D | no | no | yes | none | 5 |
-| User mapping | B P C A D | no | no | yes (options without secrets: **unverified** how passwords in options are handled) | none | 5 |
-| Language | B P C A D | no | no | yes | none | 5, read-only |
-| Publication | B P C A D; tables with column lists and row filters, schemas, operations, via partition root, generated columns | no | no | yes | none | 5 |
-| Subscription | B P C A D; connection, slot, streaming, two-phase, origin, failover | no | no | listed as comments only (the connection string holds credentials, and creating one starts replication) | none | 5 |
+| Cast | B P C D | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | 5: the page |
+| Event trigger | B P C A D; enable state | no | object kind (API): list, properties | yes | create, alter (enable state, rename, owner), drop through the `ddl` API | 5: the page |
+| Foreign data wrapper | B P C A D | no | object kind (API): list, properties, options | yes | create, alter (options added, set and dropped one by one; rename, owner, comment) and drop through the `ddl` API, planned by `pg-alter`; option values that look like secrets are masked in properties, definitions, previews, the statement log and errors | 5: the page |
+| Foreign server | B P C A D | no | object kind (API): list, properties, options | yes | create, alter (options added, set and dropped one by one; rename, owner, comment) and drop through the `ddl` API, planned by `pg-alter`; option values that look like secrets are masked in properties, definitions, previews, the statement log and errors | 5: the page |
+| User mapping | B P C A D | no | object kind (API): list, properties, options (addressed `role@server`) | yes (options without secrets: **unverified** how passwords in options are handled) | create, alter (options added, set and dropped one by one) and drop through the `ddl` API, planned by `pg-alter`; option values that look like secrets are masked in properties, definitions, previews, the statement log and errors | 5: the page |
+| Language | B P C A D | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | 5: the page |
+| Publication | B P C A D; tables with column lists and row filters, schemas, operations, via partition root, generated columns | no | `replication` port; object kind (API): list, properties | yes | create, alter (add, set, drop tables; publish operations; owner, rename), drop through `replication/actions` | 5: the page |
+| Subscription | B P C A D; connection, slot, streaming, two-phase, origin, failover | no | `replication` port (state, lag) | listed as comments only (the connection string holds credentials, and creating one starts replication) | create, enable, disable, refresh publication, alter, drop (optionally keeping the slot) through `replication/actions`; the connection string is masked in previews and the log | 5: the page |
 | Large object | none (no node) | no | no | no | none | 4, in the dump: see [beyond pgAdmin](#beyond-pgadmin) |
 | Access method | none (no node) | no | no | yes | none | not planned as a page; visible through its extension |
 | Conversion, transform | none (no node) | no | no | yes | none | not planned as pages |
@@ -66,24 +66,24 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 | View | B P C A D S; security barrier, security invoker, check option | built | built (columns; definition through `pg-ddl`) | yes, object | none | 3 read, 4 edit |
 | Materialized view | B P C A D S; with data, tablespace, access method, storage parameters; refresh (concurrently) | built | built | yes, object | none | 3 read, 4 edit and refresh |
 | Sequence | B P C A D S; current value, owned by, unlogged | built | built; `ddl` port and API: properties, create, alter (type, increment, bounds, cycle, cache, restart, owned by, owner, schema, name), drop | yes, object | none | 3 read, 4 edit (the form) |
-| Foreign table | B P C A D S; columns, constraints, options, inheritance | built | built | yes, object | none | 3 read; edit 5 |
+| Foreign table | B P C A D S; columns, constraints, options, inheritance | built | built | yes, object | object kind `foreign-table` (API): create, alter (columns, table and column options), drop; a change of server is refused (drop and create) | 3 read; edit 5 |
 | Function | B P C A D S; arguments, language, volatility, strictness, security definer, leakproof, parallel, cost, rows, support function, configuration parameters, depends on extensions | built | name and signature | yes (`pg_get_functiondef`) | none | 3 read, 4 edit |
 | Procedure | as function | built | name and signature | yes | none | 3 read, 4 edit (with functions) |
 | Trigger function | B P C A D S (a separate node in pgAdmin) | as function | as function | yes | none | 4, shown as a function with a badge, not a separate kind |
-| Aggregate | B P C D S | no | no | yes | none | 5, read-only |
+| Aggregate | B P C D S | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | 5: the page |
 | Type: enum | B P C A D S; add and rename labels | built (`type`) | type catalogue (labels) | yes | none | 4 |
 | Type: composite | B P C A D S; members | built | type catalogue (members) | yes | none | 4 |
 | Type: range, multirange | B P C A D S; subtype, operator class, collation, canonical and diff functions, multirange name | built | type catalogue | yes (range; the multirange comes with it) | none | 4 |
 | Type: base (external), shell | B P C A D S | built | type catalogue | yes | none | not planned as an edit page: needs C functions; shown read-only |
 | Domain | B P C A D S; base type, default, not null, collation | built (as `type`) | type catalogue (base type) | yes | none | 4 |
 | Domain constraint | B P C A D; not valid | no | no | yes (in the domain) | none | 4 |
-| Collation | B P C A D S; provider, locale, deterministic, rules, version | no | no | yes | none | 5 |
-| Operator | B P C D S | no | no | yes | none | not planned as a page: read-only list at most |
-| Operator class, operator family | none (no node) | no | no | yes | none | not planned as pages |
-| FTS configuration | B P C A D S; parser, token mappings | no | no | yes | none | 5, read-only |
-| FTS dictionary | B P C A D S | no | no | yes | none | 5, read-only |
-| FTS parser, FTS template | B P C A D S | no | no | yes | none | not planned as pages: need C functions; read-only with FTS configurations |
-| Extended statistics | B P C A D S; kinds, expressions, target, computed values | no | no | yes | none | 5 |
+| Collation | B P C A D S; provider, locale, deterministic, rules, version | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | 5: forms and the page |
+| Operator | B P C D S | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | not planned as a page: read-only list at most |
+| Operator class, operator family | none (no node) | no | object kind (API): list, properties (two kinds) | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | not planned as pages |
+| FTS configuration | B P C A D S; parser, token mappings | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | 5: the page |
+| FTS dictionary | B P C A D S | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | 5: the page |
+| FTS parser, FTS template | B P C A D S | no | object kind (API): list, properties (two kinds) | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | not planned as pages: need C functions; read-only with FTS configurations |
+| Extended statistics | B P C A D S; kinds, expressions, target, computed values | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | 5: forms and the page |
 
 ### Table level
 
@@ -131,11 +131,11 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 | View / Edit Data | All rows, first or last 100, filtered rows; sort and filter dialog; read-only without a primary key; no insert through views | Browse (existing) | `DataPort.browse`, `count`, `apply`, `insertForm`; `Filter` trees | built in the engine, including keyless rows by `ctid` with a one-row check ([decision 6](18-multi-engine.md#open-decisions)) | 3 read, 4 write |
 | Search Objects | Objects by name pattern and type | navigation filter and database search (existing) | `Catalog.search` | built for relations, routines, types, columns | 3 |
 | (none) search in data | pgAdmin has none | database and table Search (existing) | `DataPort.browse` with filters per type | filter compiler built | 4 |
-| Schema Diff | Compare two databases or schemas, generate the script; same major only | none | `pg-ddl` models of both sides | not started | 5, last |
+| Schema Diff | Compare two databases or schemas, generate the script; same major only | none | `compare` port: `pg-ddl` snapshots of both sides, `pg-alter` plan | API built (`POST /compare`): two databases or two schemas, on one server or two configured servers, across majors; every statement carries its safety class; the page is not started | 5, last: the page |
 | ERD tool | Draw tables and relations, generate SQL, images; from a database, schema or table | Designer (existing) | `Catalog.describe` relations; stored pages | exists for MySQL | 5 |
 | Backup | `pg_dump` in custom, tar, plain, directory formats; sections, object filters, options | Export (existing) | `nativeDump` (`export.nativeDump`), `packages/pg-dump` | plain SQL dump (COPY or INSERT, pre-data and post-data, filters), round trips against `pg_dump` exact on 15 to 19; streamed download with gzip or zip over the API ([reference](05-api-reference.md#export-and-import)); page not started | 4 |
 | Backup: custom, tar, directory formats | Archive formats for `pg_restore` | none | none | no | not planned: no external programs ([engine notes](18-multi-engine.md#postgresql-engine-notes)); the SQL dump loads with `psql` |
-| Backup globals, backup server | `pg_dumpall` (roles, tablespaces, all databases) | Export at server level (existing) | `nativeDump` + `accounts` | not started; `pg-dump` writes no roles, tablespaces or database settings | 4 |
+| Backup globals, backup server | `pg_dumpall` (roles, tablespaces, all databases) | Export at server level (existing) | `nativeDump` + `accounts` | `pg-dump` `dumpGlobals` writes roles, settings, memberships, parameter privileges and tablespaces, compared with `pg_dumpall --globals-only` on 15 to 19; not wired to a route or the export page; database settings and all databases in one file are not written | 4: the route and the page |
 | Restore | `pg_restore`, or `psql` for plain files | Import (existing) | `nativeDump` (`import.nativeDump`) | SQL loader (COPY blocks streamed, stop or continue on error, one transaction) behind a streamed upload with progress events, limits and cancellation; custom-format archives not read; page not started | 4 |
 | Import / Export data | `COPY` through `psql`: CSV, text, binary; columns, delimiter, quote, null, encoding, header, ON_ERROR | Import and Export (existing), per table and per query | `import.bulk`, `export.bulk`; data formats of `packages/export` | CSV and COPY text in both directions over COPY, of a table or (export) a query, with the format's options, over the API; binary format not offered; page not started | 3 export formats, 4 import |
 | Maintenance | VACUUM (all options), ANALYZE, REINDEX, CLUSTER on database, schema, table, index | table and database Operations (existing) | `maintenance` | port and API built ([API reference](05-api-reference.md#administration)); page not started | 4 |
@@ -197,12 +197,12 @@ Items that no phase named when this file was first written, in order of priority
 | 2 | **Extensions, complete**: browse installed and available versions, install, update, drop, relocate; member objects marked in the tree and protected from drop; extension types in the type catalogue (PostGIS, pgvector, hstore, citext, ltree as known representations, others as text) | 5, first | M |
 | 3 | **Domains and range types**: read, create, alter, domain constraints | 4, with enum and composite types | M |
 | 4 | **Table options**: storage parameters, autovacuum settings, tablespace, access method, unlogged, replica identity, inheritance, exclusion constraints | 4 (Operations and the constraint forms) | M |
-| 5 | **Server-level dump**: roles, memberships, tablespaces, database settings and all databases, in the place of `pg_dumpall`; large objects in the database dump | 4, after `pg-dump` merges | M |
-| 6 | **Foreign data**: foreign data wrappers, servers, user mappings and foreign-table editing, with secrets in options masked | 5 | M |
-| 7 | **Rules, event triggers, extended statistics, aggregates, collations, casts, languages, FTS configurations and dictionaries**: tree nodes with the definition from `pg-ddl` (read-only), drop and comment; create and alter forms only for rules, event triggers, extended statistics and collations | 5 | L |
+| 5 | **Server-level dump**: roles, memberships, tablespaces, database settings and all databases, in the place of `pg_dumpall`; large objects in the database dump. *Partly built*: `dumpGlobals` in `pg-dump` (roles, memberships, role settings, parameter privileges, tablespaces). Open: a route and the export page, per-database settings, all databases in one script, large objects | 4 | M |
+| 6 | **Foreign data**: foreign data wrappers, servers, user mappings and foreign-table editing, with secrets in options masked. *Built server side* (object kinds, `pg-alter`); open: tree nodes and pages | 5 | M |
+| 7 | **Rules, event triggers, extended statistics, aggregates, collations, casts, languages, FTS configurations and dictionaries**: tree nodes with the definition from `pg-ddl` (read-only), drop and comment; create and alter forms only for rules, event triggers, extended statistics and collations. *Built server side*: every one is an object kind with list, properties, definition and drop (also operators, operator classes and families, FTS parsers and templates, access methods, conversions, transforms); rules and event triggers have forms. Open: tree nodes, pages, comment editing, forms for extended statistics and collations | 5 | L |
 | 8 | **Prepared transactions, LISTEN / NOTIFY, server log**: the three dashboard and Query Tool panels with no port method yet; needs an event item in `ResultItem` and two `activity` methods | 4 (prepared transactions), 5 (the others) | M |
-| 9 | **Replication actions**: slots (create, drop, advance), restore points, pause and resume replay, promote | 5 | S |
-| 10 | **Schema diff** between two databases or schemas, across servers and majors | 5, last | L |
+| 9 | **Replication actions**: slots (create, drop, advance), restore points, pause and resume replay, promote. *Partly built*: publications and subscriptions (create, alter, drop, enable, disable, refresh) and slots (create, drop) through `replication/actions`. Open: slot advance, restore points, pause and resume replay, promote, skip a transaction, the page | 5 | S |
+| 10 | **Schema diff** between two databases or schemas, across servers and majors. *Built server side* (`compare` port and `POST /compare`). Open: the page; privileges are not compared; across majors a view can be reported as changed because the two servers print its query differently | 5, last | L |
 | 11 | **PostgreSQL advisor rules** (vacuum, wraparound, unused and duplicate indexes, sequences near their limit, settings), replacing the MySQL rule set behind `status.advisor` | 5 | M |
 | 12 | **Tablespaces**: list with sizes, create, alter, drop | 5 | S |
 | 13 | **Grants on many objects at once** (the Grant Wizard's use) and per-object statistics tabs | 5 | S |
