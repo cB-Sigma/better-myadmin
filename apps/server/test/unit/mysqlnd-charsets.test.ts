@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
+import { MYSQLND_CHARSETS, setCharset } from '@bettermyadmin/engine-mysql'
 import { describe, expect, it } from 'vitest'
-import { MYSQLND_CHARSETS, setCharset } from '../../src/db/mysqlnd-charsets.ts'
+import { mysqlHost } from '../../src/engines/mysql-host.ts'
 import { MysqlError } from '../../src/http/errors.ts'
 
 const fixture = JSON.parse(
@@ -15,9 +16,9 @@ describe('mysqli::set_charset (DatabaseInterface::setCharset)', () => {
   it('sends SET NAMES for a known name (any case), nothing for an unknown one', async () => {
     const sent: string[] = []
     const conn = { query: async (sql: string) => void sent.push(sql) }
-    expect(await setCharset(conn, 'LATIN1', 'x')).toBe(true)
-    expect(await setCharset(conn, 'iso-8859-1', 'x')).toBe(false)
-    expect(await setCharset(conn, 'utf8mb3', 'x')).toBe(false)
+    expect(await setCharset(conn, 'LATIN1', 'x', mysqlHost)).toBe(true)
+    expect(await setCharset(conn, 'iso-8859-1', 'x', mysqlHost)).toBe(false)
+    expect(await setCharset(conn, 'utf8mb3', 'x', mysqlHost)).toBe(false)
     expect(sent).toEqual(['SET NAMES LATIN1'])
   })
 
@@ -30,6 +31,6 @@ describe('mysqli::set_charset (DatabaseInterface::setCharset)', () => {
         })
       },
     }
-    expect(await setCharset(conn, 'ucs2', 'x')).toBe(false)
+    expect(await setCharset(conn, 'ucs2', 'x', mysqlHost)).toBe(false)
   })
 })

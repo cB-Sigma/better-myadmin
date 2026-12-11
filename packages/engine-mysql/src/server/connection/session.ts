@@ -9,11 +9,14 @@ import type {
   SessionTarget,
   StatementLog,
 } from '@bettermyadmin/engine-api/server'
-import { MYSQL_SQL, columnMeta, normaliseMysqlError, serverIdentity } from '@bettermyadmin/engine-mysql'
 import { splitSql } from '@bettermyadmin/sql-lexer'
-import { MysqlError } from '../http/errors.ts'
-import type { Conn } from './connection.ts'
+import { MYSQL_SQL } from '../../descriptor/index.ts'
+import { columnMeta } from '../columns.ts'
+import { normaliseMysqlError } from '../errors.ts'
+import { serverIdentity } from '../version.ts'
+import { type Conn, hostOf } from './connection.ts'
 import { toCell } from './field-meta.ts'
+import type { HostMysqlError } from './host.ts'
 
 /**
  * The statement log of a request as an engine sees it. The MySQL connection layer writes the
@@ -90,7 +93,7 @@ export class MysqlSession implements Session {
     try {
       result = await this.conn.query(query.text, opts.label ?? 'engine.execute')
     } catch (e) {
-      const error = e instanceof MysqlError ? mysqlErrorOf(e) : normaliseMysqlError(e, query.text)
+      const error = hostOf(this.conn).isMysqlError(e) ? mysqlErrorOf(e) : normaliseMysqlError(e, query.text)
       if (error === null) throw e
       yield { kind: 'error', error }
       return
@@ -123,8 +126,8 @@ export class MysqlSession implements Session {
 }
 
 /** The neutral form of the API's `MysqlError` (its `errno` and `sqlstate` are in the envelope's extra). */
-export function mysqlErrorOf(e: MysqlError) {
-  const { errno, sqlstate, sql } = e.extra as { errno?: number; sqlstate?: string; sql?: string }
+export function mysqlErrorOf(e: HostMysqlError) {
+  const { errno, sqlstate, sql } = (e.extra ?? {}) as { errno?: number; sqlstate?: string; sql?: string }
   return normaliseMysqlError(
     { errno: errno ?? 0, message: e.message, ...(sqlstate !== undefined ? { sqlState: sqlstate } : {}) },
     sql ?? null,

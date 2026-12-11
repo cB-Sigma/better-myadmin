@@ -1,4 +1,4 @@
-import { MysqlError } from '../http/errors.ts'
+import type { MysqlHost } from './host.ts'
 
 /**
  * The character set names mysqli::set_charset accepts: mysqlnd looks a name up in its own charset
@@ -60,12 +60,13 @@ export async function setCharset(
   conn: { query(sql: string, label: string): Promise<unknown> },
   charset: string,
   label: string,
+  host: Pick<MysqlHost, 'isMysqlError'>,
 ): Promise<boolean> {
   if (!MYSQLND_CHARSETS.has(charset.toLowerCase())) return false
   return conn.query(`SET NAMES ${charset}`, label).then(
     () => true,
     (e: unknown) => {
-      if (e instanceof MysqlError) return false
+      if (host.isMysqlError(e)) return false
       throw e
     },
   )

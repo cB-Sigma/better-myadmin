@@ -1,6 +1,6 @@
 import type { AutocompleteResponse } from '@bettermyadmin/contracts'
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import { quoteString } from '@bettermyadmin/sql-gen'
-import type { Conn } from '../db/connection.ts'
 
 /**
  * The lookups of the SQL tab's form and autocompletion (routes/sql.ts stays free of SQL text).

@@ -1,7 +1,7 @@
+import { type Credentials, versionInt } from '@bettermyadmin/engine-mysql'
 import { type Gettext, sprintf } from '@bettermyadmin/i18n'
 import type { Context } from 'hono'
 import type { ServerConfig } from '../config.ts'
-import { type Credentials, versionInt } from '../db/pool-manager.ts'
 import type { ServerEngines } from '../engines/registry.ts'
 import { BmaError, isMysqlError } from '../http/errors.ts'
 import { AuthMessages, LoginFailure, connectionErrorMessage } from './failure.ts'

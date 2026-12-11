@@ -16,6 +16,7 @@ import type {
   QueryResponse,
   StatementResult,
 } from '@bettermyadmin/contracts'
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import { type Translator, sprintf } from '@bettermyadmin/i18n'
 import { mbStrlen, parseEnumSetValues } from '@bettermyadmin/mysql-types'
 import {
@@ -28,7 +29,6 @@ import {
 import { parseAnalyze, replaceClause } from '@bettermyadmin/sql-lexer'
 import type { z } from 'zod'
 import type { AppConfig } from '../config.ts'
-import type { Conn } from '../db/connection.ts'
 import { MysqlError, NotFoundError, ValidationError } from '../http/errors.ts'
 import type { MetaRequest } from '../metadata/service.ts'
 import { getMessageCard } from '../query/message.ts'

@@ -1,5 +1,5 @@
-import { MysqlError, isMysqlError } from '../http/errors.ts'
-import { type Conn, driverOf } from './connection.ts'
+import { type Conn, driverOf, hostOf } from './connection.ts'
+import { isDriverError } from './host.ts'
 
 /** The driver's event-emitting query: 'fields', 'result', 'error', 'end'. */
 export interface CoreQuery {
@@ -64,7 +64,7 @@ export async function* streamRows(
         continue
       }
       if (error !== null) {
-        if (isMysqlError(error)) throw new MysqlError(error, sql)
+        if (isDriverError(error)) throw hostOf(conn).mysqlError(error, sql)
         throw error
       }
       if (done) return

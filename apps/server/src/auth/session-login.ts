@@ -1,6 +1,6 @@
+import type { Credentials } from '@bettermyadmin/engine-mysql'
 import type { Context } from 'hono'
 import type { AppEnv } from '../app.ts'
-import type { Credentials } from '../db/pool-manager.ts'
 import { forgetServerMetadata, withMeta } from '../metadata/service.ts'
 import { prefsCtx, twoFactorCtx } from '../preferences/service.ts'
 import { TwoFactor } from '../preferences/two-factor.ts'

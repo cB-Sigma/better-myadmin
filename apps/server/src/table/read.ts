@@ -7,6 +7,7 @@
  *      src/Table/Table.php, src/Partitioning/Partition.php, src/Charsets.php, src/StorageEngine.php
  */
 
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import {
   type ColumnMeta,
   type ServerInfo,
@@ -20,7 +21,6 @@ import {
   indexesFromShowIndexes,
   quoteString,
 } from '@bettermyadmin/sql-gen'
-import type { Conn } from '../db/connection.ts'
 import { NavDbi } from '../navigation/dbi.ts'
 
 /** The request-scoped reader: one connection, phpMyAdmin's per-request caches. */

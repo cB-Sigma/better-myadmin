@@ -15,6 +15,7 @@ import type {
   GridRow,
   GridView,
 } from '@bettermyadmin/contracts'
+import { type Conn, type RawRow, type ResultSet, isRawBytes } from '@bettermyadmin/engine-mysql'
 import { type Translator, formatByteDown, formatNumber, sprintf } from '@bettermyadmin/i18n'
 import {
   type MetaConn,
@@ -54,8 +55,6 @@ import {
   replaceClause,
 } from '@bettermyadmin/sql-lexer'
 import type { AppConfig } from '../config.ts'
-import type { Conn, RawRow, ResultSet } from '../db/connection.ts'
-import { isRawBytes } from '../db/field-meta.ts'
 import type { GridHookArgs } from '../query/pipeline.ts'
 import { countRecords } from '../query/pipeline.ts'
 import { signSql } from '../query/signature.ts'

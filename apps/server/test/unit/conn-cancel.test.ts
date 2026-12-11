@@ -1,5 +1,6 @@
+import { Conn, USER_STATEMENT, driverOf } from '@bettermyadmin/engine-mysql'
 import { describe, expect, it } from 'vitest'
-import { Conn, USER_STATEMENT, driverOf } from '../../src/db/connection.ts'
+import { mysqlHost } from '../../src/engines/mysql-host.ts'
 import { MysqlError } from '../../src/http/errors.ts'
 
 /**
@@ -15,7 +16,7 @@ function fakeConn() {
       return [[], []]
     },
   }
-  return { conn: new Conn(raw as never, []), sent }
+  return { conn: new Conn(raw as never, [], mysqlHost), sent }
 }
 
 describe('cancel before the user statement starts [p09-11fdd7]', () => {

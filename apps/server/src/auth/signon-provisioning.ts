@@ -11,11 +11,16 @@ import type {
   SignonPipeline,
   SignonProvisioning,
 } from '@bettermyadmin/engine-api/server'
-import { MYSQL_SQL, createMysqlLoginProvisioner, serverIdentity } from '@bettermyadmin/engine-mysql'
+import {
+  MYSQL_SQL,
+  MysqlSession,
+  createMysqlLoginProvisioner,
+  openStandalone,
+  serverIdentity,
+} from '@bettermyadmin/engine-mysql'
 import { serialize } from 'hono/utils/cookie'
 import type { AppConfig, ServerConfig } from '../config.ts'
-import { MysqlSession } from '../db/session.ts'
-import { openStandalone } from '../db/standalone.ts'
+import { mysqlHost } from '../engines/mysql-host.ts'
 import { SecretBox } from '../session/crypto.ts'
 import {
   type AppIdentitySource,
@@ -75,7 +80,12 @@ export function mysqlProvisioning(): EngineProvisioning {
     provisioner: createMysqlLoginProvisioner(),
     async open(server, index, admin) {
       // a list nobody reads: the request's statement log must not see these statements
-      const { conn, end } = await openStandalone(server, { user: admin.user, password: admin.password }, [])
+      const { conn, end } = await openStandalone(
+        server,
+        { user: admin.user, password: admin.password },
+        [],
+        mysqlHost,
+      )
       const inner = new MysqlSession(conn, SERVER_SCOPE, index)
       let identity = inner.identity
       try {

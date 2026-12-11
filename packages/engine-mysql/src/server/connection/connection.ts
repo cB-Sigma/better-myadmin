@@ -4,8 +4,8 @@ import type { Executed } from '@bettermyadmin/contracts'
 import { backquote } from '@bettermyadmin/sql-gen'
 import type { Context } from '@bettermyadmin/sql-lexer'
 import type { FieldPacket, PoolConnection, ResultSetHeader } from 'mysql2/promise'
-import { MysqlError, isMysqlError } from '../http/errors.ts'
 import { type RawField, toField } from './field-meta.ts'
+import { type MysqlHost, isDriverError } from './host.ts'
 import { afterQuery } from './query-hook.ts'
 
 export type RawRow = Array<Buffer | null>
@@ -70,6 +70,8 @@ export const USER_STATEMENT = 'query.user'
 export class Conn {
   /** The driver's connection: read only inside the connection layer, through `driverOf`. */
   readonly #raw: PoolConnection
+  /** What the hosting application supplies (its error for a failed statement). */
+  readonly #host: MysqlHost
   readonly log: Executed[]
   serverInfo: ServerInfo | null = null
   /**
@@ -90,14 +92,20 @@ export class Conn {
    */
   cancelled = false
 
-  constructor(raw: PoolConnection, log: Executed[]) {
+  constructor(raw: PoolConnection, log: Executed[], host: MysqlHost) {
     this.#raw = raw
+    this.#host = host
     this.log = log
   }
 
   /** For `driverOf` only. */
   static driver(conn: Conn): PoolConnection {
     return conn.#raw
+  }
+
+  /** For `hostOf` only. */
+  static host(conn: Conn): MysqlHost {
+    return conn.#host
   }
 
   get threadId(): number {
@@ -134,7 +142,7 @@ export class Conn {
     if (label === USER_STATEMENT && this.cancelled) {
       this.cancelled = false
       this.log.push({ sql, ms: 0, label })
-      throw new MysqlError(
+      throw this.#host.mysqlError(
         { errno: 1317, sqlState: '70100', message: 'Query execution was interrupted' },
         sql,
       )
@@ -155,7 +163,7 @@ export class Conn {
     } catch (e) {
       const ms = performance.now() - start
       this.log.push({ sql, ms, label })
-      if (isMysqlError(e)) throw new MysqlError(e, sql)
+      if (isDriverError(e)) throw this.#host.mysqlError(e, sql)
       throw e
     } finally {
       this.activeLabel = null
@@ -212,7 +220,7 @@ export class Conn {
         ),
       )
     } catch (e) {
-      if (isMysqlError(e)) throw new MysqlError(e, sql)
+      if (isDriverError(e)) throw this.#host.mysqlError(e, sql)
       throw e
     } finally {
       this.log.push({ sql, ms: performance.now() - start, label })
@@ -226,6 +234,11 @@ export class Conn {
  */
 export function driverOf(conn: Conn): PoolConnection {
   return Conn.driver(conn)
+}
+
+/** What the hosting application supplies to a `Conn`, for the connection layer itself. */
+export function hostOf(conn: Conn): MysqlHost {
+  return Conn.host(conn)
 }
 
 /** mysql2's LOCAL INFILE stream: only the import file in hand, any other request fails. */

@@ -1,7 +1,7 @@
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import { php } from '@bettermyadmin/mysql-types'
 import { quoteString } from '@bettermyadmin/sql-gen'
 import type { ServerConfig } from '../config.ts'
-import type { Conn } from '../db/connection.ts'
 import { APP_VERSION } from '../shell/scope.ts'
 
 /**

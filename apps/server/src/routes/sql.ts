@@ -7,12 +7,12 @@ import {
   type LintResponse,
   type SqlFormResponse,
 } from '@bettermyadmin/contracts'
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import type { Gettext } from '@bettermyadmin/i18n'
 import { backquote } from '@bettermyadmin/sql-gen'
 import { LINT_MSGIDS, type LintMessages, formatSql, lintQuery } from '@bettermyadmin/sql-lexer'
 import { Hono, type Context as HonoContext } from 'hono'
 import { getServer } from '../config.ts'
-import type { Conn } from '../db/connection.ts'
 import { NotFoundError } from '../http/errors.ts'
 import { parseJson } from '../http/validate.ts'
 import { getVariable } from '../query/pipeline.ts'

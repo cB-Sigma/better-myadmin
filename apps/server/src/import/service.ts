@@ -1,5 +1,6 @@
 import { lstatSync } from 'node:fs'
 import type { ImportProgress, ImportResult, StatementResult } from '@bettermyadmin/contracts'
+import { setCharset } from '@bettermyadmin/engine-mysql'
 import { Params, convertToUtf8, listEncodings, recoding, recodingSupported } from '@bettermyadmin/export'
 import { convertBBCode, sprintf } from '@bettermyadmin/i18n'
 import {
@@ -16,7 +17,6 @@ import { backquote, quoteString } from '@bettermyadmin/sql-gen'
 import type { Context } from 'hono'
 import { gridHook, gridMeta } from '../browse/service.ts'
 import { resolveViewState } from '../browse/view-state.ts'
-import { setCharset } from '../db/mysqlnd-charsets.ts'
 import { openExportSession, userDir } from '../export/service.ts'
 import { MysqlError } from '../http/errors.ts'
 import { ImportRunner } from '../query/import.ts'
@@ -43,6 +43,7 @@ export const COMPATIBILITIES = [
 
 /** Core::securePath */
 export { securePath } from '../util/secure-path.ts'
+import { mysqlHost } from '../engines/mysql-host.ts'
 import { securePath } from '../util/secure-path.ts'
 
 /** ForeignKey::isCheckEnabled */
@@ -238,7 +239,7 @@ export async function runFileImport(
       file?.convert((b) => convertToUtf8(b, charsetOfFile, rec))
     } else if (charsetOfFile !== '' && charsetOfFile !== 'utf-8') {
       // DatabaseInterface::setCharset (mysqli::set_charset), refused for a name the server lacks
-      if (!(await setCharset(conn, charsetOfFile, 'import.set-names'))) {
+      if (!(await setCharset(conn, charsetOfFile, 'import.set-names', mysqlHost))) {
         file?.close()
         return errorHtml(
           sprintf(
@@ -284,7 +285,12 @@ export async function runFileImport(
     // Reset charset back, if we did some changes
     if (resetCharset) {
       const info = conn.serverInfo
-      await setCharset(conn, (info?.versionInt ?? 0) > 50503 ? 'utf8mb4' : 'utf8', 'import.reset-charset')
+      await setCharset(
+        conn,
+        (info?.versionInt ?? 0) > 50503 ? 'utf8mb4' : 'utf8',
+        'import.reset-charset',
+        mysqlHost,
+      )
       // DatabaseInterface::setCollation(getCollationConnection()), its failure is not reported
       await conn
         .query(

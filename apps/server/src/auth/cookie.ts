@@ -1,6 +1,6 @@
+import type { Credentials } from '@bettermyadmin/engine-mysql'
 import { type Gettext, englishTranslator } from '@bettermyadmin/i18n'
 import type { AppConfig } from '../config.ts'
-import type { Credentials } from '../db/pool-manager.ts'
 import type { ServerEngines } from '../engines/registry.ts'
 import { phpRegex } from '../util/php-regex.ts'
 import { AuthMessages, LoginFailure, sanitizeMySQLHost, sanitizeMySQLUser } from './failure.ts'

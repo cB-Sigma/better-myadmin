@@ -1,6 +1,6 @@
 import type { GridData } from '@bettermyadmin/contracts'
+import { DiscardingLog, statementLog } from '@bettermyadmin/engine-mysql'
 import { describe, expect, it } from 'vitest'
-import { DiscardingLog, statementLog } from '../../src/db/statement-log.ts'
 import { unreadRawCells } from '../../src/query/raw-cells.ts'
 import { mbLongerThan, mbStrlen, mbSubstr } from '../../src/util/mb.ts'
 

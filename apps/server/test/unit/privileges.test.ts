@@ -1,8 +1,8 @@
 import type { PrivForm } from '@bettermyadmin/contracts'
+import type { Conn, QueryResult } from '@bettermyadmin/engine-mysql'
 import { englishTranslator } from '@bettermyadmin/i18n'
 import { describe, expect, it } from 'vitest'
 import fixture from '../../../../packages/sql-gen/test/fixtures/privileges.json' with { type: 'json' }
-import type { Conn, QueryResult } from '../../src/db/connection.ts'
 import { NavDbi } from '../../src/navigation/dbi.ts'
 import { PasswordUpdateFailure, Privileges } from '../../src/privileges/privileges.ts'
 import type { AdminCtx } from '../../src/server-admin/context.ts'

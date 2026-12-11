@@ -1,6 +1,6 @@
 import type { Profiling } from '@bettermyadmin/contracts'
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import { type Gettext, englishTranslator, formatNumber } from '@bettermyadmin/i18n'
-import type { Conn } from '../db/connection.ts'
 import type { SessionData } from '../session/store.ts'
 import { ucwords } from '../util/php.ts'
 
