@@ -99,6 +99,13 @@ export function PlainEditor(
       markClean: () => {
         clean.current = ta.current?.value ?? ''
       },
+      markErrors: (marks) => {
+        // a textarea has no marks: the caret goes to the first place
+        const first = marks[0]
+        if (first === undefined || ta.current === null) return
+        ta.current.selectionStart = first.from
+        ta.current.selectionEnd = first.to
+      },
       cursorOnFirstLine: () =>
         !(ta.current?.value ?? '').slice(0, ta.current?.selectionStart ?? 0).includes('\n'),
       cursorOnLastLine: () => !(ta.current?.value ?? '').slice(ta.current?.selectionEnd ?? 0).includes('\n'),

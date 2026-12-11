@@ -121,7 +121,7 @@ About a quarter of the suite's tests fail (52 of 229 on 17), most of them becaus
 
 - Vitest workspaces for unit/contract/integration; `--coverage` thresholds 90% lines for `sql-gen`, `sql-lexer`, `mysql-types`, `metadata`, `export`, `import`.
 - Playwright with sharding in CI; traces on failure uploaded as artifacts.
-- `pnpm test` runs unit + contract; `pnpm test:int` integration (needs Docker); `pnpm test:pg` the PostgreSQL suites (needs a `postgres<major>` container); `pnpm test:parity` golden parity; `pnpm test:e2e`; `pnpm test:ui-parity` UI structure parity (needs the reference phpMyAdmin).
+- `pnpm test` runs unit + contract; `pnpm test:int` integration (needs Docker); `pnpm test:pg` the PostgreSQL suites (needs a `postgres<major>` container); `pnpm test:parity` golden parity; `pnpm test:e2e`; `pnpm test:e2e:pg` the PostgreSQL pages against a real PostgreSQL; `pnpm test:ui-parity` UI structure parity (needs the reference phpMyAdmin).
 - Mutation testing (Stryker) on `sql-gen` and `where.ts` monthly, mirroring phpMyAdmin's use of Infection.
 
 ## Parity exceptions register

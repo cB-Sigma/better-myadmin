@@ -1,0 +1,298 @@
+import type { ContainerDescription, InsertFormField, ObjectRef, TypeInfo } from '@bettermyadmin/engine-api'
+import {
+  Button,
+  Input,
+  Loading,
+  NativeCheckbox,
+  NativeSelect,
+  PreviewSqlDialog,
+  Table,
+  Textarea,
+  showMessage,
+} from '@bettermyadmin/ui'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { engineApi } from '../../lib/engine/api.ts'
+import { ngettext, t } from '../../lib/i18n'
+import { qk } from '../../lib/queryKeys.ts'
+import { EngineErrorBox, fill } from './common.tsx'
+import { type InsertEntry, initialEntry, insertValues, previewText } from './records.ts'
+
+const nsOf = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
+
+/**
+ * The Insert page (docs/architecture/18-multi-engine.md#records): one line per field from the
+ * server's insert form — the type, how the field starts (its default, NULL, or a value to type),
+ * the functions the type catalogue offers for it, and an editor by the type's kind. The record goes
+ * through a change set, so what is refused is shown as the server said it.
+ */
+export function InsertPage({ description: d, base }: { description: ContainerDescription; base: string }) {
+  const router = useRouter()
+  const qc = useQueryClient()
+  const ns = nsOf(d.ref)
+  const form = useQuery({
+    queryKey: qk.engineInsertForm(d.ref),
+    queryFn: () => engineApi.insertForm(d.ref),
+    staleTime: 0,
+  })
+  const fields = form.data?.fields ?? []
+  const natives = useMemo(() => [...new Set(fields.map((f) => f.nativeType))], [fields])
+  const types = useQueries({
+    queries: natives.map((nativeType) => ({
+      queryKey: qk.engineTypeInfo(ns, nativeType),
+      queryFn: () => engineApi.typeInfo(ns, nativeType),
+      staleTime: 300_000,
+    })),
+  })
+  const info = (f: InsertFormField): TypeInfo | undefined => types[natives.indexOf(f.nativeType)]?.data
+  const [entries, setEntries] = useState<Record<string, InsertEntry>>({})
+  const [error, setError] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [after, setAfter] = useState<'browse' | 'again'>('browse')
+  useEffect(() => {
+    if (form.data !== undefined)
+      setEntries(Object.fromEntries(form.data.fields.map((f) => [f.path.join('.'), initialEntry(f)])))
+  }, [form.data])
+  if (form.isError) return <EngineErrorBox error={form.error} />
+  if (form.data === undefined) return <Loading />
+
+  const set = (f: InsertFormField, patch: Partial<InsertEntry>) =>
+    setEntries((prev) => {
+      const key = f.path.join('.')
+      return { ...prev, [key]: { ...(prev[key] ?? initialEntry(f)), ...patch } }
+    })
+  const changes = () => [
+    { op: 'insert' as const, values: insertValues(fields, entries, (f) => info(f)?.functions ?? []) },
+  ]
+  const submit = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await engineApi.applyChanges(d.ref, { changes: changes() })
+      const refused = r.results.find((x) => x.error !== undefined)?.error
+      if (!r.ok || refused !== undefined) {
+        setError(refused ?? new Error(t('Error')))
+        return
+      }
+      showMessage(fill(ngettext('%1$d row inserted.', '%1$d rows inserted.', 1), 1), null, 'success')
+      await qc.invalidateQueries({ queryKey: qk.engineContainer(d.ref) })
+      if (after === 'browse') router.history.push(`${base}/browse`)
+      else setEntries(Object.fromEntries(fields.map((f) => [f.path.join('.'), initialEntry(f)])))
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const showPreview = async () => {
+    setError(null)
+    try {
+      setPreview(previewText((await engineApi.previewChanges(d.ref, { changes: changes() })).statements))
+    } catch (e) {
+      setError(e)
+    }
+  }
+
+  return (
+    <form
+      className="space-y-3"
+      data-testid="engine-insert"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit()
+      }}
+    >
+      {error !== null && <EngineErrorBox error={error} />}
+      <Table zebra>
+        <thead>
+          <tr>
+            <th>{t('Column')}</th>
+            <th>{t('Type')}</th>
+            <th>{t('Function')}</th>
+            <th>{t('Null')}</th>
+            <th>{t('Value')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {fields.map((f) => {
+            const key = f.path.join('.')
+            const e = entries[key] ?? initialEntry(f)
+            const type = info(f)
+            const fn = type?.functions.find((x) => x.name === e.fn)
+            const noValue = fn !== undefined && !fn.takesValue
+            const id = `engine_field_${key}`
+            return (
+              <tr key={key} data-field={key}>
+                <th scope="row">
+                  <label htmlFor={id}>{f.path.join('.')}</label>
+                </th>
+                <td className="font-mono text-xs text-fg-muted">{f.nativeType}</td>
+                <td>
+                  {f.editable && type !== undefined && type.functions.length > 0 && (
+                    <NativeSelect
+                      aria-label={t('Function')}
+                      value={e.fn}
+                      onChange={(ev) => set(f, { fn: ev.target.value, mode: 'value' })}
+                    >
+                      <option value="" />
+                      {type.functions.map((x) => (
+                        <option key={x.name} value={x.name}>
+                          {x.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  )}
+                </td>
+                <td>
+                  {f.editable && f.nullable !== false && (
+                    <NativeCheckbox
+                      aria-label={`${key} NULL`}
+                      checked={e.mode === 'null'}
+                      onChange={(ev) =>
+                        set(f, {
+                          mode: ev.target.checked
+                            ? 'null'
+                            : e.text === ''
+                              ? f.initial === 'null'
+                                ? 'value'
+                                : f.initial
+                              : 'value',
+                        })
+                      }
+                    />
+                  )}
+                </td>
+                <td className="min-w-72">
+                  {!f.editable ? (
+                    <span className="text-fg-muted italic">
+                      {f.generated
+                        ? // i18n-new: in the insert form, a column whose value the server computes from other columns
+                          t('computed by the server')
+                        : // i18n-new: in the insert form, an identity column the server numbers itself
+                          t('numbered by the server')}
+                    </span>
+                  ) : noValue ? (
+                    <code className="text-xs">{e.fn}</code>
+                  ) : (
+                    <FieldEditor
+                      id={id}
+                      type={type}
+                      value={e.mode === 'value' ? e.text : ''}
+                      placeholder={
+                        e.mode === 'null'
+                          ? 'NULL'
+                          : e.mode === 'default'
+                            ? f.default !== null
+                              ? f.default
+                              : f.identity !== null
+                                ? // i18n-new: in the insert form, an identity column the server numbers itself
+                                  t('numbered by the server')
+                                : ''
+                            : ''
+                      }
+                      onChange={(text) => set(f, { text, mode: 'value' })}
+                    />
+                  )}
+                  {f.editable && e.mode === 'value' && f.initial !== 'value' && e.fn === '' && (
+                    <button
+                      type="button"
+                      className="ms-2 cursor-pointer text-accent text-xs hover:underline"
+                      onClick={() => set(f, { mode: f.initial, text: '' })}
+                    >
+                      {/* i18n-new: in the insert form, puts a field back to "use the column's default" */}
+                      {f.initial === 'null' ? 'NULL' : t('Use default')}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </Table>
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
+        <label className="flex items-center gap-1">
+          {/* i18n-new: label of the choice of where to go after a row was inserted */}
+          {t('and then')}
+          <NativeSelect
+            value={after}
+            onChange={(e) => setAfter(e.target.value === 'again' ? 'again' : 'browse')}
+          >
+            <option value="browse">{t('Go back to previous page')}</option>
+            <option value="again">{t('Insert another new row')}</option>
+          </NativeSelect>
+        </label>
+        <Button
+          variant="link"
+          size="sm"
+          onClick={() => void showPreview()}
+          data-testid="engine-insert-preview"
+        >
+          {t('Preview SQL')}
+        </Button>
+        <Button variant="primary" type="submit" disabled={busy} data-testid="engine-insert-go">
+          {t('Go')}
+        </Button>
+      </div>
+      <PreviewSqlDialog sql={preview} onClose={() => setPreview(null)} />
+    </form>
+  )
+}
+
+/** The editor of a field by the type catalogue's choice; a text line while the type is unknown. */
+function FieldEditor({
+  id,
+  type,
+  value,
+  placeholder,
+  onChange,
+}: {
+  id: string
+  type: TypeInfo | undefined
+  value: string
+  placeholder: string
+  onChange: (text: string) => void
+}) {
+  const editor = type?.editor ?? 'text'
+  if (editor === 'checkbox')
+    return (
+      <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{placeholder}</option>
+        <option value="t">true</option>
+        <option value="f">false</option>
+      </NativeSelect>
+    )
+  if (editor === 'select' && type?.enumValues !== undefined)
+    return (
+      <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{placeholder}</option>
+        {type.enumValues.map((v) => (
+          <option key={v} value={v}>
+            {v}
+          </option>
+        ))}
+      </NativeSelect>
+    )
+  if (editor === 'textarea' || editor === 'json')
+    return (
+      <Textarea
+        id={id}
+        rows={editor === 'json' ? 4 : 2}
+        className={`inline-block w-96 max-w-full align-top ${editor === 'json' ? 'font-mono text-xs' : ''}`}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    )
+  return (
+    <Input
+      id={id}
+      className={`inline-block w-64 max-w-full ${type?.alignRight === true ? 'text-end' : ''}`}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  )
+}
