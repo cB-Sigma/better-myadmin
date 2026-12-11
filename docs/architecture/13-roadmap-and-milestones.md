@@ -79,6 +79,10 @@ Exit: full feature parity. Every checklist in `docs/features` green or `n/a`.
 
 Ideas that users will ask for and that we will not build before parity is complete, so they do not dilute the goal: query tabs, saved connections per user, schema diff, data compare, AI query assistance, PostgreSQL. They are tracked in the issue tracker under `post-1.0`.
 
+## After 1.0: other database engines
+
+Parity shipped, and PostgreSQL moved from the list above to planned work. The design, the phases (0 to 6, from guard rails to a document engine) and their exit criteria are in [Multi-engine architecture](18-multi-engine.md). Phase 0 is done: the `Servers[i].engine` directive and the `server/driver-import` rule. Every later phase is gated by the same parity suites as the milestones above.
+
 ## Risks and mitigations
 
 | Risk | Mitigation |

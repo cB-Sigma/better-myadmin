@@ -1,0 +1,814 @@
+# Multi-engine architecture
+
+BetterMyAdmin talks to MySQL and MariaDB only. This document is the design of record for supporting several database engines in one installation: PostgreSQL first, with a document database (MongoDB) as the test of whether the design is general enough. It describes the target, the order of work and the rules that hold from now on. Phase 0 (this document, the `Servers[i].engine` directive and the `server/driver-import` rule) is done; nothing else below exists yet.
+
+The interfaces in this document are **version 0**. They are frozen only after two SQL engines and one throwaway document engine have been written against them ([phases](#phases)). Until then a change to them is a change to this document in the same commit.
+
+## Goals and non-goals
+
+Goals:
+
+- One installation lists MySQL, MariaDB and PostgreSQL servers side by side; each `Servers[i]` has one engine, and the shell, tabs, grid, editor, preferences and themes are the same for all of them.
+- phpMyAdmin parity for MySQL and MariaDB is untouched. Every step of the migration is gated by the existing parity, integration and browser suites, and existing URLs keep working.
+- Adding an engine means adding one package that declares what it supports. Code outside engine packages never asks which engine it is talking to.
+- PostgreSQL reaches the depth of a dedicated tool (schemas, sequences, roles, extensions, policies), taking pgAdmin's features as the reference, not the lowest common denominator of two engines.
+- The same sign-on (SSO) deployment works for every engine.
+
+Non-goals:
+
+- Cross-engine queries, or copying a table between servers of different engines in one step. (A migration helper that maps types for review may come later as a feature of its own.)
+- A generic SQL builder that hides dialects. Each engine writes its own SQL.
+- pgAdmin's layout (a deep tree with a modal dialog per object). PostgreSQL pages use BetterMyAdmin's table-centred pages.
+- PostgreSQL forks (CockroachDB, YugabyteDB, Redshift) in the first releases. They become flavours of the PostgreSQL engine when someone needs them.
+- MongoDB support itself. Only the properties of the design that make it possible are in scope.
+
+## Principles
+
+1. **One selection point.** A configured server resolves to an engine object once (`engineOf(server)`). Nothing else branches on the engine id.
+2. **A narrow mandatory core.** Connect, list objects, read and edit records, describe types, report capabilities. Everything an engine may lack is outside the core.
+3. **Optional feature ports that are absent, not stubbed.** `engine.feature('accounts')` returns the port or `null`, as `MetadataDriver`'s members already do (`packages/metadata/src/driver.ts`). There are no methods that throw "not supported".
+4. **Capabilities are a closed, positive vocabulary in three scopes**: static per engine, computed per connection, and attached to an object. A key that is not declared is off. The client receives capabilities as data and never sees an engine name in a condition.
+5. **Forks are flavours, not engines.** MariaDB and Percona are flavours of `mysql`. Flavour and version feed the capability computation and the choice of catalogue query inside the engine package.
+6. **Engines own their object kinds.** Sequences, extensions and policies belong to PostgreSQL, events and partitions to MySQL. The shared model does not grow a field for each.
+7. **No query-language predicate text crosses the API.** A row is addressed by an opaque identity token the engine issued, an edit is a change set, a filter is a tree. SQL `WHERE` strings stay inside the engine. This is the rule a document engine depends on.
+8. **The boundary is serialisable.** Every value that crosses an engine port is plain JSON or a stream of it, so an engine can run in another process. The MongoDB driver's licence requires that ([licences](#borrowing-and-licences)).
+9. **Exact values.** An engine returns the server's own text or bytes for a value, never a JavaScript number or `Date`. The MySQL connection already works this way (`typeCast: false`, `apps/server/src/db/connection.ts`).
+
+## Where the code lives
+
+Engines are workspace packages, not a new top-level directory. `pnpm-workspace.yaml`, the convention checker (`repoFiles` in `tools/conventions/src/check.ts`) and the Vitest projects already cover `packages/*`, and the MySQL knowledge that exists today is already in packages.
+
+| Package | Contents | May import |
+|---|---|---|
+| `packages/engine-api` | The interfaces of this document, the capability vocabulary, `ObjectRef` helpers, the filter and change-set types, the conformance suite (`@bettermyadmin/engine-api/conformance`). Types and pure functions only. | `contracts` |
+| `packages/engine-mysql` | The MySQL-family engine. `src/descriptor/` (browser-safe) and `src/server/` (connector, catalogue, data port, feature ports). | `engine-api`, `mysql2`, `sql-gen`, `sql-lexer`, `mysql-types`, `kbs` |
+| `packages/engine-postgresql` | The PostgreSQL engine, same two halves; catalogue queries in `src/server/sql/<area>/<min version>/` | `engine-api`, `pg` and its companions |
+| `apps/server/src/engines/registry.ts` | `engineOf(server)`: the map from `Servers[i].engine` to an engine object. The one selection point. | the engine packages |
+
+Each engine package has two entry points. `@bettermyadmin/engine-<id>/descriptor` is safe to bundle into the web app (identity, connection form, query languages, static capabilities, identifier quoting for previews). `@bettermyadmin/engine-<id>` is the server half. The split follows what `apps/web` needs today from `sql-gen` (`backquote`) and `mysql-types` (`typeGroupLabel`).
+
+`sql-gen`, `sql-lexer`, `mysql-types` and `kbs` keep their names and places. They are MySQL-specific by construction and become dependencies of `engine-mysql`; moving them would only produce churn. `apps/server/src/db/*` moves into `engine-mysql/src/server/` in phase 1, and the `server/driver-import` rule's allowed directory moves with it.
+
+Server feature directories stay organised by page area (`browse/`, `table/`, `database/`, …). Those that are neutral logic with MySQL SQL mixed in are split over time into a page service that calls engine ports, and the SQL, which moves into the engine package. Directories for features that only MySQL has (`privileges/`, `server-admin/`, `pmadb/`, the events, partitions, tracking and maintenance files) are not rewritten: they become the MySQL engine's feature ports and page services, reached only when the capability is present.
+
+## The engine boundary
+
+```ts
+/** Resolved once per configured server. Stateless: connections are sessions passed to each call. */
+interface Engine {
+  readonly id: EngineId                       // 'mysql' | 'postgresql' | …
+  readonly descriptor: EngineDescriptor
+  readonly connector: Connector
+  readonly catalog: Catalog
+  readonly data: DataPort
+  readonly types: TypeCatalog
+  /** Connection scope: flavour, version and the user's privileges decide. Cached per login. */
+  capabilities(session: Session): Promise<CapabilitySet>
+  /** An optional port, or null when this engine does not have the feature at all. */
+  feature<K extends keyof FeaturePorts>(key: K): FeaturePorts[K] | null
+}
+
+/** Browser-safe half: no driver, no Node APIs. */
+interface EngineDescriptor {
+  readonly id: EngineId
+  /** 'MySQL', 'PostgreSQL': shown as the server badge. */
+  readonly label: string
+  /** Namespace levels between the server and a record container. */
+  readonly namespaces: readonly NamespaceKind[]   // mysql: ['database']; postgresql: ['database', 'schema']
+  /** The record container kinds (what Browse opens). */
+  readonly containers: readonly string[]          // ['table', 'view'] | ['table', 'view', 'matview', 'foreign'] | ['collection']
+  readonly defaultPort: number
+  /** Extra per-server settings the engine reads from `Servers[i]` (name, type, default). */
+  readonly connectionSettings: readonly SettingSpec[]
+  /** Query languages of the editor; the first is the default. */
+  readonly languages: readonly QueryLanguage[]
+  /** Engine scope: true before any connection exists (login form, server list). */
+  readonly staticCapabilities: readonly CapabilityKey[]
+  /** Identifier quoting for client-side previews only; statements are generated on the server. */
+  quoteIdentifier(name: string): string
+}
+
+interface QueryLanguage {
+  readonly id: string                             // 'sql:mysql', 'sql:postgresql', later 'mongodb:shell'
+  readonly label: string
+  /** The CodeMirror language pack the web app loads for it. */
+  readonly editor: 'sql-mysql' | 'sql-postgresql' | 'json' | 'javascript'
+}
+```
+
+### Connector and sessions
+
+```ts
+type Scope =
+  | { level: 'server' }                           // server-wide pages; PostgreSQL uses the maintenance database
+  | { level: 'namespace'; path: readonly RefSegment[] }   // a database (and schema): what `USE db` is today
+
+interface Connector {
+  /** A throw-away connection: checks the credentials, reads flavour and version, applies the minimum version. */
+  probe(server: ServerConfig, creds: Credentials): Promise<ServerIdentity>
+  /** A pooled session in a scope. The engine owns the pool key and the post-connect set-up. */
+  open(req: OpenRequest): Promise<Session>
+  /** A session that is not shared with other requests of the login (console tab, import, export). */
+  openDedicated(req: OpenRequest): Promise<Session>
+  /** Stops the statement a session is running, from another connection. */
+  cancel(req: OpenRequest, target: SessionTarget): Promise<void>
+  dropLogin(loginKey: string): Promise<void>
+  closeAll(): Promise<void>
+  normaliseError(e: unknown): EngineError | null
+}
+
+interface OpenRequest {
+  loginKey: string                                // session id + server index, as today
+  server: ServerConfig
+  creds: Credentials
+  scope: Scope
+  locale?: string
+  log: StatementLog
+}
+
+interface ServerIdentity {
+  flavor: string                                  // 'mysql' | 'mariadb' | 'percona' | 'postgresql'
+  version: string                                 // as the server prints it
+  versionInt: number                              // 80402, 190000
+  comment: string
+}
+
+interface Session {
+  readonly identity: ServerIdentity
+  readonly scope: Scope
+  readonly target: SessionTarget                  // what cancel() needs (thread id, backend pid)
+  execute(query: NativeQuery, opts?: ExecuteOptions): AsyncIterable<ResultItem>
+  release(): void
+  /** Closes the connection instead of returning it to the pool. */
+  destroy(): void
+}
+
+interface ExecuteOptions {
+  label?: string                                  // stable statement label, as conn.query(sql, label)
+  /** Stream rows instead of buffering them (exports). */
+  unbuffered?: boolean
+  maxRows?: number
+  signal?: AbortSignal
+}
+```
+
+`Connector.open` replaces `PoolManager.acquire` followed by `selectDb`. MySQL keeps one pool per login and issues `USE` for a namespace scope; PostgreSQL keys its pools by `(login, database)`, sets `search_path` for a schema scope and keeps one maintenance connection per login for the server scope. `probe`, the minimum-version gate and the post-connect statements (`postConnect` in `pool-manager.ts`, `MysqlMinVersion` in `auth/login.ts`) move behind `probe` and `open`. The "dirty session" decision (`changesSessionState` in `connection.ts`) becomes the engine's business behind `release`.
+
+Engine code inside its own package uses richer private helpers on its sessions (`query`, `rows`, `value`, prepared statements). The `Session` above is only what generic code may use.
+
+### Object addressing
+
+```ts
+type NamespaceKind = 'database' | 'schema'
+interface RefSegment { kind: string; name: string }
+
+/** The address of anything below a server. Ordered from the outermost namespace inwards. */
+interface ObjectRef {
+  server: number
+  path: readonly RefSegment[]
+}
+// MySQL       [{database: 'shop'}, {table: 'orders'}]
+// PostgreSQL  [{database: 'shop'}, {schema: 'public'}, {table: 'orders'}, {column: 'total'}]
+// MongoDB     [{database: 'shop'}, {collection: 'orders'}]
+```
+
+`packages/engine-api` provides `refDatabase(ref)`, `refSchema(ref)`, `refContainer(ref)`, `refKey(ref)` (a canonical string for map keys and for the local metadata store) and `refEquals`. `ObjectRef` replaces the `(db, table)` pairs in contracts, `DbRef` in `apps/web/src/lib/api.ts`, the `db_name`/`table_name` keys of the local store and `GSchema.db` in `packages/graph-export`.
+
+The sidebar uses a generic node, loaded lazily:
+
+```ts
+interface TreeNode {
+  ref: ObjectRef
+  kind: string                                    // engine-defined: 'database', 'schema', 'table', 'sequence', 'role', 'group', …
+  label: string
+  icon: string                                    // a name from the UI kit's icon set
+  hasChildren: boolean
+  /** Object scope: what can be done with this node ('browse', 'rename', 'drop', 'create-child:table'). */
+  features: readonly string[]
+  badges?: readonly { text: string; title?: string }[]
+  /** Paging of the children list, as MaxNavigationItems does today. */
+  page?: { pos: number; total: number | null }
+}
+```
+
+For MySQL the existing tree keeps being produced by `apps/server/src/navigation` (a port of phpMyAdmin's node classes, compared with phpMyAdmin by the navigation parity suite) and is mapped onto `TreeNode` at the edge. `NavNodeKind` and `NavContainer` in `packages/contracts/src/navigation.ts` stop being closed enums. PostgreSQL hides `pg_catalog`, `information_schema`, `pg_toast*` and `pg_temp_*` unless a preference shows system schemas.
+
+### Catalog
+
+```ts
+interface Catalog {
+  children(s: Session, parent: ObjectRef | null, req: ChildrenRequest): Promise<TreeNode[]>
+  exists(s: Session, ref: ObjectRef): Promise<boolean>
+  /** Columns, keys, indexes and relations of a record container. */
+  describe(s: Session, ref: ObjectRef): Promise<ContainerDescription>
+  /** Names for completion and the object search. */
+  search(s: Session, scope: ObjectRef, req: { text: string; kinds?: string[]; limit: number }): Promise<TreeNode[]>
+  completion(s: Session, scope: ObjectRef): Promise<CompletionSchema>
+}
+
+interface ContainerDescription {
+  ref: ObjectRef
+  kind: string
+  /** 'declared': from the catalogue. 'inferred': sampled (documents). 'none'. */
+  provenance: 'declared' | 'inferred' | 'none'
+  comment: string | null
+  fields: FieldDescription[]
+  keys: KeyDescription[]                          // primary and unique
+  indexes: IndexDescription[]
+  relations: RelationDescription[]                // foreign keys; engines without them return []
+  rowEstimate: { value: number; quality: 'exact' | 'estimated' } | null
+  features: readonly string[]
+}
+
+interface FieldDescription {
+  path: readonly string[]                         // ['total'], or ['address', 'city'] in a document
+  nativeType: string                              // 'int unsigned', 'numeric(10,2)', 'timestamptz'
+  rep: Representation
+  nullable: boolean | null
+  default: string | null                          // the engine's expression text
+  generated: boolean
+  comment: string | null
+  /** Engine-specific attributes the engine's own pages read (collation, extra, identity, …). */
+  native: Record<string, unknown>
+}
+```
+
+`describe` is the neutral reader that the data-only export writers, `packages/schema`, `packages/graph-export` and the suggested-relations rules need. It replaces what they take today from `TableReader` (`apps/server/src/table/read.ts`), `NavDbi` (`navigation/dbi.ts`) and `tables.ts` in `packages/export`. The engine's own structure pages read more than this through the `ddl` port.
+
+### Queries and results
+
+```ts
+interface NativeQuery {
+  language: string                                // a QueryLanguage id of the engine
+  text: string
+  /** Positional parameters, as text. */
+  params?: readonly (string | null)[]
+}
+
+type ResultItem =
+  | { kind: 'columns'; columns: ColumnMeta[] }    // starts a tabular result
+  | { kind: 'rows'; rows: Cell[][] }              // batches; may repeat
+  | { kind: 'documents'; documents: CellMap[] }   // records without fixed columns
+  | { kind: 'done'; affected: number | null; insertId: string | null; message: string | null; ms: number }
+  | { kind: 'notice'; level: 'info' | 'warning'; message: string; code?: string }
+  | { kind: 'error'; error: EngineError }
+
+interface ColumnMeta {
+  name: string
+  nativeType: string
+  rep: Representation
+  nullable: boolean | null
+  /** Where the value comes from, when the engine knows: decides whether the result is editable. */
+  source: { container: ObjectRef; field: string } | null
+  /** Engine-private metadata, read only by that engine's code (MySQL: type number, flags, charsetNr). */
+  native?: unknown
+}
+
+/** Never a JavaScript number. Text is the server's own rendering of the value. */
+type Cell =
+  | null
+  | string
+  | { b64: string; bytes: number }                // binary
+  | { list: Cell[] }                              // arrays, when the engine returns them structured
+  | { map: CellMap }                              // documents and records
+  | { t: string; v: string }                      // a tagged scalar the text alone would not identify (ObjectId, Decimal128)
+type CellMap = { [field: string]: Cell }
+```
+
+The first three variants of `Cell` are today's `Cell` in `packages/contracts/src/common.ts`, so the MySQL path does not change shape. `Field` in `packages/contracts/src/query.ts` (a port of phpMyAdmin's `FieldMetadata`) becomes `ColumnMeta.native` for MySQL and is read only by MySQL page code. `QueryResult.header` (`affectedRows`, `insertId`, `info`) becomes the `done` item; `SHOW WARNINGS` output becomes `notice` items.
+
+A SQL console needs more than `execute`: splitting a script, classifying statements, adding a row limit, deciding editability. That is the `sqlLanguage` port, because a document engine has none of it.
+
+### Data port
+
+```ts
+interface DataPort {
+  browse(s: Session, req: BrowseRequest): Promise<BrowsePage>
+  count(s: Session, req: Pick<BrowseRequest, 'container' | 'filter'>): Promise<Count>
+  /** One record by identity, whole (the edit form, a truncated grid cell). */
+  get(s: Session, container: ObjectRef, id: RecordId): Promise<RecordData | null>
+  /** The native statements a change set would run, for the SQL preview. */
+  preview(s: Session, change: ChangeSet): Promise<NativeQuery[]>
+  apply(s: Session, change: ChangeSet): Promise<ApplyResult>
+}
+
+interface BrowseRequest {
+  container: ObjectRef
+  filter: Filter | null
+  sort: readonly { field: FieldPath; dir: 'asc' | 'desc' }[]
+  page: { offset: number; limit: number } | { after: string | null; limit: number }
+  projection?: readonly FieldPath[]
+  /** Cut long text and binary values at this many characters; the full value comes from get(). */
+  truncate?: number
+}
+
+type FieldPath = readonly string[]
+type Filter =
+  | { and: Filter[] } | { or: Filter[] } | { not: Filter }
+  | { field: FieldPath; op: string; value?: Cell; values?: Cell[] }   // op: one the field's type declares
+  | { raw: NativeQuery }                          // capability 'filter.raw'; never sent by the grid's own controls
+
+interface BrowsePage {
+  columns: ColumnMeta[] | null                    // null for documents
+  records: RecordData[]
+  next: string | null                             // cursor paging
+  count: Count | null
+}
+interface RecordData {
+  /** null when the engine cannot address this record (no key and no fallback). */
+  id: RecordId | null
+  values: Cell[] | CellMap
+}
+interface Count { value: number; quality: 'exact' | 'estimated' | 'unknown' }
+
+/** Opaque to everything but the engine. Signed with the login's HMAC secret by the app. */
+type RecordId = string
+
+interface ChangeSet {
+  container: ObjectRef
+  changes: readonly Change[]
+}
+type Change =
+  | { op: 'insert'; values: FieldValue[] }
+  | { op: 'update'; id: RecordId; set: FieldValue[]; unset?: FieldPath[] }
+  | { op: 'replace'; id: RecordId; record: CellMap }
+  | { op: 'delete'; id: RecordId }
+interface FieldValue {
+  field: FieldPath
+  value: Cell
+  /** A function of the type catalogue applied to the value (NOW(), UUID(), ST_GeomFromText). */
+  fn?: string
+  /** Use the field's default. */
+  useDefault?: boolean
+}
+interface ApplyResult {
+  /** 'all': one transaction. 'each': changes are applied one by one. */
+  atomicity: 'all' | 'each'
+  results: { affected: number; id: RecordId | null; error?: EngineError }[]
+  executed: NativeQuery[]
+}
+```
+
+`RecordId` replaces `GridRow.where` and `whereSig`, `SaveRowsRequest.rows[].whereClause` and `DeleteRowsRequest.where[]` (`packages/contracts/src/grid.ts`, `insert-edit.ts`). The MySQL engine encodes in it the unique-key condition that `packages/sql-gen/src/where.ts` builds today, so the statements it generates, and that the parity suites compare, stay the same. PostgreSQL encodes the primary key, else a usable unique index, else `ctid` plus the row's values, valid for the page it came from ([open decision 6](#open-decisions)). MongoDB encodes `_id`.
+
+The MySQL browse page keeps its server-rendered cells (`apps/server/src/browse/grid.ts`: classes, truncation, transformations, links), because that rendering is what is compared with phpMyAdmin. It becomes a page service on top of `DataPort` and the type catalogue. PostgreSQL uses the same service with its own type catalogue; what does not apply (MySQL transformations keyed by `pmadb` column info) is absent through capabilities.
+
+### Type catalogue
+
+```ts
+type Representation =
+  | 'integer' | 'decimal' | 'float' | 'boolean' | 'text' | 'bytes'
+  | 'date' | 'time' | 'timestamp' | 'interval' | 'json'
+  | 'array' | 'record' | 'enum' | 'geometry' | 'opaque'
+
+interface TypeCatalog {
+  /** The types the column form offers, grouped, for this connection (domains, enums and extension types included). */
+  list(s: Session, scope: ObjectRef): Promise<TypeGroup[]>
+  describe(nativeType: string): TypeInfo
+}
+interface TypeInfo {
+  nativeType: string
+  rep: Representation                             // 'opaque' always works and edits as text
+  editor: 'text' | 'textarea' | 'number' | 'checkbox' | 'date' | 'time' | 'datetime' | 'select' | 'json' | 'binary' | 'geometry'
+  /** Filter operators of the search form and the grid filter, in display order. */
+  operators: readonly { op: string; label: string; operands: 0 | 1 | 2 | 'list' }[]
+  /** Functions the insert form offers for this type. */
+  functions: readonly string[]
+  enumValues?: readonly string[]
+  alignRight: boolean
+}
+```
+
+`packages/mysql-types` is the MySQL type catalogue as it stands. The lists it produces already reach the client as data (`ColumnFormOptions.types`, `InsertFormResponse.functions`, `SearchColumn.operators` in `packages/contracts`), so the client needs no change to show another engine's types. The PostgreSQL catalogue is built from `pg_type` when the session opens.
+
+### Capabilities
+
+```ts
+type CapabilityKey = (typeof CAPABILITIES)[number]
+interface CapabilitySet {
+  has(key: CapabilityKey): boolean                // an unknown key throws
+  toJSON(): CapabilityKey[]                       // what the client receives
+}
+```
+
+The vocabulary is one constant in `packages/engine-api`. A key names a product feature, not a piece of syntax. A dotted key implies its parents. The initial list:
+
+| Area | Keys |
+|---|---|
+| Structure | `schemas`, `structure.create`, `structure.alter`, `structure.rename`, `structure.comments`, `ddl.transactional`, `ddl.preview` |
+| Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab) |
+| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `filter.raw`, `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
+| Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey` |
+| Accounts | `accounts`, `accounts.hosts` (`user@host`), `accounts.roles`, `accounts.memberships`, `accounts.provisionLogin`, `accounts.changeOwnPassword` |
+| Server | `activity`, `activity.cancel`, `activity.terminate`, `settings`, `settings.write`, `status`, `status.advisor`, `replication`, `binlog`, `storageEngines`, `charsets`, `plugins`, `maintenance` |
+| Transfer | `export.nativeDump`, `import.nativeDump`, `import.bulk` (LOAD DATA, COPY) |
+| Stored metadata | `metadata.pmadb` (phpMyAdmin configuration storage on this server), `metadata.tracking`, `metadata.centralColumns`, `metadata.designer` |
+
+The three scopes:
+
+- **Engine scope**: `descriptor.staticCapabilities`. Known before connecting; renders the login form and the server list.
+- **Connection scope**: `engine.capabilities(session)`, computed from flavour, version and the user's privileges, and delivered in `ServerScope` (`GET /api/servers/:s`). It replaces `isMariaDb` and `versionInt` as what the client decides on. `ServerCapabilities` (`isSuperUser`, `hasBinaryLogs`, …) stays as the MySQL engine's own payload.
+- **Object scope**: `features[]` on tree nodes, `ContainerDescription` and scope payloads ("this table's storage engine has foreign keys", "this view is updatable").
+
+What depends on a type (operators, editors, functions) is in the type catalogue, not in flags.
+
+Inside `engine-mysql`, version conditions are written with one helper, `since({ mysql: 80011, mariadb: 100402 })` (`null` for never), in place of expressions such as `isMariaDb ? v >= 100402 : v >= 50706`. Outside engine packages, `isMariaDb`, `versionInt` and engine ids are not read; see [convention rules](#convention-rules).
+
+### Feature ports
+
+```ts
+interface FeaturePorts {
+  sqlLanguage: SqlLanguagePort
+  ddl: DdlPort
+  accounts: AccountsPort
+  activity: ActivityPort
+  settings: SettingsPort
+  status: StatusPort
+  maintenance: MaintenancePort
+  explain: ExplainPort
+  nativeDump: NativeDumpPort
+  replication: unknown        // MySQL only: the existing server-admin services, typed by engine-mysql
+}
+
+interface SqlLanguagePort {
+  quoteIdentifier(name: string): string
+  quoteLiteral(value: string, s: Session): string
+  qualify(ref: ObjectRef): string
+  split(text: string, s: Session): SplitStatement[]
+  /** Kind of statement, whether it returns rows, whether a row limit can be added, what it changes. */
+  classify(statement: string, s: Session): StatementInfo
+  paginate(statement: string, page: { offset: number; limit: number }, s: Session): string | null
+  /** The single container a result's rows come from, with its key present: the result is editable. */
+  editableSource(statement: string, columns: ColumnMeta[], s: Session): ObjectRef | null
+  format(text: string): string
+  lint(text: string, s: Session): LintMessage[]
+  compileFilter(filter: Filter, container: ContainerDescription): string
+}
+
+interface DdlPort {
+  /** The object kinds this engine manages, with their property schema and allowed actions. */
+  kinds(s: Session): ObjectKindSpec[]
+  list(s: Session, parent: ObjectRef, kind: string): Promise<ObjectSummary[]>
+  properties(s: Session, ref: ObjectRef): Promise<ObjectProperties>
+  /** The statement that would recreate the object (SHOW CREATE; reconstructed from pg_catalog). */
+  definition(s: Session, ref: ObjectRef): Promise<NativeQuery[]>
+  /** create (before = null), alter, or drop (after = null): the script, without running it. */
+  script(s: Session, change: { ref: ObjectRef; before: ObjectProperties | null; after: ObjectProperties | null }): Promise<NativeQuery[]>
+  dependencies?(s: Session, ref: ObjectRef): Promise<{ dependsOn: ObjectRef[]; dependents: ObjectRef[] }>
+}
+interface ObjectKindSpec {
+  kind: string                                    // 'table', 'sequence', 'extension', 'event', 'policy'
+  label: string
+  parentKinds: readonly string[]
+  actions: readonly ('create' | 'alter' | 'rename' | 'drop' | 'comment')[]
+  /** The fields of the create/alter form, as data the generic form renders. */
+  properties: readonly PropertySpec[]
+}
+
+interface AccountsPort {
+  list(s: Session): Promise<AccountSummary[]>
+  /** See "Sign-on across engines". Null when the engine cannot create logins over a connection. */
+  readonly provision: LoginProvisioner | null
+}
+interface ActivityPort {
+  sessions(s: Session): Promise<{ columns: ColumnMeta[]; rows: Cell[][]; idColumn: number }>
+  cancel?(s: Session, id: string): Promise<void>
+  terminate?(s: Session, id: string): Promise<void>
+}
+interface SettingsPort {
+  list(s: Session): Promise<SettingRow[]>
+  set?(s: Session, name: string, value: string): Promise<void>
+}
+interface StatusPort { snapshot(s: Session): Promise<StatusSnapshot> }
+interface MaintenancePort {
+  operations(s: Session, ref: ObjectRef): Promise<{ id: string; label: string }[]>   // CHECK/OPTIMIZE; VACUUM/ANALYZE/REINDEX
+  run(s: Session, ref: ObjectRef, id: string): AsyncIterable<ResultItem>
+}
+interface ExplainPort {
+  explain(s: Session, q: NativeQuery, opts: { analyze: boolean }): Promise<{ format: 'table' | 'json'; plan: unknown }>
+}
+interface NativeDumpPort {
+  /** Export options the dialog shows, and the writer (MySQL: packages/export's sql plugin). */
+  exportOptions(s: Session): PropertySpec[]
+  export(s: Session, req: DumpRequest, out: OutputHandler): Promise<void>
+  import(s: Session, input: AsyncIterable<Uint8Array>, opts: ImportOptions): AsyncIterable<ResultItem>
+}
+```
+
+A port is typed loosely where only one engine has the feature (`replication`, the MySQL privileges editor, the advisor): the generic code only needs to know whether it exists, and the engine's own pages import the engine's own types. The rule is the same as for object kinds: shared types cover what two engines share, nothing more.
+
+The `ddl` port is how PostgreSQL gets sequences, extensions and policies without a contract file per kind: a kind is data (`ObjectKindSpec`), the list, form and SQL preview are generic pages driven by it, and an engine adds a dedicated page only where the generic form is not enough (the table structure page). MySQL's existing structure, routine, trigger and event pages stay as they are and are not ported to the generic form.
+
+### Errors
+
+```ts
+interface EngineError {
+  engine: EngineId
+  /** Neutral class the app can act on. */
+  kind: 'auth' | 'permission' | 'not-found' | 'conflict' | 'syntax' | 'constraint' | 'cancelled' | 'connection' | 'timeout' | 'other'
+  message: string                                 // the server's message
+  code: string | null                             // errno as text, or the PostgreSQL SQLSTATE
+  sqlState: string | null
+  /** Character offset of the error in the statement, when the server reports one. */
+  position: number | null
+  statement: string | null
+  docUrl: string | null
+}
+```
+
+`MysqlError` (`apps/server/src/http/errors.ts`) stays the MySQL engine's error and keeps the `MYSQL_ERROR` envelope code, whose `errno` and `sqlstate` fields are compared with phpMyAdmin's output. Other engines answer `ENGINE_ERROR` with the same envelope plus `engine` and `kind`. The app's own decisions (invalidate the login on an authentication failure, the cancelled-statement message, the socket errors of `auth/login.ts`) read `kind`, not `errno`.
+
+### What the ports replace
+
+| Today | Where | Becomes |
+|---|---|---|
+| `PoolManager.acquire` / `probe` / `killQuery`, `connectionOptions`, `postConnect` | `apps/server/src/db/pool-manager.ts` | `Connector.open` / `probe` / `cancel`, inside `engine-mysql` |
+| `Conn.query` / `rows` / `value` / `execute`, `Conn.raw`, `selectDb` (83 calls), `threadId` | `db/connection.ts` | `Session.execute` for generic code; the same helpers stay private to `engine-mysql`; `selectDb` becomes the scope of `open` |
+| `streamRows`, `conn.raw.connection` in `export/dbi.ts` | `db/stream.ts` | `ExecuteOptions.unbuffered` |
+| `ControlConn`, `MetaConn` | `db/control.ts`, `packages/metadata/src/conn.ts` | unchanged: the control link is the pmadb driver's own connection and exists only with `metadata.pmadb` |
+| `DbCtx { conn, reader, dbi, … }`, `withDb` | `database/context.ts` | `EngineCtx { engine, session, ref, caps, … }`; MySQL page services receive a `MysqlCtx` that still carries `reader` and `dbi` |
+| `TableReader`, `NavDbi` | `table/read.ts`, `navigation/dbi.ts` | internals of `engine-mysql`; `Catalog.describe` / `children` are the neutral view |
+| `ExportDbi`, `TableInfo` | `packages/export/src/dbi.ts`, `tables.ts` | data writers read `Catalog.describe` and `DataPort.browse`/`Session.execute`; the SQL plugin stays on `ExportDbi` behind `nativeDump` |
+| `ImportDbi`, `QueryRunner` | `packages/import/src/import.ts` | format parsers end in a `ChangeSet` plus a `ddl` script; the SQL and LOAD DATA plugins stay behind `nativeDump` and `import.bulk` |
+| `Field`, `toField`, `toCell` | `db/field-meta.ts`, `contracts/src/query.ts` | `ColumnMeta` with `native`; `Cell` extended |
+| `where` / `whereSig`, `SignedSql` | `browse/grid.ts`, `contracts/src/grid.ts` | `RecordId`; signed statements that are not row addresses stay signed and server-issued |
+| `parseAnalyze`, `splitSql`, `replaceClause`, `formatSql`, `lintQuery` | `packages/sql-lexer`, used by `query/pipeline.ts` | `SqlLanguagePort` of `engine-mysql` |
+| `backquote`, `quoteString`, DDL and DML builders | `packages/sql-gen` | `SqlLanguagePort.quote*`, `DdlPort.script`, `DataPort.preview` of `engine-mysql` |
+| `MysqlError`, `isMysqlError`, errno checks | `http/errors.ts` and 31 lines elsewhere | `Connector.normaliseError`, `EngineError.kind` |
+| `MetadataDriver` (pmadb, local) | `packages/metadata/src/driver.ts` | unchanged and extended: the model for optional ports ([stored metadata](#stored-metadata)) |
+
+## Contracts, paths and pages
+
+**`ServerScope`** (`packages/contracts/src/server.ts`) gains `engine`, `flavor`, `namespaces`, `languages` and `caps: CapabilityKey[]`. `isMariaDb`, `versionInt` and `capabilities` stay, for the MySQL pages that read them.
+
+**API paths.** MySQL paths do not change. An engine with a schema level adds one segment:
+
+```
+/api/servers/:s/databases/:db/tables/:t/…                       mysql (as today)
+/api/servers/:s/databases/:db/schemas/:schema/tables/:t/…       postgresql
+```
+
+The routers for pages that several engines share are mounted under both prefixes; the handler does not read `:db` and `:t` itself but takes the `ObjectRef` that `withEngine` (the successor of `withDb`) built from the path and the engine's `namespaces`. A request whose shape does not match the server's engine is a 404. In the web app `dbPath` in `apps/web/src/lib/api.ts` is the one place API paths are built; it becomes `refPath(ref)`. Routers of MySQL-only pages are mounted only under the MySQL shape and are guarded by a capability check that answers 404.
+
+**Web routes.** Existing routes stay (`/s/$server/db/$db/t/$table/…`; the UI parity suite and bookmarks depend on them). The schema level is `/s/$server/db/$db/schema/$schema/t/$table/…`. Route files are thin (the `web/route-size` rule), so a shared page gets a second route file that renders the same feature component. Feature components stop calling `useParams` for `db` and `table` and call `useObjectRef()`; `navHref` and `currentScope` in `features/navigation/links.ts` become the two functions that turn an `ObjectRef` into a URL and back.
+
+**Tabs and pages.** `ServerTabKey`, `DbTabKey` and `TableTabKey` become strings. The engine declares, per level, the ordered tab keys it offers; the server filters them by capabilities and user-group settings as today and sends them in the scope payloads. `apps/web/src/features/shell/tabs.ts` is already a table from key to label, icon and path and becomes a registry that an engine's pages add to (`registerTab('sequences', …)`). The MySQL tab keys and their order are phpMyAdmin's and do not change. Shared keys (`browse`, `structure`, `sql`, `search`, `insert`, `export`, `import`, `operation`, `privileges`) open the same page for every engine; the page reads capabilities and the engine's data to decide what it shows.
+
+**Query fields.** New and changed contracts name a statement `query: NativeQuery`, never `sql`. Existing `sql` fields of MySQL pages stay until the page is touched.
+
+**Client-built statements.** The two dozen statements the web app assembles with backticks (`features/sql/logic.ts`, the drop and truncate confirmations, `queryGenerator.ts`) move behind `descriptor.quoteIdentifier` for templates shown in the editor, and behind server previews (`DdlPort.script`, `DataPort.preview`) for anything that is executed.
+
+**The editor.** `CodeMirrorEditor.tsx` takes a `QueryLanguage` and loads the matching language pack (`@codemirror/lang-sql` has a `PostgreSQL` dialect). Linting and formatting go through the engine: the MySQL lint worker keeps running `packages/sql-lexer` in the browser; PostgreSQL lints on the server.
+
+**Strings.** PostgreSQL pages add interface text that phpMyAdmin's catalogue does not have. Each new msgid carries an `// i18n-new:` annotation, as the knowledge graph's do, and is English until translated. New pages are registered as parity exceptions (`docs/reference/parity-exceptions.md`).
+
+## Configuration
+
+- **`Servers[i].engine`** (BetterMyAdmin only, default `'mysql'`). It exists since phase 0 and accepts only `'mysql'`; `'postgresql'` is added when that engine can log in. A configuration imported from phpMyAdmin (`pma-import.ts`) and the Docker environment variables (`docker-env.ts`) produce MySQL servers as before. `BMA_ENGINE` / `BMA_ENGINES` are added with the PostgreSQL engine.
+- **Shared keys keep their meaning**: `host`, `port` (empty: the engine's default port), `socket`, `ssl` and the `ssl_*` keys, `user`, `password`, `auth_type` and the sign-on keys, `only_db`, `hide_db`, `verbose`, `max_connections`, `AllowNoPassword`, `AllowRoot` (PostgreSQL: the `postgres` role and any superuser), `AllowDeny`.
+- **Engine keys** are declared by the engine's descriptor (`connectionSettings`) and live in the same `Servers[i]` object, marked `bma`. PostgreSQL: `maintenance_db` (default `postgres`; the database of server-scope pages and of the login probe), `ssl_mode` (`disable`, `require`, `verify-ca`, `verify-full`; derived from `ssl` and `ssl_verify` when unset), `application_name` (default `BetterMyAdmin`), `show_system_schemas` (default false).
+- **Keys that only MySQL reads** (`compress`, `DisableIS`, `SessionTimeZone`, `pmadb` and its table names, the `control*` keys, `tracking_*`) are ignored for other engines; the setup checks say so when one is set on a non-MySQL server.
+- **`MysqlMinVersion`** stays MySQL's. PostgreSQL's minimum is a constant of its engine (15), with a message of the same form.
+
+## Stored metadata
+
+phpMyAdmin's configuration storage (`pmadb`) is a set of MySQL tables on the MySQL server, addressed by `(db_name, table_name)`. It stays exactly that, for MySQL servers that have it.
+
+For every other server the store is the local SQLite store (`DataDir/local-metadata.sqlite`), already behind `MetadataDriver` for seven per-user features. Its tables are keyed by server, user and `refKey(ObjectRef)`. The features that are pmadb-only today move behind the same driver interface one by one, as PostgreSQL needs them: internal relations and display columns first (the designer, the knowledge graph and suggested relations read them), then column comments and transformations, export templates, saved designer pages. Tracking and central columns stay MySQL features until asked for.
+
+A PostgreSQL-side store (a `bettermyadmin` schema on the server, shared between installations) is possible behind the same interface and is not planned for the first releases ([open decision 7](#open-decisions)).
+
+## Sign-on across engines
+
+`auth_type = 'signon'` is engine-neutral up to the connection: another application authenticates the user and hands over a database user and password in the encrypted `SignonSession` cookie (`apps/server/src/auth/signon.ts`); `SignonPage` lets a JavaScript module be that application on BetterMyAdmin's own port (`auth/signon-page.ts`), and its `agentCredentials` export does the same for the agent API and MCP (`agent/auth.ts`). The login that follows (`checkRules`, `connectLogin`, `storeLogin`) goes through `Connector.probe` and needs no sign-on-specific change.
+
+What is not neutral lives outside this repository: a single sign-on page (the `phpmyadmin-sso` deployment's `signon.mjs`) derives a database user and password from a proxy's identity token and **creates that user itself**, with its own `mysql2` connection, `CREATE USER IF NOT EXISTS ?@? IDENTIFIED BY ?` and `ALTER USER`, against one host taken from the environment. That hard-codes MySQL and server 1.
+
+The design moves provisioning behind the engine and hands the page a helper:
+
+```ts
+interface LoginProvisioner {
+  /**
+   * Makes sure a login with this name and password exists, with no privileges beyond the engine's
+   * defaults for a new login. Runs on a session of an account allowed to create logins.
+   */
+  ensureLogin(admin: Session, login: ProvisionLogin): Promise<{ created: boolean; passwordChanged: boolean }>
+  /** The name the engine can store for an identity (length and character limits), or an error. */
+  loginName(identity: string): { name: string } | { error: string }
+}
+interface ProvisionLogin {
+  name: string
+  password: string
+  /** MySQL: the host part (default '%'). Ignored by engines without `accounts.hosts`. */
+  host?: string
+}
+
+// added to SignonPageContext and to the agentCredentials context
+interface SignonProvisioning {
+  /** The signon servers this page serves: index, display name, engine id, whether it can provision. */
+  servers: readonly { index: number; name: string; engine: EngineId; canProvision: boolean }[]
+  /**
+   * Connects to `server` (its configured host, port and TLS settings) as `admin`, ensures the login,
+   * and disconnects. Throws when the engine has no provisioner.
+   */
+  ensureLogin(req: { server?: number; admin: { user: string; password: string }; login: ProvisionLogin }):
+    Promise<{ created: boolean; passwordChanged: boolean }>
+  loginName(identity: string, server?: number): string
+}
+```
+
+Per engine:
+
+| Engine | `ensureLogin` | Needs | Notes |
+|---|---|---|---|
+| MySQL, MariaDB | `CREATE USER IF NOT EXISTS 'name'@'host' IDENTIFIED BY …`, then `ALTER USER … IDENTIFIED BY …` | `CREATE USER` privilege | What the sign-on page does today; names up to 32 characters (MariaDB 80) |
+| PostgreSQL | Look the name up in `pg_roles`; `CREATE ROLE "name" LOGIN PASSWORD …` or `ALTER ROLE "name" PASSWORD …`. There is no `CREATE ROLE IF NOT EXISTS`. | `CREATEROLE` | The password is sent as a SCRAM-SHA-256 verifier computed by the engine, so the clear text is not in the server's statement log. Role names are cut at 63 bytes by the server, so `loginName` refuses or shortens longer identities deterministically. |
+| MongoDB (later) | `createUser` with `roles: []`, or `updateUser` | `userAdmin` on the authentication database | |
+
+Rules that hold for every engine: the created login has no privileges, access is granted afterwards by an administrator, and revoking the identity at the proxy plus dropping the login ends access. Two PostgreSQL facts must be in the deployment notes because the tool cannot change them: `pg_hba.conf` decides whether a password login from BetterMyAdmin's address is accepted at all, and a new role can connect to every database that leaves `CONNECT` granted to `PUBLIC` (the default), although it can read nothing there until granted.
+
+**Several servers behind one sign-on.** Today `pageServer` picks the first server whose `SignonURL` path matches. With servers of different engines sharing one `SignonPage` and `SignonURL`, the page gate adds the server the user asked for to the redirect (`?server=N`), `ctx.server` is that server, `ctx.sessionCookie(data, server?)` writes that server's `SignonSession`, and the page provisions on it with `ensureLogin({ server })`. The agent API already resolves the server from the request path and passes it to `agentCredentials`; that hook receives the same `SignonProvisioning` helper so that a service token's login is created on the server it addresses. Each server keeps its own `SignonSession` cookie name when credentials differ per server.
+
+### Identity sources
+
+Who the user is and how a login is made for them are separate steps, and the first one must be replaceable: a deployment that signs on through Cloudflare Access today may move to NetBird or to plain OpenID Connect. The sign-on module is therefore a pipeline of four parts, each behind a small interface:
+
+```
+IdentitySource  →  naming and password policy  →  engine provisioner (ensureLogin)  →  SignonSession cookie / agent credentials
+```
+
+```ts
+interface Identity {
+  /** Stable, unique id within the source. The password derivation and service names are built on it. */
+  subject: string
+  email?: string
+  displayName?: string
+  groups?: readonly string[]
+  kind: 'person' | 'service'
+  /** true: the source checked a signature. false: the values are only as good as the network path. */
+  verified: boolean
+  /** The source that produced it ('cloudflare-access', 'netbird-proxy', 'oidc', 'trusted-header'). */
+  source: string
+}
+
+interface IdentitySource {
+  readonly id: string
+  /** The identity a request carries, or null when this source has nothing to say about it. */
+  identify(request: Request, ctx: { clientIp: string }): Promise<Identity | null>
+  /** Interactive sources: where to send a browser that has no identity yet, and the way back. */
+  loginRedirect?(request: Request, returnTo: string): Promise<Response>
+  handleCallback?(request: Request): Promise<{ identity: Identity; returnTo: string } | Response>
+  /** Where "log out" should also end the session at the source. */
+  readonly logoutUrl?: string
+}
+
+interface LoginPolicy {
+  /** The database login of an identity on a server: name (through the engine's `loginName`) and password. */
+  credentials(identity: Identity, server: { index: number; engine: EngineId }): { name: string; password: string; host?: string }
+}
+```
+
+Several sources are configured in order and the first that identifies the request wins, so two can run side by side during a migration. The page tries header sources on every request and falls back to the first interactive source's `loginRedirect`. `agentCredentials` runs the same sources without the interactive steps.
+
+Planned sources (designed here, none built in phase 0):
+
+| Source | Reads | `verified` | Notes |
+|---|---|---|---|
+| `cloudflare-access` | The `Cf-Access-Jwt-Assertion` JWT: `email`, `sub`, `custom.name`; a service token has an empty `sub` and its client id in `common_name` (`kind: 'service'`) | true when the team domain and audience are configured and the signature, audience, issuer and expiry check out; otherwise false | What the deployment does today |
+| `netbird-proxy` | NetBird's reverse proxy in "NetBird-Only" mode: `X-NetBird-User` (the peer owner's email, else the peer's name) and `X-NetBird-Groups` (comma-separated group names) | false | The headers are plain and unsigned, and their values are not guaranteed unique or stable. Usable only when the backend is reachable solely through the proxy: the source requires a configured list of trusted proxy addresses and ignores the headers from any other peer. The mode needs a self-run proxy and was beta as of NetBird v0.85.0 (December 2026). |
+| `oidc` | Authorisation-code flow against the identity provider NetBird uses (its embedded one or an external one), or any other OpenID Connect provider: a signed ID token with a stable `sub`, `email`, `name`, groups claim | true | The interactive source; needs `loginRedirect` and `handleCallback`, a client id and secret, and a callback path under the sign-on URL |
+| `trusted-header` | A configurable header pair in the `Remote-User` / `Remote-Groups` style | false | Same trusted-proxy rule as `netbird-proxy` |
+
+An unverified identity is accepted only from a trusted proxy address, and a deployment can refuse unverified identities altogether. Groups are carried for the policy to use (a group can decide which servers a person may sign on to); they are not mapped to database privileges, which stay with the database administrator.
+
+The **policy** is what the deployment's module does today: the name is the email (or `svc-<client id prefix>` for a service), passed through the engine's `loginName`; the password is derived from the subject and a secret salt (`md5(sub . SSO_SALT)` with a static suffix today; an HMAC-SHA-256 of the subject, server index and salt is the planned default, with the old derivation selectable so existing logins keep working).
+
+Changing the source changes the subject. Two consequences follow and belong in the migration notes of any deployment that switches: the derived password of every person changes, which `ensureLogin` absorbs by resetting it on the next sign-on (the login and its grants stay, because the name is the email); and a service identity gets a new name, so its login is new and must be granted again.
+
+Machine clients are the open point. A Cloudflare service token is an identity of its own; NetBird has no direct equivalent. The candidates are one NetBird peer per machine (the proxy then reports the peer's name as the user) or a bearer token checked by the proxy (which carries no identity, so every machine would share one login). See [open decision 13](#open-decisions).
+
+The sign-on module then contains the pipeline's configuration only (which sources, which policy) and no SQL. The helper lands with phase 1 for MySQL, behind `accounts.provisionLogin`; the deployment's module is switched to it in its own repository afterwards, and keeps working unchanged until then.
+
+## PostgreSQL engine notes
+
+These are the decisions the design above depends on. The feature list and page designs belong to feature documents written with phases 3 to 5.
+
+- **Driver**: `pg` (node-postgres, MIT) with `pg-cursor` / `pg-query-stream` for unbuffered reads and `pg-copy-streams` for COPY. Every query runs with an identity type parser and `rowMode: 'array'`, so values are the server's text and duplicate column names survive. `fields[].tableID` / `columnID` / `dataTypeID` / `dataTypeModifier` give `ColumnMeta.source` and the native type.
+- **Supported versions**: PostgreSQL 15 to 19 (the majors in support in December 2026). 13 and 14 are tested best-effort and not promised.
+- **Sessions**: pool per `(login, database)`; one maintenance connection per login; a dedicated session per SQL console tab (`query.session`), because temporary tables, `SET` and open transactions belong to a connection.
+- **Catalogue queries** read `pg_catalog` (schema-qualified, so a `search_path` cannot shadow them), one file per query under `src/server/sql/<area>/`, with a variant in a `<min version>/` folder only where a major changed the query's shape. The loader picks the highest folder not above the server's version, per file (pgAdmin's rule).
+- **Definitions**: there is no `SHOW CREATE TABLE` and no `pg_get_tabledef`. `DdlPort.definition` assembles `CREATE TABLE` from `pg_attribute`, `format_type`, `pg_get_expr`, `pg_get_constraintdef` and `pg_get_indexdef`, as pg_dump and pgAdmin do.
+- **Statement splitting** is done by the engine (dollar quotes, nested comments, `BEGIN ATOMIC` bodies, psql's `\.`-terminated COPY blocks and `\restrict` lines in dumps), because a multi-statement simple query runs in one implicit transaction and `VACUUM` or `CREATE DATABASE` fail inside one.
+- **Editability** of a result: every column from one table OID, and that table's key columns all present.
+- **Edits** send values as text parameters cast to the column's declared type (`$1::schema.type`) and read the row back with `RETURNING`.
+- **Counts**: `reltuples` estimates with `quality: 'estimated'` for large tables, exact on demand.
+- **Cancel**: `pg_cancel_backend(pid)` from the maintenance connection.
+- **Non-superuser is the normal case** (managed services): `pg_roles` not `pg_authid`, statistics views degrade without `pg_read_all_stats`, `ALTER SYSTEM` may be disabled.
+- **External programs**: none. Export, import and maintenance run over the connection; `pg_dump` and `psql` are used only by tests.
+
+## Borrowing and licences
+
+BetterMyAdmin is GPL-2.0-only. Code and runtime dependencies must be under MIT, BSD, ISC, the PostgreSQL Licence or similar; Apache-2.0 and GPL-3.0 code can be neither copied nor linked. `pnpm licenses:check` enforces it for dependencies.
+
+| Source | Licence | Use |
+|---|---|---|
+| pgAdmin 4: catalogue queries, DDL templates, RESQL test scenarios | PostgreSQL Licence | Borrow, with the notice kept |
+| PostgreSQL itself (`psql`'s `\d` queries, pg_dump's ordering, the regression SQL) | PostgreSQL Licence | Borrow, with the notice kept |
+| Adminer (`pgsql.inc.php`) | Apache-2.0 or GPL-2.0-only | Borrow under its GPL-2.0-only option |
+| DbGate, Beekeeper Studio (GPL-3.0), DBeaver, CloudBeaver (Apache-2.0) | | Ideas only; no code |
+| `pg`, `pg-cursor`, `pg-query-stream`, `pg-copy-streams`, `libpg-query` (tests) | MIT (libpg_query core: BSD-3-Clause) | Dependencies; transitive licences are checked by `licenses:check` when added |
+| `mongodb`, `bson` | Apache-2.0 | Cannot be linked into the server |
+
+Rules for borrowed files:
+
+1. With the first borrowed file, `LICENSES/PostgreSQL.txt` is added with pgAdmin's and PostgreSQL's copyright lines, the permission paragraph and both disclaimer paragraphs verbatim, and `NOTICE` gets a section for each source, as it has for the knowledge base and DOMPurify.
+2. pgAdmin's `.sql` files carry no header, so provenance is ours to record: each directory holding borrowed or derived files has a `PROVENANCE.md` naming the upstream path and commit. A template translated to TypeScript is still derived and stays listed.
+3. A borrowed query is read before it is used. One of pgAdmin's dashboard templates (`locks.sql`) returns `virtualxid` under the name `transactionid` because of a missing comma.
+4. The compatibility of the PostgreSQL Licence with GPL version 2 follows from the licence's text (it is a short permissive licence of the MIT/BSD family). It is confirmed against the FSF's licence list before the first borrowed file is merged ([open decision 1](#open-decisions)).
+
+**MongoDB.** Its Node.js driver and BSON library are Apache-2.0, which the FSF does not consider compatible with GPL version 2, and no maintained driver under a permissive licence was found. A MongoDB engine therefore runs as a separate program (a bridge) that embeds the driver and speaks the engine ports as JSON over a local socket; the GPL server contains only the client side of that protocol. This is why principle 8 exists. Connecting to an SSPL-licensed MongoDB server does not affect the tool's licence.
+
+## Convention rules
+
+`pnpm conventions:check` (`tools/conventions`) keeps the boundary from eroding:
+
+- **`server/driver-import`** (in force). A database driver is imported only by the connection layer: `mysql2` only under `apps/server/src/db/`. Tests are exempt. The three existing violations are on the shrink-only allow-list (`server-admin/context.ts`, `server-admin/replication.ts`, `setup/service.ts`). With phase 1 the allowed directory becomes `packages/engine-mysql/src/server/`, and `pg` is added for `packages/engine-postgresql/src/server/`.
+- **`engine/no-flavour-checks`** (phase 1, when the allow-list can be reasonable). Outside engine packages, no read of `isMariaDb`, `isPercona`, `versionInt` or an engine id in a condition. Today that is 102 `isMariaDb` and 84 `versionInt` occurrences in the server alone, so the rule is introduced directory by directory as each is moved behind capabilities, not as one allow-list of two hundred entries.
+- **`engine/no-foreign-sql-packages`** (phase 1). `sql-gen`, `sql-lexer` and `mysql-types` are imported only by `engine-mysql`, by MySQL-only page services, and by each other.
+- **`engine/descriptor-is-browser-safe`** (phase 1). Nothing under `src/descriptor/` imports from `src/server/`, a driver, or a `node:` module.
+- **`contracts/no-sql-predicates`** (phase 2). No new contract field named `where`, `whereClause` or `sql` that the client sends.
+
+## Phases
+
+Each phase ends with the listed exit criterion and with every existing suite green: lint, typecheck, `conventions:check`, `parity:check`, unit, integration on the MySQL and MariaDB matrix, parity on both targets, UI parity and the browser suite.
+
+| Phase | Scope | Exit criterion |
+|---|---|---|
+| **0. Guard rails** (done) | This document; `Servers[i].engine`; `server/driver-import` | Suites green; the three driver imports recorded |
+| **1. Extract the MySQL engine** | `packages/engine-api` and `packages/engine-mysql`; `db/*` behind `Connector` and `Session` (no `conn.raw` outside the engine, the three stray driver imports gone); `Catalog` over `TableReader`/`NavDbi`; `sqlLanguage` over `sql-lexer`; `EngineError`; `capabilities()` replacing flavour checks directory by directory; `accounts.provision` and the sign-on helper; the conformance suite, passing on MySQL and MariaDB | No behaviour change: parity baselines unchanged, statement logs identical |
+| **2. Neutral contracts** | `ObjectRef` in contracts, API client and local store; `ColumnMeta`, `ResultItem`; `RecordId` and `ChangeSet` replacing `where`/`whereSig`; tab and node kinds as registered strings; `query` fields; `ServerScope.caps`. **A throwaway document engine** (in-memory or against a Mongo-compatible test server, not shipped) implements `Catalog`, `DataPort` and `ChangeSet`, and the interfaces are corrected by what it finds | Same gates; no predicate text crosses the API; the spike's findings are recorded here and the interfaces are declared version 1 |
+| **3. PostgreSQL, reading** | `engine-postgresql`: login, pools per database, the tree with schemas, browse with filters and sort, SQL console with a sticky session, several results and cancel, structure view, object definitions, the data-format exports, `engine: 'postgresql'` accepted; released as a beta behind the directive | Conformance suite and oracles O1, O3, O4, O5 on PostgreSQL 15 to 19 |
+| **4. PostgreSQL, writing** | Grid and form editing; DDL with SQL preview for tables, columns, indexes, constraints, sequences, views, materialised views, functions, triggers, enum and composite types; SQL dump export and import over COPY; roles, memberships and grants; activity, settings, maintenance; sign-on provisioning | Oracle O2 round trips; the type-fidelity matrix; RESQL fixtures for the covered kinds |
+| **5. PostgreSQL, depth** | Extensions, row-level security policies, partitions, publications and subscriptions, `pg_stat_statements`, visual EXPLAIN, dependencies; designer, knowledge graph and suggested relations on PostgreSQL; non-superuser and connection-pooler configurations | A non-superuser run has no hard permission failures |
+| **6. Document engine** | The out-of-process engine bridge and a MongoDB engine | Conformance suite with document capabilities |
+
+Phase 1 is the largest and changes nothing a user can see. Its order follows the cost of each area: the connection layer, navigation, browse, the query pipeline, table and database services, then the export and import adapters. The MySQL-only directories move last and without being rewritten.
+
+## Testing
+
+Three layers.
+
+**1. phpMyAdmin parity (O7)**, unchanged, is the oracle for MySQL and MariaDB: the parity, UI parity and integration suites. It gates phases 1 and 2.
+
+**2. The conformance suite** (`@bettermyadmin/engine-api/conformance`) runs against every engine. It takes an engine, a fixture loader and connection settings; it has no engine names in it. Expectations come from the capabilities the engine declares: with `edit.rows` an edit must round-trip, without it `apply` must refuse cleanly, so an absent capability is tested too and a declared one cannot be skipped. The fixture is one neutral definition (containers, fields with a representation, records, relations) that each engine's loader turns into its own DDL. The loader is part of an engine package's test support and replaces the direct `mysql2/promise` imports of the integration helpers over time (`apps/server/test/support/app.ts`, `vendor.ts`).
+
+**3. PostgreSQL's own oracles.** There is no reference application; PostgreSQL supplies stricter ones.
+
+| Oracle | Verifies | Method |
+|---|---|---|
+| **O1** `pg_dump` double restore | Catalogue reading and definitions | BetterMyAdmin writes the DDL of database A; it is run into empty B; `pg_dump --schema-only --no-owner --no-privileges` of A and B, by the server's own pg_dump, must be equal after removing `\restrict` keys and version comments |
+| **O2** Round trips | Forms, export, import, editing | create → describe → equal model; export → import → export identical; `psql -v ON_ERROR_STOP=1` loads our export; we load pg_dump's plain output of every supported major; rewriting a row with its own text leaves `row::text` unchanged |
+| **O3** `::text` | Value rendering | Grid text equals `SELECT col::text` in the same session settings, spot-checked against `psql -XAtq` |
+| **O4** PostgreSQL's parser | The statement splitter | Differential test against `libpg-query` over PostgreSQL's `src/test/regress/sql` corpus; for files with psql commands and COPY blocks, psql with `log_statement = all` |
+| **O5** The `regression` database | Coverage of object kinds | The database PostgreSQL's test run leaves behind is fixture A of O1 and O2; the skip-list is explicit and its length is the coverage number |
+| **O6** pgAdmin's RESQL scenarios | DDL generation | 110 scenario files, 1,645 create/alter/delete steps with expected SQL per version; replayed in order, compared after normalising pgAdmin's formatting; create steps first |
+| **O7** phpMyAdmin | MySQL and MariaDB | The existing suites |
+
+**Type-fidelity matrix.** Types are enumerated from the live `pg_type`, so a type added by a new major shows up as an untested row and fails "every type has samples". For each type, sample literal and container form (scalar, array, domain, composite field): insert through the edit path, then read equals `col::text`; the stored value `IS NOT DISTINCT FROM literal::type`; COPY and INSERT exports re-import to the same multiset; the displayed type equals `format_type`. The same method applies to MySQL, with `CAST(col AS CHAR)` as the reference.
+
+**Environment.** `docker/dev.compose.yml` gains `postgres15` … `postgres19` services (official images) and CI's integration matrix gains them; the conformance suite and O3/O4 run on every major per change, O1/O2 on the `regression` database on 15 and 19 per change and on all majors nightly. Three more configurations, nightly: a non-superuser role, PgBouncer in transaction mode, a PostGIS image. Sample data is Pagila (PostgreSQL Licence). Emulators (`pg-mem`, PGlite) are not oracles and are not used.
+
+Test targets are selected as today, by environment (`BMA_TEST_ENGINE`, `BMA_TEST_PORT`); `test:pg` runs the integration project against PostgreSQL the way `test:mariadb` does against MariaDB.
+
+## Choices that differ from the obvious alternative
+
+- **Engine packages under `packages/`, not a top-level `engines/` directory.** The workspace, the convention checker and the test projects already cover `packages/*`, and the MySQL-specific packages are already there.
+- **`sql-gen`, `sql-lexer` and `mysql-types` are not renamed or merged into the engine package.** They are large, have their own fixtures generated from phpMyAdmin, and are consumed by the lint worker in the browser. An import rule gives the same isolation as a move.
+- **`MYSQL_ERROR` stays the MySQL engine's envelope code** instead of becoming an alias of a neutral code: its fields are part of what the parity suites compare, and the client's handling keys on `kind` either way.
+- **The MySQL navigation tree and browse grid keep their phpMyAdmin-ported producers** and are mapped onto the neutral shapes at the edge, instead of being rebuilt on `Catalog.children` and `DataPort.browse`. Their output is compared with phpMyAdmin's node by node and cell by cell; a rebuild would risk parity for no user-visible gain. PostgreSQL uses the neutral path from the start.
+- **MySQL-only pages are not generalised.** Privileges, replication, engines, events and the rest keep their contracts and services and are reached through capabilities. A second engine's equivalent (PostgreSQL roles) is a new page, sharing components where they fit.
+- **Sessions are objects with `execute`/`release`**, passed to stateless ports, instead of a fully stateless engine that takes a connection handle id: pooled connections already live in the server process, and the out-of-process bridge can represent a session as an id on its side of the socket.
+
+## Open decisions
+
+Each has a default that is followed unless decided otherwise.
+
+| # | Decision | Default |
+|---|---|---|
+| 1 | Confirm PostgreSQL Licence / GPL-2.0-only compatibility against the FSF licence list before borrowing pgAdmin files | Confirm first; until then write our own queries, reading pgAdmin's for reference only |
+| 2 | Supported PostgreSQL range | 15 to 19; 13 and 14 best-effort |
+| 3 | pgAdmin's DDL templates: a Jinja-compatible renderer, or translation to TypeScript | Translate: the templates depend on Python pre-processing, and TypeScript is type-checked |
+| 4 | Statement splitter: hand-written with `libpg-query` as test oracle, or `libpg-query` at runtime | Hand-written; the parser's WebAssembly build is a test dependency only |
+| 5 | Visual EXPLAIN: embed pev2 (a Vue component, PostgreSQL Licence) or write a React view | Write a React view on the JSON plan, in phase 5 |
+| 6 | Editing rows of a table without a key | Allowed, addressed by `ctid` plus the row's values, one statement, refused unless exactly one row matches |
+| 7 | Stored metadata for PostgreSQL servers | The local store; a schema on the server later, behind the same driver |
+| 8 | Which pmadb-only features PostgreSQL gets | Internal relations, display columns, column comments, export templates, designer pages; not tracking, not central columns |
+| 9 | The product name once it covers PostgreSQL | Unchanged |
+| 10 | PostgreSQL forks and managed-service specifics | Not targeted; a fork becomes a flavour with its own capability computation when requested |
+| 11 | How the MongoDB engine is delivered | Out-of-process bridge, after phase 5; needs a legal review of the bridge approach before release |
+| 12 | `Servers[i]` keys for PostgreSQL (`maintenance_db`, `ssl_mode`, `application_name`, `show_system_schemas`) | As listed under [configuration](#configuration) |
+| 13 | Machine clients (agent API, scripts) when sign-on moves from Cloudflare Access to NetBird, and which NetBird method is used for people (proxy headers or OpenID Connect) | OpenID Connect for people, because it is signed and has a stable subject; one NetBird peer per machine for services; decided with the deployment |
+
+## Sources of the design
+
+The engine boundary follows what mature multi-engine systems converge on: one factory object per engine chosen at connection time (Kysely's `Dialect`, SQLAlchemy's `Dialect`), optional operations that are absent instead of throwing (Trino's `ConnectorMetadata`), a closed capability vocabulary evaluated against the live server (Metabase's `database-supports?`, Adminer's `support()`), per-type operators in the schema instead of global flags (Hasura's NDC), a browser-safe and a server half per engine and a neutral filter tree and change set for documents (DbGate), node features sent to the web client so it needs no engine names (CloudBeaver), and conformance suites whose exemptions come from declared capabilities (SQLAlchemy's dialect suite, Trino's `BaseConnectorTest`). The cautionary cases are equally specific: one abstract class with dozens of mandatory methods and a document client that throws from eight of them, and a SQL `WHERE` string used as the universal edit protocol, which corrupted documents in a MongoDB plugin.

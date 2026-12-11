@@ -25,6 +25,7 @@ Start with [Vision and principles](00-vision-and-principles.md).
 | 15 | [Upstream sync](architecture/15-upstream-sync.md) | Following phpMyAdmin after the reference commit: daily check, sync procedure, ledger gate |
 | 16 | [Golden path](architecture/16-golden-path.md) | The one way to add a page, an endpoint and tests, with a canonical example per step; enforced by `pnpm conventions:check` |
 | 17 | [Large data](architecture/17-large-data.md) | Paged results, streamed exports and imports, phpMyAdmin's limits on imports and uploads; measured against phpMyAdmin on 2M rows, 500 MB files, 5,000 tables |
+| 18 | [Multi-engine architecture](architecture/18-multi-engine.md) | Supporting several database engines (PostgreSQL next): the engine boundary and its ports, capabilities, object addressing, sign-on across engines, phases, testing without a reference application |
 
 ## Features (what we build, exhaustively, from phpMyAdmin's source)
 
