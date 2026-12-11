@@ -108,13 +108,14 @@ test('query results: saved as CSV and JSON, this page or all rows; rows and cell
   await run(page)
   await expect(page.getByTestId('engine-result-count')).toHaveText('Rows 1 – 250')
   const menu = page.getByTestId('engine-result-export')
-  await expect(menu.locator('option')).toHaveText([
-    'Save as…',
-    'CSV — this page',
-    'JSON — this page',
-    'CSV — all rows (runs the query again)',
-    'JSON — all rows (runs the query again)',
-  ])
+  // this page is written by the browser; the whole result is the server's export of the query
+  await expect(menu.locator('option[value="csv:page"]')).toHaveText('CSV — this page')
+  await expect(menu.locator('option[value="json:page"]')).toHaveText('JSON — this page')
+  await expect(menu.locator('option[value="csv:server"]')).toHaveText(
+    'CSV — export this result (the server runs the query again)',
+  )
+  await expect(menu.locator('option[value="json:server"]')).toHaveCount(1)
+  await expect(menu.locator('option[value$=":all"]')).toHaveCount(0)
 
   const save = async (choice: string) => {
     const download = page.waitForEvent('download')
@@ -131,12 +132,14 @@ test('query results: saved as CSV and JSON, this page or all rows; rows and cell
   expect(lines[2]).toBe('2,"a, ""b"""')
   expect(lines).toHaveLength(252)
 
-  const allCsv = await save('csv:all')
-  expect(allCsv.text.split('\r\n')).toHaveLength(302)
-  const allJson = JSON.parse((await save('json:all')).text) as { n: string; label: string | null }[]
+  const allCsv = (await save('csv:server')).text.trim().split(/\r?\n/)
+  expect(allCsv).toHaveLength(301)
+  expect(allCsv[0]).toBe('n,label')
+  expect(allCsv[300]).toBe('300,"a, ""b"""')
+  const allJson = JSON.parse((await save('json:server')).text) as { n: number; label: string | null }[]
   expect(allJson).toHaveLength(300)
-  expect(allJson[0]).toEqual({ n: '1', label: null })
-  expect(allJson[299]).toEqual({ n: '300', label: 'a, "b"' })
+  expect(allJson[0]).toEqual({ n: 1, label: null })
+  expect(allJson[299]).toEqual({ n: 300, label: 'a, "b"' })
   expect(JSON.parse((await save('json:page')).text)).toHaveLength(250)
 
   await page.getByTestId('engine-result-limit').selectOption('25')

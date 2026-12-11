@@ -3,6 +3,8 @@ import { Link, useLocation } from '@tanstack/react-router'
 import { usesNeutralPages } from '../../lib/engine/caps.ts'
 import { refHref, scopeRef } from '../../lib/engine/ref.ts'
 import { parsePhpQuery } from '../../lib/search'
+// registers the tabs of the engine-neutral pages the scopes name
+import '../engine/admin/tabs.ts'
 import { useDatabaseScope, useServerScope, useTableScope } from './scope.ts'
 import { TABLE_TAB_SEARCH, tabItems } from './tab-items.ts'
 

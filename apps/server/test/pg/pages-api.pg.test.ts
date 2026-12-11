@@ -351,9 +351,9 @@ describe('properties of sequences, routines and types', () => {
     })
     expect(fn.json.values.arguments).toContain('DEFAULT 1')
     expect(fn.json.values.args.list.map((a: Json) => a.map)).toEqual([
-      { name: 'a', mode: 'i', type: 'numeric' },
-      { name: 'b', mode: 'i', type: 'numeric' },
-      { name: 'rest', mode: 'v', type: 'numeric[]' },
+      { name: 'a', mode: 'i', type: 'numeric', hasDefault: 'false' },
+      { name: 'b', mode: 'i', type: 'numeric', hasDefault: 'true' },
+      { name: 'rest', mode: 'v', type: 'numeric[]', hasDefault: 'true' },
     ])
     expect(fn.json.values.definition).toMatch(/CREATE OR REPLACE FUNCTION app\.add/)
     expect(['immutable', 'stable', 'volatile']).toContain(fn.json.values.volatility)

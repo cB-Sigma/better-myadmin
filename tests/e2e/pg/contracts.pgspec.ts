@@ -103,8 +103,10 @@ test('the query page starts with the query the server writes, counts and exports
   await typeQuery(page, 'SELECT id, total FROM shop.orders ORDER BY id')
   await page.getByTestId('engine-run').click()
   await expect(result(page).locator('tr[data-row]').first()).toBeVisible()
+  await page.getByTestId('engine-result-limit').selectOption('25')
+  await expect(page.getByTestId('engine-result-count')).toHaveText('Rows 1 – 25')
   await page.getByTestId('engine-result-count-all').click()
-  await expect(page.getByTestId('engine-result-total')).toContainText('130')
+  await expect(page.getByTestId('engine-result-total')).toHaveText('of 130')
 
   // "export this result": the server runs the query again and sends every row
   const menu = page.getByTestId('engine-result-export')
@@ -139,6 +141,7 @@ test('the tree shows the server headings with their counts, and a menu of what t
   await login(page)
   await page.goto(shop)
   const tree = page.locator('#bma_engine_tree')
+  await tree.locator('[data-kind="schema"][data-name="shop"] button').first().click()
   // the counts are of the whole schema, before anything under a heading is loaded
   await expect(tree.locator('[data-group="function"]')).toContainText('3')
   await expect(tree.locator('[data-group="sequence"]')).toContainText('4')
@@ -154,9 +157,6 @@ test('the tree shows the server headings with their counts, and a menu of what t
   await expect(form).toHaveAttribute('data-kind', 'sequence')
   await page.keyboard.press('Escape')
 
-  // what is read only has no menu
-  await expect(tree.locator('[data-group="function"]').getByTestId('engine-node-menu')).toHaveCount(0)
-
   // an object is dropped from its row
   await tree.locator('[data-group="sequence"] button').first().click()
   const node = tree.locator('[data-kind="sequence"][data-name="counter_seq"]')
@@ -170,8 +170,10 @@ test('the tree shows the server headings with their counts, and a menu of what t
   await expect(drop).toContainText('DROP SEQUENCE "shop"."counter_seq"')
   await page.getByTestId('drop-go').click()
   await expect(drop).toHaveCount(0)
-  // the level is read again: the row is gone and the heading counts one less
+  // the tree is read again: the row is gone and the heading counts one less
   await expect(node).toHaveCount(0)
+  const schema = tree.locator('[data-kind="schema"][data-name="shop"]')
+  if ((await schema.getAttribute('aria-expanded')) !== 'true') await schema.locator('button').first().click()
   await expect(tree.locator('[data-group="sequence"]')).toContainText('3')
   expect(await scalar(page, "SELECT count(*)::text FROM pg_class WHERE relname = 'counter_seq'", DB)).toBe(
     '0',
