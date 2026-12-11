@@ -211,7 +211,7 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
             keyless={d.keys.length === 0 && d.kind === 'table'}
             sort={state.sort}
             onSort={(field, add) => go({ ...state, sort: nextSort(state.sort, field, add), pos: 0 })}
-            onApplied={() => void qc.invalidateQueries({ queryKey: qk.engineContainer(d.ref) })}
+            onApplied={() => qc.invalidateQueries({ queryKey: qk.engineContainer(d.ref) })}
           />
         </div>
       )}

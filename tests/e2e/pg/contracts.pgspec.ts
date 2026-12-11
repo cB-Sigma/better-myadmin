@@ -170,11 +170,16 @@ test('the tree shows the server headings with their counts, and a menu of what t
   await expect(drop).toContainText('DROP SEQUENCE "shop"."counter_seq"')
   await page.getByTestId('drop-go').click()
   await expect(drop).toHaveCount(0)
-  // the tree is read again: the row is gone and the heading counts one less
+  // the level the object was in is read again: the row is gone and the heading counts one less,
+  // and what was open stays open
   await expect(node).toHaveCount(0)
-  const schema = tree.locator('[data-kind="schema"][data-name="shop"]')
-  if ((await schema.getAttribute('aria-expanded')) !== 'true') await schema.locator('button').first().click()
   await expect(tree.locator('[data-group="sequence"]')).toContainText('3')
+  await expect(tree.locator('[data-kind="schema"][data-name="shop"]')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
+  await expect(tree.locator('[data-group="sequence"]')).toHaveAttribute('aria-expanded', 'true')
+  await expect(tree.locator('[data-kind="sequence"]')).toHaveCount(3)
   expect(await scalar(page, "SELECT count(*)::text FROM pg_class WHERE relname = 'counter_seq'", DB)).toBe(
     '0',
   )

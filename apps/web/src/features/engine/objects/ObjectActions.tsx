@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { adminApi, adminKey, dbPrefix, statementsText } from '../../../lib/engine/admin.ts'
 import { editorLanguageOf } from '../../../lib/engine/language.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
+import { noteTreeChange } from '../../../lib/engine/treeChanges.ts'
 import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys.ts'
 import { useLockPage } from '../../shell/page-chrome.tsx'
@@ -48,10 +49,17 @@ export function useObjectKinds(scope: ObjectRef) {
   })
 }
 
-/** Everything the server said about this server is asked for again (the tree, lists, scopes). */
+/**
+ * Everything the server said about this server is asked for again (lists, scopes). The tree is told
+ * which parent's children changed, where the caller knows: it reads that level again and stays
+ * open as it is; without one it reads again every level it has open.
+ */
 export function useRefreshServer(server: number) {
   const qc = useQueryClient()
-  return () => void qc.invalidateQueries({ queryKey: qk.srv(server) })
+  return (changedBelow?: ObjectRef) => {
+    if (changedBelow !== undefined) noteTreeChange(changedBelow)
+    void qc.invalidateQueries({ queryKey: qk.srv(server) })
+  }
 }
 
 const safeHref = (ref: ObjectRef): string | null => {
@@ -140,7 +148,7 @@ function useObjectForm({ kind, parent, object = null, preset, addTo, onClose, on
           null,
           'success',
         )
-        refresh()
+        refresh(parentOf(change.ref))
         const name = typeof change.after.values.name === 'string' ? change.after.values.name : null
         onDone?.(
           name === null
@@ -376,7 +384,7 @@ export function DropDialog({
       await adminApi.objectChange(via, true, body)
       // i18n-new: an object was dropped; %s is its kind and name
       showMessage(t('%s was dropped.').replace('%s', `${kind.label} ${name}`), null, 'success')
-      refresh()
+      refresh(parentOf(object))
       onDone?.()
       onClose()
     } catch (e) {

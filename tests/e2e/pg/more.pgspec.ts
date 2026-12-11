@@ -198,6 +198,7 @@ test('query results: saved edits are put in place from what the server stored', 
   await page.getByTestId('engine-cell-editor').locator('textarea, input').first().fill('Stored Twice')
   await page.keyboard.press('Enter')
   await page.getByTestId('engine-save').click()
+  await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   await expect(resultCell(page, 2, 'name')).toHaveText('Stored Twice')
   await page.goto(`${shop}/t/customers/browse?pos=25`)
   await expect(
