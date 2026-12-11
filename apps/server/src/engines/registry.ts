@@ -23,6 +23,7 @@ import {
 import { createPostgresqlEngine } from '@bettermyadmin/engine-postgresql'
 import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
 import { ConsoleSessions } from './console-sessions.ts'
+import { TransferSlots } from './transfer-slots.ts'
 
 /**
  * The engine of a MySQL-family server as far as phase 1 has built it: identity, connections and
@@ -63,6 +64,8 @@ export class ServerEngines {
   readonly #logins = new Map<string, { sessionId: string; serverIndex: number }>()
   /** The sticky sessions of console tabs (capability `query.session`). */
   readonly consoles: ConsoleSessions
+  /** The connections of downloads and imports, bounded per login and for the process. */
+  readonly transfers = new TransferSlots()
 
   constructor(cfg: AppConfig, pools: PoolManager) {
     this.#cfg = cfg
@@ -225,7 +228,7 @@ export class ServerEngines {
       if (login.sessionId !== sessionId) continue
       if (serverIndex !== undefined && login.serverIndex !== serverIndex) continue
       this.#logins.delete(key)
-      this.consoles.dropLogin(key)
+      await this.consoles.dropLogin(key)
       await this.#entry(login.serverIndex)
         .connector.dropLogin(key)
         .catch(() => {})

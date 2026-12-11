@@ -29,6 +29,7 @@ export {
   splitScript,
 } from './split.ts'
 export { type StatementInfo, type StatementKind, classify, withLimit } from './classify.ts'
+export { REDACTED_LITERAL, redactSecrets } from './redact.ts'
 export {
   type LiteralOptions,
   dollarQuote,

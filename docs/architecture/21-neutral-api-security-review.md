@@ -75,6 +75,18 @@ These are recorded so that they are decided, not because a test shows a defect.
 - **`ssl_mode` in a hand-built `ServerConfig`** that is none of the six values is read as `prefer` by the engine (`connector.ts:68`). The configuration schema only admits the six values and the server derives the mode from `ssl` / `ssl_verify` (`engines/registry.ts:41`), so this is reachable from a sign-on script only; refusing an unknown mode there would fail closed.
 - **A NUL-free but non-canonical path** (`…/tables/fz/`, doubled slashes) is answered 404, never matched to another route (tested).
 
+### Fixed since the review
+
+| ID | What changed |
+|---|---|
+| S-01 | The end of a login (`ConsoleSessions.dropLogin`) and `execute/close` send the cancel request for what the login's tabs and named runs are executing before the connections are ended. |
+| S-04 | A session being opened counts against the login's eight; at the limit with no idle tab a new tab is `409 CONFLICT`. A tab without a transaction makes room before one with. |
+| S-05 | `TransferSlots` (`engines/transfer-slots.ts`): four downloads and imports at once for a login, 32 for the process; one more is `409 CONFLICT`. |
+| S-06 | `execute` takes `truncate` (default 1 MiB a cell, at most 16 MiB): a longer cell is cut and named in `truncated`; a result ends (`hasMore`) where its cells pass 32 MiB together. The value still crosses from the database server to the application once. |
+| S-07 | `ExecTimeLimit` ends a console statement (the statement is cancelled; its error is `57014`). Browse, explain and maintenance are still bounded only by the server's `statement_timeout`. |
+| S-14 | `RETURNING` names the columns the role may read; another column is `NULL` in the returned record. |
+| S-15 | Console statements are logged through `redactSecrets` (`packages/pg-sql`): the literal after `PASSWORD`, the values of `password`, `passfile`, `sslpassword`, `sslkey` options, and the same inside a connection string. |
+
 ## Reviewed and found sound
 
 Each line names the test that keeps it true.

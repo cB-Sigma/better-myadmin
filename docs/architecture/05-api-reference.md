@@ -308,6 +308,8 @@ On such a server the MySQL page routes of this document (everything else below `
 
 **An idle tab.** `execute` with a `tab` answers `idleExpiresAt`: when the tab's session ends if it stays unused (`ConsoleIdleTimeout`, or `ConsoleTransactionIdleTimeout` while a transaction is open). `POST /api/servers/:s/execute/keep-alive {tab}` → `{alive, transaction, idleExpiresAt, expired}` counts as use. After a session was ended with a transaction open, the tab's next `execute` is `409 CONSOLE_EXPIRED` (`transactionRolledBack: true`), once. A `Count` that chose between exact and estimated carries `exactLimit` (`ExactCountLimit`). `GET /api/servers/:s` has both in `neutral`: `console {idleTimeout, transactionIdleTimeout}` and `exactCountLimit`.
 
+**Bounds of a result.** `execute` takes `truncate` (default 1048576): the most characters (bytes, for binary data) a cell holds. A cut cell is listed in the statement's `truncated` as `[row, column]`. A result whose cells pass 32 MiB together ends there with `hasMore`. `ExecTimeLimit` cancels a statement that runs longer (`57014`). A login runs at most eight console sessions (`409` when all are busy) and four exports and imports at once (`409`).
+
 **Counting a result.** `execute` with `count: true` adds `total` to every statement that was paged (the rows of the whole result), or `totalError` when counting failed; the statement's own result stands either way.
 
 **Filters.** A tree of `{and}`, `{or}`, `{not}`, `{field, op, value? | values?}` and `{raw: NativeQuery}` (capability `filter.raw`). `op` is one the field's type declares (`types/describe`); an operator with two operands or a list takes `values`.

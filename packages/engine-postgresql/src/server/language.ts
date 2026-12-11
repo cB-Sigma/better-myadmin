@@ -9,6 +9,7 @@ import {
   quoteLiteral,
   quoteNullable,
   quoteQualifiedAlways,
+  redactSecrets,
   split,
   withLimit,
 } from '@bettermyadmin/pg-sql'
@@ -129,6 +130,10 @@ export function createSqlLanguagePort(): SqlLanguagePort {
       }
       if (opts.limit === undefined) return text
       return withLimit(text, opts.limit, opts.offset ?? 0, options)
+    },
+
+    redact(statement, s) {
+      return redactSecrets(statement, lexing(s))
     },
 
     countQuery(statement, s) {

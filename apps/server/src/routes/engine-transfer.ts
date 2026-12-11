@@ -35,7 +35,7 @@ import {
   uploadBody,
 } from '../engines/transfer.ts'
 import { PROCESS_TIME_ZONE } from '../export/service.ts'
-import { NotFoundError, ValidationError } from '../http/errors.ts'
+import { BmaError, NotFoundError, ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
 import type { ServerEnv } from './server.ts'
 
@@ -100,10 +100,22 @@ const uploadLimits = (c: Ctx) => {
 async function dedicated(c: Ctx, scope: Scope) {
   const { engine } = neutralEngine(c)
   const request = openRequest(c, scope)
+  const free = c.get('deps').engines.transfers.take(request.loginKey)
+  if (free === null) {
+    throw new BmaError(
+      'CONFLICT',
+      // i18n-new: API error of the engine-neutral API (phpMyAdmin runs one transfer per request and has no such limit)
+      c
+        .get('tr')
+        .gettext('Too many exports and imports are running. Wait for one to finish.'),
+      409,
+    )
+  }
   let session: Session
   try {
     session = await engine.connector.openDedicated(request)
   } catch (e) {
+    free()
     throw rethrow(engine.connector, e)
   }
   const abort = new AbortController()
@@ -133,6 +145,7 @@ async function dedicated(c: Ctx, scope: Scope) {
       c.req.raw.signal.removeEventListener('abort', onClose)
       if (broken || reason !== null) session.destroy()
       else session.release()
+      free()
     },
   }
 }

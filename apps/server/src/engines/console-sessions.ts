@@ -35,6 +35,9 @@ interface Held {
 
 export class ConsoleBusyError extends Error {}
 
+/** The login holds as many sessions as it may, and every one of them is running something. */
+export class ConsoleLimitError extends ConsoleBusyError {}
+
 /** The tab's session was ended while idle, and the transaction it had open was rolled back. */
 export class ConsoleExpiredError extends Error {
   constructor(
@@ -64,7 +67,9 @@ const inTransaction = (t: Transaction): boolean => t === 'open' || t === 'failed
 
 export class ConsoleSessions {
   readonly #held = new Map<string, Held>()
-  readonly #running = new Map<string, SessionTarget>()
+  readonly #running = new Map<string, { target: SessionTarget; cancel: (() => Promise<void>) | null }>()
+  /** Sessions being opened, per login: they count before the server has answered. */
+  readonly #opening = new Map<string, number>()
   readonly #expired = new Map<string, { at: number; idleMs: number }>()
   readonly #idleMs: number
   readonly #openIdleMs: number
@@ -133,8 +138,9 @@ export class ConsoleSessions {
     }
     if (held === undefined) {
       const mine = [...this.#held].filter(([k]) => k.startsWith(`${loginKey}${SEP}`))
+      const pending = this.#opening.get(loginKey) ?? 0
       // the tab that was quiet the longest makes room; one without a transaction before one with
-      if (mine.length >= this.#perLogin) {
+      if (mine.length + pending >= this.#perLogin) {
         const idle = mine
           .filter(([, h]) => !h.busy)
           .sort(
@@ -142,9 +148,21 @@ export class ConsoleSessions {
               Number(inTransaction(a[1].transaction)) - Number(inTransaction(b[1].transaction)) ||
               a[1].lastUsed - b[1].lastUsed,
           )[0]
-        if (idle !== undefined) this.#reap(idle[0], idle[1])
+        // every session of the login runs something, or is still being opened: no room
+        if (idle === undefined) throw new ConsoleLimitError()
+        this.#reap(idle[0], idle[1])
       }
-      held = { session: await open(), scopeKey, lastUsed: this.#now(), busy: false, transaction: null }
+      // the place is taken before the server is asked: requests sent together are counted together
+      this.#opening.set(loginKey, pending + 1)
+      let session: Session
+      try {
+        session = await open()
+      } finally {
+        const left = (this.#opening.get(loginKey) ?? 1) - 1
+        if (left > 0) this.#opening.set(loginKey, left)
+        else this.#opening.delete(loginKey)
+      }
+      held = { session, scopeKey, lastUsed: this.#now(), busy: false, transaction: null }
       // another request of the tab opened one meanwhile
       const raced = this.#held.get(key)
       if (raced !== undefined) {
@@ -187,10 +205,12 @@ export class ConsoleSessions {
     }
   }
 
-  /** Ends a tab's session. False when it holds none. */
+  /** Ends a tab's session, and what it is running. False when it holds none. */
   close(loginKey: string, tab: string): boolean {
     const key = `${loginKey}${SEP}${tab}`
     this.#expired.delete(key)
+    // closing the connection alone leaves the statement running on the server
+    void this.#running.get(key)?.cancel?.()
     const held = this.#held.get(key)
     if (held === undefined) return false
     this.#held.delete(key)
@@ -199,20 +219,46 @@ export class ConsoleSessions {
   }
 
   /** Marks what a tab or a named run is executing, until the returned function is called. */
-  running(loginKey: string, name: string, target: SessionTarget): () => void {
+  running(
+    loginKey: string,
+    name: string,
+    target: SessionTarget,
+    /** Stops the statement on the server: what ending the login or closing the tab calls. */
+    cancel: (() => Promise<void>) | null = null,
+  ): () => void {
     const key = `${loginKey}${SEP}${name}`
-    this.#running.set(key, target)
+    const entry = { target, cancel }
+    this.#running.set(key, entry)
     return () => {
-      if (this.#running.get(key) === target) this.#running.delete(key)
+      if (this.#running.get(key) === entry) this.#running.delete(key)
     }
   }
 
   /** The connection a tab or run is executing on; null when it runs nothing. */
   target(loginKey: string, name: string): SessionTarget | null {
-    return this.#running.get(`${loginKey}${SEP}${name}`) ?? null
+    return this.#running.get(`${loginKey}${SEP}${name}`)?.target ?? null
   }
 
-  dropLogin(loginKey: string): void {
+  /**
+   * The end of a login: what it is running is cancelled on the server (a closed connection alone
+   * leaves a statement running until it ends by itself), then its sessions are ended. Resolves
+   * when the cancel requests were answered, or after `wait` milliseconds.
+   */
+  async dropLogin(loginKey: string, wait = 3000): Promise<void> {
+    const cancels: Promise<void>[] = []
+    for (const [key, entry] of this.#running) {
+      if (key.startsWith(`${loginKey}${SEP}`) && entry.cancel !== null) cancels.push(entry.cancel())
+    }
+    if (cancels.length > 0) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        Promise.allSettled(cancels),
+        new Promise((done) => {
+          timer = setTimeout(done, wait)
+        }),
+      ])
+      clearTimeout(timer)
+    }
     for (const [key, held] of [...this.#held]) {
       if (!key.startsWith(`${loginKey}${SEP}`)) continue
       this.#held.delete(key)

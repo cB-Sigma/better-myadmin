@@ -307,6 +307,12 @@ export const EngineExecuteRequest = z.object({
     .string()
     .regex(/^[A-Za-z0-9_-]{1,64}$/)
     .optional(),
+  /**
+   * The most a cell of a result holds: characters of text, bytes of binary data. A longer value is
+   * cut and named in `EngineStatementResult.truncated`. A result also ends (`hasMore`) where its
+   * cells pass 32 MiB together.
+   */
+  truncate: z.number().int().min(1).max(16_777_216).default(1_048_576),
   /** Names this run for `execute/cancel` when there is no `tab`. */
   runId: z
     .string()
@@ -341,6 +347,11 @@ export interface EngineStatementResult {
   documents: Record<string, EngineCell>[] | null
   /** More rows exist beyond `rows` (the limit, or the server's own cap). */
   hasMore: boolean
+  /**
+   * The cells that were cut to the request's `truncate`, as `[row, column]`; absent when none was.
+   * A cut cell holds the beginning of its value and must not be written back as the value.
+   */
+  truncated?: Array<[number, number]>
   /**
    * With the request's `count`, for a paged result: all its rows, counted. null when it was not
    * asked for, the statement was not paged, or the count failed (`totalError`).

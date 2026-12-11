@@ -62,6 +62,8 @@ export interface DataColumn extends FilterColumn {
   hasDefault: boolean
   /** Long values of this type can be cut for the grid: 'text' by characters, 'bytes' by bytes. */
   cut: 'text' | 'bytes' | null
+  /** The role may read the column (SELECT on the relation or on the column). */
+  readable: boolean
   meta: ColumnMeta
 }
 
@@ -89,7 +91,8 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
   const rows = await s.rows(
     `SELECT a.attname, a.attnum, a.atttypid, a.atttypmod, pg_catalog.format_type(a.atttypid, a.atttypmod),
             tn.nspname, ty.typname, a.attnotnull, a.attidentity, a.attgenerated, a.atthasdef,
-            en.nspname, el.typname
+            en.nspname, el.typname,
+            pg_catalog.has_column_privilege(a.attrelid, a.attnum, 'SELECT')
        FROM pg_catalog.pg_attribute a
        JOIN pg_catalog.pg_type ty ON ty.oid = a.atttypid
        JOIN pg_catalog.pg_namespace tn ON tn.oid = ty.typnamespace
@@ -128,6 +131,7 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
       identity: r[8] ?? '',
       generated: r[9] ?? '',
       hasDefault: r[10] === 't',
+      readable: r[13] !== 'f',
       cut:
         typname === 'bytea' && base?.schema === 'pg_catalog'
           ? 'bytes'
@@ -411,10 +415,14 @@ function valueExpr(plan: RelationPlan, fv: FieldValue, params: PgParams): { col:
 
 /**
  * What each change returns: the identity the record has afterwards, after every column as stored
- * when the caller asked for the record (`ApplyOptions.returning`).
+ * when the caller asked for the record (`ApplyOptions.returning`). A column the role may not read
+ * (column privileges) is returned as NULL in its place: naming it would refuse the whole change.
  */
 function returning(plan: RelationPlan, record: boolean): string {
-  const items = [...(record ? plan.columns.map((c) => columnExpr(c.name)) : []), ...identityItems(plan)]
+  const items = [
+    ...(record ? plan.columns.map((c) => (c.readable ? columnExpr(c.name) : 'NULL')) : []),
+    ...identityItems(plan),
+  ]
   return items.length > 0 ? ` RETURNING ${items.join(', ')}` : ''
 }
 

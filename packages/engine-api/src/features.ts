@@ -146,6 +146,12 @@ export interface QueryLanguagePort {
    * when the statement is not one `rewrite` could limit. A member an engine may not have.
    */
   countQuery?(statement: string, s: Session): string | null
+  /**
+   * The statement as it may be written to a log: what it holds of secrets (the operand of a
+   * password clause, a secret option) replaced. The same text when it holds none. A member an
+   * engine may not have.
+   */
+  redact?(statement: string, s: Session): string
   format?(text: string, s: Session, opts?: FormatOptions): string
   lint?(text: string, s: Session, opts?: LintOptions): LintMessage[]
   /**
