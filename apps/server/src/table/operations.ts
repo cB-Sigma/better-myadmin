@@ -19,6 +19,7 @@ import type {
   SqlMessage,
   TableOptionsRequest,
 } from '@bettermyadmin/contracts'
+import { mysqlDialectFact } from '@bettermyadmin/engine-mysql'
 import { type Translator, sprintf } from '@bettermyadmin/i18n'
 import {
   type MetaConn,
@@ -132,7 +133,7 @@ async function possibleRowFormats(ctx: DdlCtx): Promise<Record<string, string[]>
   // Innodb::getInnodbFileFormat: '' on MySQL ≥ 8 / MariaDB ≥ 10.3 (variable removed)
   const v = ctx.reader.server
   let fileFormat = ''
-  if (!(v.vendor === 'mariadb' ? v.version >= 100300 : v.version >= 80000)) {
+  if (!mysqlDialectFact(v, 'innodbFileFormatRemoved')) {
     const r = await ctx.reader.dbi.tryQuery("SHOW GLOBAL VARIABLES LIKE 'innodb_file_format';")
     fileFormat = r?.rows[0]?.[1] ?? ''
   }

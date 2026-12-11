@@ -7,7 +7,7 @@
  *      src/Table/Table.php, src/Partitioning/Partition.php, src/Charsets.php, src/StorageEngine.php
  */
 
-import type { Conn } from '@bettermyadmin/engine-mysql'
+import { type Conn, mysqlCapabilitiesOf, mysqlDialectFact } from '@bettermyadmin/engine-mysql'
 import {
   type ColumnMeta,
   type ServerInfo,
@@ -215,10 +215,9 @@ export class TableReader {
   async getCollations(): Promise<Map<string, Map<string, { name: string; description: string }>>> {
     if (this.#collations !== null) return this.#collations
     const s = this.server
-    const sql =
-      s.vendor === 'mariadb' && s.version >= 101000
-        ? 'SELECT `FULL_COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATION_CHARACTER_SET_APPLICABILITY`'
-        : 'SELECT `COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATIONS`'
+    const sql = mysqlDialectFact(s, 'fullCollationNames')
+      ? 'SELECT `FULL_COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATION_CHARACTER_SET_APPLICABILITY`'
+      : 'SELECT `COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATIONS`'
     const rows = await this.dbi.fetchResultSimple(sql)
     const out = new Map<string, Map<string, { name: string; description: string }>>()
     for (const r of rows) {
@@ -265,7 +264,7 @@ export class TableReader {
       Comment: r.Comment ?? '',
     }))
     const s = this.server
-    if (s.vendor !== 'mariadb' && s.version >= 50708) {
+    if (mysqlCapabilitiesOf(s).has('storageEngines.disabled')) {
       let disabled = this.dbi.cache.disabled_storage_engines
       if (typeof disabled !== 'string') {
         disabled = String((await this.dbi.fetchValue('SELECT @@disabled_storage_engines')) || '')
