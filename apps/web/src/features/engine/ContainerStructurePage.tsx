@@ -2,7 +2,7 @@ import type { ContainerDescription, FieldPath, ObjectRef } from '@bettermyadmin/
 import { Button, PageHeader, PmaIcon, Table, showMessage } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import { kindSingular } from '../../lib/engine/kinds.ts'
 import { queryLanguagesOf } from '../../lib/engine/language.ts'
 import { UnaddressableRefError, objectHref, refHref } from '../../lib/engine/ref.ts'
@@ -19,6 +19,9 @@ import {
 } from './pgCatalog.ts'
 import { copyText } from './resultExport.ts'
 import { nativeFacts } from './structureFacts.ts'
+
+// what changes the container: loaded only where a page of one is opened
+const TableObjects = lazy(() => import('./designer/TableObjects.tsx'))
 
 const path = (p: FieldPath) => p.join('.')
 const paths = (ps: readonly (FieldPath | null)[]) => ps.map((p) => (p === null ? '(…)' : path(p))).join(', ')
@@ -166,6 +169,9 @@ export function ContainerStructure({ d }: { d: ContainerDescription }) {
           </tbody>
         </Table>
       </div>
+      <Suspense fallback={null}>
+        <TableObjects container={d.ref} />
+      </Suspense>
       {d.provenance === 'inferred' && (
         <p className="text-xs text-fg-muted">
           {/* i18n-new: fields of a schemaless container (a document collection) were sampled, not declared */}

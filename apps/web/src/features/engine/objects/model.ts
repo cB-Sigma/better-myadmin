@@ -1,5 +1,7 @@
 import type { Cell, ObjectRef, PropertySpec } from '@bettermyadmin/engine-api'
 import type { ObjectKindSpec, ObjectProperties, ObjectSummary } from '@bettermyadmin/engine-api/server'
+import { cleanRows, listCell, rowsOf } from '../designer/plan.ts'
+import { newObjectName } from '../designer/workarounds.ts'
 import { type Values, cleanValues, defaultValues, fieldsFor } from './forms.tsx'
 
 /** The reference a new object of a kind will have below its parent. */
@@ -25,9 +27,6 @@ export function startValues(
   return out
 }
 
-const nameOf = (values: Values, fallback: string): string =>
-  typeof values.name === 'string' && values.name !== '' ? values.name : fallback
-
 /**
  * The change a filled form asks for. Creating: `before` is null and the ref is the one the object
  * will have. Altering: `before` is what the server said, `after` the same with the form's values
@@ -41,10 +40,14 @@ export function buildChange(
 ): { ref: ObjectRef; before: ObjectProperties | null; after: ObjectProperties } {
   if (existing === null) {
     const fields = fieldsFor(kind.properties, 'create')
+    const clean = cleanValues(fields, values)
+    for (const s of fields)
+      if (s.item !== undefined && clean[s.name] !== undefined)
+        clean[s.name] = listCell(cleanRows(s.item, rowsOf(clean[s.name])))
     return {
-      ref: childRef(parent, kind.kind, nameOf(values, '')),
+      ref: childRef(parent, kind.kind, newObjectName(kind.kind, values)),
       before: null,
-      after: { kind: kind.kind, values: cleanValues(fields, values) },
+      after: { kind: kind.kind, values: clean },
     }
   }
   const fields = fieldsFor(kind.properties, 'alter')
@@ -52,6 +55,11 @@ export function buildChange(
   for (const s of fields) {
     const v = values[s.name]
     if (v === undefined) continue
+    if (s.item !== undefined) {
+      // the records of a list (columns): rows nothing was typed into are no records
+      after[s.name] = listCell(cleanRows(s.item, rowsOf(v)))
+      continue
+    }
     // an emptied optional field is "none" (a comment taken away), as the server reads a null
     after[s.name] = typeof v === 'string' && v === '' && s.required !== true ? null : v
   }
@@ -60,7 +68,14 @@ export function buildChange(
 
 /** True when the form differs from what the object has. */
 export function hasChanges(existing: ObjectProperties, after: ObjectProperties): boolean {
-  const norm = (c: Cell | undefined) => (c === undefined || c === '' ? null : c)
+  // empty text is "none" wherever it stands, in a record of a list too
+  const norm = (c: Cell | undefined): Cell => {
+    if (c === undefined || c === '' || c === null) return null
+    if (typeof c !== 'object') return c
+    if ('list' in c) return { list: c.list.map(norm) }
+    if ('map' in c) return { map: Object.fromEntries(Object.entries(c.map).map(([k, v]) => [k, norm(v)])) }
+    return c
+  }
   return Object.keys(after.values).some(
     (k) => JSON.stringify(norm(after.values[k])) !== JSON.stringify(norm(existing.values[k])),
   )

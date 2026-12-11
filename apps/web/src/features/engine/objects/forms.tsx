@@ -5,6 +5,10 @@ import { editorLanguageOf } from '../../../lib/engine/language.ts'
 import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineCode, EngineErrorBox } from '../common.tsx'
+import { PlanView } from '../designer/PlanView.tsx'
+import { RecordList } from '../designer/RecordList.tsx'
+import { TYPE_LIST_ID, useFormMode, useTypeNames } from '../designer/context.tsx'
+import { type ChangePlan, isDestructive } from '../designer/plan.ts'
 
 /**
  * Forms and tables the administration, transfer and object pages share. A form is drawn from the
@@ -46,20 +50,30 @@ const listOf = (c: Cell | undefined): string[] =>
     ? c.list.filter((i): i is string => typeof i === 'string')
     : []
 
-/** One field of a described form. */
-export function PropertyField({
+/**
+ * The control of one field, without its label: what a described form puts beside the label, and
+ * what a list of records puts in a cell.
+ */
+export function PropertyControl({
   spec,
   value,
   onChange,
   disabled = false,
+  id,
+  compact = false,
 }: {
   spec: PropertySpec
   value: Cell | undefined
   onChange: (value: Cell) => void
   disabled?: boolean
+  id?: string
+  /** In a cell of a list: narrower, one line where the field allows it. */
+  compact?: boolean
 }) {
-  const id = useId()
+  const types = useTypeNames()
+  const mode = useFormMode()
   const text = typeof value === 'string' ? value : ''
+  const width = compact ? 'w-full min-w-28' : 'max-w-md'
   let control: ReactNode
   switch (spec.type) {
     case 'boolean':
@@ -116,6 +130,19 @@ export function PropertyField({
       break
     }
     case 'list':
+      if (spec.item !== undefined) {
+        control = (
+          <RecordList
+            name={spec.name}
+            item={spec.item}
+            mode={mode}
+            value={value}
+            onChange={onChange}
+            disabled={disabled}
+          />
+        )
+        break
+      }
       // names, one per line
       control = (
         <Textarea
@@ -134,8 +161,10 @@ export function PropertyField({
       control = (
         <Textarea
           id={id}
-          rows={spec.type === 'expression' ? 2 : 3}
-          className={`max-w-md ${spec.type === 'expression' ? 'font-mono text-xs' : ''}`}
+          rows={compact ? 1 : spec.type === 'expression' ? 2 : spec.name === 'definition' ? 12 : 3}
+          className={`${spec.name === 'definition' && !compact ? 'w-full' : width} ${
+            spec.type === 'expression' || spec.name === 'definition' ? 'font-mono text-xs' : ''
+          }`}
           value={text}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
@@ -143,11 +172,29 @@ export function PropertyField({
         />
       )
       break
+    case 'type':
+      control = (
+        <>
+          <Input
+            id={id}
+            className={width}
+            value={text}
+            list={types.length > 0 ? TYPE_LIST_ID : undefined}
+            required={spec.required === true}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.value)}
+            data-field={spec.name}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </>
+      )
+      break
     default:
       control = (
         <Input
           id={id}
-          className={spec.type === 'integer' ? 'max-w-40' : 'max-w-md'}
+          className={spec.type === 'integer' ? (compact ? 'w-24' : 'max-w-40') : width}
           inputMode={spec.type === 'integer' ? 'numeric' : undefined}
           value={text}
           required={spec.required === true}
@@ -157,6 +204,36 @@ export function PropertyField({
         />
       )
   }
+  return control
+}
+
+/** One field of a described form. */
+export function PropertyField({
+  spec,
+  value,
+  onChange,
+  disabled = false,
+}: {
+  spec: PropertySpec
+  value: Cell | undefined
+  onChange: (value: Cell) => void
+  disabled?: boolean
+}) {
+  const id = useId()
+  const control = (
+    <PropertyControl spec={spec} value={value} onChange={onChange} disabled={disabled} id={id} />
+  )
+  // a list of records takes the width of the form: its label is a heading above it
+  if (spec.type === 'list' && spec.item !== undefined)
+    return (
+      <tr>
+        <td colSpan={2} className="!px-0">
+          <div className="mb-1 font-medium">{spec.label}</div>
+          {control}
+          {spec.help !== undefined && <div className="mt-0.5 text-xs text-fg-muted">{spec.help}</div>}
+        </td>
+      </tr>
+    )
   return (
     <tr>
       <th scope="row" className="whitespace-nowrap align-top font-normal">
@@ -297,6 +374,8 @@ export interface PendingChange {
   title: string
   /** The statements as one text; null while they are being asked for. */
   sql: string | null
+  /** The statements one by one with what each costs, where the engine plans its changes. */
+  plan?: ChangePlan
   /** What the page says about the change, above the statements (what is lost). */
   warning?: ReactNode
   destructive?: boolean
@@ -321,8 +400,12 @@ export function ChangeDialog({
   const scope = useServerScope(server)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const [understood, setUnderstood] = useState(false)
+  const planned = change?.plan !== undefined && change.plan.classed ? change.plan : null
+  const destroys = planned !== null && isDestructive(planned)
   const close = () => {
     setError(null)
+    setUnderstood(false)
     onClose()
   }
   const go = async () => {
@@ -345,14 +428,15 @@ export function ChangeDialog({
       onClose={close}
       title={change?.title ?? ''}
       closeLabel={t('Close')}
+      {...(planned !== null ? { size: 'lg' as const } : {})}
       footer={
         <>
           <Button onClick={close} data-testid="change-cancel">
             {t('Cancel')}
           </Button>
           <Button
-            variant={change?.destructive === true ? 'destructive' : 'primary'}
-            disabled={busy || change === null || change.sql === null}
+            variant={change?.destructive === true || destroys ? 'destructive' : 'primary'}
+            disabled={busy || change === null || change.sql === null || (destroys && !understood)}
             onClick={() => void go()}
             data-testid="change-go"
           >
@@ -363,7 +447,15 @@ export function ChangeDialog({
     >
       <div className="space-y-2" data-testid="change-dialog">
         {change?.warning !== undefined && <div className="text-[13px]">{change.warning}</div>}
-        {change !== null && change.sql !== null && change.sql !== '' && (
+        {planned !== null && (
+          <PlanView
+            plan={planned}
+            editor={editorLanguageOf(scope.data)}
+            understood={understood}
+            onUnderstood={setUnderstood}
+          />
+        )}
+        {planned === null && change !== null && change.sql !== null && change.sql !== '' && (
           <EngineCode
             text={change.sql}
             editor={editorLanguageOf(scope.data)}
@@ -384,12 +476,16 @@ export function ChangeDialog({
 export function useChangeDialog() {
   const [change, setChange] = useState<PendingChange | null>(null)
   const [previewError, setPreviewError] = useState<unknown>(null)
-  const ask = async (c: Omit<PendingChange, 'sql'> & { preview: () => Promise<string> }): Promise<void> => {
+  const ask = async (
+    c: Omit<PendingChange, 'sql' | 'plan'> & {
+      preview: () => Promise<string | { sql: string; plan: ChangePlan }>
+    },
+  ): Promise<void> => {
     setPreviewError(null)
     try {
-      const sql = await c.preview()
+      const got = await c.preview()
       const { preview: _preview, ...rest } = c
-      setChange({ ...rest, sql })
+      setChange(typeof got === 'string' ? { ...rest, sql: got } : { ...rest, ...got })
     } catch (e) {
       setPreviewError(e)
     }
