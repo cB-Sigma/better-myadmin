@@ -65,6 +65,7 @@ describe('page scopes', () => {
       'operation',
       'privileges',
       'engine-extensions',
+      'engine-compare',
     ])
     // the server level: what the connection may administer
     expect((await t.get('/api/servers/1')).json.neutral.adminTabs).toEqual([
@@ -73,6 +74,7 @@ describe('page scopes', () => {
       'rights',
       'engine-settings',
       'replication',
+      'export',
     ])
     expect((await plain.get('/api/servers/1')).json.neutral.adminTabs).toContain('status')
     expect(r.json.features).toEqual(expect.arrayContaining(['open', 'alter', 'drop', 'create-child:schema']))
@@ -154,6 +156,8 @@ describe('the tree: headings, facts, icons', () => {
       'Functions',
       'Procedures',
       'Types',
+      // the schema has a collation and an operator: the kinds few schemas have are one heading
+      'More objects',
     ])
     expect(groups.every((g) => g.kind === 'group' && g.icon === 'group')).toBe(true)
     for (const g of groups) {
@@ -167,7 +171,8 @@ describe('the tree: headings, facts, icons', () => {
     expect(groups.find((g) => g.label === 'Procedures')?.group.count).toBe(2)
     // a schema without objects still has its headings, empty
     const empty = await t.get(`/api/servers/1/tree${q({ parent: schemaRef('ext'), grouped: '1' })}`)
-    expect((empty.json.nodes as Json[]).length).toBe(8)
+    // (the extension kept there brings operators, which are the one further heading)
+    expect((empty.json.nodes as Json[]).filter((n) => n.label !== 'More objects').length).toBe(8)
     // where there is one kind of child the flag changes nothing
     const dbs = await t.get(`/api/servers/1/tree${q({ grouped: '1' })}`)
     expect((dbs.json.nodes as Json[]).every((n) => n.kind === 'database')).toBe(true)
@@ -280,7 +285,8 @@ describe('definitions of every kind the tree lists', () => {
     // every object of the schema's list has a definition
     const all = await t.get(`/api/servers/1/tree${q({ parent: schemaRef(), limit: 1000 })}`)
     const failed: string[] = []
-    for (const n of all.json.nodes as Json[]) {
+    // a node that stands for all objects of a kind opens their list and has no statement itself
+    for (const n of (all.json.nodes as Json[]).filter((n) => n.kind !== 'object-group')) {
       const r = await definition(n.ref.path)
       if (r.status !== 200 || typeof r.json.query?.text !== 'string' || r.json.query.text === '') {
         failed.push(`${n.kind} ${n.label}: ${r.status}`)

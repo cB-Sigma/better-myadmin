@@ -21,6 +21,7 @@ import {
 import type { Catalog, Session } from '@bettermyadmin/engine-api/server'
 import { PG_CONTAINER_KINDS } from '../descriptor/index.ts'
 import { likeEscape } from '../like.ts'
+import { GROUP_KIND, databaseGroups, schemaGroups as moreSchemaGroups } from './catalog-more.ts'
 import { serverSettings } from './connector.ts'
 import { PgEngineError } from './errors.ts'
 import { type PgSession, RELKIND_KIND, pg } from './session.ts'
@@ -159,7 +160,7 @@ SELECT * FROM (
          p.proname::pg_catalog.text || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')',
          CASE p.prokind WHEN 'p' THEN 7 ELSE 6 END, false, pg_catalog.has_function_privilege(p.oid, 'EXECUTE'),
          pg_catalog.pg_has_role(p.proowner, 'USAGE'),
-         CASE p.prokind WHEN 'a' THEN 'aggregate' WHEN 'w' THEN 'window' END, n.nspname,
+         CASE p.prokind WHEN 'a' THEN 'aggregate' WHEN 'w' THEN 'window' END, n.nspname::pg_catalog.text,
          (SELECT e.extname::pg_catalog.text FROM pg_catalog.pg_depend x
             JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
            WHERE x.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass AND x.objid = p.oid AND x.deptype = 'e'
@@ -173,7 +174,7 @@ SELECT * FROM (
   UNION ALL
   SELECT 'type', ty.typname::pg_catalog.text, 8, false, true, pg_catalog.pg_has_role(ty.typowner, 'USAGE'),
          CASE ty.typtype WHEN 'e' THEN 'enum' WHEN 'd' THEN 'domain' WHEN 'r' THEN 'range' ELSE 'composite' END,
-         n.nspname,
+         n.nspname::pg_catalog.text,
          (SELECT e.extname::pg_catalog.text FROM pg_catalog.pg_depend x
             JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
            WHERE x.classid = 'pg_catalog.pg_type'::pg_catalog.regclass AND x.objid = ty.oid AND x.deptype = 'e'
@@ -194,8 +195,17 @@ const every = (s: PgSession): string => (s.server.show_inaccessible === true ? '
 const REL_USABLE = (oid: string) =>
   `(pg_catalog.has_table_privilege(${oid}, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
     OR pg_catalog.has_any_column_privilege(${oid}, 'SELECT, INSERT, UPDATE, REFERENCES'))`
-/** Whether the signed-in role can use a row of SCHEMA_OBJECTS (or of PARTITIONS): a condition. */
-const usable = (o: string) => `(pg_catalog.has_schema_privilege(${o}.schema, 'USAGE') AND CASE
+/**
+ * Whether the signed-in role can use a row of SCHEMA_OBJECTS (or of PARTITIONS): a condition.
+ *
+ * It is a scalar sub-select on purpose. The planner leaves one where it is written, so the
+ * privileges are asked of the rows the other conditions (the schema, the kind, the name searched
+ * for) left over, and the listing is planned as it is without the filter. Written as a plain
+ * condition it moves down into the scans of the catalogues, is asked of every relation, routine and
+ * type of the database before anything else, and changes the plan for the worse (measured on 200
+ * schemas of 100 tables: a search of the database took five times as long).
+ */
+const usable = (o: string) => `(SELECT pg_catalog.has_schema_privilege(${o}.schema, 'USAGE') AND CASE
     WHEN ${o}.cat = 'pg_proc' THEN pg_catalog.has_function_privilege(${o}.oid, 'EXECUTE')
     WHEN ${o}.cat = 'pg_type' THEN pg_catalog.has_type_privilege(${o}.oid, 'USAGE')
     WHEN ${o}.kind = 'sequence' THEN pg_catalog.has_sequence_privilege(${o}.oid, 'USAGE, SELECT, UPDATE')
@@ -326,7 +336,11 @@ async function databases(s: PgSession, req: ChildrenRequest): Promise<TreeNode[]
   })
 }
 
-async function schemas(s: PgSession, req: ChildrenRequest & { comments?: boolean }): Promise<TreeNode[]> {
+async function schemas(
+  s: PgSession,
+  parent: ObjectRef,
+  req: ChildrenRequest & { comments?: boolean },
+): Promise<TreeNode[]> {
   const system = serverSettings(s.server).showSystemSchemas || req.kinds?.includes('system-schema') === true
   const rows = await s.rows(
     `SELECT n.nspname, pg_catalog.pg_has_role(n.nspowner, 'USAGE'),
@@ -350,7 +364,14 @@ async function schemas(s: PgSession, req: ChildrenRequest & { comments?: boolean
     ],
     'schemas',
   )
-  return rows.map((r) => ({
+  // what lies in the database beside its schemas (foreign servers, publications, casts of its own,
+  // …) follows the last schema, one node per kind that has any (./catalog-more.ts). A page that
+  // ends the schemas carries them; the total counts them from the first page on.
+  const groups = await databaseGroups(s, parent, req)
+  const schemaTotal = rows.length > 0 ? Number(rows[0]?.[5]) : req.pos
+  const last = req.pos + rows.length >= schemaTotal
+  const total = schemaTotal + groups.length
+  const nodes: TreeNode[] = rows.map((r) => ({
     ref: ref(s.serverIndex, ['database', s.database], ['schema', r[0] as string]),
     kind: 'schema',
     label: r[0] as string,
@@ -369,16 +390,40 @@ async function schemas(s: PgSession, req: ChildrenRequest & { comments?: boolean
         : []),
     ],
     ...(t(r[4]) ? { badges: [{ text: 'system' }] } : {}),
-    page: { pos: req.pos, total: Number(r[5]) },
+    page: { pos: req.pos, total },
     ...(req.facts === true || req.comments === true
       ? { facts: { owner: r[6] ?? null, comment: r[7] ?? null } }
       : {}),
     ...(t(r[8]) ? {} : { match: 'comment' as const }),
   }))
+  return last ? [...nodes, ...groups.map((g) => ({ ...g, page: { pos: req.pos, total } }))] : nodes
 }
 
-async function schemaObjects(s: PgSession, schema: string, req: ChildrenRequest): Promise<TreeNode[]> {
-  if (req.grouped === true) return schemaGroups(s, schema, req)
+async function schemaObjects(
+  s: PgSession,
+  parent: ObjectRef,
+  schema: string,
+  req: ChildrenRequest,
+): Promise<TreeNode[]> {
+  if (req.grouped === true) {
+    // the kinds few schemas have are one more heading, shown only where there are any; below it,
+    // one node per kind (./catalog-more.ts)
+    const more = await moreSchemaGroups(s, parent, schema, req)
+    const headings = await schemaGroups(s, schema, req)
+    if (more.length === 0) return headings
+    return [
+      ...headings,
+      {
+        ref: parent,
+        kind: 'group',
+        label: 'More objects',
+        icon: ICONS.group as string,
+        hasChildren: true,
+        features: [],
+        group: { kinds: [GROUP_KIND], count: more.length },
+      },
+    ]
+  }
   const rows = await s.rows(
     `SELECT x.*${req.facts === true ? `, ${objectFacts('x')}` : ''} FROM (
        SELECT o.*, pg_catalog.count(*) OVER () AS total FROM (${SCHEMA_OBJECTS}) o
@@ -391,13 +436,15 @@ async function schemaObjects(s: PgSession, schema: string, req: ChildrenRequest)
     [schema, kindsParam(req.kinds), like(req.search), String(req.limit), String(req.pos), every(s)],
     'schema objects',
   )
-  return rows.map((r) =>
-    objNode(
-      s,
-      { ...objRow(r), ...(req.facts === true ? { facts: objFacts(r, 13) } : {}) },
-      { pos: req.pos, total: Number(r[12]) },
-    ),
+  // the kinds few schemas have come last, one node per kind that has any (./catalog-more.ts): the
+  // page that ends the objects carries them, and the total counts them from the first page on
+  const groups = await moreSchemaGroups(s, parent, schema, req)
+  const objects = rows.length > 0 ? Number(rows[0]?.[12]) : req.pos
+  const page = { pos: req.pos, total: objects + groups.length }
+  const nodes = rows.map((r) =>
+    objNode(s, { ...objRow(r), ...(req.facts === true ? { facts: objFacts(r, 13) } : {}) }, page),
   )
+  return req.pos + rows.length >= objects ? [...nodes, ...groups.map((g) => ({ ...g, page }))] : nodes
 }
 
 /** One heading per kind of object a schema holds, with the number of objects under it. */
@@ -962,7 +1009,15 @@ async function search(s: PgSession, scope: ObjectRef, req: SearchRequest): Promi
     nodes.push(...(await databases(s, { search: req.text, pos: 0, limit: pos + req.limit })))
   }
   if (a.schema === null && want('schema')) {
-    nodes.push(...(await schemas(s, { search: req.text, pos: 0, limit: pos + req.limit, comments })))
+    nodes.push(
+      ...(await schemas(s, scope, {
+        search: req.text,
+        pos: 0,
+        limit: pos + req.limit,
+        comments,
+        kinds: ['schema'],
+      })),
+    )
   }
   const rows = await s.rows(
     `SELECT o.*, o.name ILIKE $4::pg_catalog.text, ${objectFacts('o')}
@@ -1078,9 +1133,9 @@ async function summary(s: PgSession, r: ObjectRef): Promise<ScopeSummary> {
   const a = address(s, r)
   if (a.schema === null) throw new PgEngineError('other', 'The reference does not name a schema')
   if (a.kind === null) {
-    const node = (await schemas(s, { kinds: ['system-schema'], pos: 0, limit: 100_000, facts: true })).find(
-      (n) => n.label === a.schema,
-    )
+    const node = (
+      await schemas(s, r, { kinds: ['system-schema'], pos: 0, limit: 100_000, facts: true })
+    ).find((n) => n.label === a.schema)
     if (node === undefined) throw missing(`schema "${a.schema}"`, '3F000')
     return { ref: r, kind: 'schema', label: node.label, features: node.features, facts: node.facts ?? {} }
   }
@@ -1126,9 +1181,10 @@ async function completion(s: PgSession, scope: ObjectRef): Promise<CompletionSch
        FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
       WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
         AND CASE WHEN $1::pg_catalog.text IS NULL THEN NOT ${SYSTEM_SCHEMA} ELSE n.nspname = $1::pg_catalog.name END
-        AND ($2::pg_catalog.bool OR (pg_catalog.has_schema_privilege(n.oid, 'USAGE')
-             AND (pg_catalog.has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
-                  OR pg_catalog.has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))))
+        -- one condition over both tables, so that it is asked after the join and the relations of
+        -- a schema the role cannot use are not asked about
+        AND ($2::pg_catalog.bool OR CASE WHEN pg_catalog.has_schema_privilege(n.oid, 'USAGE')
+                                         THEN ${REL_USABLE('c.oid')} ELSE false END)
       ORDER BY n.nspname = ANY (pg_catalog.current_schemas(false)) DESC, n.nspname, c.relname
       LIMIT ${COMPLETION_LIMIT}`,
     [a.schema, every(s)],
@@ -1173,8 +1229,8 @@ export function createCatalog(): Catalog {
       const s = pg(session)
       if (parent === null || parent.path.length === 0) return databases(s, req)
       const a = address(s, parent)
-      if (a.schema === null) return schemas(s, req)
-      if (a.kind === null) return schemaObjects(s, a.schema, req)
+      if (a.schema === null) return schemas(s, parent, req)
+      if (a.kind === null) return schemaObjects(s, parent, a.schema, req)
       if (a.subKind !== null) return []
       if (a.kind === 'table' || a.kind === 'view' || a.kind === 'matview' || a.kind === 'foreign-table') {
         return relationChildren(s, parent, req)

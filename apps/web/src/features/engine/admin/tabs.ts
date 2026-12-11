@@ -15,12 +15,23 @@ import { type TabLevel, registerTab } from '../../shell/tabs.ts'
 registerTab('server', 'engine-activity', { text: 'Activity', icon: 's_process', path: 'activity' })
 registerTab('server', 'engine-settings', { text: 'Configuration', icon: 's_vars', path: 'configuration' })
 registerTab('database', 'engine-extensions', { text: 'Extensions', icon: 'b_plugin', path: 'extensions' })
+// i18n-new: tab of the page that compares two databases or two schemas
+registerTab('database', 'engine-compare', { text: 'Compare', icon: 'b_tblanalyse', path: 'compare' })
 
 /** The page paths of this module per level: what the dispatcher answers for. */
 export const ADMIN_PATHS: Record<TabLevel, readonly string[]> = {
-  server: ['status', 'activity', 'privileges', 'configuration', 'replication', 'objects', 'explain'],
-  database: ['export', 'import', 'operations', 'privileges', 'extensions', 'objects', 'explain'],
-  schema: ['export', 'import', 'operations', 'privileges', 'objects', 'explain'],
+  server: [
+    'status',
+    'activity',
+    'privileges',
+    'configuration',
+    'replication',
+    'objects',
+    'explain',
+    'export',
+  ],
+  database: ['export', 'import', 'operations', 'privileges', 'extensions', 'objects', 'explain', 'compare'],
+  schema: ['export', 'import', 'operations', 'privileges', 'objects', 'explain', 'compare'],
   table: ['export', 'import', 'operations', 'privileges'],
 }
 

@@ -130,6 +130,7 @@ describe('capabilities', () => {
         'structure.compare',
         'objects.extension',
         'export.nativeDump',
+        'export.globals',
         'import.nativeDump',
         'import.bulk',
         'export.bulk',

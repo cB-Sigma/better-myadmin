@@ -25,6 +25,7 @@ import {
   ancestorsToOpen,
   buildEngineRows,
   groupKey,
+  headingsToOpen,
   mergeLevel,
   nodeAddress,
   nodeHref,
@@ -129,6 +130,9 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
         if (!levelsRef.current.has(key) && !(await load(a))) return
         setExpanded((s) => (s.has(key) ? s : new Set(s).add(key)))
       }
+      // where a level mixes kinds, the headings over the ancestors open, and the one over the shown object
+      const over = headingsToOpen(current)
+      if (over.length > 0) setExpanded((s) => (over.every((k) => s.has(k)) ? s : new Set([...s, ...over])))
       // where the level has headings, the one over the shown object opens too: the object is
       // asked for by its name, which says its kind
       const parent = ancestorsToOpen(current).at(-1)

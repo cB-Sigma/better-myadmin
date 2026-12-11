@@ -65,6 +65,9 @@ export function kindPlural(kind: string): string {
       return t('Indexes')
     case 'trigger':
       return t('Triggers')
+    case 'object-group':
+      // i18n-new: heading over the kinds of object few databases have (collations, operators, casts, foreign servers)
+      return t('More objects')
     default:
       return kind
   }

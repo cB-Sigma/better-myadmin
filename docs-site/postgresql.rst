@@ -383,6 +383,47 @@ Agents
     The :ref:`agent API and MCP server <agents>` serve MySQL and MariaDB
     servers only.
 
+.. _postgresql-more:
+
+Compare, replication, rarer objects, server export
+---------------------------------------------------
+
+:guilabel:`Compare` (a tab of a database and of a schema) compares it with
+another database or schema, on the same server or on another PostgreSQL
+server you are signed in to. The result is the list of objects that differ,
+each with the statements that would make this side like the other one and
+what each statement costs (a quick change of the catalogue, a scan of the
+table, a rewrite, a loss of data). Statements that lose data are left out of
+the script until you tick their object and confirm that you understand.
+:guilabel:`Copy to clipboard`, :guilabel:`Download` and
+:guilabel:`Open in the query page` give you the script; the page itself runs
+nothing.
+
+:guilabel:`Replication` (server level) shows the state of the server and its
+standbys, slots, publications and subscriptions. Publications and
+subscriptions belong to one database: choose it at the top of the page. A
+publication, a subscription or a slot is created with the button above its
+table and changed or dropped with the links in its row; each action shows
+its statements and waits for a confirmation. The connection string of a
+subscription is never shown, neither in the table nor in the statements.
+
+The navigation tree shows the kinds of object few databases have under
+:guilabel:`More objects`, one row per kind with the number of objects, and
+only for kinds that have any: foreign data wrappers, foreign servers, user
+mappings, casts, languages, access methods, transforms, publications and
+event triggers below a database; collations, operators, operator classes and
+families, text search configurations and dictionaries, extended statistics
+and conversions below a schema. A row opens the list of that kind. They
+follow :config:option:`$cfg['Servers'][$i]['show_inaccessible']` like the
+rest of the tree.
+
+:guilabel:`Export` at server level offers :guilabel:`Roles and tablespaces`:
+a script of the roles with their attributes, memberships and settings
+(including the settings a role has in one database) and of the tablespaces,
+the same as ``pg_dumpall --globals-only`` writes. Reading password hashes
+needs a superuser; another role gets the script without them, and the page
+says so.
+
 .. _postgresql-status:
 
 Status and known limitations
@@ -402,8 +443,14 @@ Known limitations of what is built:
 * A result with two columns of the same name cannot be ordered by either.
 * "Save as… all rows" stops at 100,000 rows.
 * Binary values can be viewed but not uploaded.
-* Aggregates, operators, foreign servers, publications and the other kinds
-  the tree does not list have no page; use the SQL page.
+* Operators, casts, foreign servers, publications and the other kinds listed
+  under :guilabel:`More objects` have a list with Edit, Dependencies and Drop
+  but no page of their own.
+* :guilabel:`Compare` does not compare privileges, and between two major
+  versions a view can be reported as changed because the two servers print
+  its query differently. The page writes a script; it does not run it.
+* :guilabel:`Roles and tablespaces` on the server's Export page does not
+  write the databases themselves; export each database from its own page.
 * The interface text added for PostgreSQL is English until it is translated.
 * PostgreSQL 13 and 14 are not supported (see :ref:`postgresql-versions`).
 

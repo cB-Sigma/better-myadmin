@@ -698,7 +698,17 @@ export interface BulkImportResult {
  * The dump of the engine and its bulk path. The bulk members are members an engine may not have
  * (capabilities `export.bulk`, `import.bulk`).
  */
+/** The script of what belongs to the server as a whole (capability `export.globals`). */
+export interface GlobalsExport {
+  script: string
+  /** What the script leaves out and why. */
+  warnings: string[]
+}
 export interface NativeDumpPort {
+  /** The switches of the export of what belongs to the server as a whole. */
+  globalsOptions?(s: Session): PropertySpec[]
+  /** Accounts and storage locations as one script. Changes nothing. */
+  exportGlobals?(s: Session, options?: Readonly<Record<string, Cell>>): Promise<GlobalsExport>
   exportOptions(s: Session): PropertySpec[]
   /** Needs a session of its own (`Connector.openDedicated`): the dump holds a transaction for its whole length. */
   export(s: Session, req: DumpRequest, out: OutputHandler): Promise<void>

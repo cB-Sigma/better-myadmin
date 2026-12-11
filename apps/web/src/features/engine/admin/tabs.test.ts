@@ -36,4 +36,12 @@ describe('the tabs the server names', () => {
     expect(ADMIN_PATHS.server).toContain('status')
     expect(ADMIN_PATHS.table).toContain('privileges')
   })
+  it('knows the comparison and the server-wide export the server may name', () => {
+    expect(tabDef('database', 'engine-compare')).toBeDefined()
+    expect(tabDef('schema', 'engine-compare')).toBeDefined()
+    expect(tabDef('server', 'export')).toBeDefined()
+    expect(ADMIN_PATHS.database).toContain('compare')
+    expect(ADMIN_PATHS.schema).toContain('compare')
+    expect(ADMIN_PATHS.server).toContain('export')
+  })
 })

@@ -56,6 +56,7 @@ import { parse, parseJson } from '../http/validate.ts'
 import { APP_VERSION, breadcrumbServerName, serverScope } from '../shell/scope.ts'
 import { registerAdminRoutes } from './engine-admin.ts'
 import { registerCompareRoutes } from './engine-compare.ts'
+import { registerGlobalsRoutes } from './engine-globals.ts'
 import { registerMarkRoutes } from './engine-marks.ts'
 import { registerTransferRoutes } from './engine-transfer.ts'
 import type { ServerEnv } from './server.ts'
@@ -454,6 +455,7 @@ function adminTabs(ctx: EngineCtx, level: 'server' | 'database' | 'schema' | 'co
   const has = (key: CapabilityKey) => ctx.caps.has(key)
   const privileges = has('accounts') && port('accounts') ? ['privileges'] : []
   const operations = port('ddl') || (has('maintenance') && port('maintenance')) ? ['operation'] : []
+  const compare = has('structure.compare') && port('compare') ? ['engine-compare'] : []
   switch (level) {
     case 'server':
       return [
@@ -462,15 +464,17 @@ function adminTabs(ctx: EngineCtx, level: 'server' | 'database' | 'schema' | 'co
         ...(has('accounts') && port('accounts') ? ['rights'] : []),
         ...(has('settings') && port('settings') ? ['engine-settings'] : []),
         ...(has('replication') && port('replication') ? ['replication'] : []),
+        ...(has('export.globals') && port('nativeDump') ? ['export'] : []),
       ]
     case 'database':
       return [
         ...operations,
         ...privileges,
         ...(has('objects.extension') && port('ddl') ? ['engine-extensions'] : []),
+        ...compare,
       ]
     case 'schema':
-      return [...operations, ...privileges]
+      return [...operations, ...privileges, ...compare]
     case 'container':
       return [...privileges, ...operations]
   }
@@ -702,4 +706,5 @@ for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
 registerAdminRoutes(engineRoutes, neutral, refOf)
 registerTransferRoutes(engineRoutes, neutral, refOf)
 registerCompareRoutes(engineRoutes, neutral)
+registerGlobalsRoutes(engineRoutes, neutral)
 registerMarkRoutes(engineRoutes, neutral, refOf)

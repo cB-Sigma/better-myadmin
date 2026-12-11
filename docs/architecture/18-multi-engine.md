@@ -1426,9 +1426,31 @@ The PostgreSQL engine has `accounts`, `activity`, `settings`, `status`, `mainten
 - **Status.** One snapshot under names that do not change between versions: the checkpoint counters are `checkpointer.*` whether they come from `pg_stat_checkpointer` (17) or `pg_stat_bgwriter`; `io.*` exists from 16. Statement statistics come from `pg_stat_statements` wherever the extension was created, and are null when it is not usable.
 - **Maintenance.** VACUUM, ANALYZE, REINDEX and CLUSTER with the options of the server's version (`maintenance-sql.ts`); what cannot run inside a transaction block is refused before it is sent; sizes, row estimates, last (auto)vacuum and analyze per table, and the indexes of a table.
 - **Explain.** `EXPLAIN (FORMAT JSON, …)` read into `PgPlan`, a tree of `PgPlanNode` with per-node exclusive times. With ANALYZE the statement runs inside a transaction that is rolled back, or a savepoint when the session already has one open.
-- **Replication**, read only: recovery state, `pg_stat_replication`, the WAL receiver, slots, publications and subscriptions (never the connection strings).
+- **Replication**: recovery state, `pg_stat_replication`, the WAL receiver, slots, publications and subscriptions (never the connection strings).
 
 Interface requests from this work, not applied to `engine-api`: `AccountsPort`, `SettingsPort`, `MaintenancePort` and `ExplainPort` carry only the lowest common shape (`ExplainPort.explain` takes `{ analyze }` and returns `plan: unknown`; `MaintenancePort` has no options; `SettingsPort.set` has no reset and no scope), so a generic page can list and run but every option goes through the engine's own types; `StatusSnapshot.values` is flat text, which is enough for both engines; `FeaturePorts.replication` is `unknown` for both.
+
+### Compare, replication actions, the rarer kinds and the server export (web)
+
+- **Compare** (`features/engine/compare/`, capability `structure.compare`): a tab of the database and of the schema. The other side is a database (and schema) of this server or of another configured server of the same engine. The answer of `POST /compare` is shown grouped by object (`compare/model.ts`), each group with the read-only plan view of the designer and its safety classes. The page never applies anything: the kept statements are copied, downloaded or handed to the query page (`sqlDraft`), and a group that loses data is unticked until asked for and then needs an acknowledgement before anything leaves the page.
+- **Replication actions** (`admin/ReplicationPage.tsx`): publications and subscriptions belong to one database, so the page has a database picker. The kinds and actions come from `GET [db]/replication/actions`; an action is a described form, then the statements from `…/preview` in the change dialog, then `…/apply`. An engine without actions keeps the page a report.
+- **The rarer kinds in the tree** (`packages/engine-postgresql/src/server/catalog-more.ts`): not one node per object but one node per kind that has any, kind `object-group`, feature `list:<kind>`, with the count as its badge; the web turns it into a link to the list page of the kind (`…/objects/<kind>`). Below a schema: collations, operators, operator classes and families, text search configurations and dictionaries, extended statistics, conversions. Below a database, after its schemas: foreign data wrappers, foreign servers, user mappings, casts, languages, access methods, transforms, publications, event triggers (only those of the database: object ids from 16384). In the grouped tree they are one further heading, *More objects*, present only where there are any. They are left out of a list asked for by kind or by name, and they count what the role can use unless `show_inaccessible` is set.
+- **Server export** (`export.globals`, an optional pair of methods on the `nativeDump` port): `GET /transfer/globals/options` and `POST /transfer/globals` answer `dumpGlobals`' script whole; the server-level Export tab shows or downloads it and repeats the engine's warnings (a role that may not read `pg_authid` gets the script without password hashes).
+
+### What a listing costs when it hides what the role cannot use
+
+Measured as a role with grants on half of 200 schemas of 100 tables each (median of five, a shared machine; PostgreSQL 19 / 15, milliseconds). *Before* is the filter written as a plain condition over a listing whose schema column had two types across its branches.
+
+| Request | all, before | filtered, before | all, after | filtered, after |
+| --- | --- | --- | --- | --- |
+| Objects of one schema | 102 / 725 | 174 / 147 | 20 / 19 | 15 / 19 |
+| Headings of one schema (grouped) | 93 / 548 | 104 / 183 | 15 / 20 | 13 / 16 |
+| Search in the database | 52 / 121 | 152 / 289 | 52 / 114 | 51 / 131 |
+| Search in one schema | 39 / 118 | 87 / 135 | 28 / 37 | 28 / 36 |
+| Completion, database | 29 / 30 | 84 / 108 | 24 / 35 | 56 / 63 |
+| Completion, one schema | 38 / 14 | 28 / 32 | 12 / 18 | 34 / 37 |
+
+Two things were wrong. The schema column was `text` in one branch of the listing and `name` in the others, which keeps the planner from moving `schema = $1` into the branches: every request for one schema read every relation, routine and type of the database. And the privilege test, as a plain condition, was moved into the catalogue scans and asked first, of everything. It is now a scalar sub-select, which stays where it is written and is asked of the rows the other conditions left over. Completion still costs about twice as much filtered: a relation without a table privilege is asked for column privileges, which is what lets a column grant show a table.
 
 ## Testing
 

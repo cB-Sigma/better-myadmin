@@ -5,7 +5,8 @@
  *
  * Password hashes are read from pg_authid, which only a superuser can; any other role gets the
  * script without them and a warning. Settings a role has in one database (`ALTER ROLE … IN DATABASE`)
- * go with that database and are not written here, and neither are security labels.
+ * go with that database in pg_dump; they are written here only when asked for (`databaseSettings`),
+ * and the databases they name must exist where the script is loaded. Security labels are not written.
  */
 import { type AclEntry, aclStatements } from '@bettermyadmin/pg-ddl'
 import { quoteIdent, quoteLiteral } from '@bettermyadmin/pg-sql'
@@ -22,6 +23,11 @@ export interface GlobalsOptions {
   comments?: boolean
   /** GRANT / REVOKE on tablespaces and parameters (default true) */
   privileges?: boolean
+  /**
+   * `ALTER ROLE … IN DATABASE … SET` (default false: pg_dumpall writes these with each database,
+   * not with the roles; a script of the roles alone loses them unless they are asked for here)
+   */
+  databaseSettings?: boolean
   /** only the roles and tablespaces whose name passes; a membership needs both of its roles to */
   only?: (name: string) => boolean
 }
@@ -206,6 +212,29 @@ async function read(conn: Query, o: GlobalsOptions, versionNum: number): Promise
           .map((s) => `ALTER ROLE ${quoteIdent(s[0] as string)} SET ${settingClause(s[1] as string)};`),
       ),
     )
+
+    if (o.databaseSettings === true) {
+      const perDatabase = await conn.query(
+        `SELECT r.rolname, db.datname, s.setting
+           FROM pg_catalog.pg_db_role_setting d
+           JOIN pg_catalog.pg_roles r ON r.oid = d.setrole
+           JOIN pg_catalog.pg_database db ON db.oid = d.setdatabase,
+                LATERAL pg_catalog.unnest(d.setconfig) WITH ORDINALITY AS s(setting, ord)
+          WHERE r.rolname !~ '^pg_'
+          ORDER BY db.datname, r.rolname, s.ord`,
+      )
+      parts.push(
+        section(
+          'Role settings in one database',
+          perDatabase
+            .filter((s) => keep(s[0] as string))
+            .map(
+              (s) =>
+                `ALTER ROLE ${quoteIdent(s[0] as string)} IN DATABASE ${quoteIdent(s[1] as string)} SET ${settingClause(s[2] as string)};`,
+            ),
+        ),
+      )
+    }
 
     const options = versionNum >= 160000 ? 'm.inherit_option, m.set_option' : 'NULL, NULL'
     const members = await conn.query(

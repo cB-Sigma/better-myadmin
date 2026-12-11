@@ -27,6 +27,7 @@ import {
   type LoadIssue,
   type RelationName,
   dump,
+  dumpGlobals,
   exportStatement,
   load,
   pgConnection,
@@ -271,8 +272,44 @@ const aborted = (signal: AbortSignal | undefined) => {
   }
 }
 
+const GLOBALS_OPTIONS: readonly PropertySpec[] = [
+  flag('roles', 'Roles, their settings and memberships', { default: 'true' }),
+  flag('tablespaces', 'Tablespaces', { default: 'true' }),
+  flag('passwords', 'Password hashes', {
+    default: 'true',
+    help: 'Only a superuser can read them; any other role gets the script without them.',
+  }),
+  flag('databaseSettings', 'Settings a role has in one database (ALTER ROLE … IN DATABASE)', {
+    default: 'true',
+    help: 'The databases they name must exist where the script is loaded.',
+  }),
+  flag('privileges', 'Privileges (GRANT, REVOKE)', { default: 'true' }),
+  flag('comments', 'Comments', { default: 'true' }),
+]
+
 export function createNativeDumpPort(): NativeDumpPort {
   return {
+    globalsOptions: () => [...GLOBALS_OPTIONS],
+
+    async exportGlobals(session: Session, given) {
+      const s = pg(session)
+      const o = readOptions(GLOBALS_OPTIONS, { databaseSettings: 'true', ...given })
+      s.markDirty()
+      try {
+        const got = await dumpGlobals(pgConnection(s.driver), {
+          roles: o.roles !== false,
+          tablespaces: o.tablespaces !== false,
+          passwords: o.passwords !== false,
+          databaseSettings: o.databaseSettings !== false,
+          privileges: o.privileges !== false,
+          comments: o.comments !== false,
+        })
+        return { script: got.script, warnings: got.warnings }
+      } catch (e) {
+        return rethrowNeutral(e, 'export')
+      }
+    },
+
     exportOptions: () => [...EXPORT_OPTIONS],
 
     async export(session: Session, req: DumpRequest, out: OutputHandler): Promise<void> {
