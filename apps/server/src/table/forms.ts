@@ -14,6 +14,7 @@ import type {
   PartitionDefT,
   PartitionFormResponse,
 } from '@bettermyadmin/contracts'
+import { mysqlDialectFact } from '@bettermyadmin/engine-mysql'
 import type { Translator } from '@bettermyadmin/i18n'
 import {
   type MimeInfo,
@@ -91,7 +92,7 @@ export async function columnFormOptions(
     engines: await reader.getEngineOptions(),
     havePartitioning: await reader.havePartitioning(),
     integersLengthRestricted: isIntegersLengthRestricted(server),
-    commentMaxLength: server.version >= 50503 ? 1024 : 255,
+    commentMaxLength: mysqlDialectFact(server, 'longComments') ? 1024 : 255,
     sliders: cfg.InitialSlidersState,
     privsAvailable,
     charEditing: cfg.CharEditing,
@@ -191,7 +192,7 @@ export async function changeForm(
   const names = all.map((c) => c.Field)
   // ColumnsDefinition::displayForm: MySQL from 5.6.6 renames columns bound in a foreign key
   const statuses = new Map<string, ColumnStatus>()
-  if (reader.server.version < 50606) {
+  if (!mysqlDialectFact(reader.server, 'renameForeignKeyColumns')) {
     const foreigners = getForeignKeysData(await reader.showCreate(db, table))
     for (const meta of metas) {
       statuses.set(

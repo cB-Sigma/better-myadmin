@@ -7,7 +7,12 @@
  *      src/Table/Table.php, src/Partitioning/Partition.php, src/Charsets.php, src/StorageEngine.php
  */
 
-import { type Conn, mysqlCapabilitiesOf, mysqlDialectFact } from '@bettermyadmin/engine-mysql'
+import {
+  type Conn,
+  mysqlCapabilitiesOf,
+  mysqlDialectFact,
+  mysqlIdentityOf,
+} from '@bettermyadmin/engine-mysql'
 import {
   type ColumnMeta,
   type ServerInfo,
@@ -45,11 +50,8 @@ export class TableReader {
   }
 
   get server(): ServerInfo {
-    const i = this.conn.serverInfo
-    return {
-      vendor: i?.isMariaDb ? 'mariadb' : i?.isPercona ? 'percona' : 'mysql',
-      version: i?.versionInt ?? 0,
-    }
+    const identity = mysqlIdentityOf(this.conn.serverInfo)
+    return { vendor: identity.flavor, version: identity.versionInt }
   }
 
   /** Forget cached index/status data after a DDL statement (phpMyAdmin re-reads on the next request). */
@@ -195,9 +197,10 @@ export class TableReader {
 
   /** pma: Partition::havePartitioning */
   async havePartitioning(): Promise<boolean> {
-    const v = this.server.version
-    if (v >= 80000) return true
-    if (v < 50600) return php_truthy(await this.dbi.fetchValue('SELECT @@have_partitioning;'))
+    const s = this.server
+    if (mysqlDialectFact(s, 'partitioningBuiltIn')) return true
+    if (!mysqlDialectFact(s, 'partitioningPlugin'))
+      return php_truthy(await this.dbi.fetchValue('SELECT @@have_partitioning;'))
     const plugins = await this.dbi.fetchResultSimple('SHOW PLUGINS')
     return plugins.some((p) => p.Name === 'partition')
   }
