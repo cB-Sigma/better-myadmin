@@ -1,6 +1,7 @@
 import type {
   EngineExecuteRequest,
   EngineExecuteResponse,
+  EngineKeepAliveResponse,
   EngineStatementResult,
 } from '@bettermyadmin/contracts'
 import type { Cell, ColumnMeta, EngineError } from '@bettermyadmin/engine-api'
@@ -9,7 +10,7 @@ import type { Context } from 'hono'
 import type { z } from 'zod'
 import { BmaError, ValidationError } from '../http/errors.ts'
 import type { ServerEnv } from '../routes/server.ts'
-import { ConsoleBusyError } from './console-sessions.ts'
+import { ConsoleBusyError, ConsoleExpiredError, ConsoleLimitError } from './console-sessions.ts'
 import {
   type EngineCtx,
   EngineHttpError,
@@ -68,6 +69,15 @@ async function runStatement(
     // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
     throw new ValidationError(c.get('tr').gettext('This statement cannot be sorted.'))
   }
+  // a statement that holds a secret (a password clause) is logged without it
+  const loggable = (sent: string): string | undefined => {
+    const safe = lang?.redact?.(sent, session) ?? sent
+    return safe === sent ? undefined : safe
+  }
+  const signal = statementSignal(c)
+  // what the kept rows weigh, cells counted up to where they are cut
+  let weight = 0
+  let overflow = false
   const execute = async (sent: string, contained: boolean) => {
     let columns: ColumnMeta[] | null = null
     let rows: Cell[][] = []
@@ -82,9 +92,10 @@ async function runStatement(
       { language: req.query.language, text: sent },
       {
         maxRows: req.limit + 1,
-        signal: c.req.raw.signal,
+        signal,
         label: 'console',
         ...(contained ? { contained } : {}),
+        ...(loggable(sent) !== undefined ? { logAs: loggable(sent) as string } : {}),
       },
     )) {
       if (item.kind === 'columns') {
@@ -92,8 +103,16 @@ async function runStatement(
         columns = item.columns
         rows = []
         documents = null
+        weight = 0
+        overflow = false
       } else if (item.kind === 'rows') {
-        for (const row of item.rows) if (rows.length <= req.limit) rows.push(row)
+        for (const row of item.rows) {
+          if (rows.length > req.limit || overflow) continue
+          for (const cell of row) weight += Math.min(cellSize(cell), req.truncate)
+          // the first row is always shown, whatever it weighs
+          if (weight > RESULT_BYTES && rows.length > 0) overflow = true
+          else rows.push(row)
+        }
       } else if (item.kind === 'documents') {
         documents ??= []
         for (const doc of item.documents) if (documents.length <= req.limit) documents.push(doc)
@@ -124,10 +143,29 @@ async function runStatement(
   const { columns, affected, message, ms, error, notices } = ran
   let rows = ran.rows
   let documents = ran.documents
-  const hasMore = rows.length > req.limit || (documents !== null && documents.length > req.limit)
+  const hasMore = overflow || rows.length > req.limit || (documents !== null && documents.length > req.limit)
   if (hasMore) {
     rows = rows.slice(0, req.limit)
     if (documents !== null) documents = documents.slice(0, req.limit)
+  }
+
+  // the rows of the whole result, when asked: the statement inside a counting query
+  let total: number | null = null
+  let totalError: EngineError | null = null
+  if (req.count && paged && error === null && columns !== null && lang !== null) {
+    const counting = lang.countQuery?.(part.text, session) ?? null
+    if (counting !== null && !hasMore && req.offset === 0) total = rows.length
+    else if (counting !== null && session.transaction !== 'failed') {
+      for await (const item of session.execute(
+        { language: req.query.language, text: counting },
+        { maxRows: 1, signal, label: 'console count', contained: true },
+      )) {
+        if (item.kind === 'rows') {
+          const value = item.rows[0]?.[0]
+          if (typeof value === 'string' && /^\d+$/.test(value)) total = Number(value)
+        } else if (item.kind === 'error') totalError = item.error
+      }
+    }
   }
 
   let editable: EngineStatementResult['editable'] = null
@@ -155,13 +193,33 @@ async function runStatement(
     }
   }
 
+  // after the identities were read from the whole values: long cells are cut
+  const truncated: Array<[number, number]> = []
+  rows = rows.map((row, r) =>
+    row.some((cell) => cellSize(cell) > req.truncate)
+      ? row.map((cell, n) => {
+          if (cellSize(cell) <= req.truncate) return cell
+          truncated.push([r, n])
+          return cutCell(cell, req.truncate)
+        })
+      : row,
+  )
+
   let shown: EngineStatementResult['error'] = null
   if (error !== null) {
     let position = error.position
     if (position !== null && paged) {
       // the statement ran inside the limiting query: the server's offset is in that text
-      const at = text.indexOf(part.text)
-      position = at >= 0 && position >= at && position <= at + part.text.length ? position - at : null
+      // with a comment after its last word the statement is there without it (the comment was moved)
+      let body = part.text
+      let at = text.indexOf(body)
+      while (at < 0) {
+        const shorter = body.replace(/\s*(?:\/\*(?:[^*]|\*(?!\/))*\*\/|--[^\n]*)\s*$/, '')
+        if (shorter === body) break
+        body = shorter
+        at = text.indexOf(body)
+      }
+      position = at >= 0 && position >= at && position <= at + body.length ? position - at : null
     }
     shown = {
       ...error,
@@ -183,6 +241,8 @@ async function runStatement(
     rows,
     documents,
     hasMore,
+    ...(truncated.length > 0 ? { truncated } : {}),
+    ...(req.count ? { total, totalError } : {}),
     editable,
     affected,
     message,
@@ -190,6 +250,40 @@ async function runStatement(
     notices,
     error: shown,
   }
+}
+
+/** Where a result stops being read into the answer: what its cells weigh together. */
+const RESULT_BYTES = 32 * 1024 * 1024
+
+/** What a cell weighs in the answer: characters of text, bytes of binary data, the JSON of anything else. */
+function cellSize(cell: Cell): number {
+  if (cell === null) return 0
+  if (typeof cell === 'string') return cell.length
+  if ('b64' in cell) return cell.bytes
+  if ('t' in cell) return cell.v.length
+  return JSON.stringify(cell).length
+}
+
+/** The beginning of a cell. A structured value becomes the beginning of its JSON text. */
+function cutCell(cell: Cell, max: number): Cell {
+  if (cell === null) return cell
+  if (typeof cell === 'string') return cell.slice(0, max)
+  if ('b64' in cell) {
+    const bytes = Math.floor(max / 3) * 3
+    return { b64: cell.b64.slice(0, (bytes / 3) * 4), bytes: cell.bytes }
+  }
+  if ('t' in cell) return { t: cell.t, v: cell.v.slice(0, max) }
+  return JSON.stringify(cell).slice(0, max)
+}
+
+/**
+ * What ends a statement of the console early: the request being closed, and `ExecTimeLimit`
+ * (seconds, 0 for none) as for a transfer. The statement is cancelled on the server.
+ */
+function statementSignal(c: Ctx): AbortSignal {
+  const seconds = c.get('deps').cfg.ExecTimeLimit
+  const closed = c.req.raw.signal
+  return seconds > 0 ? AbortSignal.any([closed, AbortSignal.timeout(seconds * 1000)]) : closed
 }
 
 /** POST …/execute */
@@ -203,13 +297,18 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
   const sticky = req.tab !== undefined && engine.descriptor.staticCapabilities.includes('query.session')
   let session: Session
   let finish: (broken: boolean) => void
+  let expires: () => string | null = () => null
   try {
     if (sticky) {
       const taken = await engines.consoles.take(request.loginKey, req.tab as string, scopeKey(scope), () =>
         engine.connector.openDedicated(request),
       )
       session = taken.session
-      finish = (broken) => (broken ? taken.discard() : taken.done())
+      finish = (broken) => (broken ? taken.discard() : taken.done(taken.session.transaction))
+      expires = () => {
+        const at = engines.consoles.state(request.loginKey, req.tab as string).idleExpiresAt
+        return at === null ? null : new Date(at).toISOString()
+      }
     } else {
       const pooled = await engine.connector.open(request)
       session = pooled
@@ -217,6 +316,16 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
       finish = (broken) => (broken ? pooled.destroy() : pooled.release())
     }
   } catch (e) {
+    if (e instanceof ConsoleLimitError) {
+      throw new BmaError(
+        'CONFLICT',
+        // i18n-new: API error of the engine-neutral API (phpMyAdmin keeps no session per console)
+        c
+          .get('tr')
+          .gettext('Too many consoles of this login are running a query. Wait for one to finish.'),
+        409,
+      )
+    }
     if (e instanceof ConsoleBusyError) {
       throw new BmaError(
         'CONFLICT',
@@ -227,12 +336,33 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
         409,
       )
     }
+    if (e instanceof ConsoleExpiredError) {
+      throw new BmaError(
+        'CONSOLE_EXPIRED',
+        // i18n-new: API error of the engine-neutral API (phpMyAdmin keeps no session per console)
+        c
+          .get('tr')
+          .gettext(
+            'The session of this console was ended because it was idle, and its open transaction was rolled back. Nothing of that transaction was saved.',
+          ),
+        409,
+        { transactionRolledBack: true },
+      )
+    }
     throw rethrow(engine.connector, e)
   }
   const name = req.tab ?? req.runId
   const stopped =
-    name !== undefined ? engines.consoles.running(request.loginKey, name, session.target) : () => {}
+    name !== undefined
+      ? engines.consoles.running(request.loginKey, name, session.target, () =>
+          engine.connector.cancel(request, session.target).then(
+            () => {},
+            () => {},
+          ),
+        )
+      : () => {}
   let broken = false
+  let finished = false
   // what the tab's session had open when the run began: lost with the connection
   const before = sticky ? session.transaction : null
   try {
@@ -262,7 +392,7 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
         }
       }
     }
-    return {
+    const body: EngineExecuteResponse = {
       statements,
       skipped,
       transaction: broken ? null : session.transaction,
@@ -271,6 +401,11 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
         ? { sessionLost: sticky, transactionLost: sticky && (before === 'open' || before === 'failed') }
         : {}),
     }
+    stopped()
+    finish(broken)
+    finished = true
+    // the idle period starts where the run ends
+    return { ...body, idleExpiresAt: broken ? null : expires() }
   } catch (e) {
     const error = e instanceof BmaError ? null : engine.connector.normaliseError(e)
     if (error?.kind === 'connection') {
@@ -287,8 +422,10 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
     }
     throw rethrow(engine.connector, e)
   } finally {
-    stopped()
-    finish(broken)
+    if (!finished) {
+      stopped()
+      finish(broken)
+    }
   }
 }
 
@@ -308,6 +445,17 @@ export async function cancelRun(c: Ctx, name: string): Promise<boolean> {
 }
 
 /** POST execute/close */
+/** POST execute/keep-alive: the tab's session counts as used now. */
+export function keepConsoleTab(c: Ctx, tab: string): EngineKeepAliveResponse {
+  neutralEngine(c)
+  const request = openRequest(c, { level: 'server' })
+  const state = c.get('deps').engines.consoles.state(request.loginKey, tab, true)
+  return {
+    ...state,
+    idleExpiresAt: state.idleExpiresAt === null ? null : new Date(state.idleExpiresAt).toISOString(),
+  }
+}
+
 export function closeConsoleTab(c: Ctx, tab: string): boolean {
   neutralEngine(c)
   const request = openRequest(c, { level: 'server' })

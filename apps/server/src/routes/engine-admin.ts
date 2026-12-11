@@ -38,7 +38,14 @@ import type {
   SettingScope,
 } from '@bettermyadmin/engine-api/server'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
-import { type EngineCtx, namespaceOf, notOneOf, unsupported, withEngine } from '../engines/http.ts'
+import {
+  type EngineCtx,
+  namespaceOf,
+  neutralEngine,
+  notOneOf,
+  unsupported,
+  withEngine,
+} from '../engines/http.ts'
 import { ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
 import type { ServerEnv } from './server.ts'
@@ -100,7 +107,11 @@ export function registerAdminRoutes(
         const account = await ctx.session.account?.()
         return {
           accounts: accounts.map((a) => ({ ...a })),
-          changeKinds: port.applyChange === undefined ? [] : [...(port.changeKinds ?? [])],
+          changeKinds:
+            port.applyChange === undefined
+              ? []
+              : [...((await port.changeKindsFor?.(ctx.session)) ?? port.changeKinds ?? [])],
+          allChangeKinds: port.applyChange === undefined ? [] : [...(port.changeKinds ?? [])],
           current: account?.user ?? c.get('creds').user,
         }
       }),
@@ -119,10 +130,14 @@ export function registerAdminRoutes(
     ),
   )
 
-  for (const [path, apply] of [
-    ['/accounts/changes/preview', false],
-    ['/accounts/changes', true],
-  ] as const) {
+  // in a database of the path the statements run there: a grant on its objects, its default privileges
+  for (const [path, apply] of DB.flatMap(
+    (ns) =>
+      [
+        [`${ns}/accounts/changes/preview`, false],
+        [`${ns}/accounts/changes`, true],
+      ] as const,
+  )) {
     routes.post(
       path,
       neutral(async (c) => {
@@ -171,7 +186,10 @@ export function registerAdminRoutes(
         guarded('accounts', async (c, ctx): Promise<EngineDefaultPrivileges> => {
           const port = ctx.port('accounts')
           const read = member(c, port.defaultPrivileges?.bind(port), 'accounts')
-          return { entries: [...(await read(ctx.session))] }
+          return {
+            entries: [...(await read(ctx.session))],
+            classes: [...(port.defaultPrivilegeClasses?.(ctx.session) ?? [])],
+          }
         }),
       ),
     )
@@ -179,11 +197,24 @@ export function registerAdminRoutes(
     routes.post(
       `${ns}/privileges`,
       neutral(async (c) => {
+        // an engine without the port has nothing to say of the body: the MySQL page service of
+        // the same address reads another one
+        if (neutralEngine(c).engine.feature('accounts') === null) throw unsupported(c, 'accounts')
         const req = await parseJson(c, EnginePrivilegesRequest)
         return guarded('accounts', async (c, ctx) => {
           const port = ctx.port('accounts')
           const read = member(c, port.privileges?.bind(port), 'accounts')
-          return read(ctx.session, req.target as PrivilegeTarget)
+          if (req.target !== undefined) return read(ctx.session, req.target as PrivilegeTarget)
+          // an object of the tree: the engine says which target it is
+          const target = port.targetOf?.(refOf(c, req.ref)) ?? null
+          if (target === null)
+            throw new ValidationError(
+              // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
+              c
+                .get('tr')
+                .gettext('This object has no privileges of its own.'),
+            )
+          return { ...(await read(ctx.session, target)), target }
         })(c)
       }),
     )
@@ -533,6 +564,24 @@ export function registerAdminRoutes(
       neutral(async (c) => {
         const ref = objectRef(c, (await parseJson(c, EngineRefRequest)).ref)
         return guarded([], (_c, ctx) => ctx.port('ddl').properties(ctx.session, ref))(c)
+      }),
+    )
+
+    /** POST objects/facts: what an object is, described by itself (routines, types, tables). */
+    routes.post(
+      `${ns}/objects/facts`,
+      neutral(async (c) => {
+        const ref = objectRef(c, (await parseJson(c, EngineRefRequest)).ref)
+        return guarded([], async (c2, ctx) => {
+          const port = ctx.port('ddl')
+          if (port.facts === undefined) throw unsupported(c2, 'ddl')
+          try {
+            return await port.facts(ctx.session, ref)
+          } catch (e) {
+            if (ctx.engine.connector.normaliseError(e)?.sqlState === '0A000') throw unsupported(c2, 'ddl')
+            throw e
+          }
+        })(c)
       }),
     )
 

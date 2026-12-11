@@ -812,6 +812,8 @@ The routers for pages that several engines share are mounted under both prefixes
 - **Shared keys keep their meaning**: `host`, `port` (empty: the engine's default port), `socket`, `ssl` and the `ssl_*` keys, `user`, `password`, `auth_type` and the sign-on keys, `only_db`, `hide_db`, `verbose`, `max_connections`, `AllowNoPassword`, `AllowRoot` (PostgreSQL: the `postgres` role and any superuser), `AllowDeny`.
 - **Engine keys** are declared by the engine's descriptor (`connectionSettings`) and live in the same `Servers[i]` object, marked `bma`. PostgreSQL: `maintenance_db` (default `postgres`; the database of server-scope pages and of the login probe), `ssl_mode` (`disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full`; when unset derived from the shared keys: `prefer` without `ssl`, `require` with `ssl` and `ssl_verify` off, `verify-full` otherwise), `application_name` (default `BetterMyAdmin`), `show_system_schemas` (default false).
 - **Keys that only MySQL reads** (`compress`, `DisableIS`, `SessionTimeZone`, `pmadb` and its table names, the `control*` keys, `tracking_*`) are ignored for other engines; the setup checks say so when one is set on a non-MySQL server.
+- **`ConsoleIdleTimeout`** (BetterMyAdmin only, seconds, default 600) and **`ConsoleTransactionIdleTimeout`** (default 3600): how long a console tab that runs nothing keeps its session on the database server, and how long while that session has a transaction open (never less than the first). [A console tab that is left alone](#a-console-tab-that-is-left-alone).
+- **`ExactCountLimit`** (BetterMyAdmin only, default 50000): a count that may be an estimate (`mode: 'auto'`) is taken exactly while the server expects no more than this many records and is the server's estimate above; 0 takes the estimate whenever there is one. The answer carries it (`Count.exactLimit`), and the server scope (`neutral.exactCountLimit`).
 - **`MysqlMinVersion`** stays MySQL's. PostgreSQL's minimum is a constant of its engine (15), with a message of the same form.
 
 ## Stored metadata
@@ -1042,6 +1044,56 @@ What the first deployment of the pipeline asked for, all in `apps/server/src/aut
 - **Key rotation**: an unknown key id refetches the JWKS at once, at most twice in 10 s and once per key id in 10 s.
 - **The agent API stays MySQL and MariaDB only.** Porting it is the work of the neutral API, not of sign-on. A machine client of a PostgreSQL server signs on at the `SignonURL` with its token (it becomes `svc-<client>` like on MySQL) and uses `/api/servers/N` with the cookie; the refusal says so (`apps/server/test/pg/auth.pg.test.ts`).
 
+### One sign-on, several servers
+
+A person who signed on to one `signon` server and chooses another in the interface is not asked again, whichever engines the two have.
+
+What happens without this: the session has a login for the first server only. The first API request for the second (`/api/servers/2`) is a `401 AUTH_REQUIRED`, and only a full page load of `/s/2/…` reaches the page gate (`auth/page-gate.ts`), which sends the browser to the `SignonURL`. A client that shows a login prompt on `AUTH_REQUIRED` therefore asks a person who is already identified.
+
+What the server does:
+
+- **The refusal says where to sign on.** The `401` of a `signon` server without a session carries `error.signon: {url, returnParam}`, and so does the `reload` failure of `GET /api/auth/state`. For a `SignonPage` of this application `url` is the `SignonURL` with `?server=N` (always, also when one server uses the page) and `returnParam` is `return`. For another application's login page `url` is the `SignonURL` as configured and `returnParam` is `null`: that page comes back by itself.
+- **The page takes a return address.** `GET <SignonURL>?server=N&return=<path>`: after the sign-on the browser is sent to `<path>`. Only a path of this host is taken (`/…`, no scheme, no `//`, no backslash, not the sign-on page itself); anything else is `/`. The address is kept in a cookie across the steps of a sign-on that needs some (a redirect to an identity provider, a form), as the page gate keeps the one it remembers.
+- **No question when the identity is known.** With `reuse: true` the page signs on whoever its sources identify. A source that reads every request (a proxy header, a session of the organisation's portal) answers at once: one request to the page, one redirect back, the second server's own session cookie set. A source that needs the browser (OIDC) goes by the provider, which answers without interaction while its own session lives. A password form cannot be silent.
+- **Sessions stay apart.** Each server has its `SignonSession` cookie and its login in the session; signing on to the second leaves the first as it was, in both directions.
+
+What the client does (`apps/web`, not part of this work): where the API client meets `AUTH_REQUIRED` with `error.signon`, or the auth state a `reload` failure with `signon` — `lib/api` and the server chooser — it navigates instead of showing a prompt:
+
+```ts
+const { url, returnParam } = error.signon
+const back = location.pathname + location.search
+location.assign(returnParam === null ? url : `${url}${url.includes('?') ? '&' : '?'}${returnParam}=${encodeURIComponent(back)}`)
+```
+
+Tested in `apps/server/test/pg/signon-switch.pg.test.ts` with a MySQL and a PostgreSQL server on one `SignonPage`, in both directions.
+
+### A console tab that is left alone
+
+A tab of the SQL page keeps a session on the database server (capability `query.session`), and the server keeps it only so long: `apps/server/src/engines/console-sessions.ts` ends a session that ran nothing for `ConsoleIdleTimeout`. Ending a session rolls back what it had open, so three things make that visible:
+
+- **The limit is told.** Every `execute` of a tab answers `idleExpiresAt`: when its session ends if nothing uses it. The server scope has both limits (`neutral.console: {idleTimeout, transactionIdleTimeout}`, seconds).
+- **A transaction is kept longer.** While the last run left a transaction open (or failed and waiting for its rollback) the limit is `ConsoleTransactionIdleTimeout`. A page that shows the tab can hold it: `POST execute/keep-alive {tab}` counts as use and answers `{alive, transaction, idleExpiresAt, expired}`. It opens no session. When a login is at its limit of sessions, a tab without a transaction makes room before one with.
+- **A lost transaction is said.** When a session is ended with a transaction open, the tab's next `execute` is a `409 CONSOLE_EXPIRED` with `transactionRolledBack: true`, once; the request after it starts a new session. `keep-alive` answers `expired: true` until then, without using the news up. A session that had nothing open ends without a word, as before: the next run opens another (its temporary tables and settings are gone).
+
+What the client does (`apps/web/src/features/engine`, the SQL page; not part of this work): while the page is visible and the tab's last answer had `transaction` `open` or `failed`, call `execute/keep-alive` at an interval well below `neutral.console.idleTimeout` (a third of it), and stop when the page is hidden; show `idleExpiresAt` next to the transaction state when it is near; on `expired: true` or `CONSOLE_EXPIRED` show a notice that the transaction was rolled back, in place of the result, and do not send the statement again by itself.
+
+### What the object pages ask for
+
+Additions to the neutral API made for the pages of single objects; every one is a new member or a new route.
+
+| Asked for | Answer |
+|---|---|
+| Administration tabs from the server | `ServerScope.neutral.adminTabs` (server level) and the same keys at the end of `EngineScope.tabs` (database, schema, container), from the connection's capabilities and the engine's ports. |
+| What can be done with a tree node | `TreeNode.actions`: the actions of the node's object kind (`create` on a group heading, the others on an object); a member of an extension has none. |
+| What a table, routine or type is, read only | `POST [ns]/objects/facts {ref}` → `{kind, properties, values}`: the `PropertySpec[]` and the values in one answer. The kinds with a form of their own (`objects/kinds`) are not repeated there. |
+| A marker comment after a statement | `execute` sends a trailing comment with the statement, limited or not; the position of an error is still the statement's. |
+| Privileges of the object a page shows | `POST [db]/privileges {ref}` in place of `{target}`: the engine names the target (`AccountsPort.targetOf`) and the report carries it as `target` for the changes that follow. A reference without privileges of its own is a `VALIDATION` error. |
+| A grant in the database of the page | `POST databases/:db/accounts/changes` and `…/preview`: the same change, run on a connection to that database. |
+| Only the changes the role may make | `GET accounts` → `changeKinds` is what the connected role may ask for (`AccountsPort.changeKindsFor`: without CREATEROLE no `create-role` or `drop-roles`, `membership` only with an ADMIN option); `allChangeKinds` is the engine's whole list. The server still decides each statement. |
+| The classes of default privileges | `GET [db]/accounts/default-privileges` → `classes[]`: `{key, label, targetKind, privileges, perNamespace}`. |
+| A CSV file with columns to leave out, records that are there | `POST …/import?fields=[…, null, …]&onConflict=skip`: a `null` in `fields` reads the file's column and stores nothing of it; `skip` keeps the stored record. The answer is `{records, skipped}`. Either option stages the file in a temporary table with the target's column types and moves it with one `INSERT … OVERRIDING SYSTEM VALUE … [ON CONFLICT DO NOTHING]`, so the import is still all or nothing; without them the file goes straight to `COPY` as before. |
+| Storage parameters of a key's index | `ConstraintObject.indexOptions` in `packages/pg-ddl`: a primary key or unique constraint is scripted with its `WITH (…)`; for an exclusion constraint, whose text may end in a predicate, the parameters are set on the index after the constraint. |
+
 ## PostgreSQL engine notes
 
 These are the decisions the design above depends on. The feature list and page designs belong to feature documents written with phases 3 to 5. What pgAdmin offers per object and tool, and which phase owns each item, is in [PostgreSQL coverage against pgAdmin](19-postgresql-coverage.md).
@@ -1218,6 +1270,26 @@ The pages of a server that the scope marks with a `neutral` block are in `apps/w
 | A change set answers a stored record as a list of values in the container's field order, while a result's columns are a selection of them | `mergeApplied` maps by `ColumnMeta.source.field` after asking the container's description for the order |
 | The ported `/s/N/databases` route validates search parameters with defaults, which the router writes into the address | `lib/engine/neutralServers.ts`: the neutral pages mark their server, the route's `validateSearch` then returns none |
 | Recent and favourite tables are a MySQL route keyed by `(db, table)` and stored in the configuration storage | not shown on a neutral server |
+
+**What the server answers since** (`eng/pg-server-3`; every addition is a new member or a new route, nothing was renamed). Each row of the table above, and what the client can drop for it:
+
+| Gap | Server side now | Client change it allows |
+|---|---|---|
+| No scope payload | `GET /servers/:s/scope?ref=`, `…/databases/:db[/schemas/:schema]/scope`, `…/<kind>s/:name/scope` → `EngineScope {ref, level, kind, label, tabs, features, facts}` | tab bars and breadcrumb facts of `features/engine` from the scope instead of computing them |
+| Mixed tree list, no groups or counts | `tree?grouped=1`: below a namespace that groups its objects the nodes are groups (`kind: 'group'`, `group: {kinds, count}`), and `tree?parent=&kinds=` pages one group in the server | `features/navigation/engine/model.ts` drops its grouping; counts are whole |
+| Generic icon words | `TreeNode.icon` is a key of `TREE_ICONS` (`@bettermyadmin/engine-api`), one per kind and group | `lib/engine/kinds.ts` maps `TREE_ICONS` keys only |
+| No sizes, estimates, encoding | `tree?facts=1` → `TreeNode.facts` (`owner`, `comment`, `rows`, `bytes`, a database's `encoding` and `collation`); the same facts in a scope | list pages show them; the database list shows encoding and collation |
+| Unqualified `nativeType` | a type outside `pg_catalog` and the schemas the server put on the path is printed qualified, and `typeRef` names it (`{schema, name}`) on `FieldDescription`, `InsertFormField` and `ColumnMeta` | no `types/describe` in the container's schema to find a type |
+| Login failure parts | the error of `POST /api/auth/login` carries `engine`, `kind`, `serverMessage`, `sqlstate`, `detail`, `hint` (none of them under `hide_connection_errors`); `message` is unchanged | the login form shows the parts apart |
+| Definitions | `definition?ref=` answers for functions, procedures, aggregates, window functions, enum, domain, range and composite types; a kind without a definition is `404 UNSUPPORTED` (`structure.definitions`), never a 500 | the object pages take every definition from the route |
+| No description of sequences, routines, types, triggers, partitions, inheritance | `ContainerDescription.triggers`, `.partitioning`, `.inheritance`, `.storage`; `FieldDescription.identity`, `.generatedKind`, `.generationExpression`; `objects/kinds` lists `function`, `procedure` and `type` as read-only kinds and `objects/properties` answers their facts next to a sequence's | `features/engine/pgCatalog.ts` goes; the pages read the description and `objects/properties` |
+| `execute` counts nothing | `execute {count: true}` → `total` (or `totalError`) on each paged statement; the engine writes the count (`QueryLanguagePort.countQuery`) | "Count rows" reads `total`; no statement is written in the client |
+| A result cannot be saved whole | `POST databases/:db/export {kind: 'bulk', source: {query}, format: 'csv' or 'json'}` through the download ticket; `transfer/options.resultFormats` | an Export button on a result grid |
+| Search finds names of relations only | `search` covers every kind, databases and partitions; `parts=1` adds columns, `comments=1` comments (`TreeNode.match: 'comment'`); `pos` and `more` page it | `ObjectSearchPage` offers both and pages |
+| Recent and favourite objects | `GET marks`, `POST/DELETE marks/recent`, `POST/PUT marks/favorites` (`EngineMark {path, kind, label, icon}`); kept per server and login in the local store (`DataDir`) or else the session, never in the database server | the navigation shows both lists on a neutral server |
+| Choosing another server under sign-on asks to log in | [One sign-on, several servers](#one-sign-on-several-servers) | one redirect in the API client |
+
+Still open: `execute` takes no parameters (the catalog queries that needed them are gone with `pgCatalog.ts`); a change set's stored record is still in the container's field order.
 
 **How PostgreSQL pages fit the shell.** The shell is the same: breadcrumb (with a Schema crumb), tab bars, the page area. Tabs whose concept is the same keep their key, label, icon and place: Browse, Structure, SQL, Insert. What differs: a schema level with its own tab bar between database and table; tree headings for sequences, functions, types, materialized views and foreign tables under each schema; a Definition tab.
 

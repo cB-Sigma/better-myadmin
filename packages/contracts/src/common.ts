@@ -13,6 +13,11 @@ export const ErrorCode = z.enum([
   'FORBIDDEN',
   'NOT_FOUND',
   'CONFLICT',
+  /**
+   * A console tab's session was ended while it was idle and its open transaction rolled back
+   * (`transactionRolledBack`). Sent once, to the tab's next request; the one after starts anew.
+   */
+  'CONSOLE_EXPIRED',
   'PAYLOAD_TOO_LARGE',
   'UNSUPPORTED_SERVER',
   'FEATURE_DISABLED',
@@ -33,6 +38,7 @@ export const ErrorEnvelope = z.object({
     issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
     // ENGINE_ERROR (EngineError of packages/engine-api): the engine, the neutral class of the error,
     // what the server adds to its message, and the zero-based offset of the error in `sql`
+    transactionRolledBack: z.boolean().optional(),
     // of a console tab whose connection is gone (EngineExecuteResponse has the same two)
     sessionLost: z.boolean().optional(),
     transactionLost: z.boolean().optional(),
@@ -43,6 +49,12 @@ export const ErrorEnvelope = z.object({
     position: z.number().int().optional(),
     // UNSUPPORTED: the capability or the port that is missing
     capability: z.string().optional(),
+    // FORBIDDEN of a login an engine-neutral server refused: the server's message without the code
+    serverMessage: z.string().optional(),
+    // AUTH_REQUIRED for a signon server without a session: where the browser signs on to it.
+    // With `returnParam` the page takes the address to come back to (a path on this host) in that
+    // query parameter; null: another application's login page, which takes none.
+    signon: z.object({ url: z.string(), returnParam: z.string().nullable() }).optional(),
   }),
 })
 export type ErrorEnvelope = z.infer<typeof ErrorEnvelope>

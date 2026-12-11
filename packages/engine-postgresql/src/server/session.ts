@@ -16,7 +16,7 @@ import Cursor from 'pg-cursor'
 import { PG_SQL } from '../descriptor/index.ts'
 import { PgEngineError, normalisePgError } from './errors.ts'
 import type { TypeMap } from './types.ts'
-import { loadTypes, repOfOid } from './types.ts'
+import { loadTypes, qualifiedTypeName, repOfOid, typeRefMember } from './types.ts'
 
 /** A row as the server sent it: every value its text, NULL as null. */
 export type TextRow = (string | null)[]
@@ -261,6 +261,11 @@ export class PgSession implements Session {
   #dirty = false
   /** `search_path` was set for a schema scope and must be reset. */
   pathSet = false
+  /**
+   * The schema of the scope when the role's own `search_path` does not have it: `format_type`
+   * leaves its types unqualified on this session only, so their names are qualified here.
+   */
+  addedSchema: string | null = null
 
   constructor(init: PgSessionInit) {
     this.#client = init.client
@@ -428,7 +433,11 @@ export class PgSession implements Session {
         [`{${list.map((p) => p[0]).join(',')}}`, `{${list.map((p) => p[1]).join(',')}}`],
         'type names',
       )
-      list.forEach((p, i) => cache.set(`${p[0]}:${p[1]}`, rows[i]?.[0] ?? '???'))
+      const types = this.addedSchema === null ? null : await this.types()
+      list.forEach((p, i) => {
+        const printed = rows[i]?.[0] ?? '???'
+        cache.set(`${p[0]}:${p[1]}`, types === null ? printed : qualifiedTypeName(this, types, p[0], printed))
+      })
     }
     return pairs.map((p) => cache.get(`${p[0]}:${p[1]}`) as string)
   }
@@ -475,6 +484,7 @@ export class PgSession implements Session {
         name: f.name,
         nativeType: names[i] as string,
         rep: repOfOid(types, f.dataTypeID),
+        ...typeRefMember(this, types, f.dataTypeID),
         nullable: src === undefined ? null : !src.notNull,
         source:
           src === undefined

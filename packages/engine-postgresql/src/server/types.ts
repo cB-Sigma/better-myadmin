@@ -1,5 +1,6 @@
 import type { ObjectRef, Representation, TypeGroup, TypeInfo } from '@bettermyadmin/engine-api'
 import type { Session, TypeCatalog } from '@bettermyadmin/engine-api/server'
+import { quoteIdent } from '@bettermyadmin/pg-sql'
 import { type PgSession, pg } from './session.ts'
 
 /** A row of `pg_type`, with what the engine derives from it. */
@@ -54,6 +55,53 @@ SELECT t.oid, pg_catalog.format_type(t.oid, NULL), n.nspname, t.typname, t.typty
  WHERE t.typtype <> 'p'
    AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c
                     WHERE c.oid = COALESCE(NULLIF(el.typrelid, 0), t.typrelid) AND c.relkind <> 'c')`
+
+/** The type a user-defined object stands behind: the type itself, or the element type of its array. */
+function definedType(types: TypeMap, oid: number): PgType | null {
+  const t = types.byOid.get(oid)
+  if (t === undefined) return null
+  const own = t.category === 'A' && t.elem !== 0 ? types.byOid.get(t.elem) : t
+  if (own === undefined || !'edrc'.includes(own.typtype)) return null
+  return own.schema === 'pg_catalog' || own.schema === 'information_schema' ? null : own
+}
+
+/** `{ typeRef }` for a type the tree lists (enum, domain, range, composite), nothing otherwise. */
+export function typeRefMember(
+  s: { serverIndex: number; database: string },
+  types: TypeMap,
+  oid: number,
+): { typeRef?: ObjectRef } {
+  const t = definedType(types, oid)
+  if (t === null) return {}
+  return {
+    typeRef: {
+      server: s.serverIndex,
+      path: [
+        { kind: 'database', name: s.database },
+        { kind: 'schema', name: t.schema },
+        { kind: 'type', name: t.typname },
+      ],
+    },
+  }
+}
+
+/**
+ * A type name as a session outside the scope's schema prints it. On a session whose `search_path`
+ * got the scope's schema in front, `format_type` leaves that schema's types unqualified; a client
+ * that takes the name elsewhere (another scope's `types/describe`, a statement) needs it whole.
+ */
+export function qualifiedTypeName(
+  s: { addedSchema: string | null },
+  types: TypeMap,
+  oid: number,
+  printed: string,
+): string {
+  if (s.addedSchema === null) return printed
+  const t = types.byOid.get(oid)
+  const own = t !== undefined && t.category === 'A' && t.elem !== 0 ? types.byOid.get(t.elem) : t
+  if (own === undefined || own.schema !== s.addedSchema) return printed
+  return `${quoteIdent(own.schema)}.${printed}`
+}
 
 export async function loadTypes(s: PgSession): Promise<TypeMap> {
   const rows = await s.rows(LOAD_TYPES, [], 'types')

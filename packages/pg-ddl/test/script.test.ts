@@ -286,6 +286,56 @@ describe('script', () => {
     expect(sql).toContain('PARTITION BY LIST (id);')
   })
 
+  it('writes the storage parameters of a key constraint’s index where the constraint takes them', () => {
+    const t = table('pg_class:1', 't', [column('id', 'integer', { notNull: true })])
+    const key = (
+      n: number,
+      name: string,
+      variety: 'p' | 'u' | 'x',
+      def: string,
+      indexOptions?: string[],
+    ): DbObject => ({
+      key: `pg_constraint:${n}`,
+      kind: 'constraint',
+      schema: 'app',
+      name,
+      comments: [],
+      deps: [],
+      variety,
+      tableSchema: 'app',
+      tableName: 't',
+      tableKey: t.key,
+      tableIsPartitioned: false,
+      def,
+      indexName: name,
+      ...(indexOptions !== undefined ? { indexOptions } : {}),
+      parentIndex: null,
+      clustered: false,
+      replicaIdentity: false,
+    })
+    const sql = script(
+      snapshot([
+        t,
+        key(2, 't_pkey', 'p', 'PRIMARY KEY (id) INCLUDE (id)', ['fillfactor=70']),
+        key(3, 't_u', 'u', 'UNIQUE NULLS NOT DISTINCT (id) DEFERRABLE INITIALLY DEFERRED', [
+          'fillfactor=60',
+          'deduplicate_items=off',
+        ]),
+        key(4, 't_x', 'x', 'EXCLUDE USING gist (id WITH =) WHERE ((id > 0))', ['fillfactor=50']),
+        key(5, 't_plain', 'u', 'UNIQUE (id)'),
+      ]),
+      PLAIN,
+    )
+    expect(sql).toContain("ADD CONSTRAINT t_pkey PRIMARY KEY (id) INCLUDE (id) WITH (fillfactor='70');")
+    expect(sql).toContain(
+      "ADD CONSTRAINT t_u UNIQUE NULLS NOT DISTINCT (id) WITH (fillfactor='60', deduplicate_items='off') DEFERRABLE INITIALLY DEFERRED;",
+    )
+    // the place of WITH in an exclusion constraint is before its predicate: set on the index instead
+    expect(sql).toContain('ADD CONSTRAINT t_x EXCLUDE USING gist (id WITH =) WHERE ((id > 0));')
+    expect(sql).toContain("ALTER INDEX app.t_x SET (fillfactor='50');")
+    expect(sql).toContain('ADD CONSTRAINT t_plain UNIQUE (id);')
+  })
+
   it('breaks a loop between a table default and a function, and between a view and a function', () => {
     const t = table('pg_class:1', 't', [column('a', 'text', { defaultExpr: 'app.f(NULL::app.t)' })], {
       defaultDeps: ['pg_proc:2'],

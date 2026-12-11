@@ -60,6 +60,8 @@ describe('object kinds of the change planner', () => {
       'schema',
       'extension',
       'sequence',
+      // read only: its form is the function's
+      'procedure',
       ...PG_OBJECT_KINDS,
     ])
     // a user mapping is named by its role and server

@@ -43,6 +43,11 @@ export interface SessionData {
   profiling?: boolean
   /** SessionCache 'profiling_supported' per server index. */
   profilingSupported?: Record<string, boolean>
+  /**
+   * Recently opened and favourite objects of the engine-neutral pages, per server index, when no
+   * local store keeps them (routes/engine-marks.ts).
+   */
+  engineMarks?: Record<string, { recent: unknown[]; favorite: unknown[] }>
   /** Configuration-storage state owned by src/metadata/service.ts (pma: parts of $_SESSION). */
   metadata?: Record<string, unknown>
   /** Why the last page load of an http / signon server did not log in (auth/page-gate.ts). */

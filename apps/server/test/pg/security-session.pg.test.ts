@@ -658,7 +658,7 @@ describe('the logout', () => {
   // number of never-ending statements behind, and logging out does not stop a runaway statement.
   // Fix: ConsoleSessions.dropLogin (engines/console-sessions.ts) calls the session's cancel() for
   // every tab in `running` before close(), as execute/cancel does; the same for dropSession.
-  it.fails('cancels the statement of a tab that is still running', async () => {
+  it('cancels the statement of a tab that is still running', async () => {
     const { endedInTime } = await logoutWhileRunning()
     expect(endedInTime).toBe(true)
   })

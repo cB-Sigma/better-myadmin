@@ -9,6 +9,7 @@ import {
   type EngineError,
   type Filter,
   type InsertForm,
+  type NodeFacts,
   type RecordData,
   type TreeNode,
   type TypeGroup,
@@ -33,6 +34,9 @@ import { z } from 'zod'
  *
  *   GET  tree                                             EngineTreeQuery      → EngineTreeResponse
  *   GET  search                                           EngineSearchQuery    → EngineTreeResponse
+ *   GET  scope                                            ?ref=                → EngineScope
+ *   GET  databases/:db[/schemas/:schema]/scope                                 → EngineScope
+ *   GET  …/<kind>s/:name/scope                                                 → EngineScope
  *   GET  databases/:db[/schemas/:schema]/completion                            → CompletionSchema
  *   GET  databases/:db[/schemas/:schema]/types                                 → EngineTypesResponse
  *   GET  databases/:db[/schemas/:schema]/types/describe   ?type=               → TypeInfo
@@ -40,6 +44,7 @@ import { z } from 'zod'
  *   POST [databases/:db[/schemas/:schema]/]execute        EngineExecuteRequest → EngineExecuteResponse
  *   POST execute/cancel                                   EngineCancelRequest  → EngineCancelResponse
  *   POST execute/close                                    EngineCloseRequest   → { ok: true }
+ *   POST execute/keep-alive                               EngineCloseRequest   → EngineKeepAliveResponse
  *   GET  databases/:db/schemas/:schema/<kind>s/:name                           → ContainerDescription
  *   POST …/<kind>s/:name/browse                           EngineBrowseRequest  → EngineBrowseResponse
  *   POST …/<kind>s/:name/count                            EngineCountRequest   → Count
@@ -70,6 +75,10 @@ const jsonParam = <T extends z.ZodTypeAny>(schema: T) =>
       return v
     }
   }, schema)
+const queryFlag = z.preprocess(
+  (v) => (v === undefined || v === '' ? undefined : v === '1' || v === 'true'),
+  z.boolean().optional(),
+)
 const intParam = (min: number, max: number, fallback: number) =>
   z.preprocess(
     (v) => (v === undefined || v === '' ? fallback : Number(v)),
@@ -96,20 +105,56 @@ export const EngineTreeQuery = z.object({
   search: z.string().max(256).optional(),
   pos: intParam(0, 1_000_000_000, 0),
   limit: intParam(1, 1000, 250),
+  /**
+   * `grouped=1`: where the children are of several kinds (the objects of a schema), one heading per
+   * kind with its count (`TreeNode.group`) instead of the children; the children of a heading are
+   * asked with `kinds`. An engine without headings answers the children.
+   */
+  grouped: queryFlag,
+  /** `facts=1`: also `TreeNode.facts` (owner, comment, row estimate, size; encoding of a database). */
+  facts: queryFlag,
 })
 export type EngineTreeQuery = z.infer<typeof EngineTreeQuery>
 
-/** GET search: names matching `text` below `scope`. */
+/**
+ * GET search: names matching `text` below `scope`: every kind the tree lists. `kinds` narrows it.
+ * The parts of containers (columns, indexes, triggers) are searched when their kind is in `kinds`
+ * or with `parts=1`; `comments=1` also matches comments (`TreeNode.match` is then 'comment' for a
+ * node whose name did not match). `pos` skips matches; `more` of the answer says whether a next
+ * page exists.
+ */
 export const EngineSearchQuery = z.object({
   scope: jsonParam(RefPath.optional()),
   text: z.string().max(256),
   kinds: listParam,
   limit: intParam(1, 500, 50),
+  pos: intParam(0, 100_000, 0),
+  parts: queryFlag,
+  comments: queryFlag,
 })
 export type EngineSearchQuery = z.infer<typeof EngineSearchQuery>
 
 export interface EngineTreeResponse {
   nodes: TreeNode[]
+  /** `search` only: matches exist beyond this page. */
+  more?: boolean
+}
+
+/**
+ * GET …/scope: a database, a schema, a record container or another object as a page scope. `tabs`
+ * are the keys of the tab bar in display order (the client's registry says what each key is),
+ * `features` what the login may do with the object, `facts` what a heading shows.
+ */
+export interface EngineScope {
+  ref: { server: number; path: RefPath }
+  /** 'namespace': a database or a schema. 'container': a record container. 'object': anything else. */
+  level: 'namespace' | 'container' | 'object'
+  /** The engine's kind: 'database', 'schema', 'table', 'view', 'sequence', 'function', … */
+  kind: string
+  label: string
+  tabs: { key: string }[]
+  features: string[]
+  facts: NodeFacts
 }
 
 export interface EngineTypesResponse {
@@ -262,11 +307,22 @@ export const EngineExecuteRequest = z.object({
     .string()
     .regex(/^[A-Za-z0-9_-]{1,64}$/)
     .optional(),
+  /**
+   * The most a cell of a result holds: characters of text, bytes of binary data. A longer value is
+   * cut and named in `EngineStatementResult.truncated`. A result also ends (`hasMore`) where its
+   * cells pass 32 MiB together.
+   */
+  truncate: z.number().int().min(1).max(16_777_216).default(1_048_576),
   /** Names this run for `execute/cancel` when there is no `tab`. */
   runId: z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,64}$/)
     .optional(),
+  /**
+   * Also count the rows of each paged result (`EngineStatementResult.total`): the statement is run
+   * a second time inside a counting query. For a statement that reads; never for one that changes.
+   */
+  count: z.boolean().default(false),
 })
 export type EngineExecuteRequest = z.input<typeof EngineExecuteRequest>
 
@@ -292,6 +348,17 @@ export interface EngineStatementResult {
   /** More rows exist beyond `rows` (the limit, or the server's own cap). */
   hasMore: boolean
   /**
+   * The cells that were cut to the request's `truncate`, as `[row, column]`; absent when none was.
+   * A cut cell holds the beginning of its value and must not be written back as the value.
+   */
+  truncated?: Array<[number, number]>
+  /**
+   * With the request's `count`, for a paged result: all its rows, counted. null when it was not
+   * asked for, the statement was not paged, or the count failed (`totalError`).
+   */
+  total?: number | null
+  totalError?: EngineError | null
+  /**
    * Set when the rows are records of one container whose key is among the columns: `ids[i]` is the
    * RecordToken of `rows[i]` (null when it cannot be addressed), for `…/changes` of that container.
    */
@@ -316,12 +383,30 @@ export interface EngineExecuteResponse {
   /** The tab whose session ran it; null when the run used a pooled session. */
   tab: string | null
   /**
+   * When the tab's session ends if nothing uses it until then (ISO 8601); an open transaction is
+   * rolled back with it. Later with an open transaction than without. Null without a tab's session.
+   */
+  idleExpiresAt?: string | null
+  /**
    * The connection broke during the run (a statement's error is of kind `connection`): the tab's
    * session is gone with its temporary tables and settings, and the next run starts another.
    */
   sessionLost?: boolean
   /** With `sessionLost`: the session had a transaction open, which the server rolled back. */
   transactionLost?: boolean
+}
+
+/**
+ * POST execute/keep-alive (EngineCloseRequest): the state of a tab's session, which is kept for
+ * another idle period. It opens none: `alive` is false for a tab that holds no session.
+ * `expired` is set when the session was ended for being idle while a transaction was open and no
+ * request of the tab has been told yet (the next `execute` answers CONSOLE_EXPIRED).
+ */
+export interface EngineKeepAliveResponse {
+  alive: boolean
+  transaction: 'idle' | 'open' | 'failed' | null
+  idleExpiresAt: string | null
+  expired: boolean
 }
 
 /** POST execute/cancel: stops what a tab (or a run) is executing. */
@@ -353,3 +438,38 @@ export type {
   TypeInfo as EngineTypeInfo,
 }
 export const isEngineCell = isCell
+
+// ── recently opened and favourite objects ──────────────────────────────────────────────────────
+
+/**
+ * An object a person opened or marked: its reference, and what a list shows without asking the
+ * server again. Kept per server and login by this application, never in the database server, so
+ * it is the same for every engine.
+ */
+export const EngineMark = z.object({
+  path: RefPath.min(1),
+  /** The kind of the object, as a tree node carries it. */
+  kind: z.string().min(1).max(64),
+  label: z.string().min(1).max(256),
+  /** A key of TREE_ICONS. */
+  icon: z.string().max(64).optional(),
+})
+export type EngineMark = z.infer<typeof EngineMark>
+
+/** POST marks/favorites: `on` adds the object, otherwise it is taken off the list. */
+export const EngineFavoriteRequest = EngineMark.extend({ on: z.boolean().default(true) })
+export type EngineFavoriteRequest = z.infer<typeof EngineFavoriteRequest>
+
+/** PUT marks/favorites: the whole list, in the order the person gave it. */
+export const EngineFavoritesRequest = z.object({ favorites: z.array(EngineMark).max(200) })
+export type EngineFavoritesRequest = z.infer<typeof EngineFavoritesRequest>
+
+export interface EngineMarks {
+  /** Newest first. */
+  recent: EngineMark[]
+  favorites: EngineMark[]
+  /** The most each list keeps (NumRecentTables, NumFavoriteTables); 0 turns a list off. */
+  limits: { recent: number; favorites: number }
+  /** Whether the lists outlive the session (a local store is configured). */
+  persistent: boolean
+}

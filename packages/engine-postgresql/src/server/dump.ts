@@ -7,11 +7,13 @@
  * Each call needs a session of its own (`Connector.openDedicated`): a dump holds one transaction
  * for its whole length, and COPY occupies the connection.
  */
+import { randomBytes } from 'node:crypto'
 import type { Cell, EngineError, ObjectRef, PropertySpec, ResultItem } from '@bettermyadmin/engine-api'
 import type {
   BulkExportRequest,
   BulkFormat,
   BulkImportRequest,
+  BulkImportResult,
   DumpRequest,
   ImportOptions,
   NativeDumpPort,
@@ -31,7 +33,7 @@ import {
 } from '@bettermyadmin/pg-dump'
 import { classify, quoteIdentAlways, quoteLiteral, quoteQualifiedAlways } from '@bettermyadmin/pg-sql'
 import { PG_SQL } from '../descriptor/index.ts'
-import { rethrowNeutral } from './admin/run.ts'
+import { rethrowNeutral, run } from './admin/run.ts'
 import { ENGINE, PgEngineError, kindOfSqlState } from './errors.ts'
 import { flag, readOptions } from './options.ts'
 import { type PgSession, pg } from './session.ts'
@@ -406,28 +408,77 @@ export function createNativeDumpPort(): NativeDumpPort {
       session: Session,
       input: AsyncIterable<Uint8Array>,
       req: BulkImportRequest,
-    ): Promise<number> {
+    ): Promise<number | BulkImportResult> {
       const s = pg(session)
-      const statement = copyFromStatement(
-        tableOf(s, req.container),
-        req.fields,
-        bulkFormat(req.format, req.options),
-      )
+      const target = tableOf(s, req.container)
+      const format = bulkFormat(req.format, req.options)
+      const skip = req.onConflict === 'skip'
+      const staged = skip || (req.fields?.includes(null) ?? false)
       const client = s.driver
       s.markDirty()
-      const sink = pgConnection(client).copyIn(statement)
-      try {
-        for await (const piece of input) {
-          if (req.signal?.aborted) {
-            await sink.abort('cancelled')
-            aborted(req.signal)
+      const copy = async (statement: string): Promise<number> => {
+        const sink = pgConnection(client).copyIn(statement)
+        try {
+          for await (const piece of input) {
+            if (req.signal?.aborted) {
+              await sink.abort('cancelled')
+              aborted(req.signal)
+            }
+            await sink.write(piece)
           }
-          await sink.write(piece)
+          return (await sink.end()) ?? 0
+        } catch (e) {
+          await sink.abort('the import failed').catch(() => {})
+          rethrowNeutral(e, statement)
         }
-        return (await sink.end()) ?? 0
-      } catch (e) {
-        await sink.abort('the import failed').catch(() => {})
-        rethrowNeutral(e, statement)
+      }
+      if (!staged) return copy(copyFromStatement(target, req.fields as readonly string[] | undefined, format))
+
+      // COPY has no way to pass over a column of the file or a record that is already there: the
+      // file goes to a table of the session with the target's types, and one INSERT moves what is
+      // kept. Like COPY, it writes the values of the file into an identity column.
+      const qualified = quoteQualifiedAlways(target.schema, target.name)
+      const fields =
+        req.fields ??
+        (
+          await run(
+            s,
+            `SELECT a.attname FROM pg_catalog.pg_attribute a
+              WHERE a.attrelid = $1::pg_catalog.regclass AND a.attnum > 0 AND NOT a.attisdropped
+                AND a.attgenerated = '' ORDER BY a.attnum`,
+            [qualified],
+            'import',
+          )
+        ).rows.map((r) => r[0] ?? '')
+      const kept = fields.filter((f): f is string => f !== null)
+      if (kept.length === 0) refuse('No column of the file is imported')
+      if (new Set(kept).size !== kept.length) refuse('A column is named twice')
+      const stage: RelationName = { schema: 'pg_temp', name: `bma_import_${randomBytes(6).toString('hex')}` }
+      const stageName = quoteQualifiedAlways(stage.schema, stage.name)
+      const list = fields.map((f, i) =>
+        f === null ? `NULL::pg_catalog.text AS ${quoteIdentAlways(`bma_skip_${i}`)}` : quoteIdentAlways(f),
+      )
+      await run(
+        s,
+        `CREATE TEMPORARY TABLE ${stageName} AS SELECT ${list.join(', ')} FROM ${qualified} WITH NO DATA`,
+        [],
+        'import',
+      )
+      try {
+        const read = await copy(copyFromStatement(stage, undefined, format))
+        const columns = kept.map(quoteIdentAlways).join(', ')
+        const stored =
+          (
+            await run(
+              s,
+              `INSERT INTO ${qualified} (${columns}) OVERRIDING SYSTEM VALUE SELECT ${columns} FROM ${stageName}${skip ? ' ON CONFLICT DO NOTHING' : ''}`,
+              [],
+              'import',
+            )
+          ).rowCount ?? 0
+        return { records: stored, skipped: read - stored }
+      } finally {
+        await run(s, `DROP TABLE IF EXISTS ${stageName}`, [], 'import').catch(() => {})
       }
     },
   }

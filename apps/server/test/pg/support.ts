@@ -14,7 +14,7 @@ export const PG = pgTarget()
 export const SQL = 'sql:postgresql'
 
 /** A name no other run uses: roles and application names are shared by the whole server. */
-export const unique = (label: string) => `bmah_${label}_${randomBytes(4).toString('hex')}`
+export const unique = (label: string) => `bmah_${label}_${process.pid}_${randomBytes(4).toString('hex')}`
 
 export function pgConfig(server: ServerInput = {}, o: ConfigInput = {}): AppConfig {
   return resolveConfig(

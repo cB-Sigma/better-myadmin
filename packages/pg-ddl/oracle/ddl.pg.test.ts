@@ -21,7 +21,7 @@ import { pgDump, psql } from '../../../tests/pg/support/docker.ts'
 import { firstDifference, normaliseDump, pgDumpSchema } from '../../../tests/pg/support/dump.ts'
 import { REGRESSION_DATABASE, ensureRegressionDatabase } from '../../../tests/pg/support/regression-db.ts'
 import { type ScriptOptions, type Snapshot, aclStatements, scriptWithReport } from '../src/index.ts'
-import { objectScriptOf, restore, snapshotOf } from './support.ts'
+import { objectScriptOf, restore, schemaObjectScriptOf, snapshotOf } from './support.ts'
 
 afterAll(dropCreatedDatabases)
 
@@ -214,4 +214,69 @@ describe('single relations', () => {
     'corner.loop_check',
     'corner.loop_view',
   ])
+})
+
+/**
+ * A routine or a type alone: dropped (where nothing depends on it) and brought back by its own
+ * script, the database must dump as it did before.
+ */
+function routinesAndTypes(name: string, source: () => Promise<string>) {
+  it(`${name}: the script of one routine or type brings it back as pg_dump showed the database`, async () => {
+    const database = await source()
+    const model = await snapshotOf(database)
+    await psql(database, withoutDefaultPrivileges(model))
+    const dump = async () => normaliseDump(await pgDump(database, ['--schema-only']))
+    const before = await dump()
+    const failures: string[] = []
+    let scripted = 0
+    let restored = 0
+    for (const o of model.objects) {
+      if ((o.kind !== 'function' && o.kind !== 'type') || o.schema === null) continue
+      // a shell type is half a declaration, and a multirange comes with its range
+      if (o.kind === 'type' && o.variety === 's') continue
+      const qualified = `${ident(o.schema)}.${ident(o.name)}`
+      const sql = await schemaObjectScriptOf(
+        database,
+        o.kind === 'type'
+          ? { schema: o.schema, kind: 'type', name: o.name }
+          : { schema: o.schema, kind: 'routine', name: o.name, identityArguments: o.identityArguments },
+      )
+      if (sql === null) {
+        failures.push(`${qualified}: no script`)
+        continue
+      }
+      scripted++
+      const drop =
+        o.kind === 'type'
+          ? `DROP ${o.variety === 'd' ? 'DOMAIN' : 'TYPE'} ${qualified};`
+          : `DROP ROUTINE ${qualified}(${o.identityArguments});`
+      try {
+        await psql(database, drop)
+      } catch {
+        // something depends on it: its script is covered by the database's own
+        continue
+      }
+      try {
+        await psql(database, sql)
+      } catch (e) {
+        failures.push(`${qualified}: ${(e as Error).message.split('\n')[0]}`)
+        break
+      }
+      restored++
+      const difference = firstDifference(before, await dump())
+      if (difference) {
+        failures.push(`${qualified}: ${difference}`)
+        break
+      }
+    }
+    expect(failures).toEqual([])
+    expect(scripted).toBeGreaterThan(0)
+    expect(restored).toBeGreaterThan(0)
+  })
+}
+
+describe('single routines and types', () => {
+  routinesAndTypes('kitchen-sink', () => createFromTemplate(KITCHEN_SINK))
+  routinesAndTypes('Pagila', () => createFromTemplate(PAGILA))
+  routinesAndTypes('corner cases', cornerDatabase)
 })

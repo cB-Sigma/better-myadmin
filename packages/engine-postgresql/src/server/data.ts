@@ -43,7 +43,9 @@ import {
   hasEquality,
   hasOrdering,
   infoOfOid,
+  qualifiedTypeName,
   repOf,
+  typeRefMember,
 } from './types.ts'
 
 /** A column of a relation as the data port uses it. */
@@ -61,6 +63,8 @@ export interface DataColumn extends FilterColumn {
   hasDefault: boolean
   /** Long values of this type can be cut for the grid: 'text' by characters, 'bytes' by bytes. */
   cut: 'text' | 'bytes' | null
+  /** The role may read the column (SELECT on the relation or on the column). */
+  readable: boolean
   meta: ColumnMeta
 }
 
@@ -76,7 +80,7 @@ export interface RelationPlan {
 /** Types whose text form is the same through a cast to text as through their output function, and can be long. */
 const CUT_TEXT = new Set(['text', 'varchar', 'json', 'jsonb', 'xml', 'citext'])
 
-/** `auto` counts exactly when the planner expects no more than this many rows. */
+/** `auto` counts exactly when the planner expects no more than this many rows, unless the request says how many. */
 export const EXACT_COUNT_LIMIT = 50_000
 
 const bad = (message: string) => new PgEngineError('other', message)
@@ -88,7 +92,8 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
   const rows = await s.rows(
     `SELECT a.attname, a.attnum, a.atttypid, a.atttypmod, pg_catalog.format_type(a.atttypid, a.atttypmod),
             tn.nspname, ty.typname, a.attnotnull, a.attidentity, a.attgenerated, a.atthasdef,
-            en.nspname, el.typname
+            en.nspname, el.typname,
+            pg_catalog.has_column_privilege(a.attrelid, a.attnum, 'SELECT')
        FROM pg_catalog.pg_attribute a
        JOIN pg_catalog.pg_type ty ON ty.oid = a.atttypid
        JOIN pg_catalog.pg_namespace tn ON tn.oid = ty.typnamespace
@@ -110,7 +115,7 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
     const typname = base?.typname ?? ''
     const isArray = base !== undefined && base.category === 'A' && base.elem !== 0
     const rep = t === undefined ? 'opaque' : repOf(types, t)
-    const nativeType = r[4] as string
+    const nativeType = qualifiedTypeName(s, types, typeOid, r[4] as string)
     return {
       name,
       attnum: Number(r[1]),
@@ -128,6 +133,7 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
       identity: r[8] ?? '',
       generated: r[9] ?? '',
       hasDefault: r[10] === 't',
+      readable: r[13] !== 'f',
       cut:
         typname === 'bytea' && base?.schema === 'pg_catalog'
           ? 'bytes'
@@ -138,6 +144,7 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
         name,
         nativeType,
         rep,
+        ...typeRefMember(s, types, typeOid),
         nullable: r[7] !== 't',
         source: { container: containerRef, field: name },
         native: { typeOid, typmod: Number(r[3]), tableOid: Number(rel.oid), attnum: Number(r[1]) },
@@ -326,8 +333,9 @@ async function plannedRows(s: PgSession, sql: string, params: PgParams): Promise
  */
 async function count(
   s: PgSession,
-  req: Pick<BrowseRequest, 'container' | 'filter'> & { mode?: CountMode },
+  req: Pick<BrowseRequest, 'container' | 'filter'> & { mode?: CountMode; exactLimit?: number },
 ): Promise<Count> {
+  const limit = req.exactLimit ?? EXACT_COUNT_LIMIT
   const plan = await planRelation(s, req.container)
   const mode = req.mode ?? 'auto'
   const exact = async (): Promise<Count> => {
@@ -369,7 +377,7 @@ async function count(
   if (mode === 'estimate') {
     return estimate === null ? { value: 0, quality: 'unknown' } : { value: estimate, quality: 'estimated' }
   }
-  if (estimate === null || estimate <= EXACT_COUNT_LIMIT) return exact()
+  if (estimate === null || estimate <= limit) return exact()
   return { value: estimate, quality: 'estimated' }
 }
 
@@ -409,10 +417,14 @@ function valueExpr(plan: RelationPlan, fv: FieldValue, params: PgParams): { col:
 
 /**
  * What each change returns: the identity the record has afterwards, after every column as stored
- * when the caller asked for the record (`ApplyOptions.returning`).
+ * when the caller asked for the record (`ApplyOptions.returning`). A column the role may not read
+ * (column privileges) is returned as NULL in its place: naming it would refuse the whole change.
  */
 function returning(plan: RelationPlan, record: boolean): string {
-  const items = [...(record ? plan.columns.map((c) => columnExpr(c.name)) : []), ...identityItems(plan)]
+  const items = [
+    ...(record ? plan.columns.map((c) => (c.readable ? columnExpr(c.name) : 'NULL')) : []),
+    ...identityItems(plan),
+  ]
   return items.length > 0 ? ` RETURNING ${items.join(', ')}` : ''
 }
 
@@ -566,6 +578,7 @@ export async function insertForm(session: Session, container: ObjectRef): Promis
       generated: generated !== null,
       initial: supplied ? 'default' : c.notNull ? 'value' : 'null',
       editable: generated === null && identity !== 'always',
+      ...(c.meta.typeRef != null ? { typeRef: c.meta.typeRef } : {}),
       native: { generatedKind: generated },
     }
   })

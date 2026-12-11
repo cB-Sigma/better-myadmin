@@ -371,7 +371,10 @@ export function withObjectKinds(base: DdlPort): DdlPort {
     return last !== undefined && kindOf(last.kind) !== undefined
   }
   return {
-    kinds: (s) => [...base.kinds(s), ...KINDS.map((k) => k.spec)],
+    // what is read of an object is the base port's, whatever form this port has for its kind
+    ...(base.facts !== undefined ? { facts: base.facts.bind(base) } : {}),
+    // a kind of this port replaces the base port's description of it (one that is only read)
+    kinds: (s) => [...base.kinds(s).filter((k) => kindOf(k.kind) === undefined), ...KINDS.map((k) => k.spec)],
 
     async list(session, parent, kind): Promise<ObjectSummary[]> {
       const k = kindOf(kind)
