@@ -5,8 +5,8 @@
   "license": "GPL-2.0-only",
   "type": "module",
   "exports": {
-    ".": "./src/server.ts",
-    "./descriptor": "./src/descriptor-entry.ts"
+    ".": "./src/server/index.ts",
+    "./descriptor": "./src/descriptor/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@bettermyadmin/engine-api": "workspace:*",
+    "@bettermyadmin/pg-sql": "workspace:*",
     "pg": "8.23.1",
     "pg-cursor": "2.22.1"
   },

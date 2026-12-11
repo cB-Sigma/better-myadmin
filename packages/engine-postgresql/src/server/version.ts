@@ -8,15 +8,15 @@ export const SUPPORTED_FROM = 150000
 export const major = (n: number): number => n * 10000
 
 /**
- * The one place version conditions are written: `since(identity, major(18))`.
+ * The one place version conditions are written: `atLeast(identity, major(18))`.
  * Accepts an identity or a bare `server_version_num`.
  */
-export function since(v: ServerIdentity | number, min: number): boolean {
+export function atLeast(v: ServerIdentity | number, min: number): boolean {
   return (typeof v === 'number' ? v : v.versionInt) >= min
 }
 
 /** The flavour of a server from what `version()` prints. Forks answer as PostgreSQL to everything else. */
-export function flavorOf(versionText: string): string {
+export function pgFlavor(versionText: string): string {
   if (/CockroachDB/i.test(versionText)) return 'cockroachdb'
   if (/-YB-|YugabyteDB/i.test(versionText)) return 'yugabytedb'
   if (/Redshift/i.test(versionText)) return 'redshift'
@@ -28,7 +28,7 @@ export function flavorOf(versionText: string): string {
 export function identityOf(serverVersion: string, versionNum: string, versionText: string): ServerIdentity {
   const versionInt = Number.parseInt(versionNum, 10)
   return {
-    flavor: flavorOf(versionText),
+    flavor: pgFlavor(versionText),
     version: serverVersion,
     versionInt: Number.isFinite(versionInt) ? versionInt : 0,
     comment: versionText,

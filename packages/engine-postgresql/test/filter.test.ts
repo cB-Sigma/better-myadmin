@@ -141,9 +141,62 @@ describe('compileFilter', () => {
   it('embeds raw text only when allowed, in parentheses that a comment cannot swallow', () => {
     expect(() => compile(raw('1 = 1'))).toThrow(/not allowed/)
     expect(compile(raw('id > 3 -- note'), true)).toEqual({ sql: '(id > 3 -- note\n)', params: [] })
-    expect(() => compile(raw('id = $1', ['1']), true)).toThrow(/parameters/)
     expect(() => compile(raw('  '), true)).toThrow(/empty/)
     expect(() => compile({ raw: { language: 'mongo', text: '{}' } }, true)).toThrow(/sql:postgresql/)
+  })
+
+  it("renumbers a raw filter's parameters into the statement's", () => {
+    expect(
+      compile(
+        {
+          and: [
+            { field: ['id'], op: 'gt', value: '5' },
+            raw("label = $2 OR label = $1 OR note = $2 OR x = '$1' /* $2 */ OR y = $q$ $1 $q$", ['a', 'b']),
+            { field: ['id'], op: 'lt', value: '9' },
+          ],
+        },
+        true,
+      ),
+    ).toEqual({
+      sql:
+        '(_r."id" > $1::"pg_catalog"."int4" AND ' +
+        "(label = $2 OR label = $3 OR note = $2 OR x = '$1' /* $2 */ OR y = $q$ $1 $q$\n) AND " +
+        '_r."id" < $4::"pg_catalog"."int4")',
+      params: ['5', 'b', 'a', '9'],
+    })
+    // a parameter nothing uses is not sent: the server could not tell its type
+    expect(compile(raw('id > $2', ['x', '3']), true)).toEqual({ sql: '(id > $1\n)', params: ['3'] })
+    expect(() => compile(raw('id = $1'), true)).toThrow(/uses \$1, and has 0 parameter/)
+    expect(() => compile(raw('id = $3', ['1', '2']), true)).toThrow(/uses \$3/)
+    expect(() => compile(raw('id = $0', ['1']), true)).toThrow(/uses \$0/)
+  })
+
+  it('refuses a raw filter that does not close what it opens', () => {
+    expect(() => compile(raw("label = 'abc"), true)).toThrow(/unclosed/)
+    expect(() => compile(raw('id > 3 /* note'), true)).toThrow(/unclosed/)
+    expect(() => compile(raw('"id > 3'), true)).toThrow(/unclosed/)
+    expect(compile(raw("label = 'a''b'"), true).sql).toBe("(label = 'a''b'\n)")
+  })
+
+  it('reads a backslash in a raw filter as the session does', () => {
+    const text = "label = 'a\\' OR id = $1 --'"
+    const on = new PgParams()
+    expect(compileFilter(raw(text, ['1']), columns, on, { allowRaw: true })).toBe(
+      "(label = 'a\\' OR id = $1 --'\n)",
+    )
+    expect(on.values).toEqual(['1'])
+    // off: the backslash escapes the quote and the string runs on to the last one, $1 inside it
+    const off = new PgParams()
+    expect(
+      compileFilter(raw(text, ['1']), columns, off, { allowRaw: true, standardConformingStrings: false }),
+    ).toBe("(label = 'a\\' OR id = $1 --'\n)")
+    expect(off.values).toEqual([])
+  })
+
+  it('writes bare columns for a condition that is read, not run under the alias', () => {
+    expect(
+      compileFilter({ field: ['id'], op: 'eq', value: '5' }, columns, new PgParams(), { bare: true }),
+    ).toBe('"id" = $1::"pg_catalog"."int4"')
   })
 
   it('refuses unknown columns, operators and operand shapes', () => {

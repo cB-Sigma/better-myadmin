@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PgEngineError, kindOfSqlState, normalisePgError } from '../src/server/errors.ts'
-import { flavorOf, identityOf, major, since } from '../src/server/version.ts'
+import { atLeast, identityOf, major, pgFlavor } from '../src/server/version.ts'
 
 /** A server error as node-postgres raises it. */
 const serverError = (code: string, message: string, extra: Record<string, string> = {}) =>
@@ -48,7 +48,9 @@ describe('normalisePgError', () => {
     expect(e).toEqual({
       engine: 'postgresql',
       kind: 'not-found',
-      message: 'column "lable" does not exist\nHINT: Perhaps you meant "label".',
+      message: 'column "lable" does not exist',
+      detail: null,
+      hint: 'Perhaps you meant "label".',
       code: '42703',
       sqlState: '42703',
       position: 7,
@@ -58,7 +60,9 @@ describe('normalisePgError', () => {
     const d = normalisePgError(
       serverError('23505', 'duplicate key', { detail: 'Key (id)=(1) already exists.' }),
     )
-    expect(d?.message).toBe('duplicate key\nDETAIL: Key (id)=(1) already exists.')
+    expect(d?.message).toBe('duplicate key')
+    expect(d?.detail).toBe('Key (id)=(1) already exists.')
+    expect(d?.hint).toBeNull()
     expect(d?.position).toBeNull()
     expect(d?.statement).toBeNull()
   })
@@ -115,11 +119,11 @@ describe('normalisePgError', () => {
 describe('version', () => {
   it('compares through one helper', () => {
     expect(major(18)).toBe(180000)
-    expect(since(180003, major(18))).toBe(true)
-    expect(since(170009, major(18))).toBe(false)
-    expect(since({ flavor: 'postgresql', version: '19.0', versionInt: 190000, comment: '' }, major(19))).toBe(
-      true,
-    )
+    expect(atLeast(180003, major(18))).toBe(true)
+    expect(atLeast(170009, major(18))).toBe(false)
+    expect(
+      atLeast({ flavor: 'postgresql', version: '19.0', versionInt: 190000, comment: '' }, major(19)),
+    ).toBe(true)
   })
 
   it('reads the identity and flavour', () => {
@@ -132,9 +136,9 @@ describe('version', () => {
       comment: 'PostgreSQL 17.2 on x86_64-pc-linux-gnu',
     })
     expect(identityOf('x', 'not a number', '').versionInt).toBe(0)
-    expect(flavorOf('CockroachDB CCL v24.1.0')).toBe('cockroachdb')
-    expect(flavorOf('PostgreSQL 11.2-YB-2.20.1.0-b0 on x86_64')).toBe('yugabytedb')
-    expect(flavorOf('PostgreSQL 8.0.2 on i686-pc-linux-gnu, Redshift 1.0.63269')).toBe('redshift')
-    expect(flavorOf('PostgreSQL 16.4 (EnterpriseDB Advanced Server 16.4.1)')).toBe('edb')
+    expect(pgFlavor('CockroachDB CCL v24.1.0')).toBe('cockroachdb')
+    expect(pgFlavor('PostgreSQL 11.2-YB-2.20.1.0-b0 on x86_64')).toBe('yugabytedb')
+    expect(pgFlavor('PostgreSQL 8.0.2 on i686-pc-linux-gnu, Redshift 1.0.63269')).toBe('redshift')
+    expect(pgFlavor('PostgreSQL 16.4 (EnterpriseDB Advanced Server 16.4.1)')).toBe('edb')
   })
 })

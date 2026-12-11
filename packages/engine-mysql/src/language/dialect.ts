@@ -43,6 +43,8 @@ export interface MysqlLanguage {
   appendsLimit(info: StatementInfo, maxRows: number | 'all'): boolean
   /** The analysed statement with `LIMIT pos, maxRows` as its LIMIT clause; null when nothing was parsed. */
   withLimit(info: StatementInfo, pos: number, maxRows: number): string | null
+  /** The analysed statement with `ORDER BY order` as its ORDER BY clause; null when nothing was parsed. */
+  withOrderBy(info: StatementInfo, order: string): string | null
   format(text: string, options?: { singleLine?: boolean }): string
   lint(text: string, options?: { editorType?: string | null; messages?: LintMessages }): LintMessage[]
 }
@@ -88,6 +90,10 @@ export function mysqlLanguage(settings: MysqlLanguageSettings): MysqlLanguage {
     withLimit: (info, pos, maxRows) =>
       info.statement !== null && info.parser.list !== null
         ? replaceClause(info.statement, info.parser.list, `LIMIT ${pos}, ${maxRows}`)
+        : null,
+    withOrderBy: (info, order) =>
+      info.statement !== null && info.parser.list !== null
+        ? replaceClause(info.statement, info.parser.list, `ORDER BY ${order}`)
         : null,
     format: (text, options = {}) =>
       formatSql(text, options.singleLine === true ? { singleLine: true, context } : { context }),

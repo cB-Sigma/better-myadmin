@@ -54,7 +54,6 @@ describe('describeStatic', () => {
       expect(REPRESENTATIONS).toContain(info.rep)
     }
     expect(describeStatic('mystery')).toMatchObject({ rep: 'opaque', editor: 'text', alignRight: false })
-    expect(createTypeCatalog().describe('mystery').rep).toBe('opaque')
   })
 
   it('offers only operators and functions the engine compiles', () => {
@@ -73,8 +72,10 @@ describe('describeStatic', () => {
     ]) {
       const info = describeStatic(native)
       for (const op of info.operators) expect(OPERATORS.has(op.op), `${native}: ${op.op}`).toBe(true)
-      for (const fn of info.functions)
-        expect(Object.hasOwn(VALUE_FUNCTIONS, fn), `${native}: ${fn}`).toBe(true)
+      for (const fn of info.functions) {
+        expect(Object.hasOwn(VALUE_FUNCTIONS, fn.name), `${native}: ${fn.name}`).toBe(true)
+        expect(fn.takesValue, fn.name).toBe(UNARY_FUNCTIONS.has(fn.name))
+      }
       expect(new Set(info.operators.map((o) => o.op)).size).toBe(info.operators.length)
     }
     expect(describeStatic('json').operators.map((o) => o.op)).not.toContain('lt')
@@ -108,6 +109,8 @@ describe('deriveCapabilities', () => {
     createInDatabase: false,
     extensions: {},
     statStatements: false,
+    inRecovery: false,
+    readOnly: false,
   }
   it('is the static set when no feature port exists', () => {
     expect(deriveCapabilities(facts, new Set()).sort()).toEqual(
@@ -128,5 +131,24 @@ describe('deriveCapabilities', () => {
     expect(deriveCapabilities({ ...facts, readAllStats: true }, new Set(['status']))).toContain(
       'status.advisor',
     )
+    expect(deriveCapabilities(facts, new Set(['status']))).not.toContain('status.statements')
+    expect(deriveCapabilities({ ...facts, statStatements: true }, new Set(['status']))).toContain(
+      'status.statements',
+    )
+    expect(deriveCapabilities({ ...facts, statStatements: true }, new Set())).not.toContain(
+      'status.statements',
+    )
+    expect(deriveCapabilities(facts, new Set(['nativeDump']))).toEqual(
+      expect.arrayContaining(['import.bulk', 'export.bulk']),
+    )
+  })
+  it('takes editing away from a connection that cannot write', () => {
+    const editing = ['edit.rows', 'edit.keyless', 'edit.unset', 'edit.returning'] as const
+    expect(deriveCapabilities(facts, new Set())).toEqual(expect.arrayContaining([...editing]))
+    for (const cannot of [{ inRecovery: true }, { readOnly: true }]) {
+      const keys = deriveCapabilities({ ...facts, ...cannot }, new Set())
+      for (const k of editing) expect(keys).not.toContain(k)
+      expect(keys).toEqual(expect.arrayContaining(['query.sql', 'count.exact', 'query.transactionStatus']))
+    }
   })
 })

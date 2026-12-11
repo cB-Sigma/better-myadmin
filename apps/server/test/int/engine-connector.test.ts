@@ -107,6 +107,42 @@ describe('engine registry and MySQL connector', () => {
     }
   })
 
+  it('a session names its server and its settings, and takes one statement unbuffered', async () => {
+    const log: Executed[] = []
+    const session = await engines.of(1).connector.open(request(log))
+    try {
+      expect(session.server).toMatchObject({ index: 1, engine: 'mysql', host: MYSQL.host })
+      // the MySQL protocol's transaction flag is not kept by the connection
+      expect(session.transaction).toBeNull()
+      const items = await collect(
+        session.execute({ language: 'sql:mysql', text: 'SELECT @@sql_mode, @@collation_connection' }),
+      )
+      const rows = items.flatMap((i) => (i.kind === 'rows' ? i.rows : []))
+      expect(session.settings).toEqual({
+        sqlMode: rows[0]?.[0],
+        collation: rows[0]?.[1],
+        charset: String(rows[0]?.[1]).split('_')[0],
+      })
+      const before = log.length
+      const refused = await collect(
+        session.execute({ language: 'sql:mysql', text: 'SELECT 1; SELECT 2' }, { unbuffered: true }),
+      )
+      expect(refused).toHaveLength(1)
+      expect(refused[0]).toMatchObject({
+        kind: 'error',
+        error: { engine: 'mysql', kind: 'other', message: 'An unbuffered query takes one statement' },
+      })
+      // nothing was sent
+      expect(log.length).toBe(before)
+      const one = await collect(
+        session.execute({ language: 'sql:mysql', text: "SELECT ';' AS x;" }, { unbuffered: true }),
+      )
+      expect(one.flatMap((i) => (i.kind === 'rows' ? i.rows : []))).toEqual([[';']])
+    } finally {
+      session.release()
+    }
+  })
+
   it('a namespace scope selects the database; an unknown one fails with the server error', async () => {
     const connector = engines.of(1).connector
     const session = await connector.open(

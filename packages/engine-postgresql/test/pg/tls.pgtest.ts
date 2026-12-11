@@ -1,6 +1,9 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { createPostgresqlEngine } from '../../src/server.ts'
-import { HOST, SUPER, collect, request, rowsOf, sql } from './support.ts'
+import { createPostgresqlEngine } from '../../src/server/index.ts'
+import { HOST, SUPER, collect, named, request, rowsOf, sql } from './support.ts'
+
+const MD5 = named('md5')
+const SCRAM = named('scram')
 
 /**
  * Needs a second server with TLS on (a self-signed certificate) and `md5` as its host
@@ -53,24 +56,24 @@ describe.skipIf(TLS_PORT === 0)('TLS and password methods', () => {
     const s = await connector.open(request({ level: 'server' }, { server: tls('require') }))
     const items = await collect(
       s.execute(
-        sql(`DROP ROLE IF EXISTS bma_core_md5; DROP ROLE IF EXISTS bma_core_scram;
-             SET password_encryption = 'md5'; CREATE ROLE bma_core_md5 LOGIN PASSWORD 'md5-secret';
-             SET password_encryption = 'scram-sha-256'; CREATE ROLE bma_core_scram LOGIN PASSWORD 'scram-secret';
-             SELECT rolname, substr(rolpassword, 1, 3) FROM pg_catalog.pg_authid WHERE rolname LIKE 'bma_core_%' ORDER BY 1`),
+        sql(`DROP ROLE IF EXISTS ${MD5}; DROP ROLE IF EXISTS ${SCRAM};
+             SET password_encryption = 'md5'; CREATE ROLE ${MD5} LOGIN PASSWORD 'md5-secret';
+             SET password_encryption = 'scram-sha-256'; CREATE ROLE ${SCRAM} LOGIN PASSWORD 'scram-secret';
+             SELECT rolname, substr(rolpassword, 1, 3) FROM pg_catalog.pg_authid WHERE rolname IN ('${MD5}', '${SCRAM}') ORDER BY 1`),
       ),
     )
     s.release()
     expect(rowsOf(items)).toEqual([
-      ['bma_core_md5', 'md5'],
-      ['bma_core_scram', 'SCR'],
+      [MD5, 'md5'],
+      [SCRAM, 'SCR'],
     ])
-    expect(
-      (await connector.probe(tls('require'), { user: 'bma_core_md5', password: 'md5-secret' })).flavor,
-    ).toBe('postgresql')
-    expect(
-      (await connector.probe(tls('require'), { user: 'bma_core_scram', password: 'scram-secret' })).flavor,
-    ).toBe('postgresql')
-    for (const user of ['bma_core_md5', 'bma_core_scram']) {
+    expect((await connector.probe(tls('require'), { user: MD5, password: 'md5-secret' })).flavor).toBe(
+      'postgresql',
+    )
+    expect((await connector.probe(tls('require'), { user: SCRAM, password: 'scram-secret' })).flavor).toBe(
+      'postgresql',
+    )
+    for (const user of [MD5, SCRAM]) {
       const e = await connector.probe(tls('require'), { user, password: 'wrong' }).then(
         () => null,
         (err) => connector.normaliseError(err),

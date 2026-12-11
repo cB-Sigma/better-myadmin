@@ -322,7 +322,7 @@ function info(
     rep,
     editor,
     operators,
-    functions,
+    functions: functions.map((name) => ({ name, takesValue: UNARY_FUNCTIONS.has(name) })),
     ...(enumValues !== null ? { enumValues } : {}),
     alignRight: rep === 'integer' || rep === 'decimal' || rep === 'float' || typname === 'money',
   }
@@ -556,11 +556,14 @@ export function createTypeCatalog(): TypeCatalog {
       }
       return groups
     },
-    describe: describeStatic,
+    describe: (s, _scope, nativeType) => describeType(s, nativeType),
   }
 }
 
-/** The type catalogue of a connection: what `TypeCatalog.describe` would be with a session argument. */
+/**
+ * A type of a connection: its enum values, domains and extension types come from the catalogue of
+ * the session's database. A name without a schema is resolved as the server prints it (format_type).
+ */
 export async function describeType(s: Session, nativeType: string): Promise<TypeInfo> {
   return describeIn(await pg(s).types(), nativeType)
 }

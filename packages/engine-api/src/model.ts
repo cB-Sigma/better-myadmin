@@ -54,8 +54,14 @@ export interface ContainerDescription {
   indexes: IndexDescription[]
   /** References to other containers; engines without them return []. */
   relations: RelationDescription[]
+  /** References from other containers to this one, each with its `source`; [] when the engine has none. */
+  referencedBy: RelationDescription[]
+  /** Conditions every record must meet (CHECK constraints, a collection's validator); [] when none. */
+  checks: CheckDescription[]
   rowEstimate: { value: number; quality: 'exact' | 'estimated' } | null
   features: readonly string[]
+  /** Engine-specific facts the engine's own pages read (owner, storage, sizes). */
+  native?: Record<string, unknown>
 }
 
 export interface FieldDescription {
@@ -95,6 +101,21 @@ export interface RelationDescription {
   targetFields: FieldPath[]
   onUpdate: string | null
   onDelete: string | null
+  /**
+   * When the reference is checked: null with each statement, never later; 'immediate' with each
+   * statement unless the transaction defers it; 'deferred' when the transaction ends.
+   */
+  deferrable: 'immediate' | 'deferred' | null
+  /** The container that holds the reference; given in `referencedBy`. */
+  source?: ObjectRef
+  native?: Record<string, unknown>
+}
+
+export interface CheckDescription {
+  name: string | null
+  /** The condition as the engine prints it. */
+  expression: string
+  native?: Record<string, unknown>
 }
 
 export interface BrowseRequest {
@@ -122,19 +143,66 @@ export interface RecordData {
   id: RecordId | null
   /** In column order for a tabular page, by field otherwise. */
   values: Cell[] | CellMap
+  /**
+   * The fields whose value was cut by `BrowseRequest.truncate`; absent when none was. Such a value
+   * is the beginning of the real one and must not be written back: the whole value comes from `get`.
+   */
+  truncated?: readonly FieldPath[]
 }
+
+export const COUNT_MODES = ['auto', 'exact', 'estimate'] as const
+export type CountMode = (typeof COUNT_MODES)[number]
 
 export interface Count {
   value: number
   quality: 'exact' | 'estimated' | 'unknown'
 }
 
+export interface ApplyOptions {
+  /**
+   * Return each inserted or updated record as stored (defaults, generated values and triggers
+   * applied). Capability `edit.returning`; ignored without it.
+   */
+  returning?: boolean
+}
+
 export interface ApplyResult {
   /** 'all': one transaction. 'each': changes are applied one by one. */
   atomicity: 'all' | 'each'
   /** One per change, in order. */
-  results: { affected: number; id: RecordId | null; error?: EngineError }[]
+  results: {
+    affected: number
+    /** The identity of the record after the change; null for a delete or when it cannot be addressed. */
+    id: RecordId | null
+    /** With `ApplyOptions.returning`: the record as stored. */
+    record?: RecordData
+    error?: EngineError
+  }[]
   executed: NativeQuery[]
+}
+
+/** One field of the insert form: what it gets when nothing is entered, and whether it may be entered. */
+export interface InsertFormField {
+  path: FieldPath
+  nativeType: string
+  nullable: boolean | null
+  /** The default as the engine prints it (an expression, not a value); null when there is none. */
+  default: string | null
+  /** The engine numbers the field: 'always' takes no value, 'by-default' takes one when given. */
+  identity: 'always' | 'by-default' | null
+  /** Computed from other fields, never entered. */
+  generated: boolean
+  /** What the form starts with: 'default' leaves the field out, 'null' sets null, 'value' needs input. */
+  initial: 'default' | 'null' | 'value'
+  /** False for a field the form must not offer for input. */
+  editable: boolean
+  native?: Record<string, unknown>
+}
+
+export interface InsertForm {
+  container: ObjectRef
+  /** In the container's field order; [] for a container without declared fields. */
+  fields: InsertFormField[]
 }
 
 export interface TypeGroup {
@@ -156,14 +224,21 @@ export const TYPE_EDITORS = [
   'geometry',
 ] as const
 
+export interface TypeFunction {
+  /** As shown and as sent back: 'NOW()', 'gen_random_uuid()', 'md5'. */
+  name: string
+  /** True: applied to the entered value (`md5(value)`). False: stands in place of a value (`NOW()`). */
+  takesValue: boolean
+}
+
 export interface TypeInfo {
   nativeType: string
   rep: Representation
   editor: (typeof TYPE_EDITORS)[number]
   /** Filter operators of the search form and the grid filter, in display order. */
   operators: readonly { op: string; label: string; operands: 0 | 1 | 2 | 'list' }[]
-  /** Functions the insert form offers for this type. */
-  functions: readonly string[]
+  /** Functions the insert form offers for this type, by the name `FieldValue.fn` takes. */
+  functions: readonly TypeFunction[]
   enumValues?: readonly string[]
   alignRight: boolean
 }

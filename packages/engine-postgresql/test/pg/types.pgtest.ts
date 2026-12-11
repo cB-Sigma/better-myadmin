@@ -1,13 +1,20 @@
 import { REPRESENTATIONS, TYPE_EDITORS, ref } from '@bettermyadmin/engine-api'
 import type { Session } from '@bettermyadmin/engine-api/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createPostgresqlEngine } from '../../src/server.ts'
-import { OPERATORS, VALUE_FUNCTIONS, describeType } from '../../src/server/types.ts'
-import { PLAIN, admin, dbScope, dropDatabase, freshDatabase, request } from './support.ts'
+import { createPostgresqlEngine } from '../../src/server/index.ts'
+import {
+  OPERATORS,
+  UNARY_FUNCTIONS,
+  VALUE_FUNCTIONS,
+  describeStatic,
+  describeType,
+} from '../../src/server/types.ts'
+import { PLAIN, admin, dbScope, dropDatabase, freshDatabase, named, request } from './support.ts'
 
-const DB = 'bma_core_types'
+const DB = named('types')
 const engine = createPostgresqlEngine()
 let s: Session
+const scope = ref(1, ['database', DB], ['schema', 'public'])
 
 beforeAll(async () => {
   await freshDatabase(DB)
@@ -80,13 +87,16 @@ describe('type description', () => {
       ['tsvector', 'opaque', 'text'],
     ]
     for (const [native, rep, editor] of cases) {
-      for (const info of [engine.types.describe(native), await describeType(s, native)]) {
+      for (const info of [await engine.types.describe(s, scope, native), await describeType(s, native)]) {
         expect([info.nativeType, info.rep, info.editor], native).toEqual([native, rep, editor])
         expect(REPRESENTATIONS).toContain(info.rep)
         expect(TYPE_EDITORS).toContain(info.editor)
         expect(info.operators.length).toBeGreaterThan(0)
         for (const op of info.operators) expect(OPERATORS.get(op.op)).toEqual(op)
-        for (const fn of info.functions) expect(VALUE_FUNCTIONS).toHaveProperty([fn])
+        for (const fn of info.functions) {
+          expect(VALUE_FUNCTIONS).toHaveProperty([fn.name])
+          expect(fn.takesValue, fn.name).toBe(UNARY_FUNCTIONS.has(fn.name))
+        }
       }
     }
   })
@@ -113,10 +123,15 @@ describe('type description', () => {
     expect((await describeType(s, 'numeric')).alignRight).toBe(true)
     expect((await describeType(s, 'money')).alignRight).toBe(true)
     expect((await describeType(s, 'text')).alignRight).toBe(false)
-    expect((await describeType(s, 'uuid')).functions).toEqual(['gen_random_uuid()'])
-    expect((await describeType(s, 'timestamp with time zone')).functions).toContain('now()')
-    expect((await describeType(s, 'date')).functions).toEqual(['current_date'])
-    expect((await describeType(s, 'text')).functions).toContain('md5')
+    expect((await describeType(s, 'uuid')).functions).toEqual([
+      { name: 'gen_random_uuid()', takesValue: false },
+    ])
+    expect((await describeType(s, 'timestamp with time zone')).functions).toContainEqual({
+      name: 'now()',
+      takesValue: false,
+    })
+    expect((await describeType(s, 'date')).functions).toEqual([{ name: 'current_date', takesValue: false }])
+    expect((await describeType(s, 'text')).functions).toContainEqual({ name: 'md5', takesValue: true })
   })
 
   it('resolves enums, domains, composites and extension types of the database', async () => {
@@ -149,14 +164,16 @@ describe('type description', () => {
 
   it('never fails: an unknown type is opaque and edits as text', async () => {
     for (const native of ['no_such_type', '', 'weird type (with, stuff)[]', '"', 't']) {
-      const a = engine.types.describe(native)
+      const a = await engine.types.describe(s, scope, native)
       const b = await describeType(s, native)
       for (const info of native.endsWith('[]') ? [] : [a, b]) {
         expect(info).toMatchObject({ nativeType: native, rep: 'opaque', editor: 'text' })
         expect(info.operators.map((o) => o.op)).toEqual(expect.arrayContaining(['eq', 'isNull']))
       }
     }
-    // without a connection, a type of the database is not known
-    expect(engine.types.describe('mood').rep).toBe('opaque')
+    // the catalogue of the connection knows the types of its database; the static table does not
+    expect((await engine.types.describe(s, scope, 'mood')).rep).toBe('enum')
+    expect((await engine.types.describe(s, scope, 'mood')).enumValues).toEqual(['sad', 'ok', 'happy'])
+    expect(describeStatic('mood').rep).toBe('opaque')
   })
 })

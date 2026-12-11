@@ -1,4 +1,5 @@
 import {
+  type CheckDescription,
   type ChildrenRequest,
   type CompletionSchema,
   type ContainerDescription,
@@ -12,13 +13,13 @@ import {
   refChild,
 } from '@bettermyadmin/engine-api'
 import type { Catalog, Session } from '@bettermyadmin/engine-api/server'
-import { PG_CONTAINER_KINDS } from '../descriptor.ts'
-import { likeEscape } from '../quote.ts'
+import { PG_CONTAINER_KINDS } from '../descriptor/index.ts'
+import { likeEscape } from '../like.ts'
 import { serverSettings } from './connector.ts'
 import { PgEngineError } from './errors.ts'
 import { type PgSession, RELKIND_KIND, pg } from './session.ts'
 import { repOfOid } from './types.ts'
-import { major, since } from './version.ts'
+import { atLeast, major } from './version.ts'
 
 const t = (v: string | null | undefined): boolean => v === 't'
 const json = <T>(v: string | null | undefined, fallback: T): T =>
@@ -345,7 +346,7 @@ async function relationChildren(s: PgSession, parent: ObjectRef, req: ChildrenRe
 }
 
 /** Engine-specific facts of a relation that the neutral description has no field for. */
-export interface PgRelationNative {
+export type PgRelationNative = {
   oid: number
   relkind: string
   owner: string
@@ -371,15 +372,14 @@ export interface PgRelationNative {
   definition: string | null
   /** A bit mask as pg_relation_is_updatable returns it: 4 UPDATE, 8 INSERT, 16 DELETE. */
   updatable: number
-  checks: { name: string; definition: string; validated: boolean }[]
-  /** Foreign keys of other tables that reference this one. */
-  referencedBy: RelationDescription[]
-  /** How a record of this relation is addressed: see `identityPlan` in data.ts. */
   privileges: { select: boolean; insert: boolean; update: boolean; delete: boolean }
 }
-export interface PgContainerDescription extends ContainerDescription {
-  native: PgRelationNative
-}
+/**
+ * The description of a relation. Check constraints are `checks` (`native.validated`), foreign keys
+ * of other tables that reference this one are `referencedBy`; a foreign key's `native` has
+ * `validated`, `match` and `definition`.
+ */
+export type PgContainerDescription = ContainerDescription & { native: PgRelationNative }
 
 const FK_ACTION: Record<string, string> = {
   a: 'NO ACTION',
@@ -480,7 +480,8 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
             fn.nspname, fc.relname, fc.relkind, con.confupdtype, con.confdeltype,
             con.condeferrable, con.condeferred, con.convalidated,
             pg_catalog.pg_get_constraintdef(con.oid, true),
-            sn.nspname, sc.relname, sc.relkind, con.confmatchtype
+            sn.nspname, sc.relname, sc.relkind, con.confmatchtype,
+            CASE WHEN con.contype = 'c' THEN pg_catalog.pg_get_expr(con.conbin, con.conrelid, true) END
        FROM pg_catalog.pg_constraint con
        JOIN pg_catalog.pg_class sc ON sc.oid = con.conrelid
        JOIN pg_catalog.pg_namespace sn ON sn.oid = sc.relnamespace
@@ -495,31 +496,35 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
   const keys: KeyDescription[] = []
   const relations: RelationDescription[] = []
   const referencedBy: RelationDescription[] = []
-  const checks: PgRelationNative['checks'] = []
+  const checks: CheckDescription[] = []
   const relRef = (schema: string, name: string, relkind: string) =>
     ref(s.serverIndex, ['database', s.database], ['schema', schema], [RELKIND_KIND[relkind] ?? 'table', name])
   for (const c of conRows) {
     const cols = json<string[]>(c[3], []).map((n) => [n])
     if (c[0] === 'p' || c[0] === 'u') keys.push({ name: c[1] ?? null, primary: c[0] === 'p', fields: cols })
     else if (c[0] === 'c')
-      checks.push({ name: c[1] as string, definition: c[13] as string, validated: t(c[12]) })
+      // the definition is `CHECK (…)`, with NOT VALID and NO INHERIT after it when they apply
+      checks.push({
+        name: c[1] ?? null,
+        expression: c[18] as string,
+        native: { validated: t(c[12]), definition: c[13] },
+      })
     else if (c[0] === 'f') {
       const outgoing = t(c[2])
-      const fk: RelationDescription & { native: Record<string, unknown> } = {
+      const fk: RelationDescription = {
         name: c[1] ?? null,
         fields: cols,
         target: relRef(c[5] as string, c[6] as string, c[7] as string),
         targetFields: json<string[]>(c[4], []).map((n) => [n]),
         onUpdate: FK_ACTION[c[8] as string] ?? null,
         onDelete: FK_ACTION[c[9] as string] ?? null,
+        deferrable: !t(c[10]) ? null : t(c[11]) ? 'deferred' : 'immediate',
+        // for a foreign key of another table: the table that holds it
+        ...(outgoing ? {} : { source: relRef(c[14] as string, c[15] as string, c[16] as string) }),
         native: {
-          deferrable: t(c[10]),
-          initiallyDeferred: t(c[11]),
           validated: t(c[12]),
           match: c[17] === 'f' ? 'FULL' : c[17] === 'p' ? 'PARTIAL' : 'SIMPLE',
           definition: c[13],
-          // for a foreign key of another table: the table that holds it
-          source: relRef(c[14] as string, c[15] as string, c[16] as string),
         },
       }
       // a self-referencing key is both; it is listed once, as outgoing
@@ -528,7 +533,7 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
     }
   }
 
-  const nullsNotDistinct = since(v, major(15)) ? 'i.indnullsnotdistinct' : 'false'
+  const nullsNotDistinct = atLeast(v, major(15)) ? 'i.indnullsnotdistinct' : 'false'
   const idxRows =
     rel.relkind === 'v'
       ? []
@@ -596,6 +601,8 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
     keys,
     indexes,
     relations,
+    referencedBy,
+    checks,
     // -1: never analysed, nothing is known. A view has no stored rows.
     rowEstimate:
       'rpm'.includes(rel.relkind) && reltuples >= 0
@@ -622,8 +629,6 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
       partitionOf: parent === null ? null : relRef(parent[0], parent[1], 'p'),
       definition: info[12] ?? null,
       updatable,
-      checks,
-      referencedBy,
       privileges: priv,
     },
   }

@@ -1,4 +1,5 @@
 import type {
+  ApplyOptions,
   ApplyResult,
   BrowsePage,
   BrowseRequest,
@@ -7,16 +8,19 @@ import type {
   ChangeSet,
   ColumnMeta,
   Count,
+  CountMode,
   EngineError,
+  FieldPath,
   FieldValue,
+  InsertForm,
   NativeQuery,
   ObjectRef,
   RecordData,
   RecordId,
 } from '@bettermyadmin/engine-api'
 import type { DataPort, Session } from '@bettermyadmin/engine-api/server'
-import { PG_SQL } from '../descriptor.ts'
-import { quoteIdent, quoteQualified } from '../quote.ts'
+import { quoteIdentAlways, quoteQualifiedAlways } from '@bettermyadmin/pg-sql'
+import { PG_SQL } from '../descriptor/index.ts'
 import { type RelationId, relation } from './catalog.ts'
 import { PgEngineError, normalisePgError } from './errors.ts'
 import {
@@ -63,18 +67,6 @@ export interface RelationPlan {
 /** Types whose text form is the same through a cast to text as through their output function, and can be long. */
 const CUT_TEXT = new Set(['text', 'varchar', 'json', 'jsonb', 'xml', 'citext'])
 
-/**
- * A browse page with what the neutral page has no place for: which cells were cut by `truncate`
- * (per record, the indexes of the cut columns). A cut cell holds the first `truncate` characters
- * (bytes for binary); the whole value comes from `get`.
- */
-export interface PgBrowsePage extends BrowsePage {
-  truncated: number[][]
-}
-
-/** How `count` decides between counting and estimating. */
-export type CountMode = 'auto' | 'exact' | 'estimate'
-
 /** `auto` counts exactly when the planner expects no more than this many rows. */
 export const EXACT_COUNT_LIMIT = 50_000
 
@@ -116,11 +108,11 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
       typeOid,
       typmod: Number(r[3]),
       nativeType,
-      cast: quoteQualified(r[5] as string, r[6] as string),
+      cast: quoteQualifiedAlways(r[5] as string, r[6] as string),
       equality: t !== undefined && hasEquality(types, t),
       ordering: t !== undefined && hasOrdering(types, t),
       textual: base !== undefined && base.category === 'S' && !isArray,
-      elementCast: r[11] != null && r[12] != null ? quoteQualified(r[11], r[12]) : null,
+      elementCast: r[11] != null && r[12] != null ? quoteQualifiedAlways(r[11], r[12]) : null,
       bytea: typname === 'bytea' && base?.schema === 'pg_catalog',
       notNull: r[7] === 't',
       identity: r[8] ?? '',
@@ -170,7 +162,7 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
       identity = { kind: 'row' }
     }
   }
-  return { rel, qualified: quoteQualified(rel.schema, rel.name), columns, byName, identity }
+  return { rel, qualified: quoteQualifiedAlways(rel.schema, rel.name), columns, byName, identity }
 }
 
 const text = (expr: string) => `${expr}::pg_catalog.text`
@@ -236,7 +228,16 @@ function toCell(col: DataColumn, value: string | null): Cell {
   return value !== null && col.bytea ? byteaCell(value) : value
 }
 
-async function browse(s: PgSession, req: BrowseRequest): Promise<PgBrowsePage> {
+const rawOptions = (s: PgSession) => ({
+  allowRaw: true,
+  standardConformingStrings: s.standardConformingStrings,
+})
+
+/**
+ * A page of a relation. With `truncate`, a cut cell holds the first `truncate` characters (bytes
+ * for binary) and its record names the field in `truncated`; the whole value comes from `get`.
+ */
+async function browse(s: PgSession, req: BrowseRequest): Promise<BrowsePage> {
   const plan = await planRelation(s, req.container)
   if (!('offset' in req.page)) throw bad('PostgreSQL pages by offset')
   const { offset, limit } = req.page
@@ -252,7 +253,7 @@ async function browse(s: PgSession, req: BrowseRequest): Promise<PgBrowsePage> {
       ? Math.floor(req.truncate)
       : undefined
   const params = new PgParams()
-  const where = compileFilter(req.filter, plan.byName, params, { allowRaw: true })
+  const where = compileFilter(req.filter, plan.byName, params, rawOptions(s))
   const order = compileSort(req.sort, plan.byName)
   // a tie-break, so pages do not overlap: the key when there is one (index order is cheap), the row's place otherwise
   if (plan.identity.kind === 'key') {
@@ -268,25 +269,27 @@ async function browse(s: PgSession, req: BrowseRequest): Promise<PgBrowsePage> {
     (order.length > 0 ? ` ORDER BY ${order.join(', ')}` : '') +
     ` LIMIT ${params.add(String(limit))}::pg_catalog.int8 OFFSET ${params.add(String(offset))}::pg_catalog.int8`
   const res = await s.q(sql, params.values, 'browse', true)
-  const truncated: number[][] = []
   const records: RecordData[] = res.rows.map((row: TextRow) => {
-    const cut: number[] = []
+    const cut: FieldPath[] = []
     const values = shown.map((col, i) => {
       let v = row[i] ?? null
       if (truncate !== undefined && v !== null && col.cut === 'text' && v.length > truncate) {
         const chars = Array.from(v)
         if (chars.length > truncate) {
           v = chars.slice(0, truncate).join('')
-          cut.push(i)
+          cut.push([col.name])
         }
       } else if (truncate !== undefined && v !== null && col.cut === 'bytes' && v.length > 2 + truncate * 2) {
         v = v.slice(0, 2 + truncate * 2)
-        cut.push(i)
+        cut.push([col.name])
       }
       return toCell(col, v)
     })
-    truncated.push(cut)
-    return { id: idOfRow(plan, row.slice(shown.length)), values }
+    return {
+      id: idOfRow(plan, row.slice(shown.length)),
+      values,
+      ...(cut.length > 0 ? { truncated: cut } : {}),
+    }
   })
   // a page that is not full ends the result: the total is known without counting
   const known = records.length < limit && (records.length > 0 || offset === 0)
@@ -295,7 +298,6 @@ async function browse(s: PgSession, req: BrowseRequest): Promise<PgBrowsePage> {
     records,
     next: null,
     count: known ? { value: offset + records.length, quality: 'exact' } : null,
-    truncated,
   }
 }
 
@@ -320,7 +322,7 @@ async function count(
   const mode = req.mode ?? 'auto'
   const exact = async (): Promise<Count> => {
     const params = new PgParams()
-    const where = compileFilter(req.filter, plan.byName, params, { allowRaw: true })
+    const where = compileFilter(req.filter, plan.byName, params, rawOptions(s))
     const sql = `SELECT pg_catalog.count(*) FROM ${plan.qualified} AS ${ROW}${where !== null ? ` WHERE ${where}` : ''}`
     return {
       value: Number((await s.q(sql, params.values, 'count', true)).rows[0]?.[0] ?? 0),
@@ -342,7 +344,7 @@ async function count(
   }
   if (estimate === null) {
     const params = new PgParams()
-    const where = compileFilter(req.filter, plan.byName, params, { allowRaw: true })
+    const where = compileFilter(req.filter, plan.byName, params, rawOptions(s))
     try {
       estimate = await plannedRows(
         s,
@@ -395,24 +397,27 @@ function valueExpr(plan: RelationPlan, fv: FieldValue, params: PgParams): { col:
   return { col, expr: value === null ? 'NULL' : `${params.add(value)}::${col.cast}` }
 }
 
-/** What each change returns: the identity the record has afterwards. */
-function returning(plan: RelationPlan): string {
-  const items = identityItems(plan)
+/**
+ * What each change returns: the identity the record has afterwards, after every column as stored
+ * when the caller asked for the record (`ApplyOptions.returning`).
+ */
+function returning(plan: RelationPlan, record: boolean): string {
+  const items = [...(record ? plan.columns.map((c) => columnExpr(c.name)) : []), ...identityItems(plan)]
   return items.length > 0 ? ` RETURNING ${items.join(', ')}` : ''
 }
 
 /** One change as one statement. Nothing is run. */
-export function compileChange(plan: RelationPlan, change: Change): NativeQuery {
+export function compileChange(plan: RelationPlan, change: Change, opts: ApplyOptions = {}): NativeQuery {
   const params = new PgParams()
+  const back = returning(plan, opts.returning === true)
   const target = `${plan.qualified} AS ${ROW}`
   switch (change.op) {
     case 'insert': {
-      if (change.values.length === 0)
-        return query(`INSERT INTO ${target} DEFAULT VALUES${returning(plan)}`, params)
+      if (change.values.length === 0) return query(`INSERT INTO ${target} DEFAULT VALUES${back}`, params)
       const set = change.values.map((fv) => valueExpr(plan, fv, params))
       return query(
-        `INSERT INTO ${target} (${set.map((x) => quoteIdent(x.col.name)).join(', ')})` +
-          ` VALUES (${set.map((x) => x.expr).join(', ')})${returning(plan)}`,
+        `INSERT INTO ${target} (${set.map((x) => quoteIdentAlways(x.col.name)).join(', ')})` +
+          ` VALUES (${set.map((x) => x.expr).join(', ')})${back}`,
         params,
       )
     }
@@ -425,9 +430,9 @@ export function compileChange(plan: RelationPlan, change: Change): NativeQuery {
         set.push({ col, expr: col.notNull ? 'DEFAULT' : 'NULL' })
       }
       if (set.length === 0) throw bad('The update changes nothing')
-      const assignments = set.map((x) => `${quoteIdent(x.col.name)} = ${x.expr}`).join(', ')
+      const assignments = set.map((x) => `${quoteIdentAlways(x.col.name)} = ${x.expr}`).join(', ')
       return query(
-        `UPDATE ${target} SET ${assignments} WHERE ${whereId(plan, change.id, params)}${returning(plan)}`,
+        `UPDATE ${target} SET ${assignments} WHERE ${whereId(plan, change.id, params)}${back}`,
         params,
       )
     }
@@ -440,24 +445,26 @@ export function compileChange(plan: RelationPlan, change: Change): NativeQuery {
   }
 }
 
-function compileAll(plan: RelationPlan, change: ChangeSet): NativeQuery[] {
+function compileAll(plan: RelationPlan, change: ChangeSet, opts: ApplyOptions = {}): NativeQuery[] {
   const needsId = change.changes.some((c) => c.op !== 'insert')
   if (needsId && plan.identity.kind === 'none') {
     throw bad(
       `The records of this ${RELKIND_KIND[plan.rel.relkind] ?? 'relation'} cannot be addressed: it has no key`,
     )
   }
-  return change.changes.map((c) => compileChange(plan, c))
+  return change.changes.map((c) => compileChange(plan, c, opts))
 }
 
 /**
  * Applies a change set in one transaction. Each update and delete must affect exactly one row;
  * anything else (the row was changed or removed since it was read, or a rule rewrote the statement)
- * rolls everything back. The identities returned are those the records have after the change.
+ * rolls everything back. The identities returned are those the records have after the change; with
+ * `returning`, each insert and update also returns the row as stored.
  */
-async function apply(s: PgSession, change: ChangeSet): Promise<ApplyResult> {
+async function apply(s: PgSession, change: ChangeSet, opts: ApplyOptions = {}): Promise<ApplyResult> {
   const plan = await planRelation(s, change.container)
-  const statements = compileAll(plan, change)
+  const statements = compileAll(plan, change, opts)
+  const whole = opts.returning === true ? plan.columns.length : 0
   if (s.txStatus !== 'I') {
     throw new PgEngineError('conflict', 'The session has an open transaction: commit or roll it back first')
   }
@@ -494,8 +501,18 @@ async function apply(s: PgSession, change: ChangeSet): Promise<ApplyResult> {
         }
         break
       }
-      const tail = res.rows[0]
-      done.push({ affected: 1, id: op === 'delete' || tail === undefined ? null : idOfRow(plan, tail) })
+      const row = res.rows[0]
+      if (op === 'delete' || row === undefined) done.push({ affected: 1, id: null })
+      else {
+        const id = idOfRow(plan, row.slice(whole))
+        done.push({
+          affected: 1,
+          id,
+          ...(whole > 0
+            ? { record: { id, values: plan.columns.map((col, n) => toCell(col, row[n] ?? null)) } }
+            : {}),
+        })
+      }
     }
     if (failed === null) await s.q('COMMIT', [], 'apply')
   } catch (e) {
@@ -510,25 +527,8 @@ async function apply(s: PgSession, change: ChangeSet): Promise<ApplyResult> {
   return { atomicity: 'all', results: done, executed: statements }
 }
 
-/** A field of the insert form: what the column gets when nothing is entered. */
-export interface InsertField {
-  field: string
-  nativeType: string
-  nullable: boolean
-  /** The default expression as the server prints it; null when there is none. */
-  default: string | null
-  /** 'always': the server always supplies the value. 'by default': unless one is given. */
-  identity: 'always' | 'by default' | null
-  /** 'stored' or 'virtual': computed, never entered. */
-  generated: 'stored' | 'virtual' | null
-  /** What the form starts with: 'default' leaves the column out, 'null' sets NULL, 'value' needs input. */
-  initial: 'default' | 'null' | 'value'
-  /** False for columns the form must not offer for input. */
-  editable: boolean
-}
-
 /** The insert form of a relation: one entry per column, in column order. */
-export async function insertDefaults(session: Session, container: ObjectRef): Promise<InsertField[]> {
+export async function insertForm(session: Session, container: ObjectRef): Promise<InsertForm> {
   const s = pg(session)
   const plan = await planRelation(s, container)
   const defaults = new Map(
@@ -541,22 +541,25 @@ export async function insertDefaults(session: Session, container: ObjectRef): Pr
       )
     ).map((r) => [Number(r[0]), r[1] ?? null] as const),
   )
-  return plan.columns.map((c) => {
+  const fields = plan.columns.map((c): InsertForm['fields'][number] => {
     const generated = c.generated === 's' ? 'stored' : c.generated === 'v' ? 'virtual' : null
-    const identity = c.identity === 'a' ? 'always' : c.identity === 'd' ? 'by default' : null
+    const identity = c.identity === 'a' ? 'always' : c.identity === 'd' ? 'by-default' : null
+    // a generated column's expression is not a default
     const expr = generated === null ? (defaults.get(c.attnum) ?? null) : null
     const supplied = expr !== null || identity !== null || generated !== null
     return {
-      field: c.name,
+      path: [c.name],
       nativeType: c.nativeType,
       nullable: !c.notNull,
       default: expr,
       identity,
-      generated,
+      generated: generated !== null,
       initial: supplied ? 'default' : c.notNull ? 'value' : 'null',
       editable: generated === null && identity !== 'always',
+      native: { generatedKind: generated },
     }
   })
+  return { container, fields }
 }
 
 export function createDataPort(): DataPort {
@@ -567,6 +570,7 @@ export function createDataPort(): DataPort {
     async preview(session, change) {
       return compileAll(await planRelation(pg(session), change.container), change)
     },
-    apply: (session, change) => apply(pg(session), change),
+    apply: (session, change, opts) => apply(pg(session), change, opts),
+    insertForm,
   }
 }

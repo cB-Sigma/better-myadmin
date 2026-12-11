@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CAPABILITIES, descriptorIssues } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
-import { PG_SQL, PG_STATIC_CAPABILITIES, postgresqlDescriptor } from '../src/descriptor-entry.ts'
+import { PG_SQL, PG_STATIC_CAPABILITIES, postgresqlDescriptor } from '../src/descriptor/index.ts'
 
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '../src')
 
@@ -77,15 +77,14 @@ describe('the browser-safe half', () => {
       for (const m of text.matchAll(/from\s+'([^']+)'/g)) {
         const spec = m[1] as string
         if (spec.startsWith('.')) visit(resolve(dirname(file), spec))
-        else expect(spec, `${file} imports ${spec}`).toBe('@bettermyadmin/engine-api')
+        else
+          expect(['@bettermyadmin/engine-api', '@bettermyadmin/pg-sql'], `${file} imports ${spec}`).toContain(
+            spec,
+          )
       }
       expect(text).not.toMatch(/\bprocess\.|\bBuffer\b|require\(/)
     }
-    visit(resolve(src, 'descriptor-entry.ts'))
-    expect([...seen].map((f) => f.slice(src.length + 1)).sort()).toEqual([
-      'descriptor-entry.ts',
-      'descriptor.ts',
-      'quote.ts',
-    ])
+    visit(resolve(src, 'descriptor/index.ts'))
+    expect([...seen].map((f) => f.slice(src.length + 1)).sort()).toEqual(['descriptor/index.ts', 'like.ts'])
   })
 })

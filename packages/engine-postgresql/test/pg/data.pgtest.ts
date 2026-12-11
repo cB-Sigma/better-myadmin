@@ -1,4 +1,5 @@
 import {
+  type BrowsePage,
   type Cell,
   type ChangeSet,
   type Filter,
@@ -8,9 +9,8 @@ import {
 } from '@bettermyadmin/engine-api'
 import type { Session } from '@bettermyadmin/engine-api/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createPostgresqlEngine } from '../../src/server.ts'
-import { type PgBrowsePage, insertDefaults } from '../../src/server/data.ts'
 import { decodeId } from '../../src/server/identity.ts'
+import { createPostgresqlEngine } from '../../src/server/index.ts'
 import type { PgSession } from '../../src/server/session.ts'
 import {
   PLAIN,
@@ -19,12 +19,13 @@ import {
   dbScope,
   dropDatabase,
   freshDatabase,
+  named,
   request,
   rowsOf,
   sql,
 } from './support.ts'
 
-const DB = 'bma_core_data'
+const DB = named('data')
 const WEIRD_SCHEMA = 'we"ird sch'
 const WEIRD_TABLE = 'sel"ect; DROP TABLE x; --'
 const engine = createPostgresqlEngine()
@@ -43,15 +44,15 @@ const browse = async (
     truncate?: number
   } = {},
 ) =>
-  (await data.browse(s, {
+  data.browse(s, {
     container,
     filter: opts.filter ?? null,
     sort: opts.sort ?? [],
     page: pageOf(opts.limit, opts.offset),
     ...(opts.projection ? { projection: opts.projection } : {}),
     ...(opts.truncate !== undefined ? { truncate: opts.truncate } : {}),
-  })) as PgBrowsePage
-const firstCol = (p: PgBrowsePage) => p.records.map((r) => (r.values as Cell[])[0])
+  })
+const firstCol = (p: BrowsePage) => p.records.map((r) => (r.values as Cell[])[0])
 const set = (field: string, value: Cell, extra: { fn?: string; useDefault?: boolean } = {}) => ({
   field: [field],
   value,
@@ -453,7 +454,8 @@ describe('browse', () => {
       [{ field: ['age'], op: 'anyEq', value: '1' }, /array columns/],
       [{ field: ['age'], op: 'eq', value: { list: ['1'] } }, /must be text/],
       [{ raw: { language: 'sql:mysql', text: '1' } }, /sql:postgresql/],
-      [{ raw: sql('age = $1', ['1']) }, /parameters/],
+      [{ raw: sql('age = $2', ['1']) }, /uses \$2, and has 1 parameter/],
+      [{ raw: sql("name = 'unclosed") }, /unclosed/],
     ]
     for (const [filter, message] of bad)
       await expect(browse(tbl('people'), { filter }), JSON.stringify(filter)).rejects.toThrow(message)
@@ -486,10 +488,11 @@ describe('browse', () => {
       '{1,2,3,4,5',
       'tiny',
     ])
-    expect(page.truncated).toEqual([[1, 2, 3], [1]])
+    const names = page.columns?.map((c) => c.name) ?? []
+    expect(page.records.map((r) => r.truncated)).toEqual([[[names[1]], [names[2]], [names[3]]], [[names[1]]]])
     expect(two?.values).toEqual(['2', 'exactly ten'.slice(0, 10), { b64: 'AQIDBAU=', bytes: 5 }, '{1}', null])
     const eleven = await browse(tbl('long'), { truncate: 11 })
-    expect(eleven.truncated[1]).toEqual([])
+    expect(eleven.records[1]).not.toHaveProperty('truncated')
     expect((eleven.records[1]?.values as Cell[])[1]).toBe('exactly ten')
     const whole = await data.get(s, tbl('long'), one?.id as RecordId)
     const values = whole?.values as Cell[]
@@ -1006,24 +1009,28 @@ describe('apply', () => {
 
 describe('insert form', () => {
   it('says what each column gets when nothing is entered', async () => {
-    const fields = await insertDefaults(s, tbl('defaults'))
-    expect(fields.map((f) => [f.field, f.initial, f.editable, f.identity, f.generated])).toEqual([
-      ['id', 'default', false, 'always', null],
-      ['seq', 'default', true, 'by default', null],
-      ['label', 'default', true, null, null],
-      ['made', 'default', true, null, null],
-      ['opt', 'null', true, null, null],
-      ['req', 'default', true, null, null],
-      ['twice', 'default', false, null, 'stored'],
-      ['digest', 'null', true, null, null],
-      ['uid', 'null', true, null, null],
+    const form = await data.insertForm(s, tbl('defaults'))
+    expect(form.container).toEqual(tbl('defaults'))
+    const fields = form.fields
+    expect(fields.map((f) => [f.path[0], f.initial, f.editable, f.identity, f.generated])).toEqual([
+      ['id', 'default', false, 'always', false],
+      ['seq', 'default', true, 'by-default', false],
+      ['label', 'default', true, null, false],
+      ['made', 'default', true, null, false],
+      ['opt', 'null', true, null, false],
+      ['req', 'default', true, null, false],
+      ['twice', 'default', false, null, true],
+      ['digest', 'null', true, null, false],
+      ['uid', 'null', true, null, false],
     ])
-    const by = Object.fromEntries(fields.map((f) => [f.field, f]))
+    for (const f of fields) expect(f.path).toHaveLength(1)
+    const by = Object.fromEntries(fields.map((f) => [f.path[0], f]))
+    expect(by.twice?.native).toEqual({ generatedKind: 'stored' })
     expect(by.label).toMatchObject({ default: `'unnamed'::text`, nullable: false, nativeType: 'text' })
     expect(by.made?.default).toBe('now()')
     expect(by.twice?.default).toBeNull()
-    const people = await insertDefaults(s, tbl('people'))
-    expect(people.slice(0, 3).map((f) => [f.field, f.initial])).toEqual([
+    const people = (await data.insertForm(s, tbl('people'))).fields
+    expect(people.slice(0, 3).map((f) => [f.path[0], f.initial])).toEqual([
       ['id', 'value'],
       ['name', 'value'],
       ['age', 'null'],

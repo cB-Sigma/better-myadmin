@@ -89,8 +89,8 @@ const NETWORK: Record<string, EngineErrorKind> = {
 
 /**
  * The neutral form of something node-postgres (or this package) threw; null when it is not a
- * database or connection error. The server's DETAIL and HINT lines follow the message, as psql
- * prints them. `position` becomes a zero-based character offset.
+ * database or connection error. The server's DETAIL and HINT are `detail` and `hint`, not part of
+ * the message. `position` becomes a zero-based character offset.
  */
 export function normalisePgError(e: unknown, statement: string | null = null): EngineError | null {
   if (e instanceof PgEngineError) return e.engineError
@@ -101,14 +101,13 @@ export function normalisePgError(e: unknown, statement: string | null = null): E
   const code = typeof d.code === 'string' ? d.code : null
   // a server error: five-character SQLSTATE and a severity
   if (code !== null && /^[0-9A-Z]{5}$/.test(code) && typeof d.severity === 'string') {
-    const lines = [message]
-    if (typeof d.detail === 'string' && d.detail !== '') lines.push(`DETAIL: ${d.detail}`)
-    if (typeof d.hint === 'string' && d.hint !== '') lines.push(`HINT: ${d.hint}`)
     const pos = typeof d.position === 'string' ? Number.parseInt(d.position, 10) : Number.NaN
     return engineError({
       engine: ENGINE,
       kind: kindOfSqlState(code),
-      message: lines.join('\n'),
+      message,
+      detail: typeof d.detail === 'string' && d.detail !== '' ? d.detail : null,
+      hint: typeof d.hint === 'string' && d.hint !== '' ? d.hint : null,
       code,
       sqlState: code,
       position: Number.isFinite(pos) && pos > 0 ? pos - 1 : null,

@@ -19,8 +19,12 @@ export type EngineId = string
 export interface EngineError {
   engine: EngineId
   kind: EngineErrorKind
-  /** The server's message. */
+  /** The server's primary message, alone: `detail` and `hint` are not folded into it. */
   message: string
+  /** What the server adds to the message (PostgreSQL's DETAIL: the offending key, the dependent objects). */
+  detail: string | null
+  /** The server's suggestion of what to do (PostgreSQL's HINT). */
+  hint: string | null
   /** The engine's own code, as text (an error number, a five-character state). */
   code: string | null
   sqlState: string | null
@@ -39,6 +43,8 @@ export function engineError(
     engine: e.engine,
     kind: e.kind,
     message: e.message,
+    detail: e.detail ?? null,
+    hint: e.hint ?? null,
     code: e.code ?? null,
     sqlState: e.sqlState ?? null,
     position: e.position ?? null,

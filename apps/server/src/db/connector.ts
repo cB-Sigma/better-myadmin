@@ -78,7 +78,7 @@ export class MysqlConnector implements Connector {
         })
       }
     }
-    return new MysqlSession(conn, req.scope, req.server.index)
+    return new MysqlSession(conn, req.scope, req.server)
   }
 
   /**

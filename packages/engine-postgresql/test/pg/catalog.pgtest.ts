@@ -1,11 +1,11 @@
 import { type ObjectRef, type TreeNode, ref } from '@bettermyadmin/engine-api'
 import type { Session } from '@bettermyadmin/engine-api/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createPostgresqlEngine } from '../../src/server.ts'
 import type { PgContainerDescription } from '../../src/server/catalog.ts'
-import { PLAIN, admin, dbScope, dropDatabase, freshDatabase, request, server } from './support.ts'
+import { createPostgresqlEngine } from '../../src/server/index.ts'
+import { PLAIN, admin, dbScope, dropDatabase, freshDatabase, named, request, server } from './support.ts'
 
-const DB = 'bma_core_cat'
+const DB = named('cat')
 const WEIRD_SCHEMA = 'we"ird sch'
 const WEIRD_TABLE = 'sel"ect; DROP TABLE x; --'
 const engine = createPostgresqlEngine()
@@ -119,7 +119,7 @@ describe('children', () => {
     expect(mine?.features).toContain('open')
     expect(mine?.features).not.toContain('drop')
     expect(mine?.page?.total).toBe(nodes.length)
-    const filtered = await catalog.children(s, null, { ...page, search: 'core_cat' })
+    const filtered = await catalog.children(s, null, { ...page, search: DB.slice(4) })
     expect(names(filtered)).toEqual([DB])
     const withTemplates = await catalog.children(s, null, { ...page, kinds: ['template'] })
     expect(names(withTemplates)).toContain('template0')
@@ -344,9 +344,14 @@ describe('describe', () => {
       predicate: '(note IS NOT NULL)',
     })
     expect(String(idx.order_note_lower?.native.definition)).toContain('lower(note)')
-    expect(order.native.checks).toEqual([
-      { name: 'qty_positive', definition: 'CHECK (qty > 0)', validated: true },
+    expect(order.checks).toEqual([
+      {
+        name: 'qty_positive',
+        expression: 'qty > 0',
+        native: { validated: true, definition: 'CHECK (qty > 0)' },
+      },
     ])
+    expect(customer.checks).toEqual([])
   })
 
   it('describes foreign keys in both directions', () => {
@@ -358,15 +363,18 @@ describe('describe', () => {
       targetFields: [['id']],
       onUpdate: 'RESTRICT',
       onDelete: 'CASCADE',
-      native: { deferrable: true, initiallyDeferred: true, match: 'SIMPLE' },
+      deferrable: 'deferred',
+      native: { validated: true, match: 'SIMPLE' },
     })
-    expect(order.native.referencedBy).toEqual([])
+    expect(order.relations[0]).not.toHaveProperty('source')
+    expect(order.referencedBy).toEqual([])
     expect(customer.relations).toEqual([])
-    expect(customer.native.referencedBy).toHaveLength(1)
-    expect(customer.native.referencedBy[0]).toMatchObject({
+    expect(customer.referencedBy).toHaveLength(1)
+    expect(customer.referencedBy[0]).toMatchObject({
       name: 'order_customer_id_fkey',
       target: at(['schema', 'shop'], ['table', 'customer']),
-      native: { source: at(['schema', 'shop'], ['table', 'order']) },
+      source: at(['schema', 'shop'], ['table', 'order']),
+      deferrable: 'deferred',
     })
   })
 

@@ -1,15 +1,16 @@
 import type { Executed } from '@bettermyadmin/contracts'
-import type { ResultItem } from '@bettermyadmin/engine-api'
-import type { NativeQuery } from '@bettermyadmin/engine-api'
+import { type NativeQuery, type ResultItem, engineError } from '@bettermyadmin/engine-api'
 import type {
   ExecuteOptions,
   Scope,
+  ServerConfig,
   ServerIdentity,
   Session,
   SessionTarget,
   StatementLog,
 } from '@bettermyadmin/engine-api/server'
 import { MYSQL_SQL, columnMeta, normaliseMysqlError, serverIdentity } from '@bettermyadmin/engine-mysql'
+import { splitSql } from '@bettermyadmin/sql-lexer'
 import { MysqlError } from '../http/errors.ts'
 import type { Conn } from './connection.ts'
 import { toCell } from './field-meta.ts'
@@ -38,12 +39,26 @@ export class ExecutedLog implements StatementLog {
 export class MysqlSession implements Session {
   readonly conn: Conn
   readonly scope: Scope
-  readonly #server: number
+  readonly server: ServerConfig
+  /** The MySQL protocol reports the transaction state with each reply, but `Conn` does not keep it. */
+  readonly transaction = null
 
-  constructor(conn: Conn, scope: Scope, server: number) {
+  /** `server`: the configured server, or only its index where the configuration is not at hand. */
+  constructor(conn: Conn, scope: Scope, server: number | ServerConfig) {
     this.conn = conn
     this.scope = scope
-    this.#server = server
+    this.server = typeof server === 'number' ? { index: server, engine: 'mysql' } : server
+  }
+
+  /** What the SQL language port reads: the connection's sql_mode, collation and character set. */
+  get settings(): Readonly<Record<string, string>> {
+    const info = this.conn.serverInfo
+    const collation = info?.collationConnection ?? ''
+    return {
+      sqlMode: info?.sqlMode ?? '',
+      collation,
+      charset: collation.split('_')[0] ?? '',
+    }
   }
 
   get identity(): ServerIdentity {
@@ -59,6 +74,18 @@ export class MysqlSession implements Session {
     if (query.language !== MYSQL_SQL) throw new TypeError(`Not a query language of MySQL: ${query.language}`)
     if (query.params !== undefined && query.params.length > 0)
       throw new TypeError('A MySQL session takes the statement as text, without parameters')
+    if (opts.unbuffered === true && splitSql(query.text).length > 1) {
+      yield {
+        kind: 'error',
+        error: engineError({
+          engine: 'mysql',
+          kind: 'other',
+          message: 'An unbuffered query takes one statement',
+          statement: query.text,
+        }),
+      }
+      return
+    }
     let result: Awaited<ReturnType<Conn['query']>>
     try {
       result = await this.conn.query(query.text, opts.label ?? 'engine.execute')
@@ -69,7 +96,7 @@ export class MysqlSession implements Session {
       return
     }
     for (const set of result.resultSets) {
-      yield { kind: 'columns', columns: set.fields.map((f) => columnMeta(f, this.#server)) }
+      yield { kind: 'columns', columns: set.fields.map((f) => columnMeta(f, this.server.index)) }
       const rows = opts.maxRows !== undefined ? set.rows.slice(0, opts.maxRows) : set.rows
       yield { kind: 'rows', rows: rows.map((row) => row.map((v, i) => toCell(v, set.fields[i] as never))) }
       yield { kind: 'done', affected: null, insertId: null, message: null, ms: result.ms }

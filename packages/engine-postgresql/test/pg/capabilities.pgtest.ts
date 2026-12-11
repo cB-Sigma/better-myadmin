@@ -1,13 +1,25 @@
 import { CAPABILITIES } from '@bettermyadmin/engine-api'
 import type { FeatureKey } from '@bettermyadmin/engine-api/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { PG_STATIC_CAPABILITIES } from '../../src/descriptor.ts'
-import { createPostgresqlEngine } from '../../src/server.ts'
+import { PG_STATIC_CAPABILITIES } from '../../src/descriptor/index.ts'
 import { connectionFacts, deriveCapabilities } from '../../src/server/capabilities.ts'
-import { PLAIN, SUPER, admin, dbScope, dropDatabase, freshDatabase, request } from './support.ts'
+import { createPostgresqlEngine } from '../../src/server/index.ts'
+import {
+  PLAIN,
+  SUPER,
+  admin,
+  collect,
+  dbScope,
+  dropDatabase,
+  freshDatabase,
+  named,
+  request,
+  rowsOf,
+  sql,
+} from './support.ts'
 
-const DB = 'bma_core_caps'
-const MONITOR = { user: 'bma_core_monitor', password: 'monitor-secret' }
+const DB = named('caps')
+const MONITOR = { user: named('monitor'), password: 'monitor-secret' }
 const engine = createPostgresqlEngine()
 
 beforeAll(async () => {
@@ -18,7 +30,7 @@ beforeAll(async () => {
      CREATE ROLE ${MONITOR.user} LOGIN CREATEDB CREATEROLE PASSWORD '${MONITOR.password}';
      GRANT pg_monitor, pg_signal_backend TO ${MONITOR.user};
      GRANT CREATE ON DATABASE ${DB} TO ${MONITOR.user};
-     CREATE EXTENSION pg_stat_statements;`,
+     CREATE EXTENSION IF NOT EXISTS pg_stat_statements;`,
   )
 })
 afterAll(async () => {
@@ -46,8 +58,10 @@ describe('connection facts', () => {
     expect(facts.versionNum).toBe(s.identity.versionInt)
     expect(facts.extensions).toHaveProperty('plpgsql')
     expect(facts.extensions).toHaveProperty('pg_stat_statements')
-    // installed but not preloaded on the test server: the view would not answer
-    expect(facts.statStatements).toBe(false)
+    // installed in the database; the view answers only when the server also preloads the library
+    const preload = rowsOf(await collect(s.execute(sql('SHOW shared_preload_libraries'))))[0]?.[0] ?? ''
+    expect(facts.statStatements).toBe(/(^|,)\s*pg_stat_statements\s*(,|$)/.test(preload as string))
+    expect(facts).toMatchObject({ inRecovery: false, readOnly: false })
     s.release()
   })
 
@@ -92,8 +106,20 @@ describe('capabilities', () => {
       const caps = await engine.capabilities(s)
       expect(caps.toJSON()).toEqual(CAPABILITIES.filter((k) => PG_STATIC_CAPABILITIES.includes(k)))
       expect(
-        caps.all('schemas', 'query.sql', 'edit.rows', 'edit.keyless', 'count.estimate', 'paging.offset'),
+        caps.all(
+          'schemas',
+          'query.sql',
+          'edit.rows',
+          'edit.keyless',
+          'edit.returning',
+          'count.estimate',
+          'paging.offset',
+          'query.transactionStatus',
+          'objects.foreignTable',
+        ),
       ).toBe(true)
+      // nothing formats or lints PostgreSQL's SQL in this build
+      expect(caps.any('query.format', 'query.lint')).toBe(false)
       // no feature port, no capability, whatever the role is
       expect(
         caps.any(
@@ -166,9 +192,25 @@ describe('capabilities', () => {
     }
   })
 
-  it('has no feature port yet', () => {
+  it('takes editing away from a connection whose transactions are read-only', async () => {
+    await admin('postgres', `ALTER ROLE ${MONITOR.user} SET default_transaction_read_only = on`)
+    try {
+      const s = await engine.connector.open(request(dbScope(DB), { creds: MONITOR }))
+      expect(await connectionFacts(s)).toMatchObject({ readOnly: true, inRecovery: false })
+      const caps = await engine.capabilities(s)
+      expect(caps.any('edit.rows', 'edit.keyless', 'edit.unset', 'edit.returning')).toBe(false)
+      expect(caps.all('query.sql', 'count.exact', 'filter.raw')).toBe(true)
+      s.release()
+    } finally {
+      await admin('postgres', `ALTER ROLE ${MONITOR.user} RESET default_transaction_read_only`)
+    }
+  })
+
+  it('has the SQL language port and no other feature port yet', () => {
+    expect(engine.feature('sqlLanguage')).not.toBeNull()
+    expect(engine.feature('sqlLanguage')?.format).toBeUndefined()
+    expect(engine.feature('sqlLanguage')?.lint).toBeUndefined()
     for (const key of [
-      'sqlLanguage',
       'ddl',
       'accounts',
       'activity',

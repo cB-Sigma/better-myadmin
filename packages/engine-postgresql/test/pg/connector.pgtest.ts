@@ -1,6 +1,6 @@
 import type { Session } from '@bettermyadmin/engine-api/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createPostgresqlEngine } from '../../src/server.ts'
+import { createPostgresqlEngine } from '../../src/server/index.ts'
 import { PgSession } from '../../src/server/session.ts'
 import {
   PLAIN,
@@ -11,6 +11,7 @@ import {
   dbScope,
   dropDatabase,
   freshDatabase,
+  named,
   ofKind,
   request,
   rowsOf,
@@ -18,7 +19,7 @@ import {
   sql,
 } from './support.ts'
 
-const DB = 'bma_core_conn'
+const DB = named('conn')
 const engine = createPostgresqlEngine({ poolSize: 3 })
 const { connector } = engine
 
@@ -280,10 +281,12 @@ describe('execute', () => {
     const items = await collect(s.execute(sql('INSERT INTO app.item (id, label) VALUES (1, $1)', ['again'])))
     const error = ofKind(items, 'error')[0]?.error
     expect(error).toMatchObject({ kind: 'constraint', sqlState: '23505' })
-    expect(error?.message).toContain('DETAIL: Key (id)=(1) already exists.')
+    expect(error?.detail).toBe('Key (id)=(1) already exists.')
+    expect(error?.message).not.toContain('DETAIL')
     const hinted = ofKind(await collect(s.execute(sql('SELECT lable FROM app.item'))), 'error')[0]?.error
     expect(hinted).toMatchObject({ kind: 'not-found', sqlState: '42703' })
-    expect(hinted?.message).toContain('HINT:')
+    expect(hinted?.hint).toMatch(/label/)
+    expect(hinted?.message).toBe('column "lable" does not exist')
   })
 
   it('refuses a query in another language', async () => {

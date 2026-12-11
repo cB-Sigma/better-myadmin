@@ -25,11 +25,13 @@ export const CAPABILITIES = [
   'query.format',
   'query.lint',
   'query.session',
+  'query.transactionStatus',
   // records
   'edit.rows',
   'edit.keyless',
   'edit.unset',
   'edit.replace',
+  'edit.returning',
   'filter.raw',
   'count.exact',
   'count.estimate',
@@ -49,6 +51,7 @@ export const CAPABILITIES = [
   'objects.policy',
   'objects.index',
   'objects.foreignKey',
+  'objects.foreignTable',
   // accounts
   'accounts',
   'accounts.hosts',
@@ -64,6 +67,7 @@ export const CAPABILITIES = [
   'settings.write',
   'status',
   'status.advisor',
+  'status.statements',
   'replication',
   'binlog',
   'storageEngines',
@@ -74,6 +78,7 @@ export const CAPABILITIES = [
   'export.nativeDump',
   'import.nativeDump',
   'import.bulk',
+  'export.bulk',
   // stored metadata
   'metadata.pmadb',
   'metadata.tracking',

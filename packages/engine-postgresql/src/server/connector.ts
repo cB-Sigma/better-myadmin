@@ -9,10 +9,10 @@ import type {
   ServerIdentity,
   SessionTarget,
 } from '@bettermyadmin/engine-api/server'
+import { quoteIdentAlways } from '@bettermyadmin/pg-sql'
 import pgDriver, { type ClientConfig, type PoolClient } from 'pg'
-import { quoteIdent } from '../quote.ts'
 import { PgEngineError, normalisePgError } from './errors.ts'
-import { type DatabaseShared, PgSession, SESSION_SETUP, newShared, stateOf } from './session.ts'
+import { type DatabaseShared, PgSession, newShared, setUpClient, stateOf } from './session.ts'
 import { MIN_VERSION, identityOf } from './version.ts'
 
 const { Client, Pool } = pgDriver
@@ -259,10 +259,7 @@ export class PgConnector implements Connector {
     if (!pooled) client.on('error', () => {})
     try {
       const st = stateOf(client)
-      if (!st.initialised) {
-        await client.query(SESSION_SETUP)
-        st.initialised = true
-      }
+      if (!st.initialised) await setUpClient(client)
       let identity = this.#identity.get(req.loginKey)
       if (identity === undefined) {
         identity = await readIdentity(client)
@@ -296,7 +293,7 @@ export class PgConnector implements Connector {
         // unqualified names resolve in the scope's schema first, then as the role's own path says
         await client.query({
           text: `SELECT pg_catalog.set_config('search_path', $1 || ', ' || pg_catalog.current_setting('search_path'), false)`,
-          values: [quoteIdent(schema)],
+          values: [quoteIdentAlways(schema)],
         })
         session.pathSet = true
       }

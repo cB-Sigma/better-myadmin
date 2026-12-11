@@ -9,6 +9,8 @@ describe('engineError', () => {
       engine: 'postgresql',
       kind: 'syntax',
       message: 'syntax error at or near "FORM"',
+      detail: null,
+      hint: null,
       code: null,
       sqlState: null,
       position: null,
@@ -24,7 +26,11 @@ describe('engineError', () => {
       code: '1062',
       sqlState: '23000',
       position: 0,
+      detail: 'Key (id)=(1) already exists.',
+      hint: 'Use another key.',
     })
+    expect(e.detail).toBe('Key (id)=(1) already exists.')
+    expect(e.hint).toBe('Use another key.')
     expect(e.code).toBe('1062')
     expect(e.sqlState).toBe('23000')
     expect(e.position).toBe(0)

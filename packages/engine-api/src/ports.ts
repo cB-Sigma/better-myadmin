@@ -2,6 +2,7 @@ import type { CapabilitySet } from './capabilities.ts'
 import type { ChangeSet, RecordId } from './change.ts'
 import type { EngineError, EngineId } from './errors.ts'
 import type {
+  ApplyOptions,
   ApplyResult,
   BrowsePage,
   BrowseRequest,
@@ -9,6 +10,8 @@ import type {
   CompletionSchema,
   ContainerDescription,
   Count,
+  CountMode,
+  InsertForm,
   RecordData,
   TreeNode,
   TypeGroup,
@@ -76,16 +79,49 @@ export type SessionTarget = Readonly<Record<string, string | number>>
 export interface ExecuteOptions {
   /** A stable label for the statement in logs. */
   label?: string
-  /** Stream rows instead of buffering them (exports). */
+  /**
+   * Stream rows instead of buffering them (exports). One statement only: with text that holds more
+   * than one, the session yields a single `error` item and runs nothing.
+   */
   unbuffered?: boolean
   maxRows?: number
   signal?: AbortSignal
 }
 
+/**
+ * Whether the session is inside a transaction block: 'open', 'failed' (open, and every statement
+ * fails until it is rolled back) or 'idle'.
+ */
+export type TransactionStatus = 'idle' | 'open' | 'failed'
+
 export interface Session {
+  /** The configured server this session is connected to; `server.index` is what an `ObjectRef` carries. */
+  readonly server: ServerConfig
   readonly identity: ServerIdentity
   readonly scope: Scope
   readonly target: SessionTarget
+  /**
+   * Engine-private facts of the connection that the engine's own ports read (MySQL: `sqlMode`,
+   * `charset`, `collation`; PostgreSQL: `standardConformingStrings`). Generic code passes the
+   * session on and does not read them.
+   */
+  readonly settings: Readonly<Record<string, string>>
+  /** As of the last statement; null when the engine does not know (capability `query.transactionStatus`). */
+  readonly transaction: TransactionStatus | null
+  /**
+   * Runs the text and yields what comes back, in order.
+   *
+   * Text with several statements (capability `query.multi`) yields one `columns`/`rows`…/`done`
+   * group, or one `done`, per statement that ran. The first statement that fails ends the run with
+   * an `error` item; whether the statements before it took effect, and whether their results are
+   * yielded, is the engine's (MySQL: they took effect and are yielded; PostgreSQL: the text is one
+   * implicit transaction, nothing took effect and only the error is yielded). A caller that needs
+   * per-statement results and errors splits the text with the `sqlLanguage` port and executes the
+   * statements one by one.
+   *
+   * A failure of the statement is an `error` item, never a rejection; a rejection is a fault of the
+   * call (a query language the engine does not have, parameters where it takes none).
+   */
   execute(query: NativeQuery, opts?: ExecuteOptions): AsyncIterable<ResultItem>
   release(): void
   /** Closes the connection instead of returning it to the pool. */
@@ -124,19 +160,30 @@ export interface Catalog {
 
 export interface DataPort {
   browse(s: Session, req: BrowseRequest): Promise<BrowsePage>
-  count(s: Session, req: Pick<BrowseRequest, 'container' | 'filter'>): Promise<Count>
+  /**
+   * `mode` 'exact' counts; 'estimate' answers from statistics without reading the records; 'auto'
+   * (the default) is the engine's choice, told by `Count.quality`. A mode the connection does not
+   * have (`count.exact`, `count.estimate`) falls back to the other.
+   */
+  count(s: Session, req: Pick<BrowseRequest, 'container' | 'filter'> & { mode?: CountMode }): Promise<Count>
   /** One record by identity, whole (the edit form, a truncated grid cell). */
   get(s: Session, container: ObjectRef, id: RecordId): Promise<RecordData | null>
   /** The native statements a change set would run, for the preview. */
   preview(s: Session, change: ChangeSet): Promise<NativeQuery[]>
-  apply(s: Session, change: ChangeSet): Promise<ApplyResult>
+  apply(s: Session, change: ChangeSet, opts?: ApplyOptions): Promise<ApplyResult>
+  /** What the insert form shows before anything is entered: one entry per field the container declares. */
+  insertForm(s: Session, container: ObjectRef): Promise<InsertForm>
 }
 
 export interface TypeCatalog {
   /** The types the field form offers, grouped, for this connection. */
   list(s: Session, scope: ObjectRef): Promise<TypeGroup[]>
-  /** Never fails: an unknown type is `opaque` and edits as text. */
-  describe(nativeType: string): TypeInfo
+  /**
+   * Never fails: an unknown type is `opaque` and edits as text. Asynchronous and on a session,
+   * because the types of a connection (enums and their values, domains, extension types) are in its
+   * catalogue; `scope` is where a name without a namespace is looked up.
+   */
+  describe(s: Session, scope: ObjectRef, nativeType: string): Promise<TypeInfo>
 }
 
 /** The capabilities of a connection: flavour, version and the user's privileges decide. */

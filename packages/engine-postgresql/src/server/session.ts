@@ -7,10 +7,12 @@ import type {
   Session,
   SessionTarget,
   StatementLog,
+  TransactionStatus,
 } from '@bettermyadmin/engine-api/server'
+import { split } from '@bettermyadmin/pg-sql'
 import type { Client, FieldDef, PoolClient, QueryArrayConfig, QueryResult } from 'pg'
 import Cursor from 'pg-cursor'
-import { PG_SQL } from '../descriptor.ts'
+import { PG_SQL } from '../descriptor/index.ts'
 import { PgEngineError, normalisePgError } from './errors.ts'
 import type { TypeMap } from './types.ts'
 import { loadTypes, repOfOid } from './types.ts'
@@ -48,6 +50,8 @@ interface ClientState {
   /** 'I' idle, 'T' in a transaction, 'E' in a failed transaction (ReadyForQuery). */
   tx: string
   initialised: boolean
+  /** `standard_conforming_strings`: read when the settings are applied, then followed through ParameterStatus. */
+  scs: boolean
   /** Command tags as the server sent them ('CREATE TABLE', 'INSERT 0 3'), while a statement collects them. */
   tags: string[] | null
 }
@@ -56,17 +60,31 @@ const STATES = new WeakMap<object, ClientState>()
 export function stateOf(client: AnyClient): ClientState {
   let st = STATES.get(client)
   if (st === undefined) {
-    const created: ClientState = { tx: 'I', initialised: false, tags: null }
+    const created: ClientState = { tx: 'I', initialised: false, scs: true, tags: null }
     st = created
     STATES.set(client, created)
     // node-postgres does not expose the transaction status; the protocol message carries it
     const conn = (
       client as unknown as {
-        connection?: { on(ev: string, fn: (m: { status?: string; text?: string }) => void): void }
+        connection?: {
+          on(
+            ev: string,
+            fn: (m: {
+              status?: string
+              text?: string
+              parameterName?: string
+              parameterValue?: string
+            }) => void,
+          ): void
+        }
       }
     ).connection
     conn?.on('readyForQuery', (m) => {
       if (typeof m.status === 'string') created.tx = m.status
+    })
+    // the server reports a change of the setting (SET, RESET, the end of a function that set it)
+    conn?.on('parameterStatus', (m) => {
+      if (m.parameterName === 'standard_conforming_strings') created.scs = m.parameterValue !== 'off'
     })
     conn?.on('commandComplete', (m) => {
       if (typeof m.text === 'string') created.tags?.push(m.text)
@@ -87,7 +105,16 @@ export function stateOf(client: AnyClient): ClientState {
 export const SESSION_SETUP = `SET bytea_output = 'hex'; SET IntervalStyle = 'postgres'; SET extra_float_digits = 1;
 SELECT pg_catalog.set_config('DateStyle', 'ISO, ' || CASE
   WHEN pg_catalog.current_setting('DateStyle') ILIKE '%DMY%' THEN 'DMY'
-  WHEN pg_catalog.current_setting('DateStyle') ILIKE '%YMD%' THEN 'YMD' ELSE 'MDY' END, false)`
+  WHEN pg_catalog.current_setting('DateStyle') ILIKE '%YMD%' THEN 'YMD' ELSE 'MDY' END, false),
+  pg_catalog.current_setting('standard_conforming_strings') AS scs`
+
+/** Applies {@link SESSION_SETUP} to a physical connection and notes what it read. */
+export async function setUpClient(client: AnyClient): Promise<void> {
+  const st = stateOf(client)
+  const res = (await client.query(SESSION_SETUP)) as unknown as QueryResult<{ scs?: string }>[]
+  st.scs = res[res.length - 1]?.rows[0]?.scs !== 'off'
+  st.initialised = true
+}
 
 const BYTEA = 17
 const BATCH = 1000
@@ -183,6 +210,24 @@ export class PgSession implements Session {
   /** 'I' idle, 'T' in a transaction, 'E' in a failed transaction. */
   get txStatus(): string {
     return stateOf(this.#client).tx
+  }
+
+  /** As the server reported with its last ReadyForQuery. */
+  get transaction(): TransactionStatus {
+    const tx = this.txStatus
+    return tx === 'T' ? 'open' : tx === 'E' ? 'failed' : 'idle'
+  }
+
+  /** What decides how the server reads a string constant. */
+  get standardConformingStrings(): boolean {
+    return stateOf(this.#client).scs
+  }
+
+  get settings(): Readonly<Record<string, string>> {
+    return {
+      database: this.database,
+      standardConformingStrings: this.standardConformingStrings ? 'on' : 'off',
+    }
   }
 
   #check(): void {
@@ -384,6 +429,13 @@ export class PgSession implements Session {
     st.tags = tags
     try {
       if (opts.unbuffered === true) {
+        // a cursor reads one statement; the server's own refusal ("cannot insert multiple commands
+        // into a prepared statement") says nothing a user of the export can act on
+        if (split(query.text, { standardConformingStrings: st.scs, psql: false }).length > 1) {
+          throw new PgEngineError('other', 'An unbuffered query takes one statement', {
+            statement: query.text,
+          })
+        }
         yield* this.#stream(query.text, params, opts, notices, started)
         return
       }

@@ -295,6 +295,9 @@ importers:
       '@bettermyadmin/engine-api':
         specifier: workspace:*
         version: link:../engine-api
+      '@bettermyadmin/pg-sql':
+        specifier: workspace:*
+        version: link:../pg-sql
       pg:
         specifier: 8.23.1
         version: 8.23.1

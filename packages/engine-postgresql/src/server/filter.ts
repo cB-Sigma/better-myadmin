@@ -8,8 +8,9 @@ import {
   isFilterOr,
   isFilterRaw,
 } from '@bettermyadmin/engine-api'
-import { PG_SQL } from '../descriptor.ts'
-import { likeEscape, quoteIdent } from '../quote.ts'
+import { lex, quoteIdentAlways } from '@bettermyadmin/pg-sql'
+import { PG_SQL } from '../descriptor/index.ts'
+import { likeEscape } from '../like.ts'
 import { PgEngineError } from './errors.ts'
 import { OPERATORS } from './types.ts'
 
@@ -54,7 +55,53 @@ export function paramText(cell: Cell | undefined, col: Pick<FilterColumn, 'name'
   throw bad(`The value of "${col.name}" must be text: PostgreSQL reads arrays and records in their text form`)
 }
 
-export const columnExpr = (name: string): string => `${ROW}.${quoteIdent(name)}`
+export const columnExpr = (name: string): string => `${ROW}.${quoteIdentAlways(name)}`
+
+export interface CompileFilterOptions {
+  allowRaw?: boolean
+  /** The session's `standard_conforming_strings`, for reading the text of a raw filter. Default on. */
+  standardConformingStrings?: boolean
+  /** Write columns without the alias `_r`: a condition to read or to paste, not one of a generated statement. */
+  bare?: boolean
+}
+
+/**
+ * The text of a raw filter with its own `$1`, `$2`, … renumbered into the statement's parameter
+ * list. Only parameter tokens are touched: a `$1` inside a string, a comment or a dollar-quoted
+ * body stays as it is.
+ */
+function placeRaw(
+  text: string,
+  values: readonly (string | null)[],
+  params: PgParams,
+  opts: CompileFilterOptions,
+): string {
+  const tokens = lex(text, {
+    psql: false,
+    ...(opts.standardConformingStrings === false ? { standardConformingStrings: false } : {}),
+  })
+  const placed = new Map<number, string>()
+  let out = ''
+  for (const t of tokens) {
+    // an unclosed string or comment would swallow the parenthesis that closes the filter
+    if (t.unterminated === true) throw bad('A raw filter has an unclosed string, comment or quoted name')
+    if (t.kind !== 'parameter') {
+      out += t.text
+      continue
+    }
+    const n = Number(t.text.slice(1))
+    if (!Number.isInteger(n) || n < 1 || n > values.length) {
+      throw bad(`A raw filter uses ${t.text}, and has ${values.length} parameter(s)`)
+    }
+    let placeholder = placed.get(n)
+    if (placeholder === undefined) {
+      placeholder = params.add(values[n - 1] ?? null)
+      placed.set(n, placeholder)
+    }
+    out += placeholder
+  }
+  return out
+}
 
 export function columnOf<C extends { name: string }>(columns: ReadonlyMap<string, C>, field: FieldPath): C {
   const col = field.length === 1 ? columns.get(field[0] as string) : undefined
@@ -66,15 +113,18 @@ export function columnOf<C extends { name: string }>(columns: ReadonlyMap<string
  * A filter tree as a boolean expression over the alias `_r`, with its values as parameters.
  * Every value is a text parameter cast to the column's own type, so the server's input function
  * reads it; nothing from the tree is written into the statement except quoted column names and,
- * for `raw` (allowed only with the `filter.raw` capability), the text the user typed.
+ * for `raw` (allowed only with the `filter.raw` capability), the text the user typed, whose own
+ * parameters join the statement's.
  */
 export function compileFilter(
   filter: Filter | null,
   columns: ReadonlyMap<string, FilterColumn>,
   params: PgParams,
-  opts: { allowRaw?: boolean } = {},
+  opts: CompileFilterOptions = {},
 ): string | null {
   if (filter === null) return null
+  const columnExpr = (name: string) =>
+    opts.bare === true ? quoteIdentAlways(name) : `${ROW}.${quoteIdentAlways(name)}`
   const visit = (f: Filter, depth: number): string => {
     if (depth > 64) throw bad('The filter is nested too deeply')
     if (isFilterAnd(f))
@@ -85,10 +135,9 @@ export function compileFilter(
     if (isFilterRaw(f)) {
       if (opts.allowRaw !== true) throw bad('A raw filter is not allowed here')
       if (f.raw.language !== PG_SQL) throw bad(`A raw filter must be "${PG_SQL}"`)
-      if ((f.raw.params?.length ?? 0) > 0) throw bad('A raw filter cannot have parameters')
       if (f.raw.text.trim() === '') throw bad('A raw filter cannot be empty')
       // the line break ends a trailing "--" comment before the parenthesis closes
-      return `(${f.raw.text}\n)`
+      return `(${placeRaw(f.raw.text, f.raw.params ?? [], params, opts)}\n)`
     }
     return test(f.field, f.op, f.value, f.values)
   }

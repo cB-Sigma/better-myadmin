@@ -1,5 +1,5 @@
 import type { ColumnMeta } from '@bettermyadmin/engine-api'
-import type { Session } from '@bettermyadmin/engine-api/server'
+import type { Catalog, Session } from '@bettermyadmin/engine-api/server'
 import { backquote, quoteString } from '@bettermyadmin/sql-gen'
 import {
   LINT_MSGIDS,
@@ -107,8 +107,11 @@ const SCRIPTS: readonly string[] = [
   '',
 ]
 
-const session = (settings: MysqlLanguageSettings, db: string | null = 'shop'): Session =>
+const session = (settings: MysqlLanguageSettings, db: string | null = 'shop', server = 0): Session =>
   ({
+    server: { index: server, engine: 'mysql' },
+    settings: { sqlMode: settings.sqlMode },
+    transaction: null,
     identity: {
       flavor: settings.isMariaDb ? 'mariadb' : 'mysql',
       version: String(settings.versionInt),
@@ -249,13 +252,21 @@ describe('SqlLanguagePort', () => {
   const s = session(settings)
   const port = mysqlSqlLanguagePort()
 
-  it('takes version and flavour from the session', () => {
+  it('takes version, flavour, sql_mode and server from the session', () => {
     expect(sessionLanguageDefaults(session(SERVERS[4] as MysqlLanguageSettings))).toEqual({
       versionInt: 101108,
       isMariaDb: true,
       sqlMode: '',
       server: 0,
     })
+    expect(sessionLanguageDefaults(session(SERVERS[5] as MysqlLanguageSettings, 'shop', 2))).toEqual({
+      versionInt: 110402,
+      isMariaDb: true,
+      sqlMode: 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES',
+      server: 2,
+    })
+    const bare = { ...session(settings), settings: {} } as Session
+    expect(sessionLanguageDefaults(bare).sqlMode).toBe('')
     expect(sessionDatabase(s)).toBe('shop')
     expect(sessionDatabase(session(settings, null))).toBe('')
   })
@@ -310,7 +321,29 @@ describe('SqlLanguagePort', () => {
       effect: 'read',
       standalone: false,
       switchesTo: null,
+      reloads: false,
+      target: {
+        server: 0,
+        path: [
+          { kind: 'database', name: 'shop' },
+          { kind: 'table', name: 't' },
+        ],
+      },
     })
+    expect(of('SELECT * FROM `other`.`o`').target).toEqual({
+      server: 0,
+      path: [
+        { kind: 'database', name: 'other' },
+        { kind: 'table', name: 'o' },
+      ],
+    })
+    expect(of('SELECT * FROM a JOIN b ON a.x = b.x').target).toBeNull()
+    expect(port.classify('SELECT * FROM t', session(settings, null)).target).toBeNull()
+    expect(of('SELECT 1')).toMatchObject({ target: null, reloads: false })
+    expect(of('CREATE TABLE a (b int)').reloads).toBe(true)
+    expect(of('ALTER TABLE a ADD c int').reloads).toBe(true)
+    expect(of('DROP TABLE a').reloads).toBe(true)
+    expect(of('INSERT INTO t VALUES (1)').reloads).toBe(false)
     expect(of('SELECT 1').pageable).toBe(false)
     expect(of('SELECT * FROM t LIMIT 3').pageable).toBe(false)
     expect(of("SELECT * FROM t INTO OUTFILE '/x'")).toMatchObject({ returnsRows: false, pageable: false })
@@ -332,6 +365,10 @@ describe('SqlLanguagePort', () => {
     expect(of('')).toMatchObject({ type: '', returnsRows: false, effect: 'other' })
     expect(of('/* c */ use `other`;')).toMatchObject({ type: 'USE', effect: 'session', switchesTo: null })
     expect(of('USE `other`;').switchesTo).toEqual({ server: 0, path: [{ kind: 'database', name: 'other' }] })
+    expect(port.classify('use other', session(settings, 'shop', 2)).switchesTo).toEqual({
+      server: 2,
+      path: [{ kind: 'database', name: 'other' }],
+    })
     const third = mysqlSqlLanguagePort((x) => ({ ...sessionLanguageDefaults(x), server: 3 }))
     expect(third.classify('use other', s).switchesTo).toEqual({
       server: 3,
@@ -348,7 +385,7 @@ describe('SqlLanguagePort', () => {
         const got = p.classify(sql, session(cfg))
         if (info.flags.queryType !== null) expect(got.type, sql).toBe(info.flags.queryType)
         expect(got.pageable, sql).toBe(appendsLimitClause(info, 25))
-        expect(p.paginate(sql, { offset: 50, limit: 25 }, session(cfg)), sql).toBe(
+        expect(p.rewrite(sql, { offset: 50, limit: 25 }, session(cfg)), sql).toBe(
           appendsLimitClause(info, 25) && info.statement !== null && info.parser.list !== null
             ? replaceClause(info.statement, info.parser.list, 'LIMIT 50, 25')
             : null,
@@ -358,24 +395,74 @@ describe('SqlLanguagePort', () => {
   })
 
   it('pages with the LIMIT clause of the pipeline', () => {
-    expect(port.paginate('SELECT * FROM t ORDER BY a', { offset: 50, limit: 25 }, s)).toBe(
+    expect(port.rewrite('SELECT * FROM t ORDER BY a', { offset: 50, limit: 25 }, s)).toBe(
       'SELECT * FROM t ORDER BY a LIMIT 50, 25',
     )
-    expect(port.paginate('SELECT * FROM t LIMIT 3', { offset: 0, limit: 25 }, s)).toBeNull()
-    expect(port.paginate('SHOW TABLES', { offset: 0, limit: 25 }, s)).toBeNull()
+    expect(port.rewrite('SELECT * FROM t', { limit: 25 }, s)).toBe('SELECT * FROM t LIMIT 0, 25')
+    expect(port.rewrite('SELECT * FROM t LIMIT 3', { offset: 0, limit: 25 }, s)).toBeNull()
+    expect(port.rewrite('SHOW TABLES', { offset: 0, limit: 25 }, s)).toBeNull()
   })
 
-  it('formats like the formatter without a context', () => {
-    for (const sql of STATEMENTS) expect(port.format(sql), sql).toBe(formatSql(sql))
+  it('rewrites the order, alone and with a limit', () => {
+    const by = [
+      { column: 'a', dir: 'desc' },
+      { column: 'b`c', dir: 'asc' },
+    ] as const
+    expect(port.rewrite('SELECT * FROM t', { orderBy: by }, s)).toBe(
+      'SELECT * FROM t ORDER BY `a` DESC, `b``c` ASC',
+    )
+    expect(port.rewrite('SELECT * FROM t WHERE x = 1 ORDER BY z LIMIT 3', { orderBy: by }, s)).toBe(
+      'SELECT * FROM t WHERE x = 1 ORDER BY `a` DESC, `b``c` ASC LIMIT 3',
+    )
+    expect(port.rewrite('SELECT * FROM t ORDER BY z', { orderBy: by, limit: 25, offset: 50 }, s)).toBe(
+      'SELECT * FROM t ORDER BY `a` DESC, `b``c` ASC LIMIT 50, 25',
+    )
+    // an order cannot be put on what is not a plain SELECT from tables
+    expect(port.rewrite('SHOW TABLES', { orderBy: by }, s)).toBeNull()
+    expect(port.rewrite('SELECT 1', { orderBy: by }, s)).toBeNull()
+    expect(port.rewrite('SELECT a FROM t1 UNION SELECT a FROM t2', { orderBy: by }, s)).toBeNull()
+    expect(port.rewrite('SELEC * FROM t', { orderBy: by }, s)).toBeNull()
+    // the statement's own limit stands in the way of a second one
+    expect(port.rewrite('SELECT * FROM t LIMIT 3', { orderBy: by, limit: 25 }, s)).toBeNull()
   })
 
-  it('lints with offsets into the text', () => {
+  it('returns the statement when nothing is to be rewritten, and null for an offset without a limit', () => {
+    expect(port.rewrite('SHOW TABLES', {}, s)).toBe('SHOW TABLES')
+    expect(port.rewrite('SELECT * FROM t', { offset: 0, orderBy: [] }, s)).toBe('SELECT * FROM t')
+    expect(port.rewrite('SELECT * FROM t', { offset: 5 }, s)).toBeNull()
+  })
+
+  it('formats with the parser context of the session', () => {
+    for (const cfg of SERVERS) {
+      const context = mysqlParserContext(cfg)
+      for (const sql of STATEMENTS) {
+        expect(port.format?.(sql, session(cfg)), sql).toBe(formatSql(sql, { context }))
+        expect(port.format?.(sql, session(cfg), { singleLine: true }), sql).toBe(
+          formatSql(sql, { singleLine: true, context }),
+        )
+      }
+    }
+  })
+
+  it('lints with offsets into the text, the message and what it is near as plain text', () => {
     const text = "SELECT 'é😀' FROM;\nSELEC 1"
-    const direct = lintQuery(text, null, { context: mysqlParserContext(settings) })
-    const lints = port.lint(text, s)
-    expect(lints.map((l) => [l.severity, l.message])).toEqual(direct.map((l) => [l.severity, l.message]))
+    const messages = { near: '%1$s\u0001%2$s', tooLong: LINT_MSGIDS.tooLong }
+    const direct = lintQuery(text, null, { context: mysqlParserContext(settings), messages })
+    const lints = port.lint?.(text, s) ?? []
+    expect(lints.map((l) => [l.severity, `${l.message}\u0001${l.near}`])).toEqual(
+      direct.map((l) => [l.severity, l.message.replaceAll('&lt;', '<').replaceAll('&gt;', '>')]),
+    )
     expect(lints.map((l) => text.slice(l.from, l.to))).toEqual([';', 'SELEC', '1'])
-    expect(port.lint('SELECT 1', s)).toEqual([])
+    expect(lints.map((l) => l.near)).toEqual([';', 'SELEC', '1'])
+    for (const l of lints) {
+      expect(l.message).not.toMatch(/<code>|&lt;|&amp;/)
+      expect(l.message).not.toContain('\u0001')
+    }
+    expect(port.lint?.('SELECT 1', s)).toEqual([])
+    expect(port.lint?.('SELECT <\'a&b"', s)?.[0]).toMatchObject({
+      message: "Ending quote ' was expected.",
+      near: '',
+    })
     const lines = (t: string, at: number) => {
       const before = Array.from(t.slice(0, at))
       const line = before.filter((c) => c === '\n').length
@@ -383,7 +470,7 @@ describe('SqlLanguagePort', () => {
     }
     for (const sql of [...STATEMENTS, ...SCRIPTS]) {
       const want = lintQuery(sql, null, { context: mysqlParserContext(settings) })
-      const got = port.lint(sql, s)
+      const got = port.lint?.(sql, s) ?? []
       expect(got.length, sql).toBe(want.length)
       got.forEach((l, i) => {
         const w = want[i] as (typeof want)[number]
@@ -393,7 +480,31 @@ describe('SqlLanguagePort', () => {
     }
   })
 
-  it('names the one container every column comes from', () => {
+  it('lints a routine body in its context and translates the too-long message', () => {
+    const body = 'BEGIN SELECT 1; END'
+    expect(port.lint?.(body, s, { context: 'routine' })).toEqual(
+      lintQuery(body, 'routine', { context: mysqlParserContext(settings) }).map((l) => l.message),
+    )
+    const long = `SELECT '${'x'.repeat(10001)}'`
+    expect(port.lint?.(long, s, { messages: { tooLong: 'Zu lang.' } })).toEqual([
+      { severity: 'warning', message: 'Zu lang.', near: null, from: 0, to: 0 },
+    ])
+    expect(port.lint?.(long, s)?.[0]?.message).toBe(LINT_MSGIDS.tooLong)
+  })
+
+  it('splits from the delimiter the script starts with', () => {
+    expect(port.split('SELECT 1; SELECT 2 $$ SELECT 3', s, { delimiter: '$$' }).map((p) => p.text)).toEqual(
+      splitSql('SELECT 1; SELECT 2 $$ SELECT 3', { delimiter: '$$' }),
+    )
+  })
+
+  it('quotes any name as one identifier and refuses an empty one', () => {
+    expect(port.quoteIdentifier('*')).toBe('`*`')
+    expect(() => port.quoteIdentifier('')).toThrow(RangeError)
+    expect(port.qualify({ server: 0, path: [{ kind: 'database', name: '*' }] })).toBe('`*`')
+  })
+
+  it('names the one container every column comes from', async () => {
     const orders = {
       server: 1,
       path: [
@@ -417,13 +528,16 @@ describe('SqlLanguagePort', () => {
     })
     const a = column({ container: orders, field: 'id' })
     const b = column({ container: { ...orders, path: [...orders.path] }, field: 'total' })
-    expect(port.editableSource('SELECT id, total FROM orders', [a, b], s)).toEqual(orders)
-    expect(port.editableSource('', [a, column({ container: items, field: 'id' })], s)).toBeNull()
-    expect(port.editableSource('', [a, column(null)], s)).toBeNull()
-    expect(port.editableSource('', [], s)).toBeNull()
+    const catalog = {} as Catalog
+    expect(await port.editableSource('SELECT id, total FROM orders', [a, b], s, catalog)).toEqual(orders)
+    expect(
+      await port.editableSource('', [a, column({ container: items, field: 'id' })], s, catalog),
+    ).toBeNull()
+    expect(await port.editableSource('', [a, column(null)], s, catalog)).toBeNull()
+    expect(await port.editableSource('', [], s, catalog)).toBeNull()
   })
 
-  it('does not compile filters before the type catalogue exists', () => {
-    expect(() => port.compileFilter({ and: [] }, {} as never)).toThrow(/type catalogue/)
+  it('does not compile filters before the type catalogue exists', async () => {
+    await expect(port.compileFilter({ and: [] }, {} as never, s)).rejects.toThrow(/type catalogue/)
   })
 })

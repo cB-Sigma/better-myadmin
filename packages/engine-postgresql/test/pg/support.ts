@@ -6,9 +6,9 @@ import type {
   ServerConfig,
   StatementLog,
 } from '@bettermyadmin/engine-api/server'
+import { quoteIdentAlways as quoteIdent, quoteLiteral } from '@bettermyadmin/pg-sql'
 import pgDriver from 'pg'
-import { PG_SQL } from '../../src/descriptor.ts'
-import { quoteIdent, quoteLiteral } from '../../src/quote.ts'
+import { PG_SQL } from '../../src/descriptor/index.ts'
 
 /** Where the test server is: a throw-away PostgreSQL the suite may create databases and roles on. */
 export const HOST = process.env.BMA_PG_HOST ?? '127.0.0.1'
@@ -17,8 +17,14 @@ export const SUPER: Credentials = {
   user: process.env.BMA_PG_USER ?? 'postgres',
   password: process.env.BMA_PG_PASSWORD ?? 'postgres',
 }
+/**
+ * What every database and role of the suite is named after. Two runs against one server (two
+ * worktrees, two jobs) must not share it: set BMA_PG_PREFIX to tell them apart.
+ */
+export const PREFIX = process.env.BMA_PG_PREFIX ?? 'bma_core'
+export const named = (suffix: string): string => `${PREFIX}_${suffix}`
 /** A role with no attributes: what catalogue and data tests connect as. */
-export const PLAIN: Credentials = { user: 'bma_core_plain', password: 'plain-secret' }
+export const PLAIN: Credentials = { user: named('plain'), password: 'plain-secret' }
 
 export const server = (extra: Record<string, unknown> = {}): ServerConfig => ({
   index: 1,

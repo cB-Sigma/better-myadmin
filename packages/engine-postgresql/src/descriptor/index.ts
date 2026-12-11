@@ -1,5 +1,12 @@
 import type { CapabilityKey, EngineDescriptor } from '@bettermyadmin/engine-api'
-import { quoteIdent } from './quote.ts'
+import { quoteIdent } from '@bettermyadmin/pg-sql'
+
+/**
+ * The browser-safe half of the PostgreSQL engine (`@bettermyadmin/engine-postgresql/descriptor`):
+ * the descriptor and what a client-side preview needs beside packages/pg-sql, which has the quoting.
+ * No driver, no Node API.
+ */
+export { likeEscape } from '../like.ts'
 
 /** The query language id of this engine. */
 export const PG_SQL = 'sql:postgresql'
@@ -17,11 +24,13 @@ export const PG_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'query.multi',
   'query.cancel',
   'query.session',
+  'query.transactionStatus',
   'ddl.transactional',
   'transactions',
   'edit.rows',
   'edit.keyless',
   'edit.unset',
+  'edit.returning',
   'filter.raw',
   'count.exact',
   'count.estimate',
@@ -35,6 +44,7 @@ export const PG_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'objects.partition',
   'objects.index',
   'objects.foreignKey',
+  'objects.foreignTable',
 ]
 
 export const postgresqlDescriptor: EngineDescriptor = {
@@ -72,5 +82,6 @@ export const postgresqlDescriptor: EngineDescriptor = {
   ],
   languages: [{ id: PG_SQL, label: 'SQL', editor: 'sql-postgresql' }],
   staticCapabilities: PG_STATIC_CAPABILITIES,
+  // quoted only when the name needs it, as the server prints names; a preview, not a statement
   quoteIdentifier: quoteIdent,
 }

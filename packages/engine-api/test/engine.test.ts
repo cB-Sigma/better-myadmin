@@ -58,10 +58,10 @@ const core = (descriptor: EngineDescriptor): Omit<EngineSpec, 'features'> => ({
     normaliseError: () => null,
   },
   catalog: { children: never, exists: never, describe: never, search: never, completion: never },
-  data: { browse: never, count: never, get: never, preview: never, apply: never },
+  data: { browse: never, count: never, get: never, preview: never, apply: never, insertForm: never },
   types: {
     list: never,
-    describe: (nativeType) => ({
+    describe: async (_s, _scope, nativeType) => ({
       nativeType,
       rep: 'opaque',
       editor: 'text',

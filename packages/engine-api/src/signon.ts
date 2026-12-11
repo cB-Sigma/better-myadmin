@@ -26,6 +26,13 @@ export interface LoginProvisioner {
   ensureLogin(admin: Session, login: ProvisionLogin): Promise<{ created: boolean; passwordChanged: boolean }>
   /** The name the engine can store for an identity (length and character limits), or why it cannot. */
   loginName(identity: string): { name: string } | { error: string }
+  /**
+   * Stops the login from connecting, without dropping it or what it owns: how a timed access grant
+   * ends. Connections that are already open are the caller's to end. `existed` false: no such login.
+   */
+  lockLogin(admin: Session, login: Pick<ProvisionLogin, 'name' | 'host'>): Promise<{ existed: boolean }>
+  /** Lets a locked login connect again. `ensureLogin` does not unlock. */
+  unlockLogin(admin: Session, login: Pick<ProvisionLogin, 'name' | 'host'>): Promise<{ existed: boolean }>
 }
 
 /** What a sign-on page and the agent-credentials hook receive, so they contain no statements of their own. */
