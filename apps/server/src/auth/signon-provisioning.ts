@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type {
   AccessDecision,
   AccessGate,
@@ -25,6 +25,7 @@ import type { AppConfig, ServerConfig } from '../config.ts'
 import { mysqlHost } from '../engines/mysql-host.ts'
 import { neutralServerConfig } from '../engines/registry.ts'
 import { SecretBox } from '../session/crypto.ts'
+import { type Gates, gates } from './gates.ts'
 import {
   type AppIdentitySource,
   type CloudflareAccessOptions,
@@ -180,6 +181,14 @@ export interface SignOnOptions extends SignonPipeline {
    * agent API does, which signs on with every request; a page signs on once and always provisions.
    */
   reuse?: boolean
+  /**
+   * With `reuse`: how long the access gate's answer for an identity and a server is believed, in
+   * milliseconds, so that an agent which signs on with every request does not make the gate (an
+   * HTTP service, usually) answer every request. Default 30 000; 0 asks every time. A grant is
+   * never believed beyond its `until`, and a refusal or a pending approval never longer than
+   * 3 seconds. Without `reuse` (a page) the gate is always asked.
+   */
+  gateCacheMs?: number
 }
 
 export type SignOnResult =
@@ -201,6 +210,21 @@ export type SignOnResult =
 export interface PageOptions extends SignOnOptions {
   /** The page title and heading. */
   title?: string
+  /**
+   * What a browser gets that carries no identity. 'redirect' (default): it is sent to the login
+   * page of the interactive source at once. 'choose': a page with a button that leads there (and
+   * the password form, when that is on), so nobody is sent to the provider without asking.
+   */
+  landing?: 'redirect' | 'choose'
+  /**
+   * A user name and password form for database logins that exist already, as phpMyAdmin's
+   * examples/signon.php has it. What is typed becomes the SignonSession as it is: no login is
+   * made or changed, and neither the identity sources nor the access gate are asked. Off by
+   * default; leave it off when the gate is what limits who may sign on.
+   */
+  passwordForm?: boolean
+  /** The provider's name on the button ("Sign in with Example"). Default "single sign-on". */
+  providerName?: string
 }
 
 /** Per request: what the sources and the cookies need to know about it. */
@@ -214,6 +238,25 @@ export interface SignonRequestContext extends IdentifyContext {
 }
 
 export interface SignonHelper extends SignonProvisioning {
+  /** What is known about where the request comes from. */
+  readonly request: {
+    /** The client address after TrustedProxies ('' when unknown). */
+    clientIp: string
+    /** The address of the socket: the reverse proxy when there is one ('' when unknown). */
+    peerIp: string
+  }
+  /**
+   * Who the request is from, and nothing else: no gate is asked and no login is made. Null when
+   * no source knows; with `requireVerified`, also for an identity no signature vouches for. Throws
+   * `IdentityRejected` for a credential that is present and not valid. For a page that wants to
+   * greet or route the user before signing on; pass the result to `signOn` as `identity`.
+   */
+  identify(request: Request, opts: Pick<SignonPipeline, 'sources' | 'requireVerified'>): Promise<Identity | null>
+  /**
+   * Makes the access gate be asked again at the next sign-on: for one identity (on every server),
+   * or for everybody. For a module that learns that a grant was withdrawn.
+   */
+  forgetAccess(identity?: Pick<Identity, 'source' | 'subject'>): void
   /**
    * The whole pipeline for a request: null when no source knows who it is from. Throws
    * `IdentityRejected` for a credential that is present and not valid, and the provisioner's or the
@@ -256,6 +299,8 @@ export interface SignonHelper extends SignonProvisioning {
     legacy(opts: Omit<LegacyLoginPolicyOptions, 'loginName'>): LoginPolicy
     hmac(opts: Omit<HmacLoginPolicyOptions, 'loginName'>): LoginPolicy
   }
+  /** Access gates to compose: allow-lists, `allOf` / `anyOf`, and a gate that asks an HTTP service. */
+  gates: Gates
   IdentityRejected: typeof IdentityRejected
 }
 
@@ -308,6 +353,42 @@ export class SignonState {
   readonly provisioned = new Map<string, string>()
   /** The flavour of each server a creator account has connected to, by server index. */
   readonly flavors = new Map<number, string>()
+  /** What the access gate last said about an identity on a server (agent requests only). */
+  readonly decisions = new Map<string, CachedDecision>()
+}
+
+interface CachedDecision {
+  decision: AccessDecision
+  /** Believed until then (milliseconds since the epoch). */
+  expires: number
+  server: number
+  source: string
+  subject: string
+  /** The login the identity signed on as, once known: log out and lock find the entry by it. */
+  login?: string
+}
+
+/** How many gate decisions are remembered; the oldest go first. */
+const MAX_DECISIONS = 2000
+const DEFAULT_GATE_CACHE_MS = 30_000
+/** A refusal or a pending approval is asked for again after this, whatever the configured time. */
+const MAX_REFUSAL_CACHE_MS = 3000
+
+/** Everything a gate may go by: the same person with other groups is another question. */
+function decisionKey(server: number, identity: Identity): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        server,
+        identity.source,
+        identity.kind,
+        identity.subject,
+        identity.verified,
+        identity.email ?? null,
+        [...(identity.groups ?? [])].sort(),
+      ]),
+    )
+    .digest('base64url')
 }
 
 export function createSignonHelper(
@@ -383,17 +464,73 @@ export function createSignonHelper(
     })
   }
 
+  /** One source, or several as one. A single source in a list is that source. */
+  function sourceOf(opts: Pick<SignonPipeline, 'sources'>): AppIdentitySource {
+    if (!Array.isArray(opts.sources)) return opts.sources as AppIdentitySource
+    const list = opts.sources as readonly AppIdentitySource[]
+    return list.length === 1 ? (list[0] as AppIdentitySource) : firstOf(...list)
+  }
+
+  async function identify(
+    request: Request,
+    opts: Pick<SignonPipeline, 'sources' | 'requireVerified'>,
+  ): Promise<Identity | null> {
+    const identity = await sourceOf(opts).identify(request, req)
+    return identity !== null && opts.requireVerified === true && !identity.verified ? null : identity
+  }
+
+  /**
+   * The gate's answer. An agent request (`reuse`) believes the last one for a short while; the
+   * entry it is kept in is returned so that the login can be noted on it.
+   */
+  async function decide(
+    identity: Identity,
+    about: { index: number; name: string; engine: string },
+    opts: SignOnOptions,
+  ): Promise<{ decision: AccessDecision; remembered: CachedDecision | null }> {
+    const gate = opts.gate ?? allowAll
+    const ttl = opts.gateCacheMs ?? DEFAULT_GATE_CACHE_MS
+    if (opts.reuse !== true || opts.gate === undefined || !(ttl > 0)) {
+      return { decision: await gate(identity, about), remembered: null }
+    }
+    const key = decisionKey(about.index, identity)
+    const at = now()
+    const known = state.decisions.get(key)
+    if (known !== undefined) {
+      if (known.expires > at) return { decision: known.decision, remembered: known }
+      state.decisions.delete(key)
+    }
+    const decision = await gate(identity, about)
+    let life = decision.allow ? ttl : Math.min(ttl, MAX_REFUSAL_CACHE_MS)
+    if (decision.allow && decision.until !== undefined) life = Math.min(life, decision.until.getTime() - at)
+    if (!(life > 0)) return { decision, remembered: null }
+    while (state.decisions.size >= MAX_DECISIONS) {
+      const oldest = state.decisions.keys().next().value
+      if (oldest === undefined) break
+      state.decisions.delete(oldest)
+    }
+    const remembered: CachedDecision = {
+      decision,
+      expires: at + life,
+      server: about.index,
+      source: identity.source,
+      subject: identity.subject,
+    }
+    state.decisions.set(key, remembered)
+    return { decision, remembered }
+  }
+  function forgetDecisions(match: (entry: CachedDecision) => boolean): void {
+    for (const [key, entry] of state.decisions) if (match(entry)) state.decisions.delete(key)
+  }
+
   async function signOn(request: Request, opts: SignOnOptions): Promise<SignOnResult | null> {
     const server = pick(opts.server ?? requested(request))
-    const source = Array.isArray(opts.sources)
-      ? firstOf(...(opts.sources as readonly AppIdentitySource[]))
-      : (opts.sources as AppIdentitySource)
-    let identity = opts.identity ?? (await source.identify(request, req))
-    if (identity !== null && opts.requireVerified === true && !identity.verified) identity = null
+    const source = sourceOf(opts)
+    const identity = opts.identity ?? (await identify(request, opts))
     if (identity === null) return null
 
     const about = { index: server.index, name: server.name, engine: server.engine }
-    const decision = await (opts.gate ?? allowAll)(identity, about)
+    const { decision, remembered } = await decide(identity, about, opts)
     if (!decision.allow) {
       return {
         status: decision.pending === true ? 'pending' : 'denied',
@@ -441,12 +578,15 @@ export function createSignonHelper(
       const key = keyOf(login)
       state.provisioned.set(key, login.password)
     }
+    if (remembered !== null) remembered.login = login.name
 
     const data: SignonSessionData = {
       PMA_single_signon_user: login.name,
       PMA_single_signon_password: login.password,
       PMA_single_signon_cfgupdate: { verbose: identity.displayName ?? identity.email ?? login.name },
       ...(expiresAt !== null ? { BMA_signon_expires: Math.floor(expiresAt.getTime() / 1000) } : {}),
+      // several sources: log out must find the page of the one that was used
+      ...(source.logoutUrlOf !== undefined ? { BMA_signon_source: identity.source } : {}),
     }
     return {
       status: 'ok',
@@ -509,31 +649,183 @@ export function createSignonHelper(
       : { server: Number(m[1]), returnTo: m[2] as string }
   }
 
+  // ── the password form ────────────────────────────────────────────────────────────────────────
+
+  /** Holds the form's token: a POST counts only from a browser this page gave the form to. */
+  const FORM_COOKIE = 'bma_signon_form'
+  const formBox = () => new SecretBox(cfg.blowfish_secret, 'signon-form')
+  const cookieOf = (request: Request, name: string): string | undefined => {
+    for (const part of (request.headers.get('cookie') ?? '').split(';')) {
+      const eq = part.indexOf('=')
+      if (eq < 0 || part.slice(0, eq).trim() !== name) continue
+      try {
+        return decodeURIComponent(part.slice(eq + 1).trim())
+      } catch {
+        return undefined
+      }
+    }
+    return undefined
+  }
+  function formCookie(server: PageServer, token: string | null): string {
+    const base = {
+      path: req.base === '' ? '/' : req.base,
+      httpOnly: true,
+      secure: server.config.SignonCookieParams.secure,
+      sameSite: 'Strict' as const,
+    }
+    return token === null
+      ? serialize(FORM_COOKIE, '', { ...base, maxAge: 0 })
+      : serialize(FORM_COOKIE, formBox().encrypt(token), base)
+  }
+  /** The token of the form this browser holds, or a new one (with the cookie that stores it). */
+  function formToken(request: Request, server: PageServer): { token: string; cookies: string[] } {
+    const sealed = cookieOf(request, FORM_COOKIE)
+    const known = sealed === undefined ? null : formBox().decrypt(sealed)
+    if (known !== null && /^[0-9a-f]{64}$/.test(known)) return { token: known, cookies: [] }
+    const token = randomBytes(32).toString('hex')
+    return { token, cookies: [formCookie(server, token)] }
+  }
+  function formTokenValid(request: Request, sent: string): boolean {
+    const sealed = cookieOf(request, FORM_COOKIE)
+    const known = sealed === undefined ? null : formBox().decrypt(sealed)
+    if (known === null || known.length !== sent.length) return false
+    return timingSafeEqual(Buffer.from(known), Buffer.from(sent))
+  }
+  /** A form post from a page of another origin is not this page's form. */
+  function sameOrigin(request: Request): boolean {
+    const origin = request.headers.get('origin')
+    if (origin === null) return true
+    if (origin === 'null') return false
+    try {
+      return new URL(origin).host === (request.headers.get('host') ?? new URL(request.url).host)
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * The page a browser without an identity gets when it is not sent on at once: the button to
+   * the provider, and the user name and password form when that is on.
+   */
+  function entryPage(
+    request: Request,
+    status: number,
+    title: string,
+    server: PageServer,
+    opts: PageOptions,
+    interactive: boolean,
+    extra: { error?: string; notice?: string; link?: { href: string; label: string }; cookies?: string[] } = {},
+  ): Response {
+    const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+    for (const c of extra.cookies ?? []) headers.append('Set-Cookie', c)
+    const action = `${req.base}/`
+    let form = ''
+    if (opts.passwordForm === true) {
+      const { token, cookies } = formToken(request, server)
+      for (const c of cookies) headers.append('Set-Cookie', c)
+      const choice =
+        servers.length > 1
+          ? `<p><label for="select_server">Server</label><br><select name="server" id="select_server">${servers
+              .map(
+                (s) =>
+                  `<option value="${s.index}"${s.index === server.index ? ' selected' : ''}>${esc(s.name)}</option>`,
+              )
+              .join('')}</select></p>`
+          : `<input type="hidden" name="server" value="${server.index}">`
+      form = `<form method="post" action="${esc(action)}" autocomplete="off">
+<input type="hidden" name="token" value="${token}">${choice}
+<p><label for="input_username">Username</label><br><input type="text" name="pma_username" id="input_username" autocomplete="username" required></p>
+<p><label for="input_password">Password</label><br><input type="password" name="pma_password" id="input_password" autocomplete="current-password"></p>
+<p><input type="submit" id="input_go" value="Log in"></p></form>`
+    }
+    const sso = interactive
+      ? `<p><a id="signon_sso" href="${esc(`${action}?server=${server.index}&sso`)}">Sign in with ${esc(
+          opts.providerName ?? 'single sign-on',
+        )}</a></p>`
+      : ''
+    return new Response(
+      `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title></head>
+<body style="font-family: system-ui, sans-serif; max-width: 34rem; margin: 15vh auto; padding: 0 1rem">
+<h1 style="font-size: 1.25rem">${esc(title)}</h1>${
+        extra.error === undefined ? '' : `<p role="alert" id="signon_error">${esc(extra.error)}</p>`
+      }${extra.notice === undefined ? '' : `<p>${esc(extra.notice)}</p>`}${sso}${form}${
+        extra.link === undefined ? '' : `<p><a href="${esc(extra.link.href)}">${esc(extra.link.label)}</a></p>`
+      }</body></html>`,
+      { status, headers },
+    )
+  }
+
   async function page(request: Request, opts: PageOptions): Promise<Response> {
     const title = opts.title ?? 'Sign on'
     const url = new URL(request.url)
-    const source = Array.isArray(opts.sources)
-      ? firstOf(...(opts.sources as readonly AppIdentitySource[]))
-      : (opts.sources as AppIdentitySource)
+    const source = sourceOf(opts)
+    const interactive = source.loginRedirect !== undefined
+    const withForm = opts.passwordForm === true
     const retry = (server: number) => ({
       href: servers.length > 1 ? `${req.base}/?server=${server}` : `${req.base}/`,
       label: 'Sign on again',
     })
     let serverIndex = req.defaultServer
     try {
-      const server = pick(opts.server ?? requested(request))
+      let server = pick(opts.server ?? requested(request))
       serverIndex = server.index
 
+      if (withForm && request.method === 'POST' && url.pathname !== `${req.base}/callback`) {
+        let fields: FormData
+        try {
+          fields = await request.formData()
+        } catch {
+          return entryPage(request, 400, title, server, opts, interactive, {
+            error: 'The form could not be read.',
+          })
+        }
+        const text = (name: string) => {
+          const v = fields.get(name)
+          return typeof v === 'string' ? v : ''
+        }
+        if (opts.server === undefined && /^\d+$/.test(text('server'))) {
+          server = pick(Number(text('server')))
+          serverIndex = server.index
+        }
+        if (!sameOrigin(request) || !formTokenValid(request, text('token'))) {
+          return entryPage(request, 403, title, server, opts, interactive, {
+            error: 'The form has expired. Please try again.',
+            cookies: [formCookie(server, null)],
+          })
+        }
+        const user = text('pma_username')
+        if (user === '') return entryPage(request, 200, title, server, opts, interactive)
+        // as examples/signon.php: what was typed is the login; the server decides whether it is one
+        return redirect(req.returnTo, [
+          formCookie(server, null),
+          sessionCookie(
+            { PMA_single_signon_user: user, PMA_single_signon_password: text('pma_password') },
+            { server: server.index },
+          ),
+        ])
+      }
+
       if (url.searchParams.has('logout')) {
-        return message(
-          200,
-          title,
-          'You are signed out of the database server.',
-          source.logoutUrl !== undefined
-            ? { href: source.logoutUrl, label: 'Also sign out at the identity provider' }
-            : retry(server.index),
-          [sessionCookie(null, { server: server.index })],
-        )
+        const session = currentSession(request, server)
+        const login = session?.PMA_single_signon_user
+        if (login !== undefined && login !== '')
+          forgetDecisions((d) => d.server === server.index && d.login === login)
+        // the page of the source that identified this user; of the first that has one when unknown
+        const used = session?.BMA_signon_source
+        const out =
+          used !== undefined && source.logoutUrlOf !== undefined ? source.logoutUrlOf(used) : source.logoutUrl
+        const link =
+          out !== undefined
+            ? { href: out, label: 'Also sign out at the identity provider' }
+            : retry(server.index)
+        const cookies = [sessionCookie(null, { server: server.index })]
+        if (withForm)
+          return entryPage(request, 200, title, server, opts, interactive, {
+            notice: 'You are signed out of the database server.',
+            ...(out !== undefined ? { link } : {}),
+            cookies,
+          })
+        return message(200, title, 'You are signed out of the database server.', link, cookies)
       }
 
       let finished: { result: SignOnResult | null; returnTo: string; cookies: string[] } | null = null
@@ -556,9 +848,10 @@ export function createSignonHelper(
         const failed = session?.PMA_single_signon_error_message
         if (failed !== undefined && failed !== '') {
           // the login the sign-on made was refused by the server: say so instead of signing on in a loop
-          return message(403, title, failed, retry(server.index), [
-            sessionCookie(null, { server: server.index }),
-          ])
+          const cookies = [sessionCookie(null, { server: server.index })]
+          if (withForm)
+            return entryPage(request, 403, title, server, opts, interactive, { error: failed, cookies })
+          return message(403, title, failed, retry(server.index), cookies)
         }
         if (
           session?.PMA_single_signon_user !== undefined &&
@@ -573,9 +866,14 @@ export function createSignonHelper(
           cookies: [],
         }
         if (finished.result === null) {
-          if (source.loginRedirect !== undefined) {
-            return await source.loginRedirect(request, packReturn(server.index, req.returnTo))
+          const asked = url.searchParams.has('sso')
+          if (interactive && (asked || (opts.landing !== 'choose' && !url.searchParams.has('form')))) {
+            return await (source.loginRedirect as NonNullable<AppIdentitySource['loginRedirect']>)(
+              request,
+              packReturn(server.index, req.returnTo),
+            )
           }
+          if (interactive || withForm) return entryPage(request, 200, title, server, opts, interactive)
           return message(
             401,
             title,
@@ -616,6 +914,12 @@ export function createSignonHelper(
     }: { server?: number; admin: { user: string; password: string }; login: ProvisionLogin }) =>
       asAdmin(pick(server), admin, (p, s) => p.ensureLogin(s, login)),
     loginName,
+    request: { clientIp: req.clientIp, peerIp: req.peerIp ?? '' },
+    identify,
+    forgetAccess(identity) {
+      if (identity === undefined) state.decisions.clear()
+      else forgetDecisions((d) => d.source === identity.source && d.subject === identity.subject)
+    },
     signOn,
     page,
     async agentCredentials(request, opts) {
@@ -633,6 +937,9 @@ export function createSignonHelper(
         // the next sign-on must not take the login for made
         for (const key of state.provisioned.keys())
           if (key.endsWith(`\0${name}`)) state.provisioned.delete(key)
+        // and the gate is asked again: whoever locked the login may have withdrawn the grant too
+        const index = pick(server).index
+        forgetDecisions((d) => d.server === index && d.login === name)
         return res
       }),
     unlockLogin: ({ server, admin, name, host }) =>
@@ -652,6 +959,7 @@ export function createSignonHelper(
       legacy: (o) => legacyLoginPolicy({ ...o, loginName: namer }),
       hmac: (o) => hmacLoginPolicy({ ...o, loginName: namer }),
     },
+    gates,
     IdentityRejected,
   }
 }

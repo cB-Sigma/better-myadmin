@@ -1,5 +1,7 @@
 import type { Identity, ProvisionLogin, Session } from '@bettermyadmin/engine-api/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { allOf, allowClients, allowEmailDomains, allowGroups, anyOf, httpGate } from '../../src/auth/gates.ts'
+import { firstOf } from '../../src/auth/identity/index.ts'
 import { type AppIdentitySource, IdentityRejected } from '../../src/auth/identity/index.ts'
 import { signonPagePath } from '../../src/auth/signon-context.ts'
 import {
@@ -90,7 +92,12 @@ const fixed = (identity: Identity | null | Error): AppIdentitySource => ({
 })
 
 function setup(
-  opts: { servers?: Record<string, ServerConfig>; defaultServer?: number; returnTo?: string } = {},
+  opts: {
+    servers?: Record<string, ServerConfig>
+    defaultServer?: number
+    returnTo?: string
+    now?: () => number
+  } = {},
 ) {
   const mysql = fakeEngine()
   const postgresql = fakeEngine(63)
@@ -112,7 +119,7 @@ function setup(
   const engines = { mysql: mysql.engine, postgresql: postgresql.engine }
   const state = new SignonState()
   const helper = createSignonHelper(
-    { cfg, engines, now: () => NOW },
+    { cfg, engines, now: opts.now ?? (() => NOW) },
     signonServers(cfg, '/signon', signonPagePath, engines),
     {
       clientIp: '203.0.113.9',
@@ -539,5 +546,561 @@ describe('the ready-made page', () => {
     expect(res.status).toBe(200)
     expect(cookiesOf(res)[0]).toMatch(/^SignonPg=; Max-Age=0/)
     expect(await res.text()).toContain('https://idp.example/logout')
+  })
+})
+
+describe('the gate decision of agent requests', () => {
+  const counting = (decision: () => ReturnType<AccessGate>) => {
+    const asked: string[] = []
+    const gate: AccessGate = (identity, server) => {
+      asked.push(`${identity.subject}@${server.index}`)
+      return decision()
+    }
+    return { gate, asked }
+  }
+
+  it('is believed for a short while, per identity and server, and never for a page', async () => {
+    let now = NOW
+    const { helper } = setup({ now: () => now })
+    const { gate, asked } = counting(() => ({ allow: true }))
+    const opts = { sources: fixed(person), policy: helper.policies.legacy({ salt: 's' }), admin, gate }
+    await helper.agentCredentials(get(), opts)
+    await helper.agentCredentials(get(), opts)
+    expect(asked).toEqual(['u-123@1'])
+    // another server, and the same person with other groups, are other questions
+    await helper.agentCredentials(get('/signon/?server=2'), opts)
+    await helper.agentCredentials(get(), { ...opts, sources: fixed({ ...person, groups: ['intern'] }) })
+    expect(asked).toEqual(['u-123@1', 'u-123@2', 'u-123@1'])
+    now += 29_999
+    await helper.agentCredentials(get(), opts)
+    expect(asked).toHaveLength(3)
+    now += 2
+    await helper.agentCredentials(get(), opts)
+    expect(asked).toHaveLength(4)
+    // a page signs on once: it always asks
+    await helper.signOn(get(), opts)
+    await helper.signOn(get(), opts)
+    expect(asked).toHaveLength(6)
+  })
+
+  it('takes the configured time, and 0 asks every time', async () => {
+    let now = NOW
+    const { helper } = setup({ now: () => now })
+    const { gate, asked } = counting(() => ({ allow: true }))
+    const opts = { sources: fixed(person), policy: helper.policies.legacy({ salt: 's' }), admin, gate }
+    await helper.agentCredentials(get(), { ...opts, gateCacheMs: 1000 })
+    now += 1001
+    await helper.agentCredentials(get(), { ...opts, gateCacheMs: 1000 })
+    expect(asked).toHaveLength(2)
+    await helper.agentCredentials(get(), { ...opts, gateCacheMs: 0 })
+    await helper.agentCredentials(get(), { ...opts, gateCacheMs: 0 })
+    expect(asked).toHaveLength(4)
+  })
+
+  it('never outlives the grant, and a refusal is asked for again after three seconds', async () => {
+    let now = NOW
+    const { helper } = setup({ now: () => now })
+    const policy = helper.policies.legacy({ salt: 's' })
+    const granted = counting(() => ({ allow: true, until: new Date(NOW + 5000) }))
+    const opts = { sources: fixed(person), policy, admin, gate: granted.gate }
+    expect(await helper.agentCredentials(get(), opts)).not.toBeNull()
+    now += 4999
+    expect(await helper.agentCredentials(get(), opts)).not.toBeNull()
+    expect(granted.asked).toHaveLength(1)
+    now += 2
+    // the grant has ended: the gate is asked again and its (stale) answer refused
+    expect(await helper.agentCredentials(get(), opts)).toBeNull()
+    expect(granted.asked).toHaveLength(2)
+
+    const other = { ...person, subject: 'u-999', email: 'bob@example.com' }
+    let allow = false
+    const refused = counting(() => (allow ? { allow: true } : { allow: false, pending: true }))
+    const o2 = { sources: fixed(other), policy, admin, gate: refused.gate }
+    expect(await helper.agentCredentials(get(), o2)).toBeNull()
+    allow = true
+    now += 2999
+    expect(await helper.agentCredentials(get(), o2)).toBeNull()
+    expect(refused.asked).toHaveLength(1)
+    now += 2
+    expect(await helper.agentCredentials(get(), o2)).not.toBeNull()
+    expect(refused.asked).toHaveLength(2)
+  })
+
+  it('is forgotten on log out, on lock and on request', async () => {
+    const { helper, cfg } = setup()
+    const { gate, asked } = counting(() => ({ allow: true }))
+    const opts = { sources: fixed(person), policy: helper.policies.legacy({ salt: 's' }), admin, gate }
+    const ask = () => helper.agentCredentials(get(), opts)
+    const creds = await ask()
+    await ask()
+    expect(asked).toHaveLength(1)
+
+    const session = encodeSignonSession(SECRET, {
+      PMA_single_signon_user: creds?.user ?? '',
+      PMA_single_signon_password: creds?.password ?? '',
+    })
+    await helper.page(get('/signon/?logout', { cookie: `SignonSession=${encodeURIComponent(session)}` }), opts)
+    await ask()
+    expect(asked).toHaveLength(2)
+
+    await helper.lockLogin({ admin, name: creds?.user ?? '' })
+    await ask()
+    expect(asked).toHaveLength(3)
+
+    helper.forgetAccess({ source: 'fixed', subject: 'someone-else' })
+    await ask()
+    expect(asked).toHaveLength(3)
+    helper.forgetAccess(person)
+    await ask()
+    expect(asked).toHaveLength(4)
+    helper.forgetAccess()
+    await ask()
+    expect(asked).toHaveLength(5)
+    expect(cfg.blowfish_secret).toBe(SECRET)
+  })
+
+  it('remembers a bounded number of decisions', async () => {
+    const { helper, state } = setup()
+    const policy = helper.policies.legacy({ salt: 's' })
+    for (let i = 0; i < 2010; i++) {
+      await helper.agentCredentials(get(), {
+        sources: fixed({ ...person, subject: `u-${i}` }),
+        policy,
+        admin,
+        gate: () => ({ allow: false }),
+      })
+    }
+    expect(state.decisions.size).toBe(2000)
+  })
+})
+
+describe('identify', () => {
+  it('says who the request is from without asking the gate or making a login', async () => {
+    const { helper, mysql } = setup()
+    expect(helper.request).toEqual({ clientIp: '203.0.113.9', peerIp: '10.0.0.2' })
+    expect(await helper.identify(get(), { sources: fixed(person) })).toEqual(person)
+    expect(await helper.identify(get(), { sources: [fixed(null), fixed(person)] })).toEqual(person)
+    expect(await helper.identify(get(), { sources: fixed(null) })).toBeNull()
+    const unsigned = { ...person, verified: false }
+    expect(await helper.identify(get(), { sources: fixed(unsigned), requireVerified: true })).toBeNull()
+    await expect(
+      helper.identify(get(), { sources: fixed(new IdentityRejected('fixed', 'forged')) }),
+    ).rejects.toThrow('forged')
+    expect(mysql.log).toEqual([])
+  })
+
+  it('hands the source the addresses of the request', async () => {
+    const { helper } = setup()
+    let seen: unknown
+    const source: AppIdentitySource = {
+      id: 'peek',
+      async identify(_r, ctx) {
+        seen = ctx
+        return null
+      },
+    }
+    await helper.identify(get(), { sources: source })
+    expect(seen).toMatchObject({ clientIp: '203.0.113.9', peerIp: '10.0.0.2' })
+  })
+})
+
+describe('log out with several sources', () => {
+  const withLogout = (id: string, identity: Identity | null, logoutUrl?: string): AppIdentitySource => ({
+    id,
+    ...(logoutUrl !== undefined ? { logoutUrl } : {}),
+    identify: async () => (identity === null ? null : { ...identity, source: id }),
+  })
+  const sessionOf = (res: Response) => {
+    const set = cookiesOf(res).find((c) => c.startsWith('SignonSession=')) as string
+    const value = decodeURIComponent(set.slice('SignonSession='.length, set.indexOf(';')))
+    return { value, data: decodeSignonSession(SECRET, value) }
+  }
+
+  it('leads to the page of the source that identified the user', async () => {
+    const { helper } = setup()
+    const policy = helper.policies.legacy({ salt: 's' })
+    const sources = [
+      withLogout('cf', null, 'https://team.example/cdn-cgi/access/logout'),
+      withLogout('oidc', person, 'https://idp.example/logout'),
+    ]
+    const on = await helper.page(get(), { sources, policy, admin })
+    const { value, data } = sessionOf(on)
+    expect(data?.BMA_signon_source).toBe('oidc')
+    const out = await helper.page(
+      get('/signon/?logout', { cookie: `SignonSession=${encodeURIComponent(value)}` }),
+      { sources, policy, admin },
+    )
+    const html = await out.text()
+    expect(html).toContain('https://idp.example/logout')
+    expect(html).not.toContain('team.example')
+  })
+
+  it('offers no provider log-out when that source has none, and the first one when the source is unknown', async () => {
+    const { helper } = setup()
+    const policy = helper.policies.legacy({ salt: 's' })
+    const sources = [withLogout('header', person), withLogout('oidc', null, 'https://idp.example/logout')]
+    const on = await helper.page(get(), { sources, policy, admin })
+    const { value } = sessionOf(on)
+    const out = await helper.page(
+      get('/signon/?logout', { cookie: `SignonSession=${encodeURIComponent(value)}` }),
+      { sources, policy, admin },
+    )
+    expect(await out.text()).not.toContain('idp.example')
+    const unknown = await helper.page(get('/signon/?logout'), { sources, policy, admin })
+    expect(await unknown.text()).toContain('https://idp.example/logout')
+  })
+
+  it('leaves the cookie of a single source as it was', async () => {
+    const { helper } = setup()
+    const policy = helper.policies.legacy({ salt: 's' })
+    for (const sources of [fixed(person), [fixed(person)]]) {
+      const on = await helper.page(get(), { sources, policy, admin })
+      expect(Object.keys(sessionOf(on).data ?? {})).toEqual([
+        'PMA_single_signon_user',
+        'PMA_single_signon_password',
+        'PMA_single_signon_cfgupdate',
+      ])
+    }
+  })
+
+  it('finds the source inside nested lists', () => {
+    const chain = firstOf(
+      withLogout('a', null),
+      firstOf(withLogout('b', null, 'https://b.example/out'), withLogout('c', null, 'https://c.example/out')),
+    )
+    expect(chain.logoutUrlOf?.('c')).toBe('https://c.example/out')
+    expect(chain.logoutUrlOf?.('a')).toBeUndefined()
+    expect(chain.logoutUrlOf?.('nobody')).toBeUndefined()
+    expect(chain.logoutUrl).toBe('https://b.example/out')
+  })
+})
+
+describe('the page options', () => {
+  const idp = (): AppIdentitySource & { started: string[] } => {
+    const started: string[] = []
+    return {
+      started,
+      id: 'idp',
+      identify: async () => null,
+      async loginRedirect(_r, returnTo) {
+        started.push(returnTo)
+        return new Response(null, { status: 302, headers: { Location: 'https://idp.example/authorize' } })
+      },
+    }
+  }
+  const formOf = (html: string) => ({
+    token: /name="token" value="([0-9a-f]{64})"/.exec(html)?.[1] ?? '',
+    hasForm: html.includes('name="pma_username"'),
+    hasSso: html.includes('id="signon_sso"'),
+  })
+  const post = (fields: Record<string, string>, headers: Record<string, string> = {}, path = '/signon/') =>
+    new Request(`https://db.example${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', host: 'db.example', ...headers },
+      body: new URLSearchParams(fields).toString(),
+    })
+  const cookieHeader = (res: Response, name: string) => {
+    const set = cookiesOf(res).find((c) => c.startsWith(`${name}=`)) as string
+    return `${name}=${set.slice(name.length + 1, set.indexOf(';'))}`
+  }
+
+  it('landing "choose" shows a button instead of sending the browser away, and ?sso goes', async () => {
+    const { helper } = setup()
+    const source = idp()
+    const opts = {
+      sources: source,
+      policy: helper.policies.legacy({ salt: 's' }),
+      admin,
+      landing: 'choose' as const,
+      providerName: 'Example <SSO>',
+    }
+    const res = await helper.page(get(), opts)
+    expect(res.status).toBe(200)
+    const html = await res.text()
+    expect(formOf(html)).toMatchObject({ hasSso: true, hasForm: false })
+    expect(html).toContain('Sign in with Example &#60;SSO&#62;')
+    expect(html).toContain('href="/signon/?server=1&#38;sso"')
+    expect(source.started).toEqual([])
+    const go = await helper.page(get('/signon/?server=1&sso'), opts)
+    expect(go.headers.get('Location')).toBe('https://idp.example/authorize')
+    expect(source.started).toEqual(['1|/s/1/db/shop'])
+  })
+
+  it('the default still redirects at once, and ?form asks for the page', async () => {
+    const { helper } = setup()
+    const source = idp()
+    const opts = { sources: source, policy: helper.policies.legacy({ salt: 's' }), admin, passwordForm: true }
+    expect((await helper.page(get(), opts)).status).toBe(302)
+    const res = await helper.page(get('/signon/?form'), opts)
+    expect(res.status).toBe(200)
+    expect(formOf(await res.text())).toMatchObject({ hasSso: true, hasForm: true })
+  })
+
+  it('the password form signs on with what was typed, without a source, a gate or a login being made', async () => {
+    const { helper, mysql } = setup()
+    const gate = vi.fn(() => ({ allow: false }))
+    const opts = {
+      sources: fixed(null),
+      policy: helper.policies.legacy({ salt: 's' }),
+      admin,
+      gate,
+      passwordForm: true,
+    }
+    const shown = await helper.page(get(), opts)
+    expect(shown.status).toBe(200)
+    const html = await shown.text()
+    const { token, hasForm, hasSso } = formOf(html)
+    expect({ hasForm, hasSso }).toEqual({ hasForm: true, hasSso: false })
+    expect(html).toContain('<select name="server"')
+    const formCookie = cookiesOf(shown).find((c) => c.startsWith('bma_signon_form=')) as string
+    expect(formCookie).toMatch(/Path=\/signon; HttpOnly; Secure; SameSite=Strict$/)
+
+    const res = await helper.page(
+      post(
+        { token, server: '2', pma_username: 'report', pma_password: 'p&ss word' },
+        { cookie: cookieHeader(shown, 'bma_signon_form'), origin: 'https://db.example' },
+      ),
+      opts,
+    )
+    expect(res.status).toBe(302)
+    expect(res.headers.get('Location')).toBe('/s/1/db/shop')
+    const set = cookiesOf(res)
+    expect(set[0]).toMatch(/^bma_signon_form=; Max-Age=0/)
+    const value = decodeURIComponent((set[1] as string).slice('SignonPg='.length, (set[1] as string).indexOf(';')))
+    expect(decodeSignonSession(SECRET, value)).toEqual({
+      PMA_single_signon_user: 'report',
+      PMA_single_signon_password: 'p&ss word',
+    })
+    expect(gate).not.toHaveBeenCalled()
+    expect(mysql.log).toEqual([])
+  })
+
+  it('refuses a form post without its token, with another token, or from another origin', async () => {
+    const { helper } = setup()
+    const opts = {
+      sources: fixed(null),
+      policy: helper.policies.legacy({ salt: 's' }),
+      admin,
+      passwordForm: true,
+    }
+    const shown = await helper.page(get(), opts)
+    const { token } = formOf(await shown.text())
+    const cookie = cookieHeader(shown, 'bma_signon_form')
+    const fields = { token, pma_username: 'report', pma_password: 'x' }
+    for (const request of [
+      post(fields), // no cookie: a form another site made the browser send
+      post({ ...fields, token: 'f'.repeat(64) }, { cookie }),
+      post({ ...fields, token: '' }, { cookie }),
+      post(fields, { cookie, origin: 'https://evil.example' }),
+      post(fields, { cookie, origin: 'null' }),
+      post(fields, { cookie: 'bma_signon_form=forged' }),
+    ]) {
+      const res = await helper.page(request, opts)
+      expect(res.status).toBe(403)
+      expect(cookiesOf(res).some((c) => c.startsWith('SignonSession=') || c.startsWith('SignonPg='))).toBe(false)
+      expect(await res.text()).toContain('The form has expired')
+    }
+    // an empty user name shows the form again
+    const empty = await helper.page(post({ ...fields, pma_username: '' }, { cookie }), opts)
+    expect(empty.status).toBe(200)
+    expect(cookiesOf(empty)).toEqual([])
+  })
+
+  it('shows a refused login and the signed-out notice with the form', async () => {
+    const { helper } = setup()
+    const opts = {
+      sources: fixed(null),
+      policy: helper.policies.legacy({ salt: 's' }),
+      admin,
+      passwordForm: true,
+    }
+    const failed = encodeSignonSession(SECRET, { PMA_single_signon_error_message: 'Access denied for <report>' })
+    const res = await helper.page(get('/signon/', { cookie: `SignonSession=${encodeURIComponent(failed)}` }), opts)
+    expect(res.status).toBe(403)
+    const html = await res.text()
+    expect(html).toContain('id="signon_error">Access denied for &#60;report&#62;')
+    expect(formOf(html).hasForm).toBe(true)
+    const out = await helper.page(get('/signon/?logout'), opts)
+    expect(out.status).toBe(200)
+    const outHtml = await out.text()
+    expect(outHtml).toContain('You are signed out of the database server.')
+    expect(formOf(outHtml).hasForm).toBe(true)
+  })
+
+  it('a page without the form treats a POST as any request', async () => {
+    const { helper } = setup()
+    const res = await helper.page(post({ pma_username: 'report', pma_password: 'x' }), {
+      sources: fixed(null),
+      policy: helper.policies.legacy({ salt: 's' }),
+      admin,
+    })
+    expect(res.status).toBe(401)
+    expect(cookiesOf(res)).toEqual([])
+  })
+})
+
+describe('gates', () => {
+  const server = { index: 1, name: 'db1', engine: 'mysql' }
+  const service: Identity = { subject: 'reporting-job', kind: 'service', verified: true, source: 'oidc' }
+
+  it('allow-lists judge their kind of identity and let the other pass', async () => {
+    expect(await allowGroups(['dba'])(person, server)).toEqual({ allow: true })
+    expect(await allowGroups(['ops'])(person, server)).toMatchObject({ allow: false })
+    expect(await allowGroups(['ops'])({ ...person, groups: undefined }, server)).toMatchObject({ allow: false })
+    expect(await allowGroups(['ops'])(service, server)).toEqual({ allow: true })
+    expect(await allowGroups(['ops'], { message: 'no' })(person, server)).toEqual({ allow: false, message: 'no' })
+
+    expect(await allowEmailDomains(['Example.com'])(person, server)).toEqual({ allow: true })
+    expect(await allowEmailDomains(['example.org'])(person, server)).toMatchObject({ allow: false })
+    expect(
+      await allowEmailDomains(['example.com'])({ ...person, email: 'ada@example.com@evil.org' }, server),
+    ).toMatchObject({ allow: false })
+    expect(await allowEmailDomains(['example.com'])({ ...person, email: undefined }, server)).toMatchObject({
+      allow: false,
+    })
+    expect(await allowEmailDomains(['example.org'])(service, server)).toEqual({ allow: true })
+
+    expect(await allowClients(['reporting-job'])(service, server)).toEqual({ allow: true })
+    expect(await allowClients(['other'])(service, server)).toMatchObject({ allow: false })
+    expect(await allowClients(['*'])(service, server)).toEqual({ allow: true })
+    expect(await allowClients([])(person, server)).toEqual({ allow: true })
+  })
+
+  it('allOf needs every gate and keeps the earliest end; anyOf needs one', async () => {
+    const until = (ms: number): AccessGate => () => ({ allow: true, until: new Date(NOW + ms) })
+    const no: AccessGate = () => ({ allow: false, message: 'no' })
+    const wait: AccessGate = () => ({ allow: false, pending: true })
+    const calls: string[] = []
+    const spy: AccessGate = () => {
+      calls.push('asked')
+      return { allow: true }
+    }
+    expect(await allOf()(person, server)).toEqual({ allow: true })
+    expect(await allOf(until(9000), until(5000), spy)(person, server)).toEqual({
+      allow: true,
+      until: new Date(NOW + 5000),
+    })
+    calls.length = 0
+    expect(await allOf(no, spy)(person, server)).toEqual({ allow: false, message: 'no' })
+    expect(calls).toEqual([])
+
+    expect(await anyOf()(person, server)).toEqual({ allow: false })
+    expect(await anyOf(no, until(5000), spy)(person, server)).toEqual({ allow: true, until: new Date(NOW + 5000) })
+    expect(await anyOf(no, wait)(person, server)).toEqual({ allow: false, pending: true })
+    expect(await anyOf(no)(person, server)).toEqual({ allow: false, message: 'no' })
+  })
+
+  describe('httpGate', () => {
+    const answering = (answer: unknown, status = 200) => {
+      const calls: { url: string; init: RequestInit | undefined }[] = []
+      const fetcher = async (url: string, init?: RequestInit) => {
+        calls.push({ url, init })
+        if (answer instanceof Error) throw answer
+        return typeof answer === 'string'
+          ? new Response(answer, { status })
+          : new Response(JSON.stringify(answer), { status })
+      }
+      return { fetcher, calls }
+    }
+    const errors: string[] = []
+    const make = (answer: unknown, extra: Record<string, unknown> = {}, status = 200) => {
+      const { fetcher, calls } = answering(answer, status)
+      const gate = httpGate({
+        url: 'https://access.internal/decide',
+        fetch: fetcher,
+        now: () => NOW,
+        onError: (why) => errors.push(why),
+        ...extra,
+      })
+      return { gate, calls }
+    }
+
+    it('asks the service about the identity and the server', async () => {
+      const { gate, calls } = make({ allow: true }, { token: 'secret' })
+      expect(await gate(person, server)).toEqual({ allow: true })
+      expect(calls[0]?.url).toBe('https://access.internal/decide')
+      expect(calls[0]?.init?.method).toBe('POST')
+      expect((calls[0]?.init?.headers as Record<string, string>).Authorization).toBe('Bearer secret')
+      expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+        identity: {
+          subject: 'u-123',
+          email: 'ada@example.com',
+          displayName: 'Ada Lovelace',
+          groups: ['dba'],
+          kind: 'person',
+          source: 'fixed',
+          verified: true,
+        },
+        server: { index: 1, name: 'db1', engine: 'mysql' },
+      })
+      const plain = make({ allow: true })
+      await plain.gate(person, server)
+      expect((plain.calls[0]?.init?.headers as Record<string, string>).Authorization).toBeUndefined()
+    })
+
+    it('reads a grant with its end, a refusal and a pending approval', async () => {
+      expect(await make({ allow: true, until: '2027-01-15T08:00:10Z' }).gate(person, server)).toEqual({
+        allow: true,
+        until: new Date('2027-01-15T08:00:10Z'),
+      })
+      expect(await make({ allow: true, until: NOW / 1000 + 60 }).gate(person, server)).toEqual({
+        allow: true,
+        until: new Date(NOW + 60_000),
+      })
+      expect(await make({ allow: true, until: NOW / 1000 - 1 }).gate(person, server)).toEqual({
+        allow: false,
+        message: 'Your access to this server has ended.',
+      })
+      expect(await make({ allow: false, pending: true, message: 'Ask your lead.' }).gate(person, server)).toEqual({
+        allow: false,
+        pending: true,
+        message: 'Ask your lead.',
+      })
+      expect(await make({ allow: false, message: 'x'.repeat(900) }).gate(person, server)).toEqual({
+        allow: false,
+        message: 'x'.repeat(500),
+      })
+    })
+
+    it('stays closed when the service gives no decision, unless failOpen is set', async () => {
+      const silent: [unknown, number][] = [
+        [new Error('connect ECONNREFUSED'), 200],
+        [{ allow: true }, 503],
+        ['not json', 200],
+        [[true], 200],
+        [{ allowed: true }, 200],
+        [{ allow: 'yes' }, 200],
+        [{ allow: true, until: 'soon' }, 200],
+        [{ allow: true, until: {} }, 200],
+      ]
+      for (const [answer, status] of silent) {
+        errors.length = 0
+        expect(await make(answer, {}, status).gate(person, server)).toEqual({
+          allow: false,
+          message: 'The access service could not be asked whether you may sign on. Try again later.',
+        })
+        expect(errors).toHaveLength(1)
+        expect(await make(answer, { failOpen: true }, status).gate(person, server)).toEqual({ allow: true })
+      }
+      // a clear refusal is a refusal whatever failOpen says
+      expect(await make({ allow: false }, { failOpen: true }).gate(person, server)).toEqual({ allow: false })
+      expect(await make('x', { message: 'Closed.' }).gate(person, server)).toEqual({
+        allow: false,
+        message: 'Closed.',
+      })
+      expect(() => httpGate({ url: '' })).toThrow(/url is empty/)
+    })
+  })
+
+  it('are on the helper', () => {
+    const { helper } = setup()
+    expect(Object.keys(helper.gates).sort()).toEqual([
+      'allOf',
+      'allowClients',
+      'allowEmailDomains',
+      'allowGroups',
+      'anyOf',
+      'httpGate',
+    ])
   })
 })

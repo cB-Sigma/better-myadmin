@@ -26,6 +26,7 @@ function settings(signon) {
     // sources: [signon.sources.cloudflareAccess({ teamDomain: …, audience: … }), signon.sources.netbirdProxy({ … })],
     policy: signon.policies.hmac({ secret: env('SIGNON_SECRET') }),
     admin: { user: env('CREATOR_USERNAME'), password: env('CREATOR_PASSWORD') },
+    // gate: signon.gates.allowGroups(['dba']),
   }
 }
 

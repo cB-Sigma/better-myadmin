@@ -19,7 +19,13 @@ import type {
 export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>
 
 /** A source of this application. */
-export type AppIdentitySource = IdentitySource
+export interface AppIdentitySource extends IdentitySource {
+  /**
+   * Several sources as one (`firstOf`): where "log out" ends the session of the source with this
+   * id, the one an identity names in `source`. Undefined: that source has no such page.
+   */
+  logoutUrlOf?(sourceId: string): string | undefined
+}
 
 export type { CallbackResult, IdentifyContext, Identity, IdentitySource }
 export { IdentityRejected } from '@bettermyadmin/engine-api/server'

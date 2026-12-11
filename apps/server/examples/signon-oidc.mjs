@@ -44,7 +44,22 @@ function settings(signon) {
     // name: the email; password: HMAC-SHA-256 of the subject, different on every server
     policy: signon.policies.hmac({ secret: env('SIGNON_SECRET') }),
     admin: { user: env('CREATOR_USERNAME'), password: env('CREATOR_PASSWORD') },
-    // gate: (identity, server) => ({ allow: identity.groups?.includes('dba') ?? false }),
+    // Who may sign on. Without a gate, everybody the provider identifies may.
+    // gate: signon.gates.allOf(
+    //   signon.gates.allowEmailDomains(['example.com']),
+    //   signon.gates.allowGroups(['dba', 'developers']),   // people
+    //   signon.gates.allowClients(['reporting-job']),      // machine clients, by their subject
+    //   // timed access and approvals live in a service of yours; nobody signs on while it is down
+    //   // unless failOpen is set:
+    //   signon.gates.httpGate({ url: env('ACCESS_SERVICE_URL'), token: env('ACCESS_SERVICE_TOKEN') }),
+    // ),
+    // An agent signs on with every request; the gate's answer is believed for this long (default 30 s):
+    // gateCacheMs: 30_000,
+    // Show a page with a "Sign in with …" button instead of sending the browser to the provider at once:
+    // landing: 'choose', providerName: 'Example SSO',
+    // A user name / password form for database logins that exist already. It asks neither the
+    // provider nor the gate: leave it off when the gate is what limits access.
+    // passwordForm: true,
   }
 }
 

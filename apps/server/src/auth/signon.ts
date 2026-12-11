@@ -44,6 +44,12 @@ export interface SignonSessionData {
    * when it ends, in seconds since the epoch. Absent otherwise (the cookie is then as phpMyAdmin's).
    */
   BMA_signon_expires?: number
+  /**
+   * BetterMyAdmin only, written by the sign-on pipeline when the page asks several identity
+   * sources: the id of the one that identified the user, so that log out leads to that source's
+   * page. Absent with a single source (the cookie is then as phpMyAdmin's).
+   */
+  BMA_signon_source?: string
 }
 
 /** Whether a signon session carries a limit that has passed. */

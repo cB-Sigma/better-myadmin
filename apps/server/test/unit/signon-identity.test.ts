@@ -110,7 +110,7 @@ describe('Cloudflare Access', () => {
     }
   })
 
-  it('refetches the keys for an unknown key id, but not for every forged token', async () => {
+  it('believes a key the provider has just rotated in, without a wait', async () => {
     let now = NOW
     const rotating = [makeKey('old')]
     const served = certs(rotating)
@@ -118,15 +118,41 @@ describe('Cloudflare Access', () => {
     await s.identify(req({ 'Cf-Access-Jwt-Assertion': signJwt(rotating[0] as FakeKey, claims()) }), ctx)
     const fresh = makeKey('new')
     rotating.push(fresh)
+    now += 1000
     const next = { 'Cf-Access-Jwt-Assertion': signJwt(fresh, claims({ exp: NOW / 1000 + 7200 })) }
-    expect(await rejected(s.identify(req(next), ctx))).toBe('unknown signing key')
-    expect(served.calls).toHaveLength(1)
-    now += 11_000
     expect((await s.identify(req(next), ctx))?.verified).toBe(true)
+    expect(served.calls).toHaveLength(2)
+    // known now: no further fetch until the hour is over
+    await s.identify(req(next), ctx)
     expect(served.calls).toHaveLength(2)
     now += 3600_001
     await s.identify(req(next), ctx)
     expect(served.calls).toHaveLength(3)
+  })
+
+  it('rations the refetches forged key ids can cause', async () => {
+    let now = NOW
+    const key = makeKey('cf1')
+    const served = certs([key])
+    const s = cloudflareAccess({ teamDomain: TEAM, audience: AUD, fetch: served.fetch, now: () => now })
+    await s.identify(req({ 'Cf-Access-Jwt-Assertion': signJwt(key, claims()) }), ctx)
+    expect(served.calls).toHaveLength(1)
+    const forged = (kid: string) => ({ 'Cf-Access-Jwt-Assertion': signJwt(makeKey(kid), claims()) })
+    // the same unknown key id asks once in ten seconds
+    for (let i = 0; i < 5; i++) expect(await rejected(s.identify(req(forged('x1')), ctx))).toBe('unknown signing key')
+    expect(served.calls).toHaveLength(2)
+    // and all key ids together twice
+    for (let i = 2; i < 40; i++) await rejected(s.identify(req(forged(`x${i}`)), ctx))
+    expect(served.calls).toHaveLength(3)
+    now += 9_999
+    await rejected(s.identify(req(forged('y1')), ctx))
+    expect(served.calls).toHaveLength(3)
+    now += 2
+    await rejected(s.identify(req(forged('y2')), ctx))
+    expect(served.calls).toHaveLength(4)
+    // the real key was never in doubt
+    expect((await s.identify(req({ 'Cf-Access-Jwt-Assertion': signJwt(key, claims()) }), ctx))?.verified).toBe(true)
+    expect(served.calls).toHaveLength(4)
   })
 
   it('reads the claims unverified when the team domain and audience are not configured', async () => {

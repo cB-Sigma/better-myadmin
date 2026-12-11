@@ -71,8 +71,16 @@ interface Jwk {
 }
 
 const TTL_MS = 3600_000
-/** An unknown key id refetches the set, but not more often than this: tokens are free to forge. */
-const MIN_REFETCH_MS = 10_000
+/**
+ * A token that names a key the cached set does not hold makes the set be fetched again at once: a
+ * provider that has just rotated its keys is believed without a wait. Tokens are free to forge, so
+ * that is rationed: the same key id asks once in this window, and all key ids together
+ * `FORCED_PER_WINDOW` times.
+ */
+const FORCED_WINDOW_MS = 10_000
+const FORCED_PER_WINDOW = 2
+/** Key ids remembered for the ration; forged ones must not grow it without bound. */
+const MAX_REMEMBERED_KIDS = 64
 
 /** The public keys of an issuer: cached for an hour, refetched when a token names a key not in the set. */
 export class Jwks {
@@ -81,6 +89,10 @@ export class Jwks {
   readonly #now: () => number
   #at = Number.NEGATIVE_INFINITY
   #keys: Jwk[] = []
+  /** When each forced refetch happened (at most FORCED_PER_WINDOW, the oldest first). */
+  #forced: number[] = []
+  /** When a key id last asked for a refetch and still was not in the set. */
+  readonly #missing = new Map<string, number>()
 
   constructor(url: string | (() => Promise<string>), fetcher: Fetcher, now: () => number = Date.now) {
     this.#url = typeof url === 'string' ? async () => url : url
@@ -90,14 +102,18 @@ export class Jwks {
 
   /** The keys a token with this `kid` may be signed with (all signing keys when it names none). */
   async keys(kid: unknown): Promise<KeyObject[]> {
-    const age = this.#now() - this.#at
-    if (age > TTL_MS || (age > MIN_REFETCH_MS && this.#match(kid).length === 0)) {
-      const url = await this.#url()
-      const r = await this.#fetch(url)
-      if (!r.ok) throw new Error(`Signing keys ${url}: HTTP ${r.status}`)
-      const body = (await r.json()) as { keys?: unknown }
-      this.#keys = Array.isArray(body.keys) ? (body.keys as Jwk[]) : []
-      this.#at = this.#now()
+    const now = this.#now()
+    if (now - this.#at > TTL_MS) await this.#load()
+    else if (this.#match(kid).length === 0 && this.#mayForce(kid, now)) {
+      this.#forced.push(now)
+      await this.#load()
+      if (typeof kid === 'string' && this.#match(kid).length === 0) {
+        if (this.#missing.size >= MAX_REMEMBERED_KIDS) {
+          const oldest = this.#missing.keys().next().value
+          if (oldest !== undefined) this.#missing.delete(oldest)
+        }
+        this.#missing.set(kid, now)
+      }
     }
     const out: KeyObject[] = []
     for (const jwk of this.#match(kid)) {
@@ -108,6 +124,26 @@ export class Jwks {
       }
     }
     return out
+  }
+
+  async #load(): Promise<void> {
+    const url = await this.#url()
+    const r = await this.#fetch(url)
+    if (!r.ok) throw new Error(`Signing keys ${url}: HTTP ${r.status}`)
+    const body = (await r.json()) as { keys?: unknown }
+    this.#keys = Array.isArray(body.keys) ? (body.keys as Jwk[]) : []
+    this.#at = this.#now()
+  }
+
+  /** Whether a key that is not in the set may fetch the set again now. */
+  #mayForce(kid: unknown, now: number): boolean {
+    this.#forced = this.#forced.filter((at) => now - at < FORCED_WINDOW_MS)
+    if (this.#forced.length >= FORCED_PER_WINDOW) return false
+    if (typeof kid !== 'string') return this.#forced.length === 0
+    const asked = this.#missing.get(kid)
+    if (asked !== undefined && now - asked < FORCED_WINDOW_MS) return false
+    this.#missing.delete(kid)
+    return true
   }
 
   #match(kid: unknown): Jwk[] {
