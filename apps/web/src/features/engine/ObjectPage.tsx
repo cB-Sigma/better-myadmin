@@ -424,6 +424,7 @@ function CallForm({
             data-testid="engine-call-open-disabled"
           >
             <PmaIcon name="b_sql" />
+            {/* i18n-new: the same link while the statement cannot be written yet: shown, not usable */}
             {t('Open in the query page')}
           </span>
         )}
