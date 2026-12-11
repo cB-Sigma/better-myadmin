@@ -128,7 +128,10 @@ export function creatableBelow(
  * The kind whose form an object of a catalog kind has: its own, or the one that covers it (a
  * procedure is changed through the form of functions, a domain through the form of types).
  */
-export const formKindOf = (kinds: readonly ObjectKindSpec[], catalogKind: string): ObjectKindSpec | undefined =>
+export const formKindOf = (
+  kinds: readonly ObjectKindSpec[],
+  catalogKind: string,
+): ObjectKindSpec | undefined =>
   kinds.find((k) => k.kind === catalogKind) ?? kinds.find((k) => k.covers?.includes(catalogKind) === true)
 
 /** The reference the form of an object is asked with: the object's, under the kind that has the form. */
@@ -141,3 +144,6 @@ export function formRef(kinds: readonly ObjectKindSpec[], ref: ObjectRef): Objec
 
 /** The heading of a list of objects of a kind. */
 export const pluralOf = (kind: ObjectKindSpec): string => kind.labelPlural ?? kind.label
+
+/** True when the form of a kind has a list of records (the columns of a table): it wants a page. */
+export const hasRecords = (kind: ObjectKindSpec): boolean => kind.properties.some((p) => p.item !== undefined)

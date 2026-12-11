@@ -92,8 +92,7 @@ export function splitFields(
 /** A new record: the defaults of its fields. */
 export function blankRow(item: readonly PropertySpec[]): Row {
   const row: Row = {}
-  for (const s of item)
-    if (s.default !== undefined && s.hidden !== true) row[s.name] = s.default
+  for (const s of item) if (s.default !== undefined && s.hidden !== true) row[s.name] = s.default
   return row
 }
 

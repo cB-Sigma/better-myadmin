@@ -58,8 +58,15 @@ describe('the statements of a planned change', () => {
       step(['destructive'], 'The values are lost.', 'ALTER TABLE t DROP COLUMN b'),
     ])
     expect(plan.warnings).toEqual(['New columns come last.', 'Second.'])
-    expect(plan.steps[0]).toEqual({ classes: ['metadata'], note: 'One\ntwo', sql: 'ALTER TABLE t ADD COLUMN c int' })
-    expect(plan.steps.map((s) => s.sql)).toEqual(['ALTER TABLE t ADD COLUMN c int', 'ALTER TABLE t DROP COLUMN b'])
+    expect(plan.steps[0]).toEqual({
+      classes: ['metadata'],
+      note: 'One\ntwo',
+      sql: 'ALTER TABLE t ADD COLUMN c int',
+    })
+    expect(plan.steps.map((s) => s.sql)).toEqual([
+      'ALTER TABLE t ADD COLUMN c int',
+      'ALTER TABLE t DROP COLUMN b',
+    ])
     expect(plan.classed).toBe(true)
     expect(isDestructive(plan)).toBe(true)
     expect(classSummary(plan)).toEqual(['destructive', 'metadata'])

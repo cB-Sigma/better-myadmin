@@ -1,8 +1,9 @@
 import type { Cell, PropertySpec } from '@bettermyadmin/engine-api'
 import { Button, PmaIcon, Table } from '@bettermyadmin/ui'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { t } from '../../../lib/i18n'
 import { Mark, PropertyControl } from '../objects/forms.tsx'
+import { useFormContext } from './context.tsx'
 import { type Row, blankRow, itemFields, recordsCell, rowsOf, splitFields } from './plan.ts'
 
 /**
@@ -27,6 +28,24 @@ export function RecordList({
 }) {
   const rows = rowsOf(value)
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
+  // the record the form was opened for (a column picked on the Structure page): shown, with all its
+  // fields, and ready to type in
+  const { focus } = useFormContext()
+  const box = useRef<HTMLDivElement>(null)
+  const focused = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the records are there
+  useEffect(() => {
+    if (focused.current || focus === null || focus.list !== name || rows.length === 0) return
+    const at = focus.name === undefined ? rows.length - 1 : rows.findIndex((r) => r.was === focus.name)
+    if (at < 0) return
+    focused.current = true
+    if (focus.name !== undefined) setOpen(new Set([at]))
+    requestAnimationFrame(() => {
+      const row = box.current?.querySelector<HTMLElement>(`[data-row="${at}"]`)
+      row?.scrollIntoView({ block: 'center' })
+      row?.querySelector<HTMLElement>('input, select, textarea')?.focus()
+    })
+  }, [focus, rows.length])
   const set = (next: Row[]) => onChange(recordsCell(next))
   const patch = (i: number, field: string, v: Cell) =>
     set(rows.map((r, j) => (j === i ? { ...r, [field]: v } : r)))
@@ -42,7 +61,7 @@ export function RecordList({
   }
   const existed = (r: Row) => typeof r.was === 'string' && r.was !== ''
   return (
-    <div className="space-y-2" data-list={name}>
+    <div className="space-y-2" data-list={name} ref={box}>
       <div className="max-w-full overflow-x-auto">
         <Table className="w-full [&_td]:align-top" data-testid={`list-${name}`}>
           <thead>

@@ -3,17 +3,19 @@ import type { ObjectKindSpec, ObjectSummary } from '@bettermyadmin/engine-api/se
 import { Button, Input, Loading, Modal, PageHeader, PmaIcon, Table, showMessage } from '@bettermyadmin/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { adminApi, adminKey, dbPrefix, statementsText } from '../../../lib/engine/admin.ts'
 import { editorLanguageOf } from '../../../lib/engine/language.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys.ts'
+import { useLockPage } from '../../shell/page-chrome.tsx'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineCode, EngineErrorBox } from '../common.tsx'
 import { PlanView } from '../designer/PlanView.tsx'
-import { FormContextProvider } from '../designer/context.tsx'
-import { parsePlan, rowsIncomplete, rowsOf } from '../designer/plan.ts'
+import { sqlName } from '../designer/builders/sqltext.ts'
+import { FormContextProvider, type FormFocus } from '../designer/context.tsx'
+import { blankRow, parsePlan, recordsCell, rowsIncomplete, rowsOf } from '../designer/plan.ts'
 import {
   ChangeDialog,
   Mark,
@@ -61,28 +63,24 @@ const safeHref = (ref: ObjectRef): string | null => {
   }
 }
 
-/**
- * The form of an object: creating one below `parent`, or changing `object`. The statements are
- * shown before anything runs.
- */
-export function ObjectEditor({
-  kind,
-  parent,
-  object = null,
-  preset,
-  lockName = false,
-  onClose,
-  onDone,
-}: {
+interface ObjectFormInput {
   kind: ObjectKindSpec
   parent: ObjectRef
   object?: ObjectRef | null
   /** Values a create form starts with (the name of an extension to install). */
   preset?: Values
-  lockName?: boolean
+  /** A record of one of the form's lists to add when the form opens (a new column). */
+  addTo?: string
   onClose: () => void
   onDone?: (ref: ObjectRef) => void
-}) {
+}
+
+/**
+ * The state of an object's form: creating one below `parent`, or changing `object`. The values, what
+ * is missing, whether anything differs from what the server has, and `submit`, which asks for the
+ * statements and holds them for the confirmation.
+ */
+function useObjectForm({ kind, parent, object = null, preset, addTo, onClose, onDone }: ObjectFormInput) {
   const server = parent.server
   const creating = object === null
   const refresh = useRefreshServer(server)
@@ -96,9 +94,13 @@ export function ObjectEditor({
   const [values, setValues] = useState<Values | null>(creating ? startValues(kind, null, preset) : null)
   const [options, setOptions] = useState<Values>(defaultValues(kind.createOptions ?? []))
   useEffect(() => {
-    if (!creating && existing.data !== undefined && values === null)
-      setValues(startValues(kind, existing.data))
-  }, [creating, existing.data, values, kind])
+    if (creating || existing.data === undefined || values !== null) return
+    const start = startValues(kind, existing.data)
+    const list = kind.properties.find((s) => s.name === addTo && s.item !== undefined)
+    if (list?.item !== undefined)
+      start[list.name] = recordsCell([...rowsOf(start[list.name]), blankRow(list.item)])
+    setValues(start)
+  }, [creating, existing.data, values, kind, addTo])
   const fields = fieldsFor(kind.properties, creating ? 'create' : 'alter').filter(
     (s) => creating || s.name !== 'name' || kind.actions.includes('rename'),
   )
@@ -160,58 +162,166 @@ export function ObjectEditor({
   const missing =
     fields.some((s) => s.required === true && (values?.[s.name] ?? '') === '') ||
     fields.some((s) => s.item !== undefined && rowsIncomplete(s.item, rowsOf(values?.[s.name])))
-  const records = fields.some((s) => s.item !== undefined)
-  const wantsTypes = fields.some((s) => s.type === 'type' || s.item?.some((i) => i.type === 'type') === true)
+  // the name a new object's statement writes: its schema and the Name field
+  const schema = parent.path.find((p) => p.kind === 'schema')?.name
+  const typed = typeof values?.name === 'string' ? values.name.trim() : ''
+  const newName =
+    !creating || typed === ''
+      ? null
+      : schema === undefined
+        ? sqlName(typed)
+        : `${sqlName(schema)}.${sqlName(typed)}`
+  return {
+    server,
+    creating,
+    kind,
+    at: creating ? parent : object,
+    existing,
+    values,
+    setValues,
+    options,
+    setOptions,
+    fields,
+    title,
+    submit,
+    dialog,
+    unchanged,
+    missing,
+    newName,
+    records: fields.some((s) => s.item !== undefined),
+    wantsTypes:
+      kind.kind === 'function' ||
+      fields.some((s) => s.type === 'type' || s.item?.some((i) => i.type === 'type') === true),
+    /** True once something was typed that the server does not have. */
+    dirty:
+      values !== null &&
+      (creating ? JSON.stringify(values) !== JSON.stringify(startValues(kind, null, preset)) : !unchanged),
+  }
+}
+type ObjectForm = ReturnType<typeof useObjectForm>
+
+/** The fields of an object's form. A field set for good when the object was made is shown, locked. */
+function ObjectFormFields({ form, lockName = false }: { form: ObjectForm; lockName?: boolean }) {
+  const { values, existing, fields, kind, creating } = form
+  const locked = new Set([
+    ...(lockName ? ['name'] : []),
+    ...(creating ? [] : fields.filter((s) => s.fixed === true).map((s) => s.name)),
+  ])
+  return (
+    <div className="space-y-2" data-testid="object-editor" data-kind={kind.kind}>
+      {existing.isError && <EngineErrorBox error={existing.error} />}
+      {values === null && !existing.isError ? (
+        <Loading />
+      ) : (
+        values !== null && (
+          <>
+            <PropertyForm
+              specs={fields}
+              values={values}
+              onChange={form.setValues}
+              {...(locked.size > 0 ? { locked } : {})}
+            />
+            {creating && kind.createOptions !== undefined && (
+              <PropertyForm specs={kind.createOptions} values={form.options} onChange={form.setOptions} />
+            )}
+          </>
+        )
+      )}
+      {form.dialog.previewError !== null && <EngineErrorBox error={form.dialog.previewError} />}
+    </div>
+  )
+}
+
+const SubmitButton = ({ form }: { form: ObjectForm }) => (
+  <Button
+    variant="primary"
+    disabled={form.values === null || form.missing || form.unchanged}
+    onClick={form.submit}
+    data-testid="object-submit"
+  >
+    {/* i18n-new: shows the statements a form would run, before they run */}
+    {t('Preview SQL')}
+  </Button>
+)
+
+/**
+ * The form of an object as a dialog: creating one below `parent`, or changing `object`. The
+ * statements are shown before anything runs.
+ */
+export function ObjectEditor({
+  lockName = false,
+  focus = null,
+  ...input
+}: ObjectFormInput & { lockName?: boolean; focus?: FormFocus | null }) {
+  const form = useObjectForm(input)
   return (
     <FormContextProvider
-      at={creating ? parent : object}
-      mode={creating ? 'create' : 'alter'}
-      wantsTypes={wantsTypes}
+      at={form.at}
+      mode={form.creating ? 'create' : 'alter'}
+      kind={input.kind.kind}
+      focus={focus}
+      newName={form.newName}
+      wantsTypes={form.wantsTypes}
     >
       <Modal
-        open={dialog.change === null}
-        onClose={onClose}
-        title={title}
+        open={form.dialog.change === null}
+        onClose={input.onClose}
+        title={form.title}
         closeLabel={t('Close')}
-        size={records ? 'xl' : 'lg'}
+        size={form.records || input.kind.kind === 'function' ? 'xl' : 'lg'}
         footer={
           <>
-            <Button onClick={onClose}>{t('Cancel')}</Button>
-            <Button
-              variant="primary"
-              disabled={values === null || missing || unchanged}
-              onClick={submit}
-              data-testid="object-submit"
-            >
-              {/* i18n-new: shows the statements a form would run, before they run */}
-              {t('Preview SQL')}
-            </Button>
+            <Button onClick={input.onClose}>{t('Cancel')}</Button>
+            <SubmitButton form={form} />
           </>
         }
       >
-        <div className="space-y-2" data-testid="object-editor" data-kind={kind.kind}>
-          {existing.isError && <EngineErrorBox error={existing.error} />}
-          {values === null && !existing.isError ? (
-            <Loading />
-          ) : (
-            values !== null && (
-              <>
-                <PropertyForm
-                  specs={fields}
-                  values={values}
-                  onChange={setValues}
-                  {...(lockName ? { locked: new Set(['name']) } : {})}
-                />
-                {creating && kind.createOptions !== undefined && (
-                  <PropertyForm specs={kind.createOptions} values={options} onChange={setOptions} />
-                )}
-              </>
-            )
-          )}
-          {dialog.previewError !== null && <EngineErrorBox error={dialog.previewError} />}
-        </div>
+        <ObjectFormFields form={form} lockName={lockName} />
       </Modal>
-      <ChangeDialog server={server} change={dialog.change} onClose={dialog.close} />
+      <ChangeDialog server={form.server} change={form.dialog.change} onClose={form.dialog.close} />
+    </FormContextProvider>
+  )
+}
+
+/**
+ * The form of an object as a page of its own: what a table's designer is, where a dialog is too
+ * small for the columns. Leaving with something typed asks first; `onClose` is where Cancel and a
+ * finished change go.
+ */
+export function ObjectEditorPage({ focus = null, ...input }: ObjectFormInput & { focus?: FormFocus | null }) {
+  // a finished change leaves the page without being asked about what was typed
+  const [done, setDone] = useState(false)
+  const form = useObjectForm({ ...input, onClose: () => setDone(true) })
+  useLockPage(form.dirty && !done)
+  // the guard is lifted by the render that follows `done`: leave after it
+  const leave = useRef(input.onClose)
+  leave.current = input.onClose
+  useEffect(() => {
+    if (!done) return
+    const timer = setTimeout(() => leave.current(), 0)
+    return () => clearTimeout(timer)
+  }, [done])
+  return (
+    <FormContextProvider
+      at={form.at}
+      mode={form.creating ? 'create' : 'alter'}
+      kind={input.kind.kind}
+      focus={focus}
+      newName={form.newName}
+      wantsTypes={form.wantsTypes}
+    >
+      <div className="max-w-6xl space-y-3" data-testid="object-editor-page">
+        <h3 className="text-base font-medium">{form.title}</h3>
+        <ObjectFormFields form={form} />
+        <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-border bg-bg py-2">
+          <SubmitButton form={form} />
+          <Button onClick={input.onClose} data-testid="object-cancel">
+            {t('Cancel')}
+          </Button>
+          {form.unchanged && <span className="text-[13px] text-fg-muted">{t('No change')}</span>}
+        </div>
+      </div>
+      <ChangeDialog server={form.server} change={form.dialog.change} onClose={form.dialog.close} />
     </FormContextProvider>
   )
 }
