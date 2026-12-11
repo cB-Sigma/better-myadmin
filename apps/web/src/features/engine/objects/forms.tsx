@@ -174,20 +174,18 @@ export function PropertyControl({
       break
     case 'type':
       control = (
-        <>
-          <Input
-            id={id}
-            className={width}
-            value={text}
-            list={types.length > 0 ? TYPE_LIST_ID : undefined}
-            required={spec.required === true}
-            disabled={disabled}
-            onChange={(e) => onChange(e.target.value)}
-            data-field={spec.name}
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </>
+        <Input
+          id={id}
+          className={width}
+          value={text}
+          list={types.length > 0 ? TYPE_LIST_ID : undefined}
+          required={spec.required === true}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value)}
+          data-field={spec.name}
+          autoComplete="off"
+          spellCheck={false}
+        />
       )
       break
     default:
@@ -401,7 +399,7 @@ export function ChangeDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [understood, setUnderstood] = useState(false)
-  const planned = change?.plan !== undefined && change.plan.classed ? change.plan : null
+  const planned = change?.plan?.classed ? change.plan : null
   const destroys = planned !== null && isDestructive(planned)
   const close = () => {
     setError(null)

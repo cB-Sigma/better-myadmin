@@ -37,18 +37,14 @@ test.afterAll(async ({ browser }) => {
 async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS === undefined) return
   mkdirSync(SHOTS, { recursive: true })
-  for (const theme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: theme })
-    await page.evaluate((th) => {
-      document.documentElement.dataset.theme = th
-      document.documentElement.classList.toggle('dark', th === 'dark')
-    }, theme)
-    await page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) })
+  for (const mode of ['light', 'dark'] as const) {
+    await page.evaluate((m) => {
+      document.documentElement.dataset.colorMode = m
+    }, mode)
+    await page.screenshot({ path: join(SHOTS, `${name}-${mode}.png`) })
   }
-  await page.emulateMedia({ colorScheme: 'light' })
   await page.evaluate(() => {
-    document.documentElement.dataset.theme = 'light'
-    document.documentElement.classList.remove('dark')
+    document.documentElement.dataset.colorMode = 'light'
   })
 }
 
@@ -105,7 +101,7 @@ test('a table is created from the schema page: columns in a grid, the statements
 
 test('a table is altered: a column added, one retyped, one renamed; rows survive', async ({ page }) => {
   await login(page)
-  await runSql(page, `INSERT INTO shop.orders (customer_id, total) VALUES (1, 12.50), (2, 99)`, DBD)
+  await runSql(page, 'INSERT INTO shop.orders (customer_id, total) VALUES (1, 12.50), (2, 99)', DBD)
   await page.goto(`${shop}/t/orders/structure`)
   await page.getByTestId('designer-edit').click()
   await expect(page.getByTestId('object-editor')).toHaveAttribute('data-kind', 'table')
@@ -248,12 +244,85 @@ test('a function is created from its definition and changed', async ({ page }) =
   expect(await q(page, 'SELECT shop.twice(21)::text')).toBe('63')
 })
 
+test('the page of a function changes and drops it; a procedure has the same form', async ({ page }) => {
+  await login(page)
+  await runSql(page, 'CREATE PROCEDURE shop.tidy(days integer DEFAULT 7) LANGUAGE sql AS $$ SELECT 1 $$', DBD)
+  await page.goto(`${shop}/o/function/${encodeURIComponent('twice(n integer)')}`)
+  await page.getByTestId('designer-edit').click()
+  await expect(page.getByTestId('object-editor')).toHaveAttribute('data-kind', 'function')
+  await setField(page, 'comment', 'Three times, in fact')
+  await page.getByTestId('object-submit').click()
+  await confirmChange(page, 'COMMENT ON FUNCTION')
+  expect(await q(page, `SELECT obj_description('shop.twice(integer)'::regprocedure)`)).toBe('Three times, in fact')
+
+  await page.goto(`${shop}/o/procedure/${encodeURIComponent('tidy(days integer)')}`)
+  await page.getByTestId('designer-edit').click()
+  await expect(page.locator('[data-field="definition"]').last()).toHaveValue(/PROCEDURE shop\.tidy/)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('designer-drop').click()
+  await expect(page.getByTestId('drop-dialog')).toContainText('DROP PROCEDURE')
+  await page.getByTestId('drop-go').click()
+  await expect(page).toHaveURL(new RegExp('/schema/shop/?$'))
+  expect(await q(page, `SELECT count(*)::text FROM pg_proc WHERE proname = 'tidy'`)).toBe('0')
+})
+
+test('a trigger, a materialized view with an index, and an enum type are made from their forms', async ({
+  page,
+}) => {
+  await login(page)
+  await runSql(
+    page,
+    'CREATE FUNCTION shop.stamp() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$',
+    DBD,
+  )
+  await page.goto(`${shop}/t/orders/structure`)
+  const triggers = page.getByTestId('designer-trigger')
+  await triggers.locator('[data-create="trigger"]').click()
+  await setField(page, 'name', 'orders_stamp')
+  await setField(
+    page,
+    'definition',
+    'CREATE TRIGGER orders_stamp BEFORE INSERT ON shop.orders FOR EACH ROW EXECUTE FUNCTION shop.stamp()',
+  )
+  await page.getByTestId('object-submit').click()
+  await confirmChange(page, 'CREATE TRIGGER orders_stamp')
+  await expect(triggers.locator('[data-object="orders_stamp"]')).toBeVisible()
+
+  await page.goto(shop)
+  await page.locator('[data-create="matview"]').click()
+  await setField(page, 'name', 'order_totals')
+  await setField(page, 'definition', 'SELECT customer_id, sum(amount) AS total FROM shop.orders GROUP BY customer_id')
+  await page.getByTestId('object-submit').click()
+  await confirmChange(page, 'CREATE MATERIALIZED VIEW')
+  await page.goto(`${shop}/t/order_totals/structure`)
+  await page.getByTestId('designer-index').locator('[data-create="index"]').click()
+  await setField(page, 'name', 'order_totals_customer')
+  await setField(page, 'unique', true)
+  await setField(page, 'columns', 'customer_id')
+  await page.getByTestId('object-submit').click()
+  await confirmChange(page, 'CREATE UNIQUE INDEX order_totals_customer')
+  expect(
+    await q(page, `SELECT count(*)::text FROM pg_indexes WHERE schemaname='shop' AND indexname='order_totals_customer'`),
+  ).toBe('1')
+
+  await page.goto(shop)
+  await page.locator('[data-create="type"]').click()
+  await setField(page, 'name', 'mood')
+  await setField(page, 'variety', 'e')
+  await setField(page, 'labels', 'happy\nsad')
+  await shot(page, 'type-create')
+  await page.getByTestId('object-submit').click()
+  await confirmChange(page, 'CREATE TYPE shop.mood AS ENUM')
+  expect(await q(page, `SELECT string_agg(enumlabel, ',' ORDER BY enumsortorder) FROM pg_enum`)).toBe('happy,sad')
+})
+
 test('dropping a table lists what depends on it; CASCADE is a choice', async ({ page }) => {
   await login(page)
   await page.goto(`${shop}/t/orders/structure`)
   await page.getByTestId('designer-drop').click()
   const drop = page.getByTestId('drop-dialog')
   await expect(page.getByTestId('drop-dependents')).toContainText('big_orders')
+  await expect(page.getByTestId('drop-dependents')).toContainText('order_totals')
   // without CASCADE the plan is refused, and nothing can be run
   await expect(drop).toContainText(/cannot be dropped on its own/)
   await expect(page.getByTestId('drop-go')).toBeDisabled()
@@ -265,7 +334,7 @@ test('dropping a table lists what depends on it; CASCADE is a choice', async ({ 
   await shot(page, 'table-drop-cascade')
   await page.getByTestId('drop-go').click()
   await expect(page).toHaveURL(/\/schema\/shop\/?$/)
-  expect(await q(page, `SELECT count(*)::text FROM pg_class WHERE relname IN ('orders','big_orders')`)).toBe(
+  expect(await q(page, `SELECT count(*)::text FROM pg_class WHERE relname IN ('orders','big_orders','order_totals')`)).toBe(
     '0',
   )
 })

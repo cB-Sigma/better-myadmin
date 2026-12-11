@@ -11,13 +11,13 @@ import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineErrorBox } from '../common.tsx'
 import { DropDialog, ObjectEditor, useObjectKinds } from '../objects/ObjectActions.tsx'
-import { CellText, Section } from '../objects/forms.tsx'
-import { listColumns, parentOf } from '../objects/model.ts'
+import { CellText, Section, isOn } from '../objects/forms.tsx'
+import { listColumns } from '../objects/model.ts'
+import SelfActions from './SelfActions.tsx'
 
 type Pending =
   | { type: 'create'; kind: ObjectKindSpec }
   | { type: 'edit' | 'drop'; kind: ObjectKindSpec; object: ObjectRef }
-  | { type: 'self-edit' | 'self-drop' }
 
 /**
  * The designer of a record container, on its Structure page: change or drop the container itself,
@@ -43,33 +43,17 @@ export default function TableObjects({ container }: { container: ObjectRef }) {
   const mayAlter = caps.has('structure.alter')
   const mayCreate = caps.has('structure.create')
   return (
-    <div className="space-y-4" data-testid="engine-designer">
-      {self !== undefined && mayAlter && (
-        <div className="flex flex-wrap items-center gap-2">
-          {self.actions.includes('alter') && (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => setPending({ type: 'self-edit' })}
-              data-testid="designer-edit"
-            >
-              <PmaIcon name="b_edit" />{' '}
-              {/* i18n-new: opens the form that changes a table, view or other object; %s is its kind */}
-              {t('Change: %s').replace('%s', self.label)}
-            </Button>
-          )}
-          {self.actions.includes('drop') && (
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={() => setPending({ type: 'self-drop' })}
-              data-testid="designer-drop"
-            >
-              <PmaIcon name="b_drop" /> {t('Drop')}
-            </Button>
-          )}
-        </div>
-      )}
+    <div className="max-w-5xl space-y-4" data-testid="engine-designer">
+      <SelfActions
+        object={container}
+        onMoved={(ref) => {
+          const moved: ObjectRef = {
+            server,
+            path: [...ref.path.slice(0, -1), { kind: 'table', name: refLeaf(ref)?.name ?? '' }],
+          }
+          void navigate({ to: `${refHref(moved)}/structure` as never })
+        }}
+      />
       {below.map((k) => (
         <ChildList
           key={k.kind}
@@ -80,32 +64,6 @@ export default function TableObjects({ container }: { container: ObjectRef }) {
           onAct={setPending}
         />
       ))}
-      {pending?.type === 'self-edit' && self !== undefined && (
-        <ObjectEditor
-          kind={self}
-          parent={parentOf(container)}
-          object={container}
-          onClose={() => setPending(null)}
-          onDone={(ref) => {
-            // a new name or schema is a new address
-            if (JSON.stringify(ref.path) !== JSON.stringify(container.path)) {
-              const moved: ObjectRef = {
-                server,
-                path: [...ref.path.slice(0, -1), { kind: 'table', name: refLeaf(ref)?.name ?? '' }],
-              }
-              void navigate({ to: `${refHref(moved)}/structure` as never })
-            }
-          }}
-        />
-      )}
-      {pending?.type === 'self-drop' && self !== undefined && (
-        <DropDialog
-          kind={self}
-          object={container}
-          onClose={() => setPending(null)}
-          onDone={() => void navigate({ to: `${refHref(parentOf(container))}/` as never })}
-        />
-      )}
       {pending?.type === 'create' && (
         <ObjectEditor kind={pending.kind} parent={container} onClose={() => setPending(null)} />
       )}
@@ -143,6 +101,10 @@ function ChildList({
   })
   const objects = list.data ?? []
   const columns = useMemo(() => listColumns(kind, objects), [kind, objects])
+  const switches = useMemo(
+    () => new Set(kind.properties.filter((p) => p.type === 'boolean').map((p) => p.name)),
+    [kind],
+  )
   return (
     <Section
       title={kind.label}
@@ -191,6 +153,12 @@ function ChildList({
                     <td key={c.key} data-column={c.key} className="max-w-[30rem] align-top break-words">
                       {o.summary[c.key] === null || o.summary[c.key] === undefined ? (
                         ''
+                      ) : switches.has(c.key) ? (
+                        isOn(o.summary[c.key]) ? (
+                          t('Yes')
+                        ) : (
+                          t('No')
+                        )
                       ) : (
                         <CellText cell={o.summary[c.key]} />
                       )}

@@ -71,3 +71,37 @@ export function newObjectName(kind: string, values: Readonly<Record<string, Cell
     return `${name}(${identityArguments(values.definition)})`
   return name
 }
+
+/**
+ * Kinds the tree names apart that have one form: a procedure is changed through the form of
+ * functions. Request: the object kinds name the tree kinds they cover (`ObjectKindSpec.covers`).
+ */
+const FORM_KIND: Readonly<Record<string, string>> = { procedure: 'function', domain: 'type' }
+
+/** The reference the form of an object is asked with. */
+export function formRef<R extends { path: readonly { kind: string; name: string }[] }>(ref: R): R {
+  const leaf = ref.path.at(-1)
+  const as = leaf === undefined ? undefined : FORM_KIND[leaf.kind]
+  if (leaf === undefined || as === undefined) return ref
+  return { ...ref, path: [...ref.path.slice(0, -1), { kind: as, name: leaf.name }] }
+}
+
+/** A routine's name as either catalogue prints it, without the IN that is the default mode. */
+export const routineKey = (name: string): string =>
+  name
+    .replace(/([(,]\s*)IN\s+/gi, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/**
+ * The tree and the object kinds do not always print a routine's arguments alike (a procedure's IN
+ * arguments carry their mode in one and not in the other). The form is asked with the name the
+ * kinds list it under. Request: one way to name a routine in both.
+ */
+export function matchRoutine<T extends { label: string }>(
+  objects: readonly T[],
+  name: string,
+): T | undefined {
+  const key = routineKey(name)
+  return objects.find((o) => o.label === name) ?? objects.find((o) => routineKey(o.label) === key)
+}

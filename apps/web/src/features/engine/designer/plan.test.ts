@@ -199,3 +199,27 @@ describe('the reference of a new routine', () => {
     expect(newObjectName('table', {})).toBe('')
   })
 })
+
+describe('a routine named by the tree and by the object kinds', () => {
+  it('is the same routine with or without the default mode of its arguments', async () => {
+    const { matchRoutine, routineKey, formRef } = await import('./workarounds.ts')
+    expect(routineKey('tidy(IN days integer, INOUT n integer)')).toBe('tidy(days integer, INOUT n integer)')
+    const listed = [{ label: 'tidy(IN days integer)' }, { label: 'add(a integer, b integer)' }]
+    expect(matchRoutine(listed, 'tidy(days integer)')).toBe(listed[0])
+    expect(matchRoutine(listed, 'add(a integer, b integer)')).toBe(listed[1])
+    expect(matchRoutine(listed, 'nope()')).toBeUndefined()
+    expect(
+      formRef({
+        path: [
+          { kind: 'schema', name: 's' },
+          { kind: 'procedure', name: 'p()' },
+        ],
+      }).path.at(-1),
+    ).toEqual({
+      kind: 'function',
+      name: 'p()',
+    })
+    const table = { path: [{ kind: 'table', name: 't' }] }
+    expect(formRef(table)).toBe(table)
+  })
+})

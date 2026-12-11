@@ -2,7 +2,7 @@ import type { ObjectRef } from '@bettermyadmin/engine-api'
 import { Button, Loading, MessageBox, NativeSelect, PageHeader, PmaIcon, Table } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, Suspense, lazy, useMemo, useState } from 'react'
 import { engineApi } from '../../lib/engine/api.ts'
 import { kindIcon, kindSingular } from '../../lib/engine/kinds.ts'
 import { queryLanguagesOf } from '../../lib/engine/language.ts'
@@ -25,6 +25,9 @@ import {
 import { copyText } from './resultExport.ts'
 
 /** The query page of a namespace with a statement put in its editor (not run). */
+// change and drop, where the engine has a form for the kind: loaded with the first object page
+const SelfActions = lazy(() => import('./designer/SelfActions.tsx'))
+
 export const sqlPageHref = (ns: ObjectRef, statement: string): string =>
   `${refHref(ns)}/sql?${new URLSearchParams({ sql: statement }).toString()}`
 
@@ -98,6 +101,9 @@ export function ObjectPage({ target }: { target: ObjectRef }) {
           {leaf.name}
         </bdo>
       </PageHeader>
+      <Suspense fallback={null}>
+        <SelfActions object={target} />
+      </Suspense>
       {pg && kind === 'sequence' && <SequenceBody target={target} editor={editor} />}
       {pg && (kind === 'function' || kind === 'procedure') && (
         <RoutineBody target={target} ns={ns} editor={editor} />
