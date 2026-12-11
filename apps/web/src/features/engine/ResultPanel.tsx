@@ -1,8 +1,9 @@
 import type { EngineStatementResult } from '@bettermyadmin/contracts'
 import type { Cell, ColumnMeta, ObjectRef } from '@bettermyadmin/engine-api'
 import { Button, MessageBox, NativeSelect, Panel, PanelBody, showMessage } from '@bettermyadmin/ui'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
+import { adminApi, adminKey } from '../../lib/engine/admin.ts'
 import { engineApi } from '../../lib/engine/api.ts'
 import { ngettext, pgettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
@@ -173,6 +174,39 @@ export function ResultPanel({
         null,
         'warning',
       )
+  }
+
+  // GeoJSON is written by the server (the coordinates transformed there): offered when the
+  // result has a spatial column and the connection exports in it
+  const spatialResult = columns?.some((c) => c.rep === 'geometry') === true
+  const db: ObjectRef = { server: session.ns.server, path: session.ns.path.slice(0, 1) }
+  const transfer = useQuery({
+    queryKey: adminKey(session.ns.server, 'transfer-options', db),
+    queryFn: () => adminApi.transferOptions(db),
+    enabled: spatialResult,
+    staleTime: 300_000,
+  })
+  const geojson = spatialResult && (transfer.data?.resultFormats ?? []).includes('geojson')
+  const saveGeoJson = async () => {
+    setBusy(true)
+    setFailure(null)
+    try {
+      const ticket = await adminApi.exportBulk(db, {
+        source: { query: { language: session.language, text: s.text } },
+        format: 'geojson',
+        compression: 'none',
+      })
+      const a = document.createElement('a')
+      a.href = adminApi.downloadUrl(session.ns.server, ticket.id)
+      a.download = ticket.filename
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    } catch (e) {
+      setFailure(e)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const copyPage = async () => {
@@ -382,6 +416,7 @@ export function ResultPanel({
                   onChange={(e) => {
                     const [format, scope] = e.target.value.split(':')
                     if (format === 'csv' || format === 'json') void save(format, scope === 'all')
+                    else if (format === 'geojson') void saveGeoJson()
                   }}
                 >
                   {/* i18n-new: the closed state of the menu that saves a query result as a file */}
@@ -397,6 +432,10 @@ export function ResultPanel({
                       {/* i18n-new: runs the query again without the page limit and saves every row as JSON */}
                       <option value="json:all">{t('JSON — all rows (runs the query again)')}</option>
                     </>
+                  )}
+                  {geojson && (
+                    // i18n-new: the server runs the query again and saves every row as GeoJSON, coordinates in WGS 84
+                    <option value="geojson:all">{t('GeoJSON — all rows (runs the query again)')}</option>
                   )}
                 </NativeSelect>
               </span>

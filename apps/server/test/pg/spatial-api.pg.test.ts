@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase, dropCreatedDatabases } from '../../../../tests/pg/support/database.ts'
-import { type Json, type PgApp, admin, pgApp } from './support.ts'
+import { type Json, type PgApp, admin, pgApp, q } from './support.ts'
 
 /**
  * Spatial values prepared for a map, over HTTP (POST databases/:db/spatial/display): needs a
@@ -27,6 +27,12 @@ describe.skipIf(!HAS_POSTGIS)('spatial display', () => {
     gis = await createDatabase('spatial_api')
     plainDb = await createDatabase('spatial_api_plain')
     await admin('CREATE EXTENSION postgis', undefined, gis)
+    for (const statement of [
+      'CREATE TABLE public.sites (id integer PRIMARY KEY, name text, at geometry(Point,3857))',
+      "INSERT INTO public.sites VALUES (1, 'a', 'SRID=3857;POINT(0 0)'), (2, 'b', NULL)",
+    ]) {
+      await admin(statement, undefined, gis)
+    }
     t = pgApp()
     expect((await t.loginAs('super')).status).toBe(200)
   })
@@ -81,5 +87,55 @@ describe.skipIf(!HAS_POSTGIS)('spatial display', () => {
     expect(r.status).toBeGreaterThanOrEqual(400)
     expect(r.status).toBeLessThan(500)
     expect(JSON.stringify(r.json)).toMatch(/spatial|PostGIS/i)
+  })
+
+  it('exports GeoJSON where the database has PostGIS, and only there', async () => {
+    const options = await t.get(`/api/servers/1/databases/${gis}/transfer/options`)
+    expect((options.json.bulk as Json[]).map((f) => f.id)).toEqual(['csv', 'text', 'geojson'])
+    expect(options.json.resultFormats).toEqual(['csv', 'text', 'geojson', 'json'])
+    const plainOptions = await t.get(`/api/servers/1/databases/${plainDb}/transfer/options`)
+    expect((plainOptions.json.bulk as Json[]).map((f) => f.id)).toEqual(['csv', 'text'])
+    const sites = [
+      { kind: 'database', name: gis },
+      { kind: 'schema', name: 'public' },
+      { kind: 'table', name: 'sites' },
+    ]
+    const ticket = await t.post(`/api/servers/1/databases/${gis}/export`, {
+      kind: 'bulk',
+      source: { container: sites },
+      format: 'geojson',
+      compression: 'none',
+    })
+    expect(ticket.status, JSON.stringify(ticket.json)).toBe(200)
+    expect(ticket.json.mimeType).toBe('application/geo+json')
+    expect(ticket.json.filename).toMatch(/\.geojson$/)
+    const file = await t.get(`/api/servers/1/transfer/download/${ticket.json.id}`)
+    expect(file.status).toBe(200)
+    expect(file.json).toEqual({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [0, 0] },
+          properties: { id: 1, name: 'a' },
+        },
+        { type: 'Feature', geometry: null, properties: { id: 2, name: 'b' } },
+      ],
+    })
+    // not where the database has no PostGIS, and never as an import
+    const plainTicket = await t.post(`/api/servers/1/databases/${plainDb}/export`, {
+      kind: 'bulk',
+      source: { query: { language: 'sql:postgresql', text: 'SELECT 1' } },
+      format: 'geojson',
+      compression: 'none',
+    })
+    expect(plainTicket.status).toBe(400)
+    const imported = await t.req(
+      'POST',
+      `/api/servers/1/databases/${gis}/schemas/public/tables/sites/import${q({ format: 'geojson' })}`,
+      new TextEncoder().encode('{"type":"FeatureCollection","features":[]}'),
+    )
+    expect(imported.status).toBe(400)
+    expect(await admin('SELECT count(*) FROM public.sites', undefined, gis)).toEqual([['2']])
   })
 })
