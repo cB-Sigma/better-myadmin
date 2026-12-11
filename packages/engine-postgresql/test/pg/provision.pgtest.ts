@@ -249,8 +249,8 @@ describe('a CREATEROLE creator and roles it did not create', () => {
 })
 
 describe('the feature port', () => {
-  it('is the provisioner, with no accounts port next to it', async () => {
-    expect(engine.feature('accounts')).toBeNull()
+  it('is the provisioner, a port of its own beside the accounts port', async () => {
+    expect(engine.feature('provisioning')).not.toBe(engine.feature('accounts'))
     const caps = async (creds: Credentials) => {
       const s = await open(creds)
       try {
@@ -261,7 +261,8 @@ describe('the feature port', () => {
     }
     expect((await caps(SUPER)).has('signon.provision')).toBe(true)
     expect((await caps(CREATOR)).has('signon.provision')).toBe(true)
-    expect((await caps(SUPER)).has('accounts')).toBe(false)
+    // the accounts pages do not depend on the right to create roles
+    expect((await caps(SUPER)).has('accounts')).toBe(true)
   })
 
   it('ignores a host part: a role has none', async () => {
