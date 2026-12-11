@@ -217,7 +217,6 @@ export function registerTransferRoutes(
                 c
                   .get('tr')
                   .gettext('Only a statement that reads can be exported.'),
-                [{ path: 'source.query.text', message: 'must be a statement that reads' }],
               )
             }
           }

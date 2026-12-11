@@ -39,12 +39,10 @@ export function hasNul(path: string): boolean {
 export const pathHygiene: MiddlewareHandler = async (c, next) => {
   const refuse = () => {
     const tr = c.get('tr') as { gettext(s: string): string } | undefined
-    const text = 'The address of the request is not valid.'
+    if (tr === undefined) return new ValidationError('The address of the request is not valid.', [])
     // i18n-new: API error (phpMyAdmin has no JSON API)
-    return new ValidationError(
-      tr === undefined ? text : tr.gettext('The address of the request is not valid.'),
-      [],
-    )
+    const text = tr.gettext('The address of the request is not valid.')
+    return new ValidationError(text, [])
   }
   if (hasNul(c.req.path)) throw refuse()
   // the request line as it was sent, where the runtime keeps it (the Node adapter does)
