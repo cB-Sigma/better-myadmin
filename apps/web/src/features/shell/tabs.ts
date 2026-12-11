@@ -92,6 +92,45 @@ export const TABLE_TABS: Record<TableTabKey, TabDef> = {
   triggers: { text: 'Triggers', icon: 'b_triggers', path: 'triggers' },
 }
 
+/**
+ * The levels that have a tab bar. `schema` is the level between a database and its objects on an
+ * engine that has one (docs/architecture/18-multi-engine.md#contracts-paths-and-pages).
+ */
+export type TabLevel = 'server' | 'database' | 'schema' | 'table'
+
+/**
+ * The tab registry: tab key → label, icon and path, per level. The server decides which keys a
+ * scope shows and in which order (the `tabs` of the scope payloads); this says what each key is.
+ * It starts with phpMyAdmin's tabs above; an engine's pages add theirs with `registerTab`.
+ */
+const registry: Record<TabLevel, Map<string, TabDef>> = {
+  server: new Map(Object.entries(SERVER_TABS)),
+  database: new Map(Object.entries(DB_TABS)),
+  schema: new Map(),
+  table: new Map(Object.entries(TABLE_TABS)),
+}
+
+/**
+ * Adds a tab an engine's pages bring (`registerTab('schema', 'sequences', { … })`). The page it
+ * opens is the route at `def.path` below the level's root. A key is registered once: a second
+ * registration with another definition is a programming error; the same definition again is not
+ * (a module evaluated twice by hot reload).
+ */
+export function registerTab(level: TabLevel, key: string, def: TabDef): void {
+  const known = registry[level].get(key)
+  if (known !== undefined && JSON.stringify(known) !== JSON.stringify(def))
+    throw new Error(`tab '${key}' is already registered at the ${level} level`)
+  registry[level].set(key, def)
+}
+
+/**
+ * What a tab key of a level is; undefined for a key this build has no page for (a newer server).
+ * A schema shows the pages of a database unless a tab is registered for schemas only.
+ */
+export function tabDef(level: TabLevel, key: string): TabDef | undefined {
+  return registry[level].get(key) ?? (level === 'schema' ? registry.database.get(key) : undefined)
+}
+
 /** Is the tab active for the current path (relative to the scope root, no leading slash)? */
 export function isTabActive(def: TabDef, rest: string): boolean {
   const first = rest.split('/')[0] ?? ''

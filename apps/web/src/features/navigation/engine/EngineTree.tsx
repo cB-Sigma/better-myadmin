@@ -164,6 +164,7 @@ function Row({
     return (
       <div className="h-[22px] pr-1 text-[13px]" style={pad}>
         <button type="button" className="text-accent hover:underline" onClick={() => onMore(row.parent, row.pos)}>
+          {/* i18n-new: loads the next page of a long list in the generic navigation tree */}
           {t('Show more')}
         </button>
       </div>

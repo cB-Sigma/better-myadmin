@@ -17,11 +17,14 @@ export function Breadcrumb({
   server,
   db,
   table,
+  schema = '',
   onScrollTop,
 }: {
   server: number
   db: string
   table: string
+  /** The schema, on a server whose engine has a schema level (a crumb between database and table). */
+  schema?: string
   onScrollTop: () => void
 }) {
   const cfg = useConfig()
@@ -29,7 +32,7 @@ export function Breadcrumb({
   const parts = iconParts(TabsMode)
   const scope = useServerScope(server)
   const dbScope = useDatabaseScope(server, db)
-  const tblScope = useTableScope(server, db, table)
+  const tblScope = useTableScope(server, db, table, schema === '' ? undefined : schema)
   const isView = tblScope.data?.isView === true
   const enc = encodeURIComponent
   const srvPath = defaultServerPath(cfg.DefaultTabServer)
@@ -43,7 +46,11 @@ export function Breadcrumb({
   const name = scope.data?.name ?? ''
   const serverHref: string = `/s/${server}${srvPath === '' ? '' : `/${srvPath}`}`
   const dbHref: string = `/s/${server}/db/${enc(db)}/${defaultDatabasePath(cfg.DefaultTabDatabase)}`
-  const tableHref: string = `/s/${server}/db/${enc(db)}/t/${enc(table)}/${defaultTablePath(cfg.DefaultTabTable)}`
+  const schemaHref: string = `/s/${server}/db/${enc(db)}/schema/${enc(schema)}/`
+  const tableHref: string =
+    schema === ''
+      ? `/s/${server}/db/${enc(db)}/t/${enc(table)}/${defaultTablePath(cfg.DefaultTabTable)}`
+      : `${schemaHref}t/${enc(table)}/`
   const comment =
     table !== '' ? (tblScope.data?.comment ?? '') : db !== '' ? (dbScope.data?.comment ?? '') : ''
 
@@ -78,6 +85,19 @@ export function Breadcrumb({
             <Link to={dbHref} data-raw-text={db} draggable={false}>
               {parts.text && prefix(`${t('Database:')} `)}
               {db}
+            </Link>
+          </li>
+        )}
+        {db !== '' && schema !== '' && (
+          <li className="breadcrumb-item inline-flex items-center gap-1">
+            <span aria-hidden className="breadcrumb-divider px-1">
+              »
+            </span>
+            {parts.icon && <PmaIcon name="b_props" />}
+            <Link to={schemaHref} data-raw-text={schema} draggable={false}>
+              {/* i18n-new: breadcrumb prefix of the schema level of an engine that has one */}
+              {parts.text && prefix(`${t('Schema:')} `)}
+              {schema}
             </Link>
           </li>
         )}

@@ -1,9 +1,9 @@
 import { TabBar, type TabItem, type TabLinkComponent } from '@bettermyadmin/ui'
 import { Link, useLocation } from '@tanstack/react-router'
-import { t } from '../../lib/i18n'
+import { refHref, scopeRef } from '../../lib/engine/ref.ts'
 import { parsePhpQuery } from '../../lib/search'
 import { useDatabaseScope, useServerScope, useTableScope } from './scope.ts'
-import { DB_TABS, SERVER_TABS, TABLE_TABS, type TabDef, isTabActive } from './tabs.ts'
+import { TABLE_TAB_SEARCH, tabItems } from './tab-items.ts'
 
 /** The router link the tab bar renders (Link prefetches on intent, per the preloading policy). */
 const TabLink: TabLinkComponent = ({ href, className, children, ...rest }) => {
@@ -15,29 +15,6 @@ const TabLink: TabLinkComponent = ({ href, className, children, ...rest }) => {
   )
 }
 
-function items<K extends string>(
-  defs: Record<K, TabDef>,
-  keys: K[],
-  base: string,
-  pathname: string,
-  search: Partial<Record<K, string>> = {},
-): TabItem[] {
-  const rest = pathname.startsWith(`${base}/`) ? decodeURIComponent(pathname.slice(base.length + 1)) : ''
-  return keys.map((key) => {
-    const d = defs[key]
-    return {
-      key,
-      // Menu::get*Tabs: __('Databases'), __('SQL'), …
-      label: t(d.text),
-      icon: d.icon,
-      href: `${base}/${d.path}${search[key] ?? ''}`,
-      active: isTabActive(d, rest.replace(/\/$/, '')),
-    }
-  })
-}
-
-const enc = encodeURIComponent
-
 /** pma: src/Menu.php::getServerTabs → templates/menu/main.twig */
 export function ServerTabBar({ server }: { server: number }) {
   const scope = useServerScope(server)
@@ -47,38 +24,44 @@ export function ServerTabBar({ server }: { server: number }) {
     <TabBar
       ariaLabel="Server menu"
       link={TabLink}
-      items={items(SERVER_TABS, keys, `/s/${server}`, pathname)}
+      items={tabItems('server', keys, refHref(scopeRef(server)), pathname)}
     />
   )
 }
 
-/** pma: src/Menu.php::getDbTabs */
-export function DatabaseTabBar({ server, db }: { server: number; db: string }) {
-  const scope = useDatabaseScope(server, db)
+/**
+ * pma: src/Menu.php::getDbTabs. With `schema` (an engine with a schema level): the tabs of that
+ * schema, below `/s/:s/db/:db/schema/:schema`.
+ */
+export function DatabaseTabBar({ server, db, schema }: { server: number; db: string; schema?: string }) {
+  const scope = useDatabaseScope(server, db, schema)
+  const inSchema = schema !== undefined && schema !== ''
   const { pathname } = useLocation()
   const keys = scope.data?.tabs.map((t) => t.key) ?? []
   return (
     <TabBar
-      ariaLabel="Database menu"
+      ariaLabel={inSchema ? 'Schema menu' : 'Database menu'}
       link={TabLink}
-      items={items(DB_TABS, keys, `/s/${server}/db/${enc(db)}`, pathname)}
+      items={tabItems(inSchema ? 'schema' : 'database', keys, refHref(scopeRef(server, db, schema)), pathname)}
     />
   )
 }
 
 /** pma: src/Menu.php::getTableTabs (Browse carries pos=0, Export single_table=true) */
-export function TableTabBar({ server, db, table }: { server: number; db: string; table: string }) {
-  const scope = useTableScope(server, db, table)
+export function TableTabBar({
+  server,
+  db,
+  table,
+  schema,
+}: { server: number; db: string; table: string; schema?: string }) {
+  const scope = useTableScope(server, db, table, schema)
   const { pathname } = useLocation()
   const keys = scope.data?.tabs.map((t) => t.key) ?? []
   return (
     <TabBar
       ariaLabel="Table menu"
       link={TabLink}
-      items={items(TABLE_TABS, keys, `/s/${server}/db/${enc(db)}/t/${enc(table)}`, pathname, {
-        browse: '?pos=0',
-        export: '?single_table=true',
-      })}
+      items={tabItems('table', keys, refHref(scopeRef(server, db, schema, table)), pathname, TABLE_TAB_SEARCH)}
     />
   )
 }
