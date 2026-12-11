@@ -1,0 +1,185 @@
+import { CAPABILITIES } from '@bettermyadmin/engine-api'
+import type { FeatureKey } from '@bettermyadmin/engine-api/server'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { PG_STATIC_CAPABILITIES } from '../../src/descriptor.ts'
+import { createPostgresqlEngine } from '../../src/server.ts'
+import { connectionFacts, deriveCapabilities } from '../../src/server/capabilities.ts'
+import { PLAIN, SUPER, admin, dbScope, dropDatabase, freshDatabase, request } from './support.ts'
+
+const DB = 'bma_core_caps'
+const MONITOR = { user: 'bma_core_monitor', password: 'monitor-secret' }
+const engine = createPostgresqlEngine()
+
+beforeAll(async () => {
+  await freshDatabase(DB)
+  await admin(
+    DB,
+    `DROP ROLE IF EXISTS ${MONITOR.user};
+     CREATE ROLE ${MONITOR.user} LOGIN CREATEDB CREATEROLE PASSWORD '${MONITOR.password}';
+     GRANT pg_monitor, pg_signal_backend TO ${MONITOR.user};
+     GRANT CREATE ON DATABASE ${DB} TO ${MONITOR.user};
+     CREATE EXTENSION pg_stat_statements;`,
+  )
+})
+afterAll(async () => {
+  await engine.connector.closeAll()
+  await dropDatabase(DB)
+  await admin('postgres', `DROP ROLE IF EXISTS ${MONITOR.user}`)
+})
+
+describe('connection facts', () => {
+  it('reads the attributes of a superuser', async () => {
+    const s = await engine.connector.open(request(dbScope(DB)))
+    const facts = await connectionFacts(s)
+    expect(facts).toMatchObject({
+      role: SUPER.user,
+      flavor: 'postgresql',
+      superuser: true,
+      createRole: true,
+      createDb: true,
+      monitor: true,
+      readAllStats: true,
+      readAllSettings: true,
+      signalBackend: true,
+      createInDatabase: true,
+    })
+    expect(facts.versionNum).toBe(s.identity.versionInt)
+    expect(facts.extensions).toHaveProperty('plpgsql')
+    expect(facts.extensions).toHaveProperty('pg_stat_statements')
+    // installed but not preloaded on the test server: the view would not answer
+    expect(facts.statStatements).toBe(false)
+    s.release()
+  })
+
+  it('reads the attributes of a role with nothing', async () => {
+    const s = await engine.connector.open(request(dbScope(DB), { creds: PLAIN }))
+    expect(await connectionFacts(s)).toMatchObject({
+      role: PLAIN.user,
+      superuser: false,
+      createRole: false,
+      createDb: false,
+      replication: false,
+      bypassRls: false,
+      monitor: false,
+      readAllStats: false,
+      readAllSettings: false,
+      signalBackend: false,
+      createInDatabase: false,
+    })
+    s.release()
+  })
+
+  it('reads memberships of predefined roles and role attributes', async () => {
+    const s = await engine.connector.open(request(dbScope(DB), { creds: MONITOR }))
+    expect(await connectionFacts(s)).toMatchObject({
+      superuser: false,
+      createRole: true,
+      createDb: true,
+      monitor: true,
+      readAllStats: true,
+      readAllSettings: true,
+      signalBackend: true,
+      createInDatabase: true,
+    })
+    s.release()
+  })
+})
+
+describe('capabilities', () => {
+  it('declares the core for every role, in the vocabulary', async () => {
+    for (const creds of [SUPER, PLAIN]) {
+      const s = await engine.connector.open(request(dbScope(DB), { creds }))
+      const caps = await engine.capabilities(s)
+      expect(caps.toJSON()).toEqual(CAPABILITIES.filter((k) => PG_STATIC_CAPABILITIES.includes(k)))
+      expect(
+        caps.all('schemas', 'query.sql', 'edit.rows', 'edit.keyless', 'count.estimate', 'paging.offset'),
+      ).toBe(true)
+      // no feature port, no capability, whatever the role is
+      expect(
+        caps.any(
+          'activity',
+          'accounts',
+          'settings',
+          'structure.create',
+          'export.nativeDump',
+          'edit.replace',
+          'paging.cursor',
+        ),
+      ).toBe(false)
+      s.release()
+    }
+  })
+
+  it('switches on the keys of a feature port only when the port exists and the role may use it', async () => {
+    const all = new Set<FeatureKey>([
+      'ddl',
+      'accounts',
+      'activity',
+      'settings',
+      'status',
+      'maintenance',
+      'explain',
+      'nativeDump',
+      'replication',
+    ])
+    const facts = async (creds: typeof SUPER) => {
+      const s = await engine.connector.open(request(dbScope(DB), { creds }))
+      try {
+        return await connectionFacts(s)
+      } finally {
+        s.release()
+      }
+    }
+    const root = deriveCapabilities(await facts(SUPER), all)
+    const plain = deriveCapabilities(await facts(PLAIN), all)
+    const monitor = deriveCapabilities(await facts(MONITOR), all)
+    for (const keys of [root, plain, monitor]) for (const k of keys) expect(CAPABILITIES).toContain(k)
+    expect(root).toEqual(
+      expect.arrayContaining([
+        'settings.write',
+        'accounts.provisionLogin',
+        'status.advisor',
+        'replication',
+        'structure.create',
+      ]),
+    )
+    expect(plain).toEqual(
+      expect.arrayContaining(['activity', 'accounts.changeOwnPassword', 'settings', 'status']),
+    )
+    for (const k of ['settings.write', 'accounts.provisionLogin', 'status.advisor', 'replication'] as const)
+      expect(plain).not.toContain(k)
+    expect(monitor).toEqual(
+      expect.arrayContaining(['accounts.provisionLogin', 'status.advisor', 'replication']),
+    )
+    expect(monitor).not.toContain('settings.write')
+    // what PostgreSQL does not have is never on
+    for (const k of [
+      'accounts.hosts',
+      'objects.event',
+      'binlog',
+      'storageEngines',
+      'charsets',
+      'plugins',
+      'metadata.pmadb',
+    ] as const) {
+      expect(root).not.toContain(k)
+    }
+  })
+
+  it('has no feature port yet', () => {
+    for (const key of [
+      'sqlLanguage',
+      'ddl',
+      'accounts',
+      'activity',
+      'settings',
+      'status',
+      'maintenance',
+      'explain',
+      'nativeDump',
+      'replication',
+    ] as const) {
+      expect(engine.feature(key)).toBeNull()
+    }
+  })
+})

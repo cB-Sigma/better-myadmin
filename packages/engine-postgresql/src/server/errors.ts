@@ -1,0 +1,139 @@
+import { type EngineError, type EngineErrorKind, engineError, isEngineError } from '@bettermyadmin/engine-api'
+
+const ENGINE = 'postgresql'
+const DOC = 'https://www.postgresql.org/docs/current/errcodes-appendix.html'
+
+/** An error this package raises itself (a wrong reference, an unsupported request), already in neutral form. */
+export class PgEngineError extends Error {
+  readonly engineError: EngineError
+  constructor(kind: EngineErrorKind, message: string, extra: Partial<EngineError> = {}) {
+    super(message)
+    this.name = 'PgEngineError'
+    this.engineError = engineError({ engine: ENGINE, kind, message, ...extra })
+  }
+}
+
+/** The kind of a five-character SQLSTATE (Appendix A of the PostgreSQL manual). */
+export function kindOfSqlState(state: string): EngineErrorKind {
+  switch (state) {
+    case '42501':
+      return 'permission'
+    case '42601':
+    case '42804':
+    case '42803':
+    case '42P18':
+    case '42846':
+      return 'syntax'
+    case '3D000':
+    case '3F000':
+    case '42P01':
+    case '42P02':
+    case '42703':
+    case '42704':
+    case '42883':
+    case '34000':
+    case '26000':
+      return 'not-found'
+    case '42P04':
+    case '42P06':
+    case '42P07':
+    case '42701':
+    case '42710':
+    case '42712':
+    case '42723':
+    case '40001':
+    case '40P01':
+    case '55P03':
+    case '55006':
+      return 'conflict'
+    case '57014':
+      return 'cancelled'
+    case '57P01':
+    case '57P02':
+    case '57P03':
+    case '53300':
+      return 'connection'
+    case '25P03':
+    case '57P05':
+      return 'timeout'
+  }
+  const cls = state.slice(0, 2)
+  if (cls === '28') return 'auth'
+  if (cls === '23') return 'constraint'
+  if (cls === '08') return 'connection'
+  if (cls === '42') return 'syntax'
+  return 'other'
+}
+
+interface DriverError {
+  message?: unknown
+  code?: unknown
+  position?: unknown
+  detail?: unknown
+  hint?: unknown
+  severity?: unknown
+  where?: unknown
+}
+
+const NETWORK: Record<string, EngineErrorKind> = {
+  ECONNREFUSED: 'connection',
+  ECONNRESET: 'connection',
+  ENOTFOUND: 'connection',
+  EHOSTUNREACH: 'connection',
+  ENETUNREACH: 'connection',
+  EPIPE: 'connection',
+  EAI_AGAIN: 'connection',
+  ENOENT: 'connection',
+  ETIMEDOUT: 'timeout',
+}
+
+/**
+ * The neutral form of something node-postgres (or this package) threw; null when it is not a
+ * database or connection error. The server's DETAIL and HINT lines follow the message, as psql
+ * prints them. `position` becomes a zero-based character offset.
+ */
+export function normalisePgError(e: unknown, statement: string | null = null): EngineError | null {
+  if (e instanceof PgEngineError) return e.engineError
+  if (isEngineError(e)) return e
+  if (e === null || typeof e !== 'object') return null
+  const d = e as DriverError
+  const message = typeof d.message === 'string' ? d.message : ''
+  const code = typeof d.code === 'string' ? d.code : null
+  // a server error: five-character SQLSTATE and a severity
+  if (code !== null && /^[0-9A-Z]{5}$/.test(code) && typeof d.severity === 'string') {
+    const lines = [message]
+    if (typeof d.detail === 'string' && d.detail !== '') lines.push(`DETAIL: ${d.detail}`)
+    if (typeof d.hint === 'string' && d.hint !== '') lines.push(`HINT: ${d.hint}`)
+    const pos = typeof d.position === 'string' ? Number.parseInt(d.position, 10) : Number.NaN
+    return engineError({
+      engine: ENGINE,
+      kind: kindOfSqlState(code),
+      message: lines.join('\n'),
+      code,
+      sqlState: code,
+      position: Number.isFinite(pos) && pos > 0 ? pos - 1 : null,
+      statement,
+      docUrl: DOC,
+    })
+  }
+  if (code !== null && code in NETWORK) {
+    return engineError({ engine: ENGINE, kind: NETWORK[code] as EngineErrorKind, message, code, statement })
+  }
+  // errors node-postgres raises itself before or outside the protocol
+  if (
+    /timeout exceeded when trying to connect|Connection terminated due to connection timeout/i.test(message)
+  ) {
+    return engineError({ engine: ENGINE, kind: 'timeout', message, statement })
+  }
+  if (/password authentication|client password must be a string|SCRAM/i.test(message)) {
+    return engineError({ engine: ENGINE, kind: 'auth', message, statement })
+  }
+  if (
+    /does not support SSL connections|Connection terminated|connection is (closed|not queryable)|Client has encountered a connection error|self.signed certificate|certificate|SASL|server does not support/i.test(
+      message,
+    )
+  ) {
+    return engineError({ engine: ENGINE, kind: 'connection', message, statement })
+  }
+  return null
+}
