@@ -24,6 +24,7 @@ import { TableSearchPage } from './TableSearchPage.tsx'
 import { LevelActions, adminPage } from './admin/pages.tsx'
 import { adminTabKeys } from './admin/tabs.ts'
 import { EngineErrorBox, NotAvailable, isNotFound, useContainer } from './common.tsx'
+import { EngineDesignerPage } from './erd/EngineDesignerPage.tsx'
 
 // The Definition tab: the statements that recreate an object. Only the neutral pages have it.
 registerTab('table', 'definition', { text: 'Definition', icon: 'b_report', path: 'definition' })
@@ -178,11 +179,14 @@ function NamespaceLevel({
   object?: ObjectRef
 }) {
   const scope = useServerScope(ns.server).data
+  // relations are what the Designer draws: an engine without them has no use for it
+  const designer = capsOf(scope).has('objects.foreignKey')
   const keys = [
     'structure',
     'sql',
     'search',
     ...(definitions ? ['definition'] : []),
+    ...(designer ? ['designer'] : []),
     ...adminTabKeys(level, capsOf(scope), scope?.neutral?.ports ?? []),
   ]
   let page: ReactNode
@@ -197,6 +201,7 @@ function NamespaceLevel({
   else if (rest === 'search') page = <ObjectSearchPage scope={ns} />
   else if (rest === 'sql') page = <SqlConsolePage ns={ns} />
   else if (rest === 'definition' && definitions) page = <DefinitionPage target={ns} of="namespace" />
+  else if (rest === 'designer' && designer) page = <EngineDesignerPage ns={ns} />
   else page = adminPage(level, ns, rest) ?? <NotAvailable />
   // without a page of its own the address still shows Structure as the tab in use; so does the
   // page of an object, which is reached from that list
