@@ -1,0 +1,557 @@
+import { type Cell, type ColumnMeta, type NativeQuery, type ResultItem, ref } from '@bettermyadmin/engine-api'
+import type {
+  ExecuteOptions,
+  Scope,
+  ServerConfig,
+  ServerIdentity,
+  Session,
+  SessionTarget,
+  StatementLog,
+} from '@bettermyadmin/engine-api/server'
+import type { Client, FieldDef, PoolClient, QueryArrayConfig, QueryResult } from 'pg'
+import Cursor from 'pg-cursor'
+import { PG_SQL } from '../descriptor.ts'
+import { PgEngineError, normalisePgError } from './errors.ts'
+import type { TypeMap } from './types.ts'
+import { loadTypes, repOfOid } from './types.ts'
+
+/** A row as the server sent it: every value its text, NULL as null. */
+export type TextRow = (string | null)[]
+
+export interface PgResult {
+  fields: FieldDef[]
+  rows: TextRow[]
+  /** Rows affected or returned, as the command tag reports. */
+  rowCount: number | null
+  /** The command tag's verb: SELECT, INSERT, UPDATE, … */
+  command: string
+}
+
+/** What the sessions of one login in one database share: the type catalogue and name caches. */
+export interface DatabaseShared {
+  readonly database: string
+  types: TypeMap | null
+  /** format_type(oid, typmod) by `oid:typmod`. */
+  readonly typeNames: Map<string, string>
+}
+
+export const newShared = (database: string): DatabaseShared => ({
+  database,
+  types: null,
+  typeNames: new Map(),
+})
+
+type AnyClient = Client | PoolClient
+
+/** Per physical connection: its transaction status and whether the session settings are applied. */
+interface ClientState {
+  /** 'I' idle, 'T' in a transaction, 'E' in a failed transaction (ReadyForQuery). */
+  tx: string
+  initialised: boolean
+  /** Command tags as the server sent them ('CREATE TABLE', 'INSERT 0 3'), while a statement collects them. */
+  tags: string[] | null
+}
+const STATES = new WeakMap<object, ClientState>()
+
+export function stateOf(client: AnyClient): ClientState {
+  let st = STATES.get(client)
+  if (st === undefined) {
+    const created: ClientState = { tx: 'I', initialised: false, tags: null }
+    st = created
+    STATES.set(client, created)
+    // node-postgres does not expose the transaction status; the protocol message carries it
+    const conn = (
+      client as unknown as {
+        connection?: { on(ev: string, fn: (m: { status?: string; text?: string }) => void): void }
+      }
+    ).connection
+    conn?.on('readyForQuery', (m) => {
+      if (typeof m.status === 'string') created.tx = m.status
+    })
+    conn?.on('commandComplete', (m) => {
+      if (typeof m.text === 'string') created.tags?.push(m.text)
+    })
+  }
+  return st
+}
+
+/**
+ * Session settings every connection gets, so values read and written are exact and the same on
+ * every connection of a login (record identities of keyless rows compare row text across them):
+ * - bytea_output = hex: the one form this package decodes;
+ * - IntervalStyle = postgres and DateStyle output ISO: unambiguous text that the server reads back
+ *   whatever the role's own settings are. The DMY/MDY/YMD input order of the role is kept;
+ * - extra_float_digits = 1: float text that round-trips (shortest-precise output).
+ * `search_path`, the time zone and everything else stay as the role and database define them.
+ */
+export const SESSION_SETUP = `SET bytea_output = 'hex'; SET IntervalStyle = 'postgres'; SET extra_float_digits = 1;
+SELECT pg_catalog.set_config('DateStyle', 'ISO, ' || CASE
+  WHEN pg_catalog.current_setting('DateStyle') ILIKE '%DMY%' THEN 'DMY'
+  WHEN pg_catalog.current_setting('DateStyle') ILIKE '%YMD%' THEN 'YMD' ELSE 'MDY' END, false)`
+
+const BYTEA = 17
+const BATCH = 1000
+
+/** A bytea value's text (`\x…`) as a binary cell. */
+export function byteaCell(text: string): Cell {
+  if (!text.startsWith('\\x')) return text
+  const buf = Buffer.from(text.slice(2), 'hex')
+  return { b64: buf.toString('base64'), bytes: buf.length }
+}
+
+/** Rows of text as cells: bytea columns become binary cells, everything else stays the server's text. */
+export function toCells(fields: readonly { dataTypeID: number }[], rows: readonly TextRow[]): Cell[][] {
+  const binary = fields.map((f, i) => (f.dataTypeID === BYTEA ? i : -1)).filter((i) => i >= 0)
+  if (binary.length === 0) return rows as Cell[][]
+  return rows.map((row) => {
+    const out: Cell[] = row.slice()
+    for (const i of binary) {
+      const v = row[i]
+      if (typeof v === 'string') out[i] = byteaCell(v)
+    }
+    return out
+  })
+}
+
+const AFFECTING = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE', 'COPY', 'MOVE', 'FETCH'])
+
+export interface PgSessionInit {
+  client: AnyClient
+  pooled: boolean
+  identity: ServerIdentity
+  server: ServerConfig
+  database: string
+  schema: string | null
+  scope: Scope
+  shared: DatabaseShared
+  log: StatementLog
+  /** Stops this session's running statement from another connection. */
+  cancel: (pid: number) => Promise<void>
+  /** Runs something on another connection of the same login and database (while this one holds an open cursor). */
+  sibling: <T>(fn: (s: PgSession) => Promise<T>) => Promise<T>
+  /** Called once when the session is given back or closed. */
+  onClose: () => void
+}
+
+/**
+ * A connection in a scope. `execute` is what generic code uses; the rest are this package's own
+ * helpers. A session is bound to one database: PostgreSQL has no `USE`.
+ */
+export class PgSession implements Session {
+  readonly identity: ServerIdentity
+  readonly scope: Scope
+  readonly target: SessionTarget
+  readonly server: ServerConfig
+  readonly database: string
+  readonly schema: string | null
+  readonly shared: DatabaseShared
+  readonly pid: number
+  #client: AnyClient
+  #pooled: boolean
+  #log: StatementLog
+  #cancel: (pid: number) => Promise<void>
+  #onClose: () => void
+  #sibling: PgSessionInit['sibling']
+  #closed = false
+  /** Statements from outside ran on it: the connection is cleaned before it is reused. */
+  #dirty = false
+  /** `search_path` was set for a schema scope and must be reset. */
+  pathSet = false
+
+  constructor(init: PgSessionInit) {
+    this.#client = init.client
+    this.#pooled = init.pooled
+    this.identity = init.identity
+    this.scope = init.scope
+    this.server = init.server
+    this.database = init.database
+    this.schema = init.schema
+    this.shared = init.shared
+    this.#log = init.log
+    this.#cancel = init.cancel
+    this.#onClose = init.onClose
+    this.#sibling = init.sibling
+    this.pid = (init.client as unknown as { processID?: number }).processID ?? 0
+    this.target = { pid: this.pid, database: init.database }
+  }
+
+  /** The index of the configured server, for the object references this session produces. */
+  get serverIndex(): number {
+    return this.server.index
+  }
+
+  /** 'I' idle, 'T' in a transaction, 'E' in a failed transaction. */
+  get txStatus(): string {
+    return stateOf(this.#client).tx
+  }
+
+  #check(): void {
+    if (this.#closed) throw new PgEngineError('connection', 'The session was already released')
+  }
+
+  /** One statement with parameters (extended protocol), or a script without (simple protocol; the last result). */
+  async q(
+    text: string,
+    params: readonly (string | null)[] = [],
+    label?: string,
+    /** Always the extended protocol: the text is one statement whatever it contains. */
+    single = false,
+  ): Promise<PgResult> {
+    this.#check()
+    const started = performance.now()
+    try {
+      const res = (await this.#client.query({
+        text,
+        ...(params.length > 0 ? { values: params as (string | null)[] } : {}),
+        ...(single ? { queryMode: 'extended' } : {}),
+        rowMode: 'array',
+      } as QueryArrayConfig<(string | null)[]>)) as unknown as QueryResult<TextRow> | QueryResult<TextRow>[]
+      const last = Array.isArray(res) ? (res[res.length - 1] as QueryResult<TextRow>) : res
+      const out: PgResult = {
+        fields: last.fields ?? [],
+        rows: last.rows ?? [],
+        rowCount: last.rowCount,
+        command: last.command ?? '',
+      }
+      this.#log.record({
+        query: { language: PG_SQL, text, params },
+        ...(label !== undefined ? { label } : {}),
+        ms: performance.now() - started,
+        rows: out.rowCount,
+      })
+      return out
+    } catch (e) {
+      const error = normalisePgError(e, text)
+      this.#log.record({
+        query: { language: PG_SQL, text, params },
+        ...(label !== undefined ? { label } : {}),
+        ms: performance.now() - started,
+        rows: null,
+        ...(error ? { error } : {}),
+      })
+      throw e
+    }
+  }
+
+  async rows(text: string, params: readonly (string | null)[] = [], label?: string): Promise<TextRow[]> {
+    return (await this.q(text, params, label)).rows
+  }
+
+  /** The first row, or null. */
+  async row(text: string, params: readonly (string | null)[] = [], label?: string): Promise<TextRow | null> {
+    return (await this.q(text, params, label)).rows[0] ?? null
+  }
+
+  /** The first column of the first row, or null. */
+  async value(text: string, params: readonly (string | null)[] = [], label?: string): Promise<string | null> {
+    return (await this.row(text, params, label))?.[0] ?? null
+  }
+
+  /** The type catalogue of this database, loaded once per login and database. */
+  async types(reload = false): Promise<TypeMap> {
+    if (this.shared.types === null || reload) this.shared.types = await loadTypes(this)
+    return this.shared.types
+  }
+
+  /** `format_type(oid, typmod)` for each pair, cached. */
+  async typeNames(pairs: readonly (readonly [oid: number, typmod: number])[]): Promise<string[]> {
+    const cache = this.shared.typeNames
+    const missing = new Map<string, readonly [number, number]>()
+    for (const p of pairs) {
+      const key = `${p[0]}:${p[1]}`
+      if (!cache.has(key)) missing.set(key, p)
+    }
+    if (missing.size > 0) {
+      const list = [...missing.values()]
+      const rows = await this.rows(
+        `SELECT pg_catalog.format_type(t.oid, t.mod)
+           FROM ROWS FROM (pg_catalog.unnest($1::pg_catalog.oid[]), pg_catalog.unnest($2::pg_catalog.int4[]))
+                WITH ORDINALITY AS t(oid, mod, n)
+          ORDER BY t.n`,
+        [`{${list.map((p) => p[0]).join(',')}}`, `{${list.map((p) => p[1]).join(',')}}`],
+        'type names',
+      )
+      list.forEach((p, i) => cache.set(`${p[0]}:${p[1]}`, rows[i]?.[0] ?? '???'))
+    }
+    return pairs.map((p) => cache.get(`${p[0]}:${p[1]}`) as string)
+  }
+
+  /**
+   * Column metadata of a result: the native type as `format_type` prints it, its representation,
+   * and for a column that is a plain table column, the table and column it comes from (what decides
+   * whether the result can be edited). One catalogue lookup for the types not yet seen and one for
+   * the source columns.
+   */
+  async columnMeta(fields: readonly FieldDef[]): Promise<ColumnMeta[]> {
+    if (fields.length === 0) return []
+    const names = await this.typeNames(fields.map((f) => [f.dataTypeID, f.dataTypeModifier] as const))
+    let types = await this.types()
+    if (fields.some((f) => !types.byOid.has(f.dataTypeID))) types = await this.types(true)
+    const sources = new Map<
+      string,
+      { schema: string; rel: string; kind: string; col: string; notNull: boolean }
+    >()
+    const wanted = fields.filter((f) => f.tableID !== 0 && f.columnID > 0)
+    if (wanted.length > 0) {
+      const rows = await this.rows(
+        `SELECT a.attrelid, a.attnum, n.nspname, c.relname, c.relkind, a.attname, a.attnotnull
+           FROM ROWS FROM (pg_catalog.unnest($1::pg_catalog.oid[]), pg_catalog.unnest($2::pg_catalog.int2[])) AS w(relid, attnum)
+           JOIN pg_catalog.pg_attribute a ON a.attrelid = w.relid AND a.attnum = w.attnum AND NOT a.attisdropped
+           JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+           JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace`,
+        [`{${wanted.map((f) => f.tableID).join(',')}}`, `{${wanted.map((f) => f.columnID).join(',')}}`],
+        'result columns',
+      )
+      for (const r of rows) {
+        sources.set(`${r[0]}:${r[1]}`, {
+          schema: r[2] as string,
+          rel: r[3] as string,
+          kind: r[4] as string,
+          col: r[5] as string,
+          notNull: r[6] === 't',
+        })
+      }
+    }
+    return fields.map((f, i) => {
+      const src = sources.get(`${f.tableID}:${f.columnID}`)
+      return {
+        name: f.name,
+        nativeType: names[i] as string,
+        rep: repOfOid(types, f.dataTypeID),
+        nullable: src === undefined ? null : !src.notNull,
+        source:
+          src === undefined
+            ? null
+            : {
+                container: ref(
+                  this.serverIndex,
+                  ['database', this.database],
+                  ['schema', src.schema],
+                  [RELKIND_KIND[src.kind] ?? 'table', src.rel],
+                ),
+                field: src.col,
+              },
+        native: {
+          typeOid: f.dataTypeID,
+          typmod: f.dataTypeModifier,
+          tableOid: f.tableID,
+          attnum: f.columnID,
+        },
+      }
+    })
+  }
+
+  /**
+   * Runs a statement, or a script of several (text without parameters uses the simple protocol and
+   * yields one result per statement). Notices the server raised come first. A script stops at its
+   * first error, and node-postgres then reports only the error: split scripts before calling when
+   * the results of the earlier statements matter. With `unbuffered`, a single statement is read
+   * through a cursor in batches.
+   */
+  async *execute(query: NativeQuery, opts: ExecuteOptions = {}): AsyncIterable<ResultItem> {
+    this.#check()
+    if (query.language !== PG_SQL) {
+      yield {
+        kind: 'error',
+        error: new PgEngineError('other', `PostgreSQL does not run "${query.language}" queries`).engineError,
+      }
+      return
+    }
+    this.#dirty = true
+    const started = performance.now()
+    const notices: ResultItem[] = []
+    const onNotice = (n: {
+      severity?: string | undefined
+      message?: string | undefined
+      code?: string | undefined
+    }) => {
+      notices.push({
+        kind: 'notice',
+        level: n.severity === 'WARNING' ? 'warning' : 'info',
+        message: n.message ?? '',
+        ...(n.code ? { code: n.code } : {}),
+      })
+    }
+    const client = this.#client
+    client.on('notice', onNotice)
+    const abort = () => void this.#cancel(this.pid).catch(() => {})
+    if (opts.signal?.aborted) abort()
+    opts.signal?.addEventListener('abort', abort, { once: true })
+    const params = query.params ?? []
+    let total: number | null = 0
+    const st = stateOf(client)
+    const tags: string[] = []
+    st.tags = tags
+    try {
+      if (opts.unbuffered === true) {
+        yield* this.#stream(query.text, params, opts, notices, started)
+        return
+      }
+      const res = (await client.query({
+        text: query.text,
+        ...(params.length > 0 ? { values: params as (string | null)[] } : {}),
+        rowMode: 'array',
+      } as QueryArrayConfig<(string | null)[]>)) as unknown as QueryResult<TextRow> | QueryResult<TextRow>[]
+      const list = Array.isArray(res) ? res : [res]
+      st.tags = null
+      yield* notices.splice(0)
+      for (const [n, r] of list.entries()) {
+        const fields = r.fields ?? []
+        if (fields.length > 0) {
+          yield { kind: 'columns', columns: await this.columnMeta(fields) }
+          const rows = opts.maxRows !== undefined ? r.rows.slice(0, opts.maxRows) : r.rows
+          for (let i = 0; i < rows.length; i += BATCH) {
+            yield { kind: 'rows', rows: toCells(fields, rows.slice(i, i + BATCH)) }
+          }
+        }
+        const command = r.command ?? ''
+        total = (total ?? 0) + (r.rowCount ?? 0)
+        yield {
+          kind: 'done',
+          affected: AFFECTING.has(command) ? r.rowCount : null,
+          insertId: null,
+          message: tags[n] ?? commandTag(command, r.rowCount),
+          ms: performance.now() - started,
+        }
+      }
+      yield* notices.splice(0)
+      this.#log.record({
+        query,
+        ...(opts.label !== undefined ? { label: opts.label } : {}),
+        ms: performance.now() - started,
+        rows: total,
+      })
+    } catch (e) {
+      yield* notices.splice(0)
+      const error = normalisePgError(e, query.text)
+      if (error === null) throw e
+      this.#log.record({
+        query,
+        ...(opts.label !== undefined ? { label: opts.label } : {}),
+        ms: performance.now() - started,
+        rows: null,
+        error,
+      })
+      yield { kind: 'error', error }
+    } finally {
+      st.tags = null
+      client.off('notice', onNotice)
+      opts.signal?.removeEventListener('abort', abort)
+    }
+  }
+
+  async *#stream(
+    text: string,
+    params: readonly (string | null)[],
+    opts: ExecuteOptions,
+    notices: ResultItem[],
+    started: number,
+  ): AsyncIterable<ResultItem> {
+    const cursor = this.#client.query(
+      new Cursor<TextRow>(text, params as (string | null)[], { rowMode: 'array' }),
+    )
+    let sent = 0
+    let fields: FieldDef[] | null = null
+    try {
+      for (;;) {
+        const want = opts.maxRows !== undefined ? Math.min(BATCH, opts.maxRows - sent) : BATCH
+        if (want <= 0) break
+        const rows = await cursor.read(want)
+        if (fields === null) {
+          fields = (cursor as unknown as { _result?: { fields?: FieldDef[] } })._result?.fields ?? []
+          yield* notices.splice(0)
+          // this connection is busy with the cursor until it is closed: look the columns up on another one
+          const described = fields
+          if (described.length > 0) {
+            yield { kind: 'columns', columns: await this.#sibling((s) => s.columnMeta(described)) }
+          }
+        }
+        if (rows.length === 0) break
+        sent += rows.length
+        yield { kind: 'rows', rows: toCells(fields, rows) }
+        if (rows.length < want) break
+      }
+    } finally {
+      await cursor.close().catch(() => {})
+    }
+    yield* notices.splice(0)
+    yield {
+      kind: 'done',
+      affected: null,
+      insertId: null,
+      message: null,
+      ms: performance.now() - started,
+    }
+    this.#log.record({
+      query: { language: PG_SQL, text, params },
+      ...(opts.label !== undefined ? { label: opts.label } : {}),
+      ms: performance.now() - started,
+      rows: sent,
+    })
+  }
+
+  /** Marks the connection as carrying state from outside, so it is cleaned before reuse. */
+  markDirty(): void {
+    this.#dirty = true
+  }
+
+  release(): void {
+    if (this.#closed) return
+    this.#closed = true
+    this.#onClose()
+    const client = this.#client
+    if (!this.#pooled) {
+      void (client as Client).end().catch(() => {})
+      return
+    }
+    const pooled = client as PoolClient
+    void this.#clean().then(
+      () => pooled.release(),
+      () => pooled.release(true),
+    )
+  }
+
+  /** Leaves a pooled connection as a fresh one would be: no open transaction, no session state from a user. */
+  async #clean(): Promise<void> {
+    const st = stateOf(this.#client)
+    if (st.tx !== 'I') await this.#client.query('ROLLBACK')
+    if (this.#dirty) {
+      await this.#client.query('DISCARD ALL')
+      st.initialised = false
+    } else if (this.pathSet) {
+      await this.#client.query('RESET search_path')
+    }
+  }
+
+  destroy(): void {
+    if (this.#closed) return
+    this.#closed = true
+    this.#onClose()
+    if (this.#pooled) (this.#client as PoolClient).release(true)
+    else void (this.#client as Client).end().catch(() => {})
+  }
+}
+
+/** The tree kind of a `pg_class.relkind`. */
+export const RELKIND_KIND: Record<string, string> = {
+  r: 'table',
+  p: 'table',
+  v: 'view',
+  m: 'matview',
+  f: 'foreign-table',
+  S: 'sequence',
+  i: 'index',
+  I: 'index',
+  c: 'type',
+}
+
+function commandTag(command: string, rowCount: number | null): string | null {
+  if (command === '') return null
+  return rowCount === null ? command : `${command} ${rowCount}`
+}
+
+/** The PostgreSQL session behind a generic one; a session of another engine is a programming error. */
+export function pg(s: Session): PgSession {
+  if (!(s instanceof PgSession)) throw new TypeError('Not a PostgreSQL session')
+  return s
+}

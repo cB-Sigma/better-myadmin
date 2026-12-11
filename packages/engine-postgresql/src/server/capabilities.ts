@@ -1,0 +1,113 @@
+import { type CapabilityKey, type CapabilitySet, capabilitySet } from '@bettermyadmin/engine-api'
+import type { FeatureKey, Session } from '@bettermyadmin/engine-api/server'
+import { PG_STATIC_CAPABILITIES } from '../descriptor.ts'
+import { pg } from './session.ts'
+
+/** What a connection's role may do, read once per capability computation. */
+export interface ConnectionFacts {
+  versionNum: number
+  flavor: string
+  role: string
+  superuser: boolean
+  createRole: boolean
+  createDb: boolean
+  replication: boolean
+  bypassRls: boolean
+  /** Member (with the privileges in effect) of these predefined roles. */
+  monitor: boolean
+  readAllStats: boolean
+  readAllSettings: boolean
+  signalBackend: boolean
+  /** CREATE on the connection's database: may add schemas. */
+  createInDatabase: boolean
+  /** Installed extensions of the connection's database, by name, with their version. */
+  extensions: Record<string, string>
+  /** Whether a call of pg_stat_statements would be answered (installed and loaded). */
+  statStatements: boolean
+}
+
+const FACTS = `
+SELECT r.rolname, r.rolsuper, r.rolcreaterole, r.rolcreatedb, r.rolreplication, r.rolbypassrls,
+       pg_catalog.pg_has_role('pg_monitor', 'USAGE'),
+       pg_catalog.pg_has_role('pg_read_all_stats', 'USAGE'),
+       pg_catalog.pg_has_role('pg_read_all_settings', 'USAGE'),
+       pg_catalog.pg_has_role('pg_signal_backend', 'USAGE'),
+       pg_catalog.has_database_privilege(pg_catalog.current_database(), 'CREATE'),
+       (SELECT pg_catalog.json_object_agg(e.extname, e.extversion) FROM pg_catalog.pg_extension e),
+       CASE WHEN r.rolsuper OR pg_catalog.pg_has_role('pg_read_all_settings', 'USAGE')
+            THEN pg_catalog.current_setting('shared_preload_libraries', true) END
+  FROM pg_catalog.pg_roles r
+ WHERE r.rolname = CURRENT_USER`
+
+export async function connectionFacts(session: Session): Promise<ConnectionFacts> {
+  const s = pg(session)
+  const r = (await s.row(FACTS, [], 'capabilities')) ?? []
+  const b = (i: number) => r[i] === 't'
+  const extensions = r[11] == null ? {} : (JSON.parse(r[11]) as Record<string, string>)
+  // the setting is hidden from roles without pg_read_all_settings: then the extension's presence is all that is known
+  const preload = r[12] ?? null
+  return {
+    versionNum: s.identity.versionInt,
+    flavor: s.identity.flavor,
+    role: r[0] ?? '',
+    superuser: b(1),
+    createRole: b(2),
+    createDb: b(3),
+    replication: b(4),
+    bypassRls: b(5),
+    monitor: b(1) || b(6),
+    readAllStats: b(1) || b(6) || b(7),
+    readAllSettings: b(1) || b(6) || b(8),
+    signalBackend: b(1) || b(9),
+    createInDatabase: b(10),
+    extensions,
+    statStatements:
+      'pg_stat_statements' in extensions &&
+      (preload === null || /(^|,)\s*pg_stat_statements\s*(,|$)/.test(preload)),
+  }
+}
+
+/**
+ * The capability keys of a connection. A key is on only when the port that serves the feature
+ * exists in this build (`ports`), so a page never opens on a capability with nothing behind it:
+ * the core keys come from the descriptor, the rest are added as their feature ports are written.
+ */
+export function deriveCapabilities(facts: ConnectionFacts, ports: ReadonlySet<FeatureKey>): CapabilityKey[] {
+  const keys = new Set<CapabilityKey>(PG_STATIC_CAPABILITIES)
+  if (ports.has('ddl')) {
+    keys.add('structure.create').add('structure.alter').add('structure.rename').add('structure.comments')
+    keys.add('ddl.preview').add('objects.extension').add('objects.policy')
+  }
+  if (ports.has('explain')) keys.add('query.explain').add('query.explain.visual')
+  if (ports.has('accounts')) {
+    keys.add('accounts').add('accounts.roles').add('accounts.changeOwnPassword')
+    // per-grant ADMIN, INHERIT and SET options exist from 16; plain membership always
+    keys.add('accounts.memberships')
+    if (facts.superuser || facts.createRole) keys.add('accounts.provisionLogin')
+  }
+  if (ports.has('activity')) {
+    // a role always sees and may signal its own backends; others need pg_signal_backend
+    keys.add('activity').add('activity.cancel').add('activity.terminate')
+  }
+  if (ports.has('settings')) {
+    keys.add('settings')
+    // ALTER SYSTEM: superuser, or from 15 a role granted the privilege per parameter
+    if (facts.superuser) keys.add('settings.write')
+  }
+  if (ports.has('status')) {
+    keys.add('status')
+    if (facts.readAllStats) keys.add('status.advisor')
+  }
+  if (ports.has('replication') && (facts.superuser || facts.replication || facts.monitor))
+    keys.add('replication')
+  if (ports.has('maintenance')) keys.add('maintenance')
+  if (ports.has('nativeDump')) keys.add('export.nativeDump').add('import.nativeDump').add('import.bulk')
+  // version differences inside the supported range (15 to 19) change data, not the vocabulary
+  return [...keys]
+}
+
+/** The capability probe of the engine. */
+export function createCapabilityProbe(ports: ReadonlySet<FeatureKey>) {
+  return async (session: Session): Promise<CapabilitySet> =>
+    capabilitySet(deriveCapabilities(await connectionFacts(session), ports))
+}

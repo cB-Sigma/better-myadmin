@@ -1,0 +1,114 @@
+import type { EngineError, NativeQuery, ResultItem } from '@bettermyadmin/engine-api'
+import type {
+  Credentials,
+  OpenRequest,
+  Scope,
+  ServerConfig,
+  StatementLog,
+} from '@bettermyadmin/engine-api/server'
+import pgDriver from 'pg'
+import { PG_SQL } from '../../src/descriptor.ts'
+import { quoteIdent, quoteLiteral } from '../../src/quote.ts'
+
+/** Where the test server is: a throw-away PostgreSQL the suite may create databases and roles on. */
+export const HOST = process.env.BMA_PG_HOST ?? '127.0.0.1'
+export const PORT = Number(process.env.BMA_PG_PORT ?? 5432)
+export const SUPER: Credentials = {
+  user: process.env.BMA_PG_USER ?? 'postgres',
+  password: process.env.BMA_PG_PASSWORD ?? 'postgres',
+}
+/** A role with no attributes: what catalogue and data tests connect as. */
+export const PLAIN: Credentials = { user: 'bma_core_plain', password: 'plain-secret' }
+
+export const server = (extra: Record<string, unknown> = {}): ServerConfig => ({
+  index: 1,
+  engine: 'postgresql',
+  host: HOST,
+  port: PORT,
+  ssl_mode: 'disable',
+  ...extra,
+})
+
+export interface LogEntry {
+  query: NativeQuery
+  label?: string
+  ms: number
+  rows: number | null
+  error?: EngineError
+}
+export function collector(): StatementLog & { entries: LogEntry[] } {
+  const entries: LogEntry[] = []
+  return { entries, record: (e) => void entries.push(e) }
+}
+
+let logins = 0
+/** An open request; each call without `loginKey` is a login of its own. */
+export function request(
+  scope: Scope,
+  opts: { creds?: Credentials; server?: ServerConfig; loginKey?: string; log?: StatementLog } = {},
+): OpenRequest {
+  return {
+    loginKey: opts.loginKey ?? `login-${process.pid}-${++logins}`,
+    server: opts.server ?? server(),
+    creds: opts.creds ?? SUPER,
+    scope,
+    log: opts.log ?? { record: () => {} },
+  }
+}
+export const dbScope = (database: string, schema?: string): Scope => ({
+  level: 'namespace',
+  path: [
+    { kind: 'database', name: database },
+    ...(schema !== undefined ? [{ kind: 'schema', name: schema }] : []),
+  ],
+})
+
+/** Runs fixture SQL as the superuser, on the driver directly. */
+export async function admin(database: string, sql: string): Promise<void> {
+  const client = new pgDriver.Client({
+    host: HOST,
+    port: PORT,
+    user: SUPER.user,
+    password: SUPER.password,
+    database,
+  })
+  await client.connect()
+  try {
+    await client.query(sql)
+  } finally {
+    await client.end()
+  }
+}
+
+/** A fresh database for a test file, and the plain role (created once per server). */
+export async function freshDatabase(name: string): Promise<void> {
+  await admin(
+    'postgres',
+    `DO $$ BEGIN
+       IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ${quoteLiteral(PLAIN.user)}) THEN
+         CREATE ROLE ${quoteIdent(PLAIN.user)} LOGIN PASSWORD ${quoteLiteral(PLAIN.password)};
+       END IF;
+     END $$`,
+  )
+  await admin('postgres', `DROP DATABASE IF EXISTS ${quoteIdent(name)} WITH (FORCE)`)
+  await admin('postgres', `CREATE DATABASE ${quoteIdent(name)}`)
+}
+export async function dropDatabase(name: string): Promise<void> {
+  await admin('postgres', `DROP DATABASE IF EXISTS ${quoteIdent(name)} WITH (FORCE)`)
+}
+
+export const sql = (text: string, params?: readonly (string | null)[]): NativeQuery => ({
+  language: PG_SQL,
+  text,
+  ...(params ? { params } : {}),
+})
+
+export async function collect(items: AsyncIterable<ResultItem>): Promise<ResultItem[]> {
+  const out: ResultItem[] = []
+  for await (const item of items) out.push(item)
+  return out
+}
+export const ofKind = <K extends ResultItem['kind']>(items: ResultItem[], kind: K) =>
+  items.filter((i): i is Extract<ResultItem, { kind: K }> => i.kind === kind)
+/** All rows of all results, flattened. */
+export const rowsOf = (items: ResultItem[]) => ofKind(items, 'rows').flatMap((r) => r.rows)
