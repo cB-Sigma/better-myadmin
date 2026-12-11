@@ -315,6 +315,13 @@ export interface EngineExecuteResponse {
   transaction: 'idle' | 'open' | 'failed' | null
   /** The tab whose session ran it; null when the run used a pooled session. */
   tab: string | null
+  /**
+   * The connection broke during the run (a statement's error is of kind `connection`): the tab's
+   * session is gone with its temporary tables and settings, and the next run starts another.
+   */
+  sessionLost?: boolean
+  /** With `sessionLost`: the session had a transaction open, which the server rolled back. */
+  transactionLost?: boolean
 }
 
 /** POST execute/cancel: stops what a tab (or a run) is executing. */

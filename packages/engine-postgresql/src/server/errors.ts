@@ -120,7 +120,15 @@ export function normalisePgError(e: unknown, statement: string | null = null): E
     })
   }
   if (code !== null && code in NETWORK) {
-    return engineError({ engine: ENGINE, kind: NETWORK[code] as EngineErrorKind, message, code, statement })
+    return engineError({
+      engine: ENGINE,
+      kind: NETWORK[code] as EngineErrorKind,
+      message,
+      code,
+      // an established connection that broke: connection_failure
+      ...(code === 'ECONNRESET' || code === 'EPIPE' ? { sqlState: '08006' } : {}),
+      statement,
+    })
   }
   // errors node-postgres raises itself before or outside the protocol
   if (
@@ -130,6 +138,21 @@ export function normalisePgError(e: unknown, statement: string | null = null): E
   }
   if (/password authentication|client password must be a string|SCRAM/i.test(message)) {
     return engineError({ engine: ENGINE, kind: 'auth', message, statement })
+  }
+  // the connection ended under a statement, or before one could be sent: connection_failure
+  if (
+    /Connection terminated unexpectedly|connection is (closed|not queryable)|Client has encountered a connection error|Client was closed/i.test(
+      message,
+    )
+  ) {
+    return engineError({
+      engine: ENGINE,
+      kind: 'connection',
+      message,
+      code: '08006',
+      sqlState: '08006',
+      statement,
+    })
   }
   if (
     /does not support SSL connections|Connection terminated|connection is (closed|not queryable)|Client has encountered a connection error|self.signed certificate|certificate|SASL|server does not support/i.test(
