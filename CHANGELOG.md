@@ -57,6 +57,13 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     writes, plus the settings a role has in one database. A role that may not read password
     hashes gets the script without them and is told so.
   - Listing a schema, searching and completion are faster on databases with many objects.
+  - Grants on many objects at once: a mode of a schema's Privileges page grants or revokes the
+    same privileges for the same accounts on a selection of its objects, or on whole kinds
+    (`ALL TABLES IN SCHEMA`), offering the privileges every selected kind shares, with a
+    preview, in one transaction.
+  - Jobs: where `pg_cron` is installed, a Jobs tab lists the scheduled jobs and their run
+    history, and schedules, edits and unschedules jobs with a preview; passwords in commands
+    and messages are never shown.
 - **The engine-neutral API on MySQL and MariaDB (experimental, off by default).** The new server
   directive `neutral_api` makes the API that serves PostgreSQL servers answer for a MySQL or MariaDB
   server too: the tree, table descriptions, rows with filters, editing rows, SQL scripts with
