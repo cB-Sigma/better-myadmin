@@ -48,6 +48,12 @@ export interface SessionData {
    * local store keeps them (routes/engine-marks.ts).
    */
   engineMarks?: Record<string, { recent: unknown[]; favorite: unknown[] }>
+  /**
+   * Designer pages of the engine-neutral pages by server index and database, when no local store
+   * keeps them, and the Designer's side menu as it was left (routes/engine-designer.ts).
+   */
+  enginePages?: Record<string, unknown[]>
+  engineDesigner?: Record<string, string>
   /** Configuration-storage state owned by src/metadata/service.ts (pma: parts of $_SESSION). */
   metadata?: Record<string, unknown>
   /** Why the last page load of an http / signon server did not log in (auth/page-gate.ts). */
