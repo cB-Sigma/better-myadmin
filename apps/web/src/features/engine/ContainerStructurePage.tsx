@@ -71,8 +71,8 @@ export function ContainerStructure({ d }: { d: ContainerDescription }) {
         </tbody>
       </Table>
       {d.provenance === 'inferred' && (
-        // i18n-new: fields of a schemaless container (a document collection) were sampled, not declared
         <p className="text-xs text-fg-muted">
+          {/* i18n-new: fields of a schemaless container (a document collection) were sampled, not declared */}
           {t('These fields were found by sampling records; others may exist.')}
         </p>
       )}
