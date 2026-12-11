@@ -101,6 +101,16 @@ function ChildList({
   })
   const objects = list.data ?? []
   const columns = useMemo(() => listColumns(kind, objects), [kind, objects])
+  // a choice is listed by its label, as the form names it
+  const choices = useMemo(
+    () =>
+      new Map(
+        kind.properties
+          .filter((p) => p.type === 'select')
+          .map((p) => [p.name, new Map((p.options ?? []).map((o) => [o.value, o.label]))]),
+      ),
+    [kind],
+  )
   const switches = useMemo(
     () => new Set(kind.properties.filter((p) => p.type === 'boolean').map((p) => p.name)),
     [kind],
@@ -128,7 +138,9 @@ function ChildList({
       ) : list.isError ? (
         <EngineErrorBox error={list.error} />
       ) : objects.length === 0 ? (
-        <p className="text-[13px] text-fg-muted">{t('Nothing to show.')}</p>
+        <p className="text-[13px] text-fg-muted">
+          {/* i18n-new: an empty list of objects */ t('Nothing to show.')}
+        </p>
       ) : (
         <div className="max-w-full overflow-x-auto">
           <Table zebra>
@@ -159,6 +171,9 @@ function ChildList({
                         ) : (
                           t('No')
                         )
+                      ) : typeof o.summary[c.key] === 'string' &&
+                        choices.get(c.key)?.has(o.summary[c.key] as string) === true ? (
+                        choices.get(c.key)?.get(o.summary[c.key] as string)
                       ) : (
                         <CellText cell={o.summary[c.key]} />
                       )}

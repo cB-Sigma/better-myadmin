@@ -3,7 +3,7 @@ import { Button, PmaIcon, Table } from '@bettermyadmin/ui'
 import { Fragment, useState } from 'react'
 import { t } from '../../../lib/i18n'
 import { Mark, PropertyControl } from '../objects/forms.tsx'
-import { type Row, blankRow, itemFields, listCell, rowsOf, splitFields } from './plan.ts'
+import { type Row, blankRow, itemFields, recordsCell, rowsOf, splitFields } from './plan.ts'
 
 /**
  * A list of records as a grid: the columns of a table, the checks of a domain. The first fields of
@@ -27,7 +27,7 @@ export function RecordList({
 }) {
   const rows = rowsOf(value)
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
-  const set = (next: Row[]) => onChange(listCell(next))
+  const set = (next: Row[]) => onChange(recordsCell(next))
   const patch = (i: number, field: string, v: Cell) =>
     set(rows.map((r, j) => (j === i ? { ...r, [field]: v } : r)))
   const remove = (i: number) => {

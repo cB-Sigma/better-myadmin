@@ -20,7 +20,7 @@ export const useTypeNames = (): string[] => useContext(Ctx).types
 export const useFormMode = (): 'create' | 'alter' => useContext(Ctx).mode
 
 /** The namespace an object lives in: the database and schema parts of its reference. */
-export const namespaceOf = (ref: ObjectRef): ObjectRef => ({
+export const formNamespace = (ref: ObjectRef): ObjectRef => ({
   server: ref.server,
   path: ref.path.filter((p) => p.kind === 'database' || p.kind === 'schema'),
 })
@@ -38,7 +38,7 @@ export function FormContextProvider({
   wantsTypes: boolean
   children: ReactNode
 }) {
-  const ns = useMemo(() => namespaceOf(at), [at])
+  const ns = useMemo(() => formNamespace(at), [at])
   const types = useQuery({
     queryKey: adminKey(at.server, 'type-names', ns),
     queryFn: () => engineApi.types(ns),

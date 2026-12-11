@@ -1,4 +1,4 @@
-import type { Cell, PropertySpec } from '@bettermyadmin/engine-api'
+import { type Cell, type PropertySpec, listCell, mapCell } from '@bettermyadmin/engine-api'
 
 /**
  * What a change will do, statement by statement. An engine that plans its changes says, above each
@@ -99,7 +99,8 @@ export function rowsOf(value: Cell | undefined): Row[] {
   if (value === null || value === undefined || typeof value !== 'object' || !('list' in value)) return []
   return value.list.map((i) => (i !== null && typeof i === 'object' && 'map' in i ? { ...i.map } : {}))
 }
-export const listCell = (rows: readonly Row[]): Cell => ({ list: rows.map((map) => ({ map })) })
+/** Records as the list value a form sends. */
+export const recordsCell = (rows: readonly Row[]): Cell => listCell(rows.map((r) => mapCell(r)))
 
 /**
  * Fields a form carries without showing them: the name a record had when it was read, by which the

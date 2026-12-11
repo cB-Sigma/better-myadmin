@@ -1,6 +1,6 @@
 import type { Cell, ObjectRef, PropertySpec } from '@bettermyadmin/engine-api'
 import type { ObjectKindSpec, ObjectProperties, ObjectSummary } from '@bettermyadmin/engine-api/server'
-import { cleanRows, listCell, rowsOf } from '../designer/plan.ts'
+import { cleanRows, recordsCell, rowsOf } from '../designer/plan.ts'
 import { newObjectName } from '../designer/workarounds.ts'
 import { type Values, cleanValues, defaultValues, fieldsFor } from './forms.tsx'
 
@@ -43,7 +43,7 @@ export function buildChange(
     const clean = cleanValues(fields, values)
     for (const s of fields)
       if (s.item !== undefined && clean[s.name] !== undefined)
-        clean[s.name] = listCell(cleanRows(s.item, rowsOf(clean[s.name])))
+        clean[s.name] = recordsCell(cleanRows(s.item, rowsOf(clean[s.name])))
     return {
       ref: childRef(parent, kind.kind, newObjectName(kind.kind, values)),
       before: null,
@@ -57,7 +57,7 @@ export function buildChange(
     if (v === undefined) continue
     if (s.item !== undefined) {
       // the records of a list (columns): rows nothing was typed into are no records
-      after[s.name] = listCell(cleanRows(s.item, rowsOf(v)))
+      after[s.name] = recordsCell(cleanRows(s.item, rowsOf(v)))
       continue
     }
     // an emptied optional field is "none" (a comment taken away), as the server reads a null

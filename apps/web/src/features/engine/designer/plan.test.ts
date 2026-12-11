@@ -8,9 +8,9 @@ import {
   cleanRows,
   isDestructive,
   itemFields,
-  listCell,
   parsePlan,
   parseStatement,
+  recordsCell,
   rowsIncomplete,
   rowsOf,
   splitFields,
@@ -101,7 +101,7 @@ describe('the statements of a planned change', () => {
 
 describe('a list of records in a form', () => {
   it('reads records out of a list value and writes them back', () => {
-    const cell = listCell([{ name: 'a', type: 'int' }])
+    const cell = recordsCell([{ name: 'a', type: 'int' }])
     expect(rowsOf(cell)).toEqual([{ name: 'a', type: 'int' }])
     expect(rowsOf(null)).toEqual([])
     expect(rowsOf('text')).toEqual([])
@@ -139,7 +139,7 @@ describe('the change of an object with records', () => {
   it('creating sends the filled records only', () => {
     const c = buildChange(TABLE, schema, null, {
       name: 't',
-      columns: listCell([{ name: 'id', type: 'int', notNull: 'true' }, blankRow(COLUMN)]),
+      columns: recordsCell([{ name: 'id', type: 'int', notNull: 'true' }, blankRow(COLUMN)]),
     })
     expect(c.before).toBeNull()
     expect(c.ref.path.at(-1)).toEqual({ kind: 'table', name: 't' })
@@ -152,7 +152,7 @@ describe('the change of an object with records', () => {
       kind: 'table',
       values: {
         name: 't',
-        columns: listCell([
+        columns: recordsCell([
           { name: 'a', was: 'a', type: 'int', notNull: 'false', default: null, identity: '' },
         ]),
         comment: null,
@@ -166,7 +166,7 @@ describe('the change of an object with records', () => {
       { ref, properties },
       {
         ...properties.values,
-        columns: listCell([
+        columns: recordsCell([
           { name: 'b', was: 'a', type: 'int', notNull: 'false', default: '', identity: '' },
         ]),
       },

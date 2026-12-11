@@ -253,7 +253,9 @@ test('the page of a function changes and drops it; a procedure has the same form
   await setField(page, 'comment', 'Three times, in fact')
   await page.getByTestId('object-submit').click()
   await confirmChange(page, 'COMMENT ON FUNCTION')
-  expect(await q(page, `SELECT obj_description('shop.twice(integer)'::regprocedure)`)).toBe('Three times, in fact')
+  expect(await q(page, `SELECT obj_description('shop.twice(integer)'::regprocedure)`)).toBe(
+    'Three times, in fact',
+  )
 
   await page.goto(`${shop}/o/procedure/${encodeURIComponent('tidy(days integer)')}`)
   await page.getByTestId('designer-edit').click()
@@ -262,7 +264,7 @@ test('the page of a function changes and drops it; a procedure has the same form
   await page.getByTestId('designer-drop').click()
   await expect(page.getByTestId('drop-dialog')).toContainText('DROP PROCEDURE')
   await page.getByTestId('drop-go').click()
-  await expect(page).toHaveURL(new RegExp('/schema/shop/?$'))
+  await expect(page).toHaveURL(/\/schema\/shop\/?$/)
   expect(await q(page, `SELECT count(*)::text FROM pg_proc WHERE proname = 'tidy'`)).toBe('0')
 })
 
@@ -291,7 +293,11 @@ test('a trigger, a materialized view with an index, and an enum type are made fr
   await page.goto(shop)
   await page.locator('[data-create="matview"]').click()
   await setField(page, 'name', 'order_totals')
-  await setField(page, 'definition', 'SELECT customer_id, sum(amount) AS total FROM shop.orders GROUP BY customer_id')
+  await setField(
+    page,
+    'definition',
+    'SELECT customer_id, sum(amount) AS total FROM shop.orders GROUP BY customer_id',
+  )
   await page.getByTestId('object-submit').click()
   await confirmChange(page, 'CREATE MATERIALIZED VIEW')
   await page.goto(`${shop}/t/order_totals/structure`)
@@ -302,7 +308,10 @@ test('a trigger, a materialized view with an index, and an enum type are made fr
   await page.getByTestId('object-submit').click()
   await confirmChange(page, 'CREATE UNIQUE INDEX order_totals_customer')
   expect(
-    await q(page, `SELECT count(*)::text FROM pg_indexes WHERE schemaname='shop' AND indexname='order_totals_customer'`),
+    await q(
+      page,
+      `SELECT count(*)::text FROM pg_indexes WHERE schemaname='shop' AND indexname='order_totals_customer'`,
+    ),
   ).toBe('1')
 
   await page.goto(shop)
@@ -313,7 +322,9 @@ test('a trigger, a materialized view with an index, and an enum type are made fr
   await shot(page, 'type-create')
   await page.getByTestId('object-submit').click()
   await confirmChange(page, 'CREATE TYPE shop.mood AS ENUM')
-  expect(await q(page, `SELECT string_agg(enumlabel, ',' ORDER BY enumsortorder) FROM pg_enum`)).toBe('happy,sad')
+  expect(await q(page, `SELECT string_agg(enumlabel, ',' ORDER BY enumsortorder) FROM pg_enum`)).toBe(
+    'happy,sad',
+  )
 })
 
 test('dropping a table lists what depends on it; CASCADE is a choice', async ({ page }) => {
@@ -334,7 +345,10 @@ test('dropping a table lists what depends on it; CASCADE is a choice', async ({ 
   await shot(page, 'table-drop-cascade')
   await page.getByTestId('drop-go').click()
   await expect(page).toHaveURL(/\/schema\/shop\/?$/)
-  expect(await q(page, `SELECT count(*)::text FROM pg_class WHERE relname IN ('orders','big_orders','order_totals')`)).toBe(
-    '0',
-  )
+  expect(
+    await q(
+      page,
+      `SELECT count(*)::text FROM pg_class WHERE relname IN ('orders','big_orders','order_totals')`,
+    ),
+  ).toBe('0')
 })
