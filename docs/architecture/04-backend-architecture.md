@@ -11,7 +11,13 @@ apps/server/src
   config/                 loads bettermyadmin.config.* + env, validates with packages/config schema
   auth/                   plugins: cookie.ts config.ts http.ts signon.ts; twofactor/{totp,webauthn,simple}.ts
   session/                store interface; sqlite.ts; redis.ts; crypto.ts (AES-256-GCM, key from blowfish_secret)
+  engines/
+    registry.ts           Servers[i].engine -> engine object (the one selection point)
+    mysql-host.ts         what the server gives the MySQL connection layer (MysqlHost): the MYSQL_ERROR envelope, the request scope, background work
   db/
+    request-scope.ts      the connections of one HTTP request (AsyncLocalStorage)
+    background.ts         background work of a login, stopped at logout
+  (the MySQL connection layer is in packages/engine-mysql/src/server/connection/:)
     pool-manager.ts       (sessionId, serverIdx) -> mysql2 pool; control connection; KILL; idle eviction
     connection.ts         wrappers: query(), stream(), multi(), with timing + general-log capture hook
     field-meta.ts         mysql2 field packets -> FieldMetadata (type name, flags, charsetnr, is_blob, is_binary, is_num, is_unique_key, is_primary_key, is_multiple_key, is_zerofill, is_unsigned ...)
