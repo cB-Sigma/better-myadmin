@@ -1,3 +1,4 @@
+import type { ServerListEntry } from '@bettermyadmin/contracts'
 import type { ObjectRef, TreeNode } from '@bettermyadmin/engine-api'
 import { refKey } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
@@ -7,11 +8,13 @@ import {
   type LoadedLevel,
   ancestorsToOpen,
   buildEngineRows,
+  groupKey,
+  kindsOf,
   mergeLevel,
   nodeAddress,
   nodeHref,
 } from './model.ts'
-import { type ServerListEntryWithEngine, engineBadges, serverEngine } from './servers.ts'
+import { engineBadges, listedAsNeutral, serverEngine } from './servers.ts'
 
 const n = (ref: ObjectRef, o: Partial<TreeNode> = {}): TreeNode => ({
   ref,
@@ -133,23 +136,72 @@ describe('engine tree rows', () => {
   })
 })
 
-describe('the engine of the listed servers', () => {
-  const s = (index: number, engine?: string): ServerListEntryWithEngine => ({
-    index,
-    label: `srv${index}`,
-    authType: 'cookie',
-    ...(engine === undefined ? {} : { engine }),
+describe('a level that mixes kinds', () => {
+  const schema = scopeRef(1, 'shop', 'public')
+  const nodes = [
+    n(below(schema, 'table', 'orders'), { features: ['browse'] }),
+    n(below(schema, 'view', 'big'), { features: ['browse'] }),
+    n(below(schema, 'table', 'customers'), { features: ['browse'] }),
+    n(below(schema, 'sequence', 'seq'), { hasChildren: false }),
+  ]
+  const state = (expanded: string[], current: ObjectRef | null = null): EngineTreeState => ({
+    root: schema,
+    levels: new Map<string, LoadedLevel>([[refKey(schema), { nodes, total: 4 }]]),
+    expanded: new Set(expanded),
+    loading: new Set(),
+    current,
   })
+
+  it('lists its kinds in order of first appearance', () => {
+    expect(kindsOf(nodes)).toEqual(['table', 'view', 'sequence'])
+    expect(kindsOf(nodes.slice(0, 1))).toEqual(['table'])
+  })
+
+  it('shows a heading per kind with its count, closed until opened', () => {
+    const closed = buildEngineRows(state([]))
+    expect(closed.map((r) => (r.type === 'group' ? `${r.kind}:${r.count}` : r.type))).toEqual([
+      'table:2',
+      'view:1',
+      'sequence:1',
+    ])
+    const open = buildEngineRows(state([groupKey(schema, 'table')]))
+    expect(
+      open.map((r) => (r.type === 'group' ? r.kind : r.type === 'node' ? r.node.label : r.type)),
+    ).toEqual(['table', 'orders', 'customers', 'view', 'sequence'])
+  })
+
+  it('marks a view as the shown object although its address says table', () => {
+    const rows = buildEngineRows(state([groupKey(schema, 'view')], scopeRef(1, 'shop', 'public', 'big')))
+    const big = rows.find((r) => r.type === 'node' && r.node.label === 'big')
+    expect(big).toMatchObject({ current: true })
+  })
+})
+
+describe('the engine of the listed servers', () => {
+  const LABELS: Record<string, string> = { postgresql: 'PostgreSQL', mongodb: 'MongoDB' }
+  const s = (index: number, engine?: string): ServerListEntry =>
+    ({
+      index,
+      label: `srv${index}`,
+      authType: 'cookie',
+      ...(engine === undefined ? {} : { engine: { id: engine, label: LABELS[engine] ?? engine } }),
+    }) as ServerListEntry
 
   it('names engines only when there is more than one', () => {
     expect(engineBadges([s(1), s(2)]).size).toBe(0)
-    expect(engineBadges([s(1, 'mysql'), s(2)]).size).toBe(0)
     expect(engineBadges([s(1, 'postgresql'), s(2, 'postgresql')]).size).toBe(0)
     expect([...engineBadges([s(1), s(2, 'postgresql'), s(3, 'mongodb')])]).toEqual([
       [1, 'MySQL'],
       [2, 'PostgreSQL'],
-      [3, 'mongodb'],
+      [3, 'MongoDB'],
     ])
+  })
+
+  it('knows from the list alone which servers the neutral pages serve', () => {
+    expect(listedAsNeutral(undefined, 1)).toBe(false)
+    expect(listedAsNeutral([s(1), s(2, 'postgresql')], 1)).toBe(false)
+    expect(listedAsNeutral([s(1), s(2, 'postgresql')], 2)).toBe(true)
+    expect(listedAsNeutral([s(1), s(2, 'postgresql')], 3)).toBe(false)
   })
 
   it('takes the engine from the scope, then the list, then MySQL', () => {
@@ -165,6 +217,7 @@ describe('the engine of the listed servers', () => {
         engine: 'postgresql',
         flavor: 'postgresql',
         namespaceLevels: ['database', 'schema'],
+        neutral: {},
       }),
     ).toMatchObject({ pmaPages: false, hasSchemas: true })
     expect(
@@ -173,10 +226,6 @@ describe('the engine of the listed servers', () => {
         flavor: 'mariadb',
         namespaceLevels: ['database'],
       }),
-    ).toMatchObject({
-      pmaPages: true,
-      hasSchemas: false,
-      flavor: 'mariadb',
-    })
+    ).toMatchObject({ pmaPages: true, hasSchemas: false, flavor: 'mariadb' })
   })
 })

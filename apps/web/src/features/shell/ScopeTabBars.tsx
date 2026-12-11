@@ -6,7 +6,7 @@ import { useDatabaseScope, useServerScope, useTableScope } from './scope.ts'
 import { TABLE_TAB_SEARCH, tabItems } from './tab-items.ts'
 
 /** The router link the tab bar renders (Link prefetches on intent, per the preloading policy). */
-const TabLink: TabLinkComponent = ({ href, className, children, ...rest }) => {
+export const TabLink: TabLinkComponent = ({ href, className, children, ...rest }) => {
   const [path = '', qs = ''] = href.split('?')
   return (
     <Link to={path} search={parsePhpQuery(qs) as never} className={className} {...rest}>

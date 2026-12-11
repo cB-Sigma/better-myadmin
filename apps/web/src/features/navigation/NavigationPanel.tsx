@@ -240,7 +240,7 @@ export function NavigationPanel({ server, quickWarp, nodeControls }: NavigationP
           ? { inert: !drawer.open, ...drawer.asideHandlers }
           : { style: { width }, hidden: width === 0 })}
       >
-        <NavHeader server={server} settings={settings} onReload={reload} />
+        <NavHeader server={server} settings={settings} onReload={reload} pma={pma} />
         {settings !== undefined && auth.data !== undefined && (
           <ServerChoice server={server} settings={settings} servers={auth.data.servers} />
         )}
@@ -471,7 +471,14 @@ function NavHeader({
   server,
   settings,
   onReload,
-}: { server: number; settings: NavSettings | undefined; onReload: () => Promise<void> }) {
+  pma,
+}: {
+  server: number
+  settings: NavSettings | undefined
+  onReload: () => Promise<void>
+  /** False on a server of the engine-neutral pages: no MySQL manual, no navigation settings. */
+  pma: boolean
+}) {
   // #pma_navigation_reload: the throbber shows until the tree is back (Navigation.reload's callback)
   const [reloading, setReloading] = useState(false)
   // the shell's logout: sessionStorage cleared, then LogoutURL, the partial-logout redirect to the
@@ -512,17 +519,19 @@ function NavHeader({
           <BookOpen className={icon} aria-hidden />
           <span className="sr-only">{t('phpMyAdmin documentation')}</span>
         </a>
-        <a
-          className={btn}
-          href={settings?.serverDocsUrl ?? 'https://dev.mysql.com/doc/refman/8.0/en/index.html'}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={docsTitle}
-        >
-          <BookText className={icon} aria-hidden />
-          <span className="sr-only">{docsTitle}</span>
-        </a>
-        <NaviSettingsButton server={server} className={btn} iconClass={icon} />
+        {pma && (
+          <a
+            className={btn}
+            href={settings?.serverDocsUrl ?? 'https://dev.mysql.com/doc/refman/8.0/en/index.html'}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={docsTitle}
+          >
+            <BookText className={icon} aria-hidden />
+            <span className="sr-only">{docsTitle}</span>
+          </a>
+        )}
+        {pma && <NaviSettingsButton server={server} className={btn} iconClass={icon} />}
         <button
           type="button"
           id="pma_navigation_reload"

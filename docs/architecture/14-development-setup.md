@@ -56,6 +56,7 @@ Environment variables override: `BMA__Servers__1__host=127.0.0.1 pnpm dev`.
 | Regenerate PHP-derived fixtures | `php packages/<pkg>/scripts/*.php` (each package README lists its scripts) |
 | Build the SPA | `pnpm --filter @bettermyadmin/web build` |
 | End-to-end tests (every Playwright suite in `tests/e2e`: shell, navigation, SQL editor/console, language; builds the SPA first; `PW_CHROMIUM` for a local Chromium) | `pnpm test:e2e` |
+| End-to-end tests of the PostgreSQL pages (`tests/e2e/pg`; a PostgreSQL on `BMA_PG_PORT`, default 5419; no MySQL needed; builds the SPA first) | `pnpm test:e2e:pg` |
 | Catalogue import / msgid check | `pnpm i18n:import`, `pnpm i18n:parity` |
 | Run the server | `pnpm --filter @bettermyadmin/server start -- --config ./bettermyadmin.config.ts` |
 

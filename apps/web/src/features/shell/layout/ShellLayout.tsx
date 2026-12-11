@@ -7,7 +7,7 @@ import {
   iconParts,
 } from '@bettermyadmin/ui'
 import { Outlet, useLocation } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { uiSettingsFrom, useConfig } from '../../../lib/config.ts'
 import { tProduct } from '../../../lib/i18n'
 import { AutoloadBanner } from '../../preferences/AutoloadBanner.tsx'
@@ -21,13 +21,16 @@ import { ErrorReporting, PageErrorBoundary } from '../errors/ErrorReporting.tsx'
 import { ShortcutLayer } from '../hotkeys/useShortcuts.tsx'
 import { PageChromeProvider, PageIcons } from '../page-chrome.tsx'
 import { CommandPalette } from '../palette/CommandPalette.tsx'
-import { useScopeParams, useServerScope } from '../scope.ts'
+import { useNeutralServer, useScopeParams, useServerScope } from '../scope.ts'
 import { CheckAllRanges } from '../session/CheckAllRanges.tsx'
 import { IdleCheck } from '../session/IdleCheck.tsx'
 import { RequestErrors } from '../session/RequestErrors.tsx'
 import { UserErrors } from '../session/UserErrors.tsx'
 import { useThemeState } from '../theme/theme.ts'
 import { pageTitle } from '../title.ts'
+
+// the pages of a server that is not served by the pages ported from phpMyAdmin: a chunk of its own
+const EnginePages = lazy(() => import('../../engine/EnginePages.tsx'))
 
 export interface ShellLayoutProps {
   server: number
@@ -47,6 +50,8 @@ export function ShellLayout({ server, nav, console: consoleSlot }: ShellLayoutPr
   const cfg = useConfig()
   const { db, table, schema } = useScopeParams()
   const scope = useServerScope(server)
+  // a server of the engine-neutral pages: the chrome that belongs to the ported pages stays out
+  const neutral = useNeutralServer(server)
   const location = useLocation()
   const scroller = useRef<HTMLDivElement>(null)
   // re-apply the theme for ThemePerServer when the server changes
@@ -122,12 +127,14 @@ export function ShellLayout({ server, nav, console: consoleSlot }: ShellLayoutPr
                       />
                     </header>
                     {/* BetterMyAdmin's command palette (X61): a sibling, #page_nav_icons stays phpMyAdmin's */}
-                    <CommandPalette
-                      server={server}
-                      db={db}
-                      table={table}
-                      shortcutsDisabled={cfg.DisableShortcutKeys}
-                    />
+                    {!neutral && (
+                      <CommandPalette
+                        server={server}
+                        db={db}
+                        table={table}
+                        shortcutsDisabled={cfg.DisableShortcutKeys}
+                      />
+                    )}
                     <div id="page_nav_icons" className="flex shrink-0 items-center gap-2">
                       <UserMenu server={server} />
                       <PageIcons onTop={scrollTop} />
@@ -143,7 +150,7 @@ export function ShellLayout({ server, nav, console: consoleSlot }: ShellLayoutPr
                       ['--bma-console-h' as string]: `${consoleHeight}px`,
                     }}
                   >
-                    <AutoloadBanner server={server} />
+                    {!neutral && <AutoloadBanner server={server} />}
                     {db === '' && (
                       <div className="bma-tabbar sticky top-0 z-10 border-b border-(--tab-border) bg-bg px-2 pt-1 print:hidden">
                         <ServerTabBar server={server} />
@@ -153,7 +160,13 @@ export function ShellLayout({ server, nav, console: consoleSlot }: ShellLayoutPr
                     <main id="page_content" className="p-3 pb-12">
                       <PageErrorBoundary resetKey={location.pathname}>
                         <InlineEditProvider>
-                          <Outlet />
+                          {neutral ? (
+                            <Suspense fallback={null}>
+                              <EnginePages server={server} />
+                            </Suspense>
+                          ) : (
+                            <Outlet />
+                          )}
                         </InlineEditProvider>
                       </PageErrorBoundary>
                     </main>
@@ -178,7 +191,9 @@ export function ShellLayout({ server, nav, console: consoleSlot }: ShellLayoutPr
               {consoleSlot}
             </div>
             <Toaster />
-            <ShortcutLayer server={server} db={db} table={table} disabled={cfg.DisableShortcutKeys} />
+            {!neutral && (
+              <ShortcutLayer server={server} db={db} table={table} disabled={cfg.DisableShortcutKeys} />
+            )}
             <ErrorReporting server={server} setting={cfg.SendErrorReports} />
             <RequestErrors />
             <IdleCheck />

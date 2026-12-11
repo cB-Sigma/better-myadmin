@@ -31,8 +31,8 @@ export interface EngineInfo {
   /** There is a schema level between the database and its objects. */
   hasSchemas: boolean
   /**
-   * The pages, tree and grid ported from phpMyAdmin serve this server (the MySQL engine). Other
-   * engines are served by the engine-neutral tree and pages.
+   * The pages, tree and grid ported from phpMyAdmin serve this server. A server whose scope carries
+   * the `neutral` block is served by the engine-neutral tree and pages instead.
    */
   pmaPages: boolean
 }
@@ -52,6 +52,8 @@ export function engineInfoOf(
         engine?: string | undefined
         flavor?: string | undefined
         namespaceLevels?: readonly string[] | undefined
+        /** `ServerScope.neutral`: present when the server's pages are the engine-neutral ones. */
+        neutral?: object | undefined
       }
     | null
     | undefined,
@@ -63,6 +65,6 @@ export function engineInfoOf(
     flavor: scope.flavor ?? scope.engine,
     namespaceLevels,
     hasSchemas: namespaceLevels.includes('schema'),
-    pmaPages: scope.engine === 'mysql',
+    pmaPages: scope.neutral === undefined,
   }
 }
