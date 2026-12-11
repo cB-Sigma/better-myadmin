@@ -31,6 +31,7 @@ import { sqlTabRoute } from '../sql/routes'
 import { newQueryId, onQueryEvent, runQuery, scopeKey, setPendingResults } from '../sql/runner'
 import '../sql/sql.css'
 import { CONSOLE_TOGGLE_EVENT } from '../shell/hotkeys/useShortcuts'
+import { useEditorLanguage } from '../shell/scope.ts'
 import { CONSOLE_DEFAULTS, normaliseMode, saveConsoleSetting } from './config'
 import { consoleHistory } from './history'
 
@@ -144,6 +145,7 @@ function ConsoleDock({
   // pma: both console inputs lint (CodeMirror.sqlLint) and complete tables and columns of the
   // current database on input and Ctrl+Space (codeMirrorAutoCompleteOnInputRead)
   const lint = useMemo(() => ({ server: lintServer }), [lintServer])
+  const language = useEditorLanguage(server)
   const [wantAutocomplete, setWantAutocomplete] = useState(false)
   const autocompleteQuery = useQuery({
     queryKey: qk.autocomplete(server, scope.db),
@@ -568,6 +570,7 @@ function ConsoleDock({
                   height={56}
                   codemirror
                   lint={lint}
+                  language={language}
                   autocomplete={autocomplete}
                   onChange={onInput}
                   keys={keys}

@@ -108,6 +108,10 @@ Zustand stores, one per concern, tiny and serializable:
 
 Everything else is either server state (Query) or URL state (Router).
 
+### Engines
+
+The client does not compare engine names. What it reads of a server's engine is in `lib/engine/`: `capsOf` / `useCaps` (the capability keys of `ServerScope.caps`), `engineInfoOf` / `useEngineInfo` (whether there is a schema level, whether the phpMyAdmin-ported pages serve the server), `refPath` / `refHref` (the API path and page address of an `ObjectRef`; a schema adds one segment), `editorLanguageOf` (the editor's language) and `grid.ts` (neutral columns and cells for a grid). Tab bars come from the registry in `features/shell/tabs.ts`, the sidebar of a non-MySQL server from `features/navigation/engine/`. The design and what is still awaited from the contracts: [18-multi-engine.md](18-multi-engine.md#phase-1-progress).
+
 ## Component layers
 
 ```

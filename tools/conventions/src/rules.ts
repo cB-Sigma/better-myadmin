@@ -627,7 +627,14 @@ export const SQL_PACKAGE_OWNERS: ReadonlyArray<{
   {
     engine: 'PostgreSQL',
     packages: ['@bettermyadmin/pg-sql', '@bettermyadmin/pg-ddl', '@bettermyadmin/pg-dump'],
-    owners: ['packages/pg-sql/', 'packages/pg-ddl/', 'packages/pg-dump/', 'packages/engine-postgresql/'],
+    owners: [
+      'packages/pg-sql/',
+      'packages/pg-ddl/',
+      'packages/pg-dump/',
+      'packages/engine-postgresql/',
+      // the PostgreSQL dialect of the SQL editor (a chunk loaded on demand)
+      'apps/web/src/features/sql/editor/dialects/postgresql.ts',
+    ],
   },
 ]
 

@@ -1056,6 +1056,45 @@ Phase 1 is the largest and changes nothing a user can see. Its order follows the
 - `query/pipeline.ts`, the `/sql/lint` and `/sql/format` routes and the web lint worker still call `sql-lexer` directly. They move to the dialect when `SqlLanguagePort` can carry what they read; until then the unit tests of the adapter hold the two to the same results on a corpus of statements and scripts.
 - [Revision 1](#interface-revisions) made the port carry what was missing: the sql_mode and the server index come from the session (`settings.sqlMode`, `server.index`; `connection/session.ts` supplies them), `split` takes a starting delimiter, `format` the session and `singleLine`, `lint` the editor type and the translated too-long message, and `classify` answers `reloads` and `target` from `parseAnalyze`. Lint messages are plain text with `near` apart (the dialect layer still returns phpMyAdmin's HTML, which the `/sql/lint` route compares). `rewrite` replaces the ORDER BY clause as the grid's sorting does. `compileFilter` waits for the MySQL type catalogue.
 
+**Web app (groundwork done, MySQL output unchanged).**
+
+- **Addresses.** `apps/web/src/lib/engine/ref.ts` has the two encoders of an `ObjectRef`: `refPath` (API path) and `refHref` (page address), and `refFromPathname` back. `dbPath` and `tablePath` in `lib/api.ts` call `refPath`; `DbRef` and `TableRef` gained an optional `schema`, and the query keys of a database gain `'schema', name` after the database when there is one. `navHref` takes an optional schema, `refNavHref(ref, route)` takes a ref, and `currentScope` reads the schema segment only for a server that has the level. `useObjectRef()` and `useScopeParams().schema` are in `features/shell/scope.ts`. A MySQL ref gives byte for byte the former paths (`lib/api-paths.test.ts`, `lib/engine/ref.test.ts`).
+- **Routes.** `/s/$server/db/$db/schema/$schema` (index, `structure`, splat) and `…/schema/$schema/t/$table` (index, `structure`, splat) exist. On a server without a schema level they render what the address rendered before: the database's tab bar and the not-found page.
+- **Capabilities.** `capsOf(scope)`, `useCaps(server)` and `useEngineInfo(server)` (`lib/engine/caps.ts`, `features/shell/scope.ts`). None of the web app's remaining reads of `isMariaDb` and `versionInt` is a capability: they choose the manual a link points to (MySQL or MariaDB, and its version), set up the MySQL parser of the lint worker, or are fields of MySQL-only payloads (the process list's progress column, the privilege descriptions). They stay with the MySQL pages. The keys that would be needed to remove them are not product features and are not added: a `docs` entry in the engine descriptor (manual base URL per flavour and version) is the replacement for the link sites.
+- **Tabs.** `features/shell/tabs.ts` is a registry per level (`server`, `database`, `schema`, `table`) seeded with phpMyAdmin's tables; `registerTab(level, key, def)` adds an engine's tab, `tabItems` builds a bar from the keys the server sent and leaves out a key without a page. A schema shows a database's pages unless a tab is registered for schemas. `tab-items.test.tsx` compares the registry's bars with the former builder's for MySQL and MariaDB key sets.
+- **Tree.** `features/navigation/engine/` renders `TreeNode`s one level per request (`model.ts` is the pure part: rows, the address of a node, paging). `NavigationPanel` keeps the phpMyAdmin-ported tree for MySQL and mounts the generic one for any other engine; it knows the engine from the scope payload, before that from the server list. The server selector names each server's engine when the configured servers are of more than one.
+- **Editor.** `features/sql/editor/language.ts` defines `EditorDialect` (CodeMirror dialect, identifier quoting, statement splitting, manual links). MySQL is in the editor chunk and set up as before; PostgreSQL is a chunk loaded on demand, built from CodeMirror's lexical options and the keyword list of `packages/pg-sql`. `SqlEditor` takes `language`; the SQL page and the console pass the server's. The lint gutter and the manual links run for MySQL only.
+- **Grid.** `lib/engine/grid.ts` reads `ColumnMeta` and `Cell` envelopes: alignment and editor per column from the representation; text, kind and truncation per cell; tabular pages and documents. `toGridCell` gives the `GridCell` the MySQL cell renderer draws.
+- **Neutral pages.** `features/engine/ObjectListPage.tsx` (Structure of a schema or database: the catalog's children, groups as sections) and `ContainerStructurePage.tsx` (Structure of a table: `ContainerDescription`), both read-only.
+
+**Awaited from the contracts**, coded against local shapes in `apps/web/src/lib/engine/` until `packages/contracts` has them:
+
+| Local shape | Where | Becomes |
+|---|---|---|
+| `GET /servers/:s/tree?parent=<refKey>&kinds&search&pos` → `{ nodes: TreeNode[], total }` | `lib/engine/api.ts` | the neutral tree route over `Catalog.children` |
+| `GET <refPath>/description` → `ContainerDescription` | `lib/engine/api.ts` | the route over `Catalog.describe` |
+| `GET /servers/:s/databases/:db/schemas/:schema` → a `DatabaseScope` (`tabs`, `comment`) | `api.databaseScope` with `schema` | the schema scope payload |
+| `GET …/schemas/:schema/tables/:t/capabilities` → a `TableScope` | `api.tableScope` with `schema` | the table scope below a schema |
+| `ServerListEntry.engine`, `.engineLabel` | `features/navigation/engine/servers.ts` | fields of `GET /api/auth` |
+| `ServerScope.languages: QueryLanguage[]` | `lib/engine/language.ts` (derived from `engine` until sent) | the descriptor's languages in the scope payload |
+| tab keys as strings in the scope payloads | `tabItems` accepts any string | `ServerTabKey`, `DbTabKey`, `TableTabKey` opened up |
+
+**How PostgreSQL pages fit the shell.** The shell is the same: breadcrumb (with a Schema crumb), tab bars, the page area, the console. Tabs whose concept is the same keep their key, label, icon and place: Browse, Structure, SQL, Search, Insert, Export, Import, Operations, and Privileges (which opens roles and grants). What differs: a schema level with its own tab bar between database and table; tree nodes for sequences, types, extensions, materialized views and foreign tables under each schema; no Events, Tracking, Designer or Central columns tabs (the server does not send their keys); Routines splits into functions and procedures as PostgreSQL has them. The MySQL-only parts of the shell still mount for every server and must be made conditional with the first PostgreSQL page: the user menu's account link and manual link, the navigation header's manual link and settings gear, the recent/favourite tables, the command palette (it searches the MySQL tree), the console (its configuration and bookmarks are MySQL routes) and the configuration-storage banner.
+
+**Pages of the next web slice**, each with the contract it needs:
+
+| Page | Route | Needs |
+|---|---|---|
+| Database: schemas | `/s/:s/db/:db/structure` | tree route; database scope with string tab keys |
+| Schema: objects | `…/schema/:schema/structure` | tree route; schema scope |
+| Table: Structure (read-only) | `…/t/:table/structure` | `Catalog.describe`; table scope |
+| Table: Browse | `…/t/:table/browse` | `DataPort.browse` and `count` (`BrowsePage`, filter tree, sort, `truncate`), `DataPort.get` for a cut value |
+| SQL (server, database, schema, table) and the console | `…/sql` | execute as `ResultItem`s with `query: NativeQuery`, cancel, sticky session, `query.transactionStatus`; history |
+| Object definition (view, function, sequence, type) | `…/definition` | `DdlPort.script` for one object |
+| Search and Insert | `…/search`, `…/insert` | `TypeCatalog.describe` (operators, editors, functions), `DataPort.insertForm`, `apply` with a `ChangeSet` |
+| Export | `…/export` | the data-format exports over `DataPort.browse`; `nativeDump` later |
+| Login | `/login` | the engine's `connectionFields` and static capabilities in the auth state |
+
 ## Testing
 
 Three layers.

@@ -272,7 +272,9 @@ import {
   QUERY_HEADER,
   USER_ERRORS_HEADER,
 } from '@bettermyadmin/contracts/constants'
+import { type ObjectRef, refChild } from '@bettermyadmin/engine-api'
 import type { ClientConfig } from './config.ts'
+import { refPath } from './engine/ref.ts'
 
 /** The import's event stream broke (pma: StatusController "Could not load the progress of the import."). */
 export class ImportProgressLost extends Error {
@@ -420,13 +422,26 @@ export const DEBUG_SQL_EVENT = 'bma:debug-sql'
 export interface DbRef {
   server: number
   db: string
+  /** The schema, on a server whose engine has a schema level (docs/architecture/18-multi-engine.md). */
+  schema?: string | undefined
 }
 export interface TableRef extends DbRef {
   table: string
 }
 
 const srvPath = (s: number) => `/servers/${s}`
-const dbPath = (r: DbRef) => `${srvPath(r.server)}/databases/${encodeURIComponent(r.db)}`
+/** The one place the API path of a database (and of a schema in it) is built: lib/engine/ref.ts. */
+const dbRef = (r: DbRef): ObjectRef => ({
+  server: r.server,
+  path:
+    r.schema === undefined || r.schema === ''
+      ? [{ kind: 'database', name: r.db }]
+      : [
+          { kind: 'database', name: r.db },
+          { kind: 'schema', name: r.schema },
+        ],
+})
+const dbPath = (r: DbRef) => refPath(dbRef(r))
 /** API path of a table below `/api` (also the base of the transformation wrapper links). */
 /** a query result's scope: its table, else its database, else the server (Results::getResultsOperations) */
 export interface VisScope {
@@ -441,7 +456,7 @@ const visPath = (s: VisScope) =>
       ? dbPath({ server: s.server, db: s.db })
       : tablePath({ server: s.server, db: s.db, table: s.table })
 
-export const tablePath = (r: TableRef) => `${dbPath(r)}/tables/${encodeURIComponent(r.table)}`
+export const tablePath = (r: TableRef) => refPath(refChild(dbRef(r), 'table', r.table))
 
 /**
  * Every endpoint of the API, grouped by section of docs/architecture/05-api-reference.md. The first

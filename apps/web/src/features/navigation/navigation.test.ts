@@ -7,7 +7,7 @@ import type {
   NavTreeResponse,
 } from '@bettermyadmin/contracts'
 import { describe, expect, it } from 'vitest'
-import { currentScope, navHref } from './links'
+import { currentScope, navHref, refNavHref } from './links'
 import { ROOT, buildRows, countListItems, legacyRows, nodeKey } from './rows'
 import { NavTreeStore } from './store'
 
@@ -117,9 +117,37 @@ describe('navHref', () => {
   })
 
   it('reads the current database and table from the URL', () => {
-    expect(currentScope('/s/1/db/my%20db/t/t1/structure')).toEqual({ db: 'my db', table: 't1' })
-    expect(currentScope('/s/1/db/x/')).toEqual({ db: 'x', table: '' })
-    expect(currentScope('/s/1/sql')).toEqual({ db: '', table: '' })
+    expect(currentScope('/s/1/db/my%20db/t/t1/structure')).toEqual({ db: 'my db', table: 't1', schema: '' })
+    expect(currentScope('/s/1/db/x/')).toEqual({ db: 'x', table: '', schema: '' })
+    expect(currentScope('/s/1/sql')).toEqual({ db: '', table: '', schema: '' })
+    expect(currentScope('/s/1/db/x/t/')).toEqual({ db: 'x', table: '', schema: '' })
+    expect(currentScope('/s/1/db/%E0%A4%A/t/a%2Fb')).toEqual({ db: '%E0%A4%A', table: 'a/b', schema: '' })
+  })
+
+  it('reads and writes the schema level only for a server that has one', () => {
+    expect(currentScope('/s/1/db/x/schema/public/t/t1/browse')).toEqual({ db: 'x', table: '', schema: '' })
+    expect(currentScope('/s/1/db/x/schema/public/t/t1/browse', { schemas: true })).toEqual({
+      db: 'x',
+      table: 't1',
+      schema: 'public',
+    })
+    expect(navHref(1, '/table/structure', { db: 'x', table: 't' }, 'a b')).toBe(
+      '/s/1/db/x/schema/a%20b/t/t/structure',
+    )
+    expect(navHref(1, '/database/structure', { db: 'x' }, 'public')).toBe('/s/1/db/x/schema/public/')
+    expect(navHref(1, '/server/databases', {}, 'public')).toBe('/s/1/databases')
+    const ref = {
+      server: 2,
+      path: [
+        { kind: 'database', name: 'x' },
+        { kind: 'schema', name: 's' },
+        { kind: 'table', name: 't' },
+      ],
+    }
+    expect(refNavHref(ref, '/sql', { pos: 0 })).toBe('/s/2/db/x/schema/s/t/t/')
+    expect(refNavHref({ server: 2, path: ref.path.slice(0, 1) }, '/database/sql')).toBe('/s/2/db/x/sql')
+    // an empty schema is no schema: the MySQL addresses
+    expect(navHref(1, '/table/structure', { db: 'x', table: 't' }, '')).toBe('/s/1/db/x/t/t/structure')
   })
 })
 

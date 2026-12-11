@@ -1,0 +1,170 @@
+import { type ColumnMeta, binaryCell, listCell, mapCell, taggedCell } from '@bettermyadmin/engine-api'
+import { describe, expect, it } from 'vitest'
+import { cellToJson, cellView, neutralColumn, neutralGrid, toGridCell } from './grid.ts'
+
+const col = (name: string, rep: ColumnMeta['rep'], o: Partial<ColumnMeta> = {}): ColumnMeta => ({
+  name,
+  nativeType: rep,
+  rep,
+  nullable: true,
+  source: {
+    container: {
+      server: 1,
+      path: [
+        { kind: 'database', name: 'd' },
+        { kind: 'table', name: 't' },
+      ],
+    },
+    field: name,
+  },
+  ...o,
+})
+
+describe('neutral columns', () => {
+  it('aligns numbers at the end and picks the editor from the representation', () => {
+    expect(neutralColumn(col('n', 'integer'), 0)).toMatchObject({
+      align: 'end',
+      editor: 'number',
+      editable: true,
+    })
+    expect(neutralColumn(col('d', 'decimal'), 1)).toMatchObject({ align: 'end', editor: 'number' })
+    expect(neutralColumn(col('s', 'text'), 2)).toMatchObject({ align: 'start', editor: 'textarea', index: 2 })
+    expect(neutralColumn(col('b', 'boolean'), 0).editor).toBe('checkbox')
+    expect(neutralColumn(col('ts', 'timestamp'), 0).editor).toBe('datetime')
+    expect(neutralColumn(col('j', 'json'), 0).editor).toBe('json')
+    expect(neutralColumn(col('x', 'opaque'), 0).editor).toBe('text')
+  })
+
+  it('does not offer to edit a value without a source, bytes or geometry', () => {
+    expect(neutralColumn(col('e', 'integer', { source: null }), 0).editable).toBe(false)
+    expect(neutralColumn(col('b', 'bytes'), 0)).toMatchObject({ editor: null, editable: false })
+    expect(neutralColumn(col('g', 'geometry'), 0).editable).toBe(false)
+  })
+})
+
+describe('cell views', () => {
+  it('tells NULL from the empty string from text', () => {
+    expect(cellView(null, null)).toMatchObject({ kind: 'null', text: 'NULL', truncated: false })
+    expect(cellView('', null)).toMatchObject({ kind: 'empty', text: '' })
+    expect(cellView('0', null)).toMatchObject({ kind: 'text', text: '0' })
+    expect(cellView('NULL', null).kind).toBe('text')
+  })
+
+  it('cuts long text at code points and says so', () => {
+    expect(cellView('abcdef', null, { limitChars: 3 })).toMatchObject({
+      text: 'abc…',
+      truncated: true,
+      partial: false,
+    })
+    expect(cellView('abc', null, { limitChars: 3 })).toMatchObject({ text: 'abc', truncated: false })
+    expect(cellView('😀😀😀', null, { limitChars: 2 }).text).toBe('😀😀…')
+    expect(cellView('😀😀', null, { limitChars: 2 }).truncated).toBe(false)
+    expect(cellView('abcdef', null, { limitChars: 0 }).text).toBe('abcdef')
+  })
+
+  it('marks a value the server cut as partial, whatever its length', () => {
+    expect(cellView('abc', null, { partial: true })).toMatchObject({ truncated: true, partial: true })
+    expect(cellView(null, null, { partial: true })).toMatchObject({ truncated: false, partial: false })
+  })
+
+  it('shows bytes as hex with their length', () => {
+    const v = cellView(binaryCell(new Uint8Array([0, 255, 16])), null)
+    expect(v).toMatchObject({ kind: 'bytes', text: '0x00ff10', bytes: 3, truncated: false })
+    const long = cellView(binaryCell(new Uint8Array(40).fill(171)), null)
+    expect(long.text).toBe(`0x${'ab'.repeat(16)}…`)
+    expect(long).toMatchObject({ bytes: 40, truncated: true })
+    expect(cellView({ b64: '***', bytes: 2 }, null).text).toBe('0x')
+  })
+
+  it('shows lists and maps as JSON, tagged scalars as their text with the tag', () => {
+    const doc = mapCell({
+      _id: taggedCell('objectId', '65a1'),
+      tags: listCell(['a', null, mapCell({ n: '1' })]),
+      raw: binaryCell(new Uint8Array([1])),
+    })
+    expect(cellToJson(doc)).toEqual({
+      _id: { $objectId: '65a1' },
+      tags: ['a', null, { n: '1' }],
+      raw: { $binary: 'AQ==' },
+    })
+    expect(cellView(doc, null)).toMatchObject({ kind: 'map', code: 'json' })
+    expect(cellView(listCell(['1', '2']), null)).toMatchObject({
+      kind: 'list',
+      text: '["1","2"]',
+      code: 'json',
+    })
+    expect(cellView(taggedCell('decimal128', '1.50'), null)).toMatchObject({
+      kind: 'tagged',
+      text: '1.50',
+      tag: 'decimal128',
+    })
+    expect(cellView('{"a":1}', { rep: 'json' }).code).toBe('json')
+    expect(cellView('{"a":1}', { rep: 'text' }).code).toBeNull()
+  })
+
+  it('maps onto the grid cell the MySQL renderer draws', () => {
+    const num = neutralColumn(col('n', 'integer', { nullable: false }), 0)
+    const txt = neutralColumn(col('s', 'text'), 1)
+    expect(toGridCell(cellView('42', num), num)).toEqual({ k: 'v', cls: 'data text-end not_null', t: '42' })
+    expect(toGridCell(cellView(null, txt), txt)).toEqual({ k: 'null', cls: 'data null' })
+    expect(toGridCell(cellView('', txt), txt)).toEqual({ k: 'empty', cls: 'data', t: '' })
+    expect(toGridCell(cellView('a\nb', txt), txt).cls).toBe('data pre_wrap')
+    expect(toGridCell(cellView('abcdef', txt, { limitChars: 2 }), txt)).toEqual({
+      k: 'v',
+      cls: 'data truncated',
+      t: 'ab…',
+    })
+    expect(toGridCell(cellView(binaryCell(new Uint8Array([1])), txt), txt)).toEqual({
+      k: 'v',
+      cls: 'data hex',
+      t: '0x01',
+    })
+    expect(toGridCell(cellView(listCell([]), txt), txt)).toEqual({
+      k: 'v',
+      cls: 'data',
+      t: '[]',
+      code: 'json',
+    })
+  })
+})
+
+describe('neutral grids', () => {
+  it('reads a tabular page, values in column order or by field', () => {
+    const g = neutralGrid(
+      [col('id', 'integer'), col('body', 'text')],
+      [
+        { values: ['1', 'hello'] },
+        { values: { id: '2', body: 'long text' }, truncated: [['body']] },
+        { values: ['3'] },
+      ],
+    )
+    expect(g.columns.map((c) => [c.name, c.align])).toEqual([
+      ['id', 'end'],
+      ['body', 'start'],
+    ])
+    expect(g.rows.map((r) => r.map((c) => c.text))).toEqual([
+      ['1', 'hello'],
+      ['2', 'long text'],
+      ['3', 'NULL'],
+    ])
+    expect(g.rows[1]?.[1]).toMatchObject({ truncated: true, partial: true })
+    expect(g.rows[0]?.[1]?.partial).toBe(false)
+  })
+
+  it('reads documents: fields in order of first appearance, an absent field is not NULL', () => {
+    const g = neutralGrid(null, [
+      { values: { _id: taggedCell('objectId', 'a'), name: 'x' } },
+      { values: { _id: taggedCell('objectId', 'b'), tags: listCell(['t']), name: null } },
+    ])
+    expect(g.columns.map((c) => [c.name, c.rep, c.editable])).toEqual([
+      ['_id', 'opaque', false],
+      ['name', 'text', false],
+      ['tags', 'array', false],
+    ])
+    expect(g.rows.map((r) => r.map((c) => c.kind))).toEqual([
+      ['tagged', 'text', 'empty'],
+      ['tagged', 'null', 'list'],
+    ])
+    expect(neutralGrid(null, [])).toEqual({ columns: [], rows: [] })
+  })
+})

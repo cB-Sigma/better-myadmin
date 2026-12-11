@@ -1,4 +1,5 @@
 import type { AutocompleteResponse, SqlFormResponse } from '@bettermyadmin/contracts'
+import type { EditorLanguageId } from '../../../lib/engine/language.ts'
 
 /** Imperative API of the SQL editors (CodeMirror or the plain textarea). */
 export interface SqlEditorHandle {
@@ -36,6 +37,11 @@ export interface SqlEditorProps {
   cols?: number
   /** $cfg['CodemirrorEnable'] */
   codemirror: boolean
+  /**
+   * The query language edited: the server's (`editorLanguageOf(scope)`). MySQL when absent, as every
+   * editor was before engines. It decides highlighting, completion and whether the lint gutter runs.
+   */
+  language?: EditorLanguageId
   /** Lint gutter ($cfg['LintEnable']) with the connected server's parser context. */
   lint: { server: SqlFormResponse['server']; editorType?: 'event' | 'routine' | 'trigger' } | null
   /** Tables/columns of the current database and the current table (EnableAutocompleteForTablesAndColumns). */

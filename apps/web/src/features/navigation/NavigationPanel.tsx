@@ -22,6 +22,8 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type TouchEvent as ReactTouchEvent,
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -30,15 +32,18 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { api } from '../../lib/api'
+import { scopeRef } from '../../lib/engine/ref.ts'
 import { t } from '../../lib/i18n'
 import { useIsMobile } from '../../lib/mobile'
 import { qk } from '../../lib/queryKeys'
 import { PageSettingsForm } from '../preferences/PageSettings.tsx'
 import { useLogout } from '../shell/UserMenu'
+import { useServerScope } from '../shell/scope.ts'
 import { CreateViewDialog } from '../table/view/ViewForm'
 import { NodeControls, QuickWarp } from './NavExtras'
 import { NavTree, PagerRow } from './NavTree'
 import { logoTarget } from './check-link.ts'
+import { engineBadges, serverEngine } from './engine/servers.ts'
 import { currentScope, navHref } from './links'
 import { legacyRows } from './rows'
 import { type NavFetchers, NavTreeStore } from './store'
@@ -79,6 +84,9 @@ function saveWidth(width: number, server: number): void {
   })
 }
 
+// the generic tree of a non-MySQL server: a chunk of its own, never loaded for MySQL
+const EngineTree = lazy(() => import('./engine/EngineTree.tsx').then((m) => ({ default: m.EngineTree })))
+
 /**
  * The left navigation panel (pma: navigation/main.twig + navigation.ts): header links, server
  * selector, quick warp slot, tree controls and the virtualized tree, with a drag handle and a
@@ -110,14 +118,20 @@ export function NavigationPanel({ server, quickWarp, nodeControls }: NavigationP
   const store = useMemo(() => new NavTreeStore(server, fetchers, token), [server, fetchers, token])
   useSyncExternalStore(store.subscribe, store.getVersion)
 
+  // the engine of the server: the phpMyAdmin-ported tree below serves MySQL; another engine gets
+  // the generic tree (docs/architecture/18-multi-engine.md#object-addressing)
+  const serverScope = useServerScope(server)
+  const engine = serverEngine(auth.data?.servers, server, serverScope.data)
+  const pma = engine.pmaPages
+
   const { pathname } = useLocation()
-  const { db, table } = currentScope(pathname)
+  const { db, table, schema } = currentScope(pathname, { schemas: engine.hasSchemas })
   const scope = useRef({ db, table })
   scope.current = { db, table }
 
   useEffect(() => {
-    void store.init(scope.current.db)
-  }, [store])
+    if (pma) void store.init(scope.current.db)
+  }, [store, pma])
 
   // link with main panel: after every navigation of the main panel
   const loaded = store.root !== null
@@ -145,11 +159,17 @@ export function NavigationPanel({ server, quickWarp, nodeControls }: NavigationP
     if (window.innerWidth >= 768) setWidth(settings.NavigationWidth)
   }, [settings])
 
+  // the generic tree reloads by starting over (its levels are cached under qk.nav)
+  const [engineTreeRun, setEngineTreeRun] = useState(0)
   const reload = useCallback(async () => {
     qc.removeQueries({ queryKey: qk.nav(server), predicate: (q) => q.queryKey[3] !== 'reload-signal' })
+    if (!pma) {
+      setEngineTreeRun((n) => n + 1)
+      return
+    }
     await store.reload()
     if (store.synced) await store.showCurrent(scope.current.db, scope.current.table)
-  }, [qc, server, store])
+  }, [qc, server, store, pma])
 
   // Navigation.reload(): a page that invalidates the navigation queries (qk.nav / qk.srv, e.g. after
   // creating, renaming or dropping a database) reloads the tree. The tree loads outside the query
@@ -224,7 +244,10 @@ export function NavigationPanel({ server, quickWarp, nodeControls }: NavigationP
         {settings !== undefined && auth.data !== undefined && (
           <ServerChoice server={server} settings={settings} servers={auth.data.servers} />
         )}
-        {quickWarp ?? <QuickWarp server={server} />}
+        {!pma && auth.data !== undefined && (
+          <ServerChoice server={server} settings={ENGINE_NAV_SETTINGS} servers={auth.data.servers} />
+        )}
+        {quickWarp ?? (pma && <QuickWarp server={server} />)}
         {store.root?.controls === true && (
           // pma: #pma_navigation_sync shows, while hovered, the icon of what a click does
           <div id="navigation_controls" className="flex items-center gap-1 px-2 pb-1">
@@ -279,6 +302,11 @@ export function NavigationPanel({ server, quickWarp, nodeControls }: NavigationP
             mode={settings.TableNavigationLinksMode}
             onSelect={(href) => router.history.push(href)}
           />
+        )}
+        {!pma && (
+          <Suspense fallback={null}>
+            <EngineTree key={engineTreeRun} server={server} current={scopeRef(server, db, schema, table)} />
+          </Suspense>
         )}
         {settings !== undefined && (
           <NavTree
@@ -552,6 +580,9 @@ function Logo({ server, settings }: { server: number; settings: NavSettings | un
   )
 }
 
+/** The server selector of an engine without phpMyAdmin's navigation settings: shown, as a select. */
+const ENGINE_NAV_SETTINGS = { NavigationDisplayServers: true, DisplayServersList: false }
+
 /**
  * pma: Server\Select::render(true) — shown when NavigationDisplayServers and more than one server;
  * a list of links with DisplayServersList, otherwise a select.
@@ -560,9 +591,19 @@ function ServerChoice({
   server,
   settings,
   servers,
-}: { server: number; settings: NavSettings; servers: ServerListEntry[] }) {
+}: {
+  server: number
+  settings: Pick<NavSettings, 'NavigationDisplayServers' | 'DisplayServersList'>
+  servers: ServerListEntry[]
+}) {
   const router = useRouter()
   if (!settings.NavigationDisplayServers || servers.length <= 1) return null
+  // with servers of more than one engine each entry names its engine; one engine: nothing is added
+  const badges = engineBadges(servers)
+  const label = (s: ServerListEntry) => {
+    const badge = badges.get(s.index)
+    return badge === undefined ? s.label : `${s.label} (${badge})`
+  }
   const go = (s: number) => router.history.push(`/s/${s}`)
   if (settings.DisplayServersList) {
     return (
@@ -572,10 +613,10 @@ function ServerChoice({
           {servers.map((s) => (
             <li key={s.index}>
               {s.index === server ? (
-                <strong>{s.label}</strong>
+                <strong>{label(s)}</strong>
               ) : (
                 <Link to="/s/$server" params={{ server: s.index }}>
-                  {s.label}
+                  {label(s)}
                 </Link>
               )}
             </li>
@@ -599,7 +640,7 @@ function ServerChoice({
         <option value="0">({t('Servers')}) ...</option>
         {servers.map((s) => (
           <option key={s.index} value={String(s.index)}>
-            {s.label}
+            {label(s)}
           </option>
         ))}
       </select>

@@ -41,6 +41,7 @@ import './sql.css'
 import { useIsMobile } from '../../lib/mobile'
 import { usePagePrefs } from '../preferences/PageSettings.tsx'
 import { useFormLock } from '../shell/page-chrome'
+import { useEditorLanguage } from '../shell/scope.ts'
 
 export interface SqlPageProps {
   server: number
@@ -185,6 +186,8 @@ function SqlForm({
     () => (s.CodemirrorEnable && s.LintEnable ? { server: form.server } : null),
     [s, form.server],
   )
+  // the query language of the server (MySQL's SQL on a MySQL server, as ever)
+  const language = useEditorLanguage(server)
 
   // form.lock-page + the CodeMirror lock (AJAX.lockPageHandler): a changed editor or field shows
   // the lock icon and asks before leaving the page (re-read on each keyup through `text`)
@@ -527,6 +530,7 @@ function SqlForm({
                     cols={s.TextareaCols}
                     codemirror={s.CodemirrorEnable}
                     lint={lint}
+                    language={language}
                     autocomplete={autocomplete}
                     autoSelect={s.TextareaAutoSelect}
                     // Ctrl+Enter goes through the form, so its checks (an empty delimiter) apply too

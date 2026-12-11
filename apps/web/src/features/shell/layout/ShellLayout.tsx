@@ -45,7 +45,7 @@ export interface ShellLayoutProps {
  */
 export function ShellLayout({ server, nav, console: consoleSlot }: ShellLayoutProps) {
   const cfg = useConfig()
-  const { db, table } = useScopeParams()
+  const { db, table, schema } = useScopeParams()
   const scope = useServerScope(server)
   const location = useLocation()
   const scroller = useRef<HTMLDivElement>(null)
@@ -113,7 +113,13 @@ export function ShellLayout({ server, nav, console: consoleSlot }: ShellLayoutPr
                   {/* pma: base.twig — #page_nav_icons follows the menu (#floating_menubar), it is not part of it */}
                   <div className="bma-topbar flex items-center gap-2 bg-(--breadcrumb-bg) py-1.5 ps-[2.2em] pe-3 text-(--breadcrumb-fg) print:hidden [&_a]:text-(--breadcrumb-fg) [&_.breadcrumb-comment]:text-(--breadcrumb-comment)">
                     <header id="floating_menubar" className="min-w-0 flex-1">
-                      <Breadcrumb server={server} db={db} table={table} onScrollTop={scrollTop} />
+                      <Breadcrumb
+                        server={server}
+                        db={db}
+                        table={table}
+                        schema={schema}
+                        onScrollTop={scrollTop}
+                      />
                     </header>
                     {/* BetterMyAdmin's command palette (X61): a sibling, #page_nav_icons stays phpMyAdmin's */}
                     <CommandPalette

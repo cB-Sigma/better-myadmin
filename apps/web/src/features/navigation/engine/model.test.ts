@@ -1,0 +1,182 @@
+import type { ObjectRef, TreeNode } from '@bettermyadmin/engine-api'
+import { refKey } from '@bettermyadmin/engine-api'
+import { describe, expect, it } from 'vitest'
+import { scopeRef } from '../../../lib/engine/ref.ts'
+import {
+  type EngineTreeState,
+  type LoadedLevel,
+  ancestorsToOpen,
+  buildEngineRows,
+  mergeLevel,
+  nodeAddress,
+  nodeHref,
+} from './model.ts'
+import { type ServerListEntryWithEngine, engineBadges, serverEngine } from './servers.ts'
+
+const n = (ref: ObjectRef, o: Partial<TreeNode> = {}): TreeNode => ({
+  ref,
+  kind: ref.path.at(-1)?.kind ?? 'server',
+  label: ref.path.at(-1)?.name ?? '',
+  icon: 's_db',
+  hasChildren: true,
+  features: [],
+  ...o,
+})
+const below = (parent: ObjectRef, kind: string, name: string): ObjectRef => ({
+  server: parent.server,
+  path: [...parent.path, { kind, name }],
+})
+
+const root = scopeRef(1)
+const shop = scopeRef(1, 'shop')
+const pub = scopeRef(1, 'shop', 'public')
+const tablesGroup = below(pub, 'group', 'tables')
+const orders = below(pub, 'table', 'orders')
+const ordersView = below(pub, 'view', 'orders')
+const seq = below(pub, 'sequence', 'orders_id_seq')
+
+function state(
+  o: Partial<Omit<EngineTreeState, 'levels'>> & { levels: Array<[ObjectRef, LoadedLevel]> },
+): EngineTreeState {
+  return {
+    root,
+    expanded: new Set(),
+    loading: new Set(),
+    current: null,
+    ...o,
+    levels: new Map(o.levels.map(([r, l]) => [refKey(r), l])),
+  }
+}
+
+describe('engine tree rows', () => {
+  it('links namespaces and record containers, not groups or objects without a page', () => {
+    expect(nodeHref(n(shop))).toBe('/s/1/db/shop/')
+    expect(nodeHref(n(pub))).toBe('/s/1/db/shop/schema/public/')
+    expect(nodeHref(n(orders))).toBe('/s/1/db/shop/schema/public/t/orders/')
+    expect(nodeHref(n(ordersView, { features: ['browse'] }))).toBe('/s/1/db/shop/schema/public/t/orders/')
+    expect(nodeHref(n(ordersView))).toBeNull()
+    expect(nodeHref(n(tablesGroup))).toBeNull()
+    expect(nodeHref(n(seq))).toBeNull()
+    // a column of a table opens nothing even if it says so: there is no route below a table
+    expect(nodeAddress(n(below(orders, 'column', 'id'), { features: ['open'] }))).toBeNull()
+    expect(nodeHref(n(scopeRef(1, 'a/b', 'c d', 'e?')))).toBe('/s/1/db/a%2Fb/schema/c%20d/t/e%3F/')
+  })
+
+  it('flattens the expanded levels with depth, the schema level included', () => {
+    const rows = buildEngineRows(
+      state({
+        levels: [
+          [root, { nodes: [n(shop), n(scopeRef(1, 'crm'))], total: 2 }],
+          [shop, { nodes: [n(pub), n(scopeRef(1, 'shop', 'audit'))], total: 2 }],
+          [pub, { nodes: [n(tablesGroup, { label: 'Tables' })], total: 1 }],
+          [tablesGroup, { nodes: [n(orders, { hasChildren: false })], total: 1 }],
+        ],
+        expanded: new Set([shop, pub, tablesGroup].map(refKey)),
+        current: orders,
+      }),
+    )
+    expect(
+      rows.map((r) =>
+        r.type === 'node' ? `${'  '.repeat(r.depth)}${r.node.label}${r.current ? ' *' : ''}` : r.type,
+      ),
+    ).toEqual(['shop *', '  public *', '    Tables', '      orders *', '  audit', 'crm'])
+  })
+
+  it('does not descend into a collapsed or unloaded node and marks loading', () => {
+    const rows = buildEngineRows(
+      state({
+        levels: [
+          [root, { nodes: [n(shop)], total: 1 }],
+          [shop, { nodes: [n(pub)], total: 1 }],
+        ],
+        loading: new Set([refKey(shop)]),
+      }),
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ type: 'node', expanded: false, loading: true })
+  })
+
+  it('shows what is left to load, an empty level and an error', () => {
+    const rows = buildEngineRows(
+      state({
+        levels: [
+          [root, { nodes: [n(shop), n(scopeRef(1, 'crm'))], total: 40 }],
+          [shop, { nodes: [], total: 0 }],
+          [scopeRef(1, 'crm'), { nodes: [], total: null, error: 'permission denied' }],
+        ],
+        expanded: new Set([refKey(shop), refKey(scopeRef(1, 'crm'))]),
+      }),
+    )
+    expect(rows.map((r) => r.type)).toEqual(['node', 'empty', 'node', 'error', 'more'])
+    expect(rows.at(-1)).toMatchObject({ pos: 2, remaining: 38, depth: 0 })
+    // an empty root shows nothing (the panel says so itself)
+    expect(buildEngineRows(state({ levels: [[root, { nodes: [], total: 0 }]] }))).toEqual([])
+  })
+
+  it('a leaf is never expanded, whatever the state says', () => {
+    const rows = buildEngineRows(
+      state({
+        levels: [[root, { nodes: [n(shop, { hasChildren: false })], total: 1 }]],
+        expanded: new Set([refKey(shop)]),
+      }),
+    )
+    expect(rows[0]).toMatchObject({ expanded: false })
+  })
+
+  it('opens the ancestors of the shown object and merges pages without repeats', () => {
+    expect(ancestorsToOpen(orders)).toEqual([shop, pub])
+    expect(ancestorsToOpen(shop)).toEqual([])
+    const first = mergeLevel(undefined, { nodes: [n(shop)], total: 3 }, 0)
+    const second = mergeLevel(first, { nodes: [n(shop), n(scopeRef(1, 'crm'))], total: 3 }, 1)
+    expect(second.nodes.map((x) => x.label)).toEqual(['shop', 'crm'])
+    expect(mergeLevel(second, { nodes: [n(scopeRef(1, 'z'))], total: 1 }, 0).nodes).toHaveLength(1)
+  })
+})
+
+describe('the engine of the listed servers', () => {
+  const s = (index: number, engine?: string): ServerListEntryWithEngine => ({
+    index,
+    label: `srv${index}`,
+    authType: 'cookie',
+    ...(engine === undefined ? {} : { engine }),
+  })
+
+  it('names engines only when there is more than one', () => {
+    expect(engineBadges([s(1), s(2)]).size).toBe(0)
+    expect(engineBadges([s(1, 'mysql'), s(2)]).size).toBe(0)
+    expect(engineBadges([s(1, 'postgresql'), s(2, 'postgresql')]).size).toBe(0)
+    expect([...engineBadges([s(1), s(2, 'postgresql'), s(3, 'mongodb')])]).toEqual([
+      [1, 'MySQL'],
+      [2, 'PostgreSQL'],
+      [3, 'mongodb'],
+    ])
+  })
+
+  it('takes the engine from the scope, then the list, then MySQL', () => {
+    expect(serverEngine(undefined, 1, undefined).pmaPages).toBe(true)
+    expect(serverEngine([s(1)], 1, undefined).pmaPages).toBe(true)
+    expect(serverEngine([s(1, 'postgresql')], 1, undefined)).toMatchObject({
+      engine: 'postgresql',
+      pmaPages: false,
+    })
+    expect(serverEngine([s(1, 'postgresql')], 2, undefined).pmaPages).toBe(true)
+    expect(
+      serverEngine([s(1)], 1, {
+        engine: 'postgresql',
+        flavor: 'postgresql',
+        namespaceLevels: ['database', 'schema'],
+      }),
+    ).toMatchObject({ pmaPages: false, hasSchemas: true })
+    expect(
+      serverEngine([s(1, 'postgresql')], 1, {
+        engine: 'mysql',
+        flavor: 'mariadb',
+        namespaceLevels: ['database'],
+      }),
+    ).toMatchObject({
+      pmaPages: true,
+      hasSchemas: false,
+      flavor: 'mariadb',
+    })
+  })
+})
