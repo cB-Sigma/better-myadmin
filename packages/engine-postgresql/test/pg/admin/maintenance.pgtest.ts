@@ -328,7 +328,7 @@ describe('explain', () => {
       // a statement that fails under ANALYZE does not take the transaction with it
       expect(
         await kindOf(explain.explain(tx, q('SELECT 1 / (id - id) FROM app.small'), { analyze: true })),
-      ).toBe('other')
+      ).toBe('invalid-value')
       expect(tx.transaction).toBe('open')
       expect(await value(tx, 'SELECT count(*) FROM app.small')).toBe('51')
       await collect(tx.execute(sql('ROLLBACK')))
