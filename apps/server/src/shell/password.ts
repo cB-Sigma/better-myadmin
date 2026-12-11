@@ -1,4 +1,5 @@
 import type { ChangePasswordResponse, PasswordForm } from '@bettermyadmin/contracts'
+import { mysqlCapabilitiesOf } from '@bettermyadmin/engine-mysql'
 import { N_ } from '@bettermyadmin/i18n'
 import { quoteString } from '@bettermyadmin/sql-gen'
 import { ForbiddenError, MysqlError, ValidationError } from '../http/errors.ts'
@@ -62,7 +63,7 @@ export async function passwordForm(ctx: ShellCtx): Promise<PasswordForm> {
   await checkAccess(ctx)
   const { v, isMariaDb, isMySqlOrPercona } = facts(ctx)
   const origAuthPlugin = await currentAuthPlugin(ctx, '', '')
-  const isNew = (isMySqlOrPercona && v >= 50507) || (isMariaDb && v >= 50200)
+  const isNew = mysqlCapabilitiesOf(ctx.conn.serverInfo).has('accounts.authPlugins')
   const hasMore = isMySqlOrPercona && v >= 50706 // `|| ($dbi->isSuperUser() && $editOthers)`, editOthers = false
   let authPlugins = [{ name: 'mysql_native_password', description: N_('Native MySQL authentication') }]
   if (isNew && hasMore) {
@@ -140,7 +141,7 @@ export async function changePassword(
   let sqlQuery = `SET password = ${password === '' ? "''" : `${hashing}('***')`}`
   if (isMySqlOrPercona && v >= 50706) {
     sqlQuery = alterUserQuery(v, username, hostname, origAuthPlugin, password === '' ? '' : '***', changed)
-  } else if ((isMySqlOrPercona && v >= 50507) || (isMariaDb && v >= 50200)) {
+  } else if (mysqlCapabilitiesOf(ctx.conn.serverInfo).has('accounts.authPlugins')) {
     await ctx.conn
       .query(
         `SET \`old_passwords\` = ${origAuthPlugin === 'sha256_password' ? 2 : 0};`,
