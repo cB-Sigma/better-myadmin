@@ -15,11 +15,12 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
+import { qk } from '../../../lib/queryKeys.ts'
 import { useServerScope } from '../../shell/scope.ts'
-import { databaseOf } from '../accounts/model.ts'
-import { adminApi, adminKey } from '../admin/api.ts'
+import { databaseRefOf } from '../accounts/model.ts'
 import { sqlDraft } from '../admin/sql-draft.ts'
 import { EngineErrorBox, errorParts, useContainer } from '../common.tsx'
 import {
@@ -31,7 +32,7 @@ import {
   defaultValues,
   isOn,
 } from '../objects/forms.tsx'
-import { formatBytes, guessMapping, mappingProblem, parseDelimited } from './csv.ts'
+import { byteSize, guessMapping, mappingProblem, parseDelimited } from './csv.ts'
 
 /**
  * Import: into a database or a schema a script of statements, run as it is uploaded with its
@@ -41,7 +42,7 @@ import { formatBytes, guessMapping, mappingProblem, parseDelimited } from './csv
 export default function ImportPage({ target }: { target: ObjectRef }) {
   const leaf = refLeaf(target)
   const isTable = leaf !== null && leaf.kind !== 'database' && leaf.kind !== 'schema'
-  const db = useMemo(() => databaseOf(target), [target])
+  const db = useMemo(() => databaseRefOf(target), [target])
   const opts = useQuery({
     queryKey: adminKey(target.server, 'transfer-options', db),
     queryFn: () => adminApi.transferOptions(db),
@@ -66,14 +67,22 @@ export default function ImportPage({ target }: { target: ObjectRef }) {
           <BulkImport target={target} formats={o.bulk} maxSize={o.maxUploadSize} />
         ) : (
           <MessageBox type="notice">
-            {t('This page is not available for this kind of database server.')}
+            {
+              /* i18n-new: the server's engine does not offer what the page needs */ t(
+                'This page is not available for this kind of database server.',
+              )
+            }
           </MessageBox>
         )
       ) : o.import !== null ? (
         <ScriptImport target={target} db={db} specs={o.import} maxSize={o.maxUploadSize} />
       ) : (
         <MessageBox type="notice">
-          {t('This page is not available for this kind of database server.')}
+          {
+            /* i18n-new: the server's engine does not offer what the page needs */ t(
+              'This page is not available for this kind of database server.',
+            )
+          }
         </MessageBox>
       )}
     </div>
@@ -123,13 +132,17 @@ function SourcePicker({
             className="text-[13px]"
           />
           <div className="mt-1 text-xs text-fg-muted">
-            {file !== null && `${file.name}: ${formatBytes(file.size)}. `}
+            {file !== null && `${file.name}: ${byteSize(file.size)}. `}
             {/* i18n-new: the largest file an import takes; %s is the size */}
-            {t('At most %s.').replace('%s', formatBytes(maxSize))}
+            {t('At most %s.').replace('%s', byteSize(maxSize))}
           </div>
           {file !== null && file.size > maxSize && (
             <MessageBox type="error">
-              {t('You probably tried to upload a file that is too large.')}
+              {
+                /* i18n-new: the chosen file is larger than the server accepts */ t(
+                  'You probably tried to upload a file that is too large.',
+                )
+              }
             </MessageBox>
           )}
         </div>
@@ -210,7 +223,7 @@ function ScriptImport({
     } finally {
       setBusy(false)
       abort.current = null
-      void qc.invalidateQueries({ queryKey: ['srv', target.server] })
+      void qc.invalidateQueries({ queryKey: qk.srv(target.server) })
     }
   }
   const pct = total > 0 && progress !== null ? Math.min(100, Math.round((progress.bytes / total) * 100)) : 0
@@ -283,7 +296,7 @@ function ScriptImport({
             />
           </div>
           <div className="text-xs text-fg-muted">
-            {formatBytes(progress?.bytes ?? 0)} / {formatBytes(total)} ·{' '}
+            {byteSize(progress?.bytes ?? 0)} / {byteSize(total)} ·{' '}
             {/* i18n-new: progress of an import: %d statements were run so far */}
             {t('%d statements').replace('%d', String(progress?.statements ?? 0))} ·{' '}
             {/* i18n-new: progress of an import: %d rows were loaded so far */}
@@ -483,7 +496,7 @@ function BulkImport({
         controller.signal,
       )
       setDone(r?.records ?? 0)
-      void qc.invalidateQueries({ queryKey: ['srv', target.server] })
+      void qc.invalidateQueries({ queryKey: qk.srv(target.server) })
     } catch (e) {
       if (!controller.signal.aborted) setError(e)
     } finally {

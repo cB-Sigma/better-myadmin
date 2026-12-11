@@ -4,6 +4,7 @@ import { Button, NativeCheckbox, PageHeader, PmaIcon, Table } from '@bettermyadm
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
+import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
 import { editorLanguageOf, queryLanguagesOf } from '../../../lib/engine/language.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
@@ -12,15 +13,14 @@ import { SqlEditor } from '../../sql/editor/SqlEditor.tsx'
 import type { SqlEditorHandle } from '../../sql/editor/types.ts'
 import { EngineCode, EngineErrorBox } from '../common.tsx'
 import {
-  Badge,
   CellTable,
+  Mark,
   Pills,
   PropertyForm,
   type Values,
   cleanValues,
   defaultValues,
 } from '../objects/forms.tsx'
-import { adminApi, adminKey } from './api.ts'
 import { explainDraft } from './explain-draft.ts'
 import { type PlanRow, formatMs, nodeTarget, planRows } from './plan.ts'
 
@@ -184,11 +184,11 @@ function PlanView({ plan }: { plan: PlanTree }) {
       <div className="flex flex-wrap gap-2 text-[13px]">
         {plan.planningMs !== null && (
           // i18n-new: label of the time the server took to plan a statement
-          <Badge>{`${t('Planning')}: ${formatMs(plan.planningMs)}`}</Badge>
+          <Mark>{`${t('Planning')}: ${formatMs(plan.planningMs)}`}</Mark>
         )}
         {plan.executionMs !== null && (
           // i18n-new: label of the time the server took to run a statement
-          <Badge tone="good">{`${t('Execution')}: ${formatMs(plan.executionMs)}`}</Badge>
+          <Mark tone="good">{`${t('Execution')}: ${formatMs(plan.executionMs)}`}</Mark>
         )}
       </div>
       <div className="max-w-full overflow-x-auto">
@@ -269,14 +269,14 @@ function PlanLine({
               {fmtRows(row.actualRows)}
               {off && row.misestimate !== null && (
                 <span className="ms-1">
-                  <Badge
+                  <Mark
                     tone="warn"
                     // i18n-new: tooltip: the planner expected far fewer or far more rows than a plan step really gave
                     title={t('The estimate was far from what happened')}
                   >
                     {row.misestimate.direction === 'under' ? '↑' : '↓'}
                     {Math.round(row.misestimate.factor)}×
-                  </Badge>
+                  </Mark>
                 </span>
               )}
             </td>

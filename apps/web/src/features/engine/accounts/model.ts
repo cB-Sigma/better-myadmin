@@ -214,7 +214,7 @@ export function privilegeChanges(
 }
 
 /** The database a ref is in, as a ref: where privileges of its objects are read and changed. */
-export function databaseOf(ref: ObjectRef): ObjectRef {
+export function databaseRefOf(ref: ObjectRef): ObjectRef {
   const db = refDatabase(ref)
   return { server: ref.server, path: db === null ? [] : [{ kind: 'database', name: db }] }
 }

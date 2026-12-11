@@ -14,15 +14,15 @@ import {
 } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
 import { engineApi } from '../../../lib/engine/api.ts'
 import { editorLanguageOf, queryLanguagesOf } from '../../../lib/engine/language.ts'
 import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
-import { databaseOf } from '../accounts/model.ts'
-import { adminApi, adminKey } from '../admin/api.ts'
+import { databaseRefOf } from '../accounts/model.ts'
 import { EngineCode, EngineErrorBox, useContainer } from '../common.tsx'
 import { Pills, PropertyForm, Section, type Values, cleanValues, defaultValues } from '../objects/forms.tsx'
-import { formatBytes } from './csv.ts'
+import { byteSize } from './csv.ts'
 
 type Mode = 'dump' | 'bulk'
 
@@ -34,7 +34,7 @@ type Mode = 'dump' | 'bulk'
 export default function ExportPage({ target }: { target: ObjectRef }) {
   const server = target.server
   const scope = useServerScope(server)
-  const db = useMemo(() => databaseOf(target), [target])
+  const db = useMemo(() => databaseRefOf(target), [target])
   const leaf = refLeaf(target)
   const isTable = leaf !== null && leaf.kind !== 'database' && leaf.kind !== 'schema'
   const opts = useQuery({
@@ -74,7 +74,11 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
   if (current === undefined)
     return (
       <MessageBox type="notice">
-        {t('This page is not available for this kind of database server.')}
+        {
+          /* i18n-new: the server's engine does not offer what the page needs */ t(
+            'This page is not available for this kind of database server.',
+          )
+        }
       </MessageBox>
     )
   const dumpSpecs = o.dump ?? []
@@ -384,7 +388,7 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
             </Button>
             <span className="text-[13px] text-fg-muted" data-testid="export-progress">
               {/* i18n-new: shown while an export is being produced; %s is how much has arrived */}
-              {received > 0 ? t('Exporting… %s').replace('%s', formatBytes(received)) : t('Loading…')}
+              {received > 0 ? t('Exporting… %s').replace('%s', byteSize(received)) : t('Loading…')}
             </span>
           </>
         )}
@@ -452,7 +456,12 @@ function PickTree({
   const nodes = q.data.nodes.filter(
     (n) => n.kind === 'schema' || n.kind === 'database' || kinds.includes(n.kind),
   )
-  if (nodes.length === 0) return <p className="ps-5 text-xs text-fg-muted">{t('Nothing to show.')}</p>
+  if (nodes.length === 0)
+    return (
+      <p className="ps-5 text-xs text-fg-muted">
+        {/* i18n-new: an empty list of objects */ t('Nothing to show.')}
+      </p>
+    )
   return (
     <ul className="space-y-0.5">
       {nodes.map((n) => {

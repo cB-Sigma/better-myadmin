@@ -12,12 +12,12 @@ import {
 } from '@bettermyadmin/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
 import { capsOf } from '../../../lib/engine/caps.ts'
 import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineErrorBox } from '../common.tsx'
-import { Badge, CellTable, CellText, Pills, cellDisplay } from '../objects/forms.tsx'
-import { adminApi, adminKey } from './api.ts'
+import { CellTable, CellText, Mark, Pills, cellDisplay } from '../objects/forms.tsx'
 
 const INTERVALS = [0, 2, 5, 15, 60] as const
 
@@ -117,7 +117,17 @@ export default function ActivityPage({ server }: { server: number }) {
           items={[
             // i18n-new: the connections to the server and what each is doing
             { key: 'sessions' as const, label: t('Sessions') },
-            ...(d?.can.locks === true ? [{ key: 'locks' as const, label: t('Locks') }] : []),
+            ...(d?.can.locks === true
+              ? [
+                  {
+                    key: 'locks' as const,
+                    label:
+                      /* i18n-new: part of the activity page: the locks sessions hold and wait for */ t(
+                        'Locks',
+                      ),
+                  },
+                ]
+              : []),
           ]}
         />
         {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
@@ -173,11 +183,13 @@ export default function ActivityPage({ server }: { server: number }) {
                   const id = cellDisplay(row[d?.idColumn ?? 0]).text
                   const blocked =
                     blockedAt >= 0 && !['{}', '', 'NULL'].includes(cellDisplay(row[blockedAt]).text)
+                  // a row without a state is a process of the server itself, not a session to signal
+                  const session = stateAt < 0 || row[stateAt] !== null
                   return (
                     <tr key={id} data-session={id} className={blocked ? 'bg-warning/10' : ''}>
                       {(d?.can.cancel === true || d?.can.terminate === true) && (
                         <td className="whitespace-nowrap">
-                          {d.can.cancel && caps.has('activity.cancel') && (
+                          {session && d.can.cancel && caps.has('activity.cancel') && (
                             <Button
                               size="sm"
                               variant="link"
@@ -188,7 +200,7 @@ export default function ActivityPage({ server }: { server: number }) {
                               {t('Cancel query')}
                             </Button>
                           )}{' '}
-                          {d.can.terminate && caps.has('activity.terminate') && (
+                          {session && d.can.terminate && caps.has('activity.terminate') && (
                             <Button
                               size="sm"
                               variant="link"
@@ -213,9 +225,9 @@ export default function ActivityPage({ server }: { server: number }) {
                           }
                         >
                           {i === stateAt && cell !== null ? (
-                            <Badge tone={stateTone(cellDisplay(cell).text)}>{cellDisplay(cell).text}</Badge>
+                            <Mark tone={stateTone(cellDisplay(cell).text)}>{cellDisplay(cell).text}</Mark>
                           ) : i === blockedAt && blocked ? (
-                            <Badge tone="warn">{cellDisplay(cell).text}</Badge>
+                            <Mark tone="warn">{cellDisplay(cell).text}</Mark>
                           ) : cell === null ? (
                             ''
                           ) : (

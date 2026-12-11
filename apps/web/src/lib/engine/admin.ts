@@ -36,8 +36,8 @@ import type {
   SettingRow,
   StatusSnapshot,
 } from '@bettermyadmin/engine-api/server'
-import { call, callBody, callText } from '../../../lib/api.ts'
-import { containerPath, engineApi, nsPath } from '../../../lib/engine/api.ts'
+import { call, callBody, callText } from '../api.ts'
+import { containerPath, engineApi, nsPath } from './api.ts'
 
 /**
  * The administration and transfer parts of the engine-neutral API

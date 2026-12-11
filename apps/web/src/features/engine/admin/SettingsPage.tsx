@@ -13,10 +13,10 @@ import {
 } from '@bettermyadmin/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
+import { type SettingScopeValue, adminApi, adminKey, statementsText } from '../../../lib/engine/admin.ts'
 import { t } from '../../../lib/i18n'
 import { EngineErrorBox } from '../common.tsx'
-import { Badge, ChangeDialog, Pills, useChangeDialog } from '../objects/forms.tsx'
-import { type SettingScopeValue, adminApi, adminKey, statementsText } from './api.ts'
+import { ChangeDialog, Mark, Pills, useChangeDialog } from '../objects/forms.tsx'
 
 /** What an engine may say about a setting beyond the port's fields; every one optional. */
 export type RichSetting = SettingRow & {
@@ -158,10 +158,10 @@ export default function SettingsPage({ server }: { server: number }) {
           ]}
         />
         {pending > 0 && (
-          <Badge tone="warn">
+          <Mark tone="warn">
             {/* i18n-new: %d settings were changed but only take effect when the server restarts */}
             {t('%d waiting for a restart').replace('%d', String(pending))}
-          </Badge>
+          </Mark>
         )}
         {q.data?.canReload === true && (
           <Button size="sm" className="ms-auto" onClick={() => void reload()} data-testid="settings-reload">
@@ -255,19 +255,19 @@ export default function SettingsPage({ server }: { server: number }) {
                     <td className="space-x-1 align-top whitespace-nowrap">
                       {r.context !== undefined && r.context !== null && (
                         // i18n-new: tooltip of the label that says when a changed setting takes effect
-                        <Badge title={t('When a change takes effect')}>{r.context}</Badge>
+                        <Mark title={t('When a change takes effect')}>{r.context}</Mark>
                       )}
                       {r.source !== undefined && r.source !== null && r.source !== 'default' && (
                         // i18n-new: tooltip of the label that says where a setting's value comes from
-                        <Badge tone="good" title={t('Where the value comes from')}>
+                        <Mark tone="good" title={t('Where the value comes from')}>
                           {r.source}
-                        </Badge>
+                        </Mark>
                       )}
                       {r.pendingRestart === true && (
-                        <Badge tone="warn">
+                        <Mark tone="warn">
                           {/* i18n-new: the setting's new value only takes effect when the server restarts */}
                           {t('restart pending')}
-                        </Badge>
+                        </Mark>
                       )}
                     </td>
                     {scopes.length > 0 && (
@@ -294,7 +294,11 @@ export default function SettingsPage({ server }: { server: number }) {
         ) : stored.data.stored.length === 0 ? (
           // i18n-new: no setting has a value kept for one database or one user
           <p className="text-[13px] text-fg-muted">
-            {t('No setting is stored for a database or an account.')}
+            {
+              /* i18n-new: the list of settings stored per database and account is empty */ t(
+                'No setting is stored for a database or an account.',
+              )
+            }
           </p>
         ) : (
           <Table zebra data-testid="settings-stored">
@@ -313,7 +317,17 @@ export default function SettingsPage({ server }: { server: number }) {
                 <tr key={`${s.database}\u0001${s.account}\u0001${s.name}`} data-stored={s.name}>
                   {/* i18n-new: a stored setting applies to every database, or to every account */}
                   <td>{s.database ?? <i className="text-fg-muted">{t('every one')}</i>}</td>
-                  <td>{s.account ?? <i className="text-fg-muted">{t('every one')}</i>}</td>
+                  <td>
+                    {s.account ?? (
+                      <i className="text-fg-muted">
+                        {
+                          /* i18n-new: a default privilege that applies in every schema, or a stored setting for every database or account */ t(
+                            'every one',
+                          )
+                        }
+                      </i>
+                    )}
+                  </td>
                   <td className="font-mono text-[13px]">{s.name}</td>
                   <td className="font-mono text-[13px]">{s.value}</td>
                   {scopes.includes('stored') && (
@@ -496,10 +510,10 @@ function SettingEditor({
         </Table>
         {setting.needsRestart === true && level === 'system' && (
           <p>
-            <Badge tone="warn">
+            <Mark tone="warn">
               {/* i18n-new: a change of this setting only takes effect after the server is restarted */}
               {t('Takes effect after a server restart')}
-            </Badge>
+            </Mark>
           </p>
         )}
         {error !== null && <EngineErrorBox error={error} />}

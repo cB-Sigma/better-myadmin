@@ -12,8 +12,8 @@ import {
 } from '@bettermyadmin/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
+import { adminApi, adminKey, statementsText } from '../../../lib/engine/admin.ts'
 import { t } from '../../../lib/i18n'
-import { adminApi, adminKey, statementsText } from '../admin/api.ts'
 import { EngineErrorBox } from '../common.tsx'
 import { ChangeDialog, Section, useChangeDialog } from '../objects/forms.tsx'
 import {
@@ -21,7 +21,7 @@ import {
   DEFAULT_PRIVILEGE_CLASSES,
   type GranteeRow,
   type PrivilegeTarget,
-  databaseOf,
+  databaseRefOf,
   granteeRows,
   privilegeChanges,
   privilegeTarget,
@@ -44,7 +44,7 @@ interface DefaultEntry {
  */
 export default function PrivilegesPage({ target }: { target: ObjectRef }) {
   const server = target.server
-  const db = useMemo(() => databaseOf(target), [target])
+  const db = useMemo(() => databaseRefOf(target), [target])
   const what = useMemo(() => privilegeTarget(target), [target])
   const qc = useQueryClient()
   const dialog = useChangeDialog()
@@ -205,7 +205,7 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={available.length + 2} className="text-fg-muted">
-                      {t('None.')}
+                      {/* i18n-new: an empty list */ t('None.')}
                     </td>
                   </tr>
                 )}
@@ -293,7 +293,13 @@ function GranteeEditor({
     <Modal
       open={!hidden}
       onClose={onClose}
-      title={row === null ? t('Grant to an account') : `${t('Privileges')}: ${row.grantee ?? 'PUBLIC'}`}
+      title={
+        row === null
+          ? /* i18n-new: opens the form that grants privileges on an object to a role */ t(
+              'Grant to an account',
+            )
+          : `${t('Privileges')}: ${row.grantee ?? 'PUBLIC'}`
+      }
       closeLabel={t('Close')}
       footer={
         <>
@@ -313,7 +319,7 @@ function GranteeEditor({
         {row === null && (
           // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
           <label className="flex items-center gap-2">
-            {t('Grantee')}
+            {/* i18n-new: the role privileges are granted to */ t('Grantee')}
             <NativeSelect
               value={grantee}
               onChange={(e) => setGrantee(e.target.value)}
@@ -331,10 +337,12 @@ function GranteeEditor({
         <Table>
           <thead>
             <tr>
-              <th>{t('Privilege')}</th>
+              <th>{/* i18n-new: column: the name of a privilege */ t('Privilege')}</th>
               {/* i18n-new: column of the grant form: the privilege is held */}
               <th className="text-center">{t('Granted')}</th>
-              <th className="text-center">{t('With grant option')}</th>
+              <th className="text-center">
+                {/* i18n-new: the grantee may grant the privilege on to others */ t('With grant option')}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -369,7 +377,7 @@ function GranteeEditor({
             {t('Check all')}
           </Button>
           <Button size="sm" onClick={() => setWant(new Map())}>
-            {t('Uncheck all')}
+            {/* i18n-new: clears every checkbox of a form */ t('Uncheck all')}
           </Button>
         </div>
         {error !== null && <EngineErrorBox error={error} />}
@@ -438,10 +446,10 @@ function DefaultPrivileges({
               <tr>
                 {/* i18n-new: column of default privileges: the role whose new objects are meant */}
                 <th>{t('Objects created by')}</th>
-                <th>{t('Schema')}</th>
+                <th>{/* i18n-new: a namespace inside a database */ t('Schema')}</th>
                 {/* i18n-new: column of default privileges: the kind of object (tables, sequences, functions) */}
                 <th>{t('On')}</th>
-                <th>{t('Grantee')}</th>
+                <th>{/* i18n-new: the role privileges are granted to */ t('Grantee')}</th>
                 <th>{t('Privileges')}</th>
                 <th />
               </tr>
@@ -454,7 +462,17 @@ function DefaultPrivileges({
                     data-default={`${e.objects}:${a.grantee ?? 'PUBLIC'}`}
                   >
                     <td>{e.role}</td>
-                    <td>{e.schema ?? <i className="text-fg-muted">{t('every one')}</i>}</td>
+                    <td>
+                      {e.schema ?? (
+                        <i className="text-fg-muted">
+                          {
+                            /* i18n-new: a default privilege that applies in every schema, or a stored setting for every database or account */ t(
+                              'every one',
+                            )
+                          }
+                        </i>
+                      )}
+                    </td>
                     <td>{e.objects}</td>
                     <td>{a.grantee ?? <i>{everyone()}</i>}</td>
                     <td className="font-mono text-xs">{a.privileges.map((p) => p.privilege).join(', ')}</td>
@@ -493,7 +511,11 @@ function DefaultPrivileges({
       <div className="flex flex-wrap items-end gap-3 text-[13px]" data-testid="default-privileges-form">
         {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
         <label className="flex flex-col gap-0.5">
-          {t('Objects created by')}
+          {
+            /* i18n-new: the role whose future objects a default privilege applies to */ t(
+              'Objects created by',
+            )
+          }
           <NativeSelect
             value={form.forRole}
             onChange={(e) => setForm({ ...form, forRole: e.target.value })}
@@ -511,7 +533,7 @@ function DefaultPrivileges({
         </label>
         {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
         <label className="flex flex-col gap-0.5">
-          {t('Schema')}
+          {/* i18n-new: a namespace inside a database */ t('Schema')}
           <Input
             className="w-36"
             // i18n-new: placeholder of the schema field of default privileges: empty means all schemas
@@ -523,7 +545,7 @@ function DefaultPrivileges({
         </label>
         {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
         <label className="flex flex-col gap-0.5">
-          {t('On')}
+          {/* i18n-new: column: the class of objects a default privilege applies to */ t('On')}
           <NativeSelect
             value={form.objects}
             onChange={(e) => {
@@ -554,7 +576,7 @@ function DefaultPrivileges({
         </span>
         {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
         <label className="flex flex-col gap-0.5">
-          {t('Grantee')}
+          {/* i18n-new: the role privileges are granted to */ t('Grantee')}
           <NativeSelect
             value={form.grantee}
             onChange={(e) => setForm({ ...form, grantee: e.target.value })}
@@ -575,7 +597,9 @@ function DefaultPrivileges({
           data-testid="default-grant"
           onClick={() =>
             void run(
-              t('Default privileges'),
+              /* i18n-new: privileges granted automatically on objects created later */ t(
+                'Default privileges',
+              ),
               [
                 change(
                   'grant',

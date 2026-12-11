@@ -4,16 +4,17 @@ import { Button, Input, Loading, Modal, PageHeader, PmaIcon, Table, showMessage 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
+import { adminApi, adminKey, dbPrefix, statementsText } from '../../../lib/engine/admin.ts'
 import { editorLanguageOf } from '../../../lib/engine/language.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
+import { qk } from '../../../lib/queryKeys.ts'
 import { useServerScope } from '../../shell/scope.ts'
-import { adminApi, adminKey, dbPrefix, statementsText } from '../admin/api.ts'
 import { EngineCode, EngineErrorBox } from '../common.tsx'
 import {
-  Badge,
   CellText,
   ChangeDialog,
+  Mark,
   Pills,
   PropertyForm,
   type Values,
@@ -45,7 +46,7 @@ export function useObjectKinds(scope: ObjectRef) {
 /** Everything the server said about this server is asked for again (the tree, lists, scopes). */
 export function useRefreshServer(server: number) {
   const qc = useQueryClient()
-  return () => void qc.invalidateQueries({ queryKey: ['srv', server] })
+  return () => void qc.invalidateQueries({ queryKey: qk.srv(server) })
 }
 
 const safeHref = (ref: ObjectRef): string | null => {
@@ -307,7 +308,7 @@ function DependenciesDialog({ object, onClose }: { object: ObjectRef; onClose: (
   })
   const list = (refs: { path: { kind: string; name: string }[] }[]) =>
     refs.length === 0 ? (
-      <p className="text-fg-muted">{t('None.')}</p>
+      <p className="text-fg-muted">{/* i18n-new: an empty list */ t('None.')}</p>
     ) : (
       <ul className="max-h-60 list-disc overflow-y-auto ps-5 font-mono text-xs">
         {refs.map((r) => (
@@ -391,7 +392,15 @@ export function ObjectsPage({
   if (kinds.isError) return <EngineErrorBox error={kinds.error} />
   if (spec === undefined)
     return (
-      <EngineErrorBox error={new Error(t('This page is not available for this kind of database server.'))} />
+      <EngineErrorBox
+        error={
+          new Error(
+            /* i18n-new: the server's engine does not offer what the page needs */ t(
+              'This page is not available for this kind of database server.',
+            ),
+          )
+        }
+      />
     )
   const can = (a: 'create' | 'alter' | 'drop') => spec.actions.includes(a)
   const actions = (o: ObjectSummary) =>
@@ -403,7 +412,7 @@ export function ObjectsPage({
           data-action="install"
           onClick={() => setPending({ type: 'create', preset: { name: o.label } })}
         >
-          {t('Install')}
+          {/* i18n-new: creates an extension the server offers in this database */ t('Install')}
         </Button>
       )
     ) : (
@@ -474,7 +483,11 @@ export function ObjectsPage({
             onClick={() => setPending({ type: 'create' })}
             data-testid="objects-create"
           >
-            {t('Create: %s').replace('%s', spec.label)}
+            {
+              /* i18n-new: button that opens the form of a new object; %s is its kind */ t(
+                'Create: %s',
+              ).replace('%s', spec.label)
+            }
           </Button>
         )}
       </div>
@@ -484,7 +497,7 @@ export function ObjectsPage({
         <EngineErrorBox error={list.error} />
       ) : shown.length === 0 ? (
         <p className="text-[13px] text-fg-muted" data-testid="objects-empty">
-          {t('Nothing to show.')}
+          {/* i18n-new: an empty list of objects */ t('Nothing to show.')}
         </p>
       ) : (
         <div className="max-w-full overflow-x-auto">
@@ -511,7 +524,11 @@ export function ObjectsPage({
                   <tr key={o.label} data-object={o.label}>
                     <th scope="row" className="align-top font-normal whitespace-nowrap">
                       {href !== null ? <Link to={`${href}/` as never}>{o.label}</Link> : o.label}{' '}
-                      {o.features.includes('installed') && <Badge tone="good">{t('Installed')}</Badge>}
+                      {o.features.includes('installed') && (
+                        <Mark tone="good">
+                          {/* i18n-new: mark of an extension this database has */ t('Installed')}
+                        </Mark>
+                      )}
                     </th>
                     {columns.map((c) => (
                       <td key={c.key} data-column={c.key} className="max-w-[26rem] align-top break-words">
@@ -572,7 +589,12 @@ export function LevelActions({ parent }: { parent: ObjectRef }) {
       {below.map((k) => (
         <span key={k.kind} className="flex items-center gap-2">
           <Button size="sm" onClick={() => setCreating(k)} data-create={k.kind}>
-            <PmaIcon name="b_newdb" /> {t('Create: %s').replace('%s', k.label)}
+            <PmaIcon name="b_newdb" />{' '}
+            {
+              /* i18n-new: button that opens the form of a new object; %s is its kind */ t(
+                'Create: %s',
+              ).replace('%s', k.label)
+            }
           </Button>
           {base !== null && (
             <Link to={`${base}/objects/${k.kind}` as never} className="text-[13px]" data-manage={k.kind}>

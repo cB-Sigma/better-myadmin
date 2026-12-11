@@ -79,7 +79,7 @@ export function mappingProblem(mapping: readonly string[]): 'unmapped' | 'duplic
 }
 
 /** Bytes as a person reads them. */
-export function formatBytes(n: number): string {
+export function byteSize(n: number): string {
   if (n < 1024) return `${n} B`
   const units = ['KiB', 'MiB', 'GiB', 'TiB']
   let v = n / 1024

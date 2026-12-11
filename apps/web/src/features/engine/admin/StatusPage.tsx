@@ -1,12 +1,12 @@
 import { Loading, NativeSelect, PageHeader, PmaIcon, Table } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
+import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
 import { capsOf } from '../../../lib/engine/caps.ts'
 import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineErrorBox } from '../common.tsx'
 import { CellTable, Pills, Section } from '../objects/forms.tsx'
-import { adminApi, adminKey } from './api.ts'
 
 /** The values of a snapshot by the part of their name before the first dot ('server.backends'). */
 export function groupStatus(
@@ -83,7 +83,11 @@ export default function StatusPage({ server }: { server: number }) {
           <NativeSelect value={String(every)} onChange={(e) => setEvery(Number(e.target.value))}>
             {[0, 5, 15, 60].map((s) => (
               <option key={s} value={s}>
-                {s === 0 ? t('Off') : s < 60 ? `${s} s` : `${s / 60} min`}
+                {s === 0
+                  ? /* i18n-new: no automatic refresh */ t('Off')
+                  : s < 60
+                    ? `${s} s`
+                    : `${s / 60} min`}
               </option>
             ))}
           </NativeSelect>
@@ -153,7 +157,7 @@ export default function StatusPage({ server }: { server: number }) {
             {statements.data.orders.length > 0 && (
               // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
               <label className="flex items-center gap-1 text-[13px]">
-                {t('Sort by:')}
+                {/* i18n-new: label of the order of the top statements */ t('Sort by:')}
                 <NativeSelect
                   value={orderBy === '' ? statements.data.orders[0] : orderBy}
                   onChange={(e) => setOrderBy(e.target.value)}

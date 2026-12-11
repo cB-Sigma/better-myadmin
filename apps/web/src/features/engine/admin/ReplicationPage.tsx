@@ -1,10 +1,10 @@
 import { Loading, PageHeader, PmaIcon, Table } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
 import { t } from '../../../lib/i18n'
 import { EngineErrorBox } from '../common.tsx'
 import { CellTable, CellText, Section } from '../objects/forms.tsx'
-import { adminApi, adminKey } from './api.ts'
 
 /** Replication as the server reports it: its state, then the engine's own tables. Nothing is changed here. */
 export default function ReplicationPage({ server }: { server: number }) {

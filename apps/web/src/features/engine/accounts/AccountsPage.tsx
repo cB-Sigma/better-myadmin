@@ -14,13 +14,13 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
+import { adminApi, adminKey, statementsText } from '../../../lib/engine/admin.ts'
 import { engineApi } from '../../../lib/engine/api.ts'
 import { capsOf } from '../../../lib/engine/caps.ts'
 import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
-import { adminApi, adminKey, statementsText } from '../admin/api.ts'
 import { EngineErrorBox } from '../common.tsx'
-import { Badge, CellTable, ChangeDialog, Section, useChangeDialog } from '../objects/forms.tsx'
+import { CellTable, ChangeDialog, Mark, Section, useChangeDialog } from '../objects/forms.tsx'
 import {
   ROLE_FLAGS,
   type Role,
@@ -110,18 +110,18 @@ function useAccountChange(server: number) {
 function RoleBadges({ role }: { role: Role }) {
   return (
     <span className="space-x-1">
-      {role.superuser && <Badge tone="bad">{flagLabel('superuser')}</Badge>}
+      {role.superuser && <Mark tone="bad">{flagLabel('superuser')}</Mark>}
       {!role.login && (
         // i18n-new: label of a role that cannot connect and is used as a group
-        <Badge>{t('Group role')}</Badge>
+        <Mark>{t('Group role')}</Mark>
       )}
-      {role.createDb && <Badge>{flagLabel('createDb')}</Badge>}
-      {role.createRole && <Badge>{flagLabel('createRole')}</Badge>}
-      {role.replication && <Badge>{flagLabel('replication')}</Badge>}
-      {role.bypassRls && <Badge tone="warn">{flagLabel('bypassRls')}</Badge>}
+      {role.createDb && <Mark>{flagLabel('createDb')}</Mark>}
+      {role.createRole && <Mark>{flagLabel('createRole')}</Mark>}
+      {role.replication && <Mark>{flagLabel('replication')}</Mark>}
+      {role.bypassRls && <Mark tone="warn">{flagLabel('bypassRls')}</Mark>}
       {role.predefined && (
         // i18n-new: label of a role that comes with the server
-        <Badge tone="good">{t('Predefined')}</Badge>
+        <Mark tone="good">{t('Predefined')}</Mark>
       )}
     </span>
   )
@@ -411,7 +411,7 @@ function RoleEditor({
               {role === null && groups.length > 0 && (
                 <tr>
                   <th scope="row" className="align-top font-normal">
-                    {t('Member of')}
+                    {/* i18n-new: label of the group roles an account belongs to */ t('Member of')}
                   </th>
                   <td>
                     <select
@@ -600,14 +600,18 @@ function AccountDetail({
           ))}
           <tr>
             <th scope="row" className="font-normal">
-              {t('Connection limit')}
+              {/* i18n-new: label of the number of sessions an account may have open */ t('Connection limit')}
             </th>
-            <td>{role.connectionLimit < 0 ? t('No limit') : role.connectionLimit}</td>
+            <td>
+              {role.connectionLimit < 0
+                ? /* i18n-new: an account may open any number of sessions */ t('No limit')
+                : role.connectionLimit}
+            </td>
           </tr>
           {role.validUntil !== null && (
             <tr>
               <th scope="row" className="font-normal">
-                {t('Password valid until')}
+                {/* i18n-new: label of the time an account's password expires */ t('Password valid until')}
               </th>
               <td>{role.validUntil}</td>
             </tr>
@@ -623,9 +627,12 @@ function AccountDetail({
         </tbody>
       </Table>
 
-      <Section title={t('Member of')} testId="account-member-of">
+      <Section
+        title={/* i18n-new: label of the group roles an account belongs to */ t('Member of')}
+        testId="account-member-of"
+      >
         {role.memberOf.length === 0 ? (
-          <p className="text-[13px] text-fg-muted">{t('None.')}</p>
+          <p className="text-[13px] text-fg-muted">{/* i18n-new: an empty list */ t('None.')}</p>
         ) : (
           <Table zebra>
             <thead>
@@ -701,7 +708,15 @@ function AccountDetail({
                   onChange={(e) => setOptions({ ...options, [o]: e.target.checked })}
                   data-option={o}
                 />
-                {o === 'admin' ? t('Admin') : o === 'inherit' ? t('Inherit') : t('Set role')}
+                {o === 'admin'
+                  ? /* i18n-new: membership option: the member may add and remove other members */ t('Admin')
+                  : o === 'inherit'
+                    ? /* i18n-new: membership option: the member uses the group's privileges without switching role */ t(
+                        'Inherit',
+                      )
+                    : /* i18n-new: membership option: the member may switch to the group role */ t(
+                        'Set role',
+                      )}
               </label>
             ))}
             <Button
@@ -715,7 +730,7 @@ function AccountDetail({
                 })
               }
             >
-              {t('Grant membership')}
+              {/* i18n-new: adds a role to a group role */ t('Grant membership')}
             </Button>
           </div>
         )}
@@ -734,7 +749,13 @@ function AccountDetail({
                   <td>
                     <Link to={accountHref(server, m.member) as never}>{m.member}</Link>
                   </td>
-                  <td className="text-[13px] text-fg-muted">{m.admin ? t('Admin') : ''}</td>
+                  <td className="text-[13px] text-fg-muted">
+                    {m.admin
+                      ? /* i18n-new: membership option: the member may add and remove other members */ t(
+                          'Admin',
+                        )
+                      : ''}
+                  </td>
                   <td>
                     {canMember && (
                       <Button
@@ -774,17 +795,22 @@ function AccountDetail({
                         variant="link"
                         data-action="reset"
                         onClick={() =>
-                          void run(t('Reset %s').replace('%s', s.name), [
-                            {
-                              kind: 'setting',
-                              role: role.name,
-                              ...(s.database !== null && s.database !== undefined
-                                ? { database: s.database }
-                                : {}),
-                              name: s.name,
-                              value: null,
-                            },
-                          ])
+                          void run(
+                            /* i18n-new: title of the confirmation of putting a setting back to its default; %s is its name */ t(
+                              'Reset %s',
+                            ).replace('%s', s.name),
+                            [
+                              {
+                                kind: 'setting',
+                                role: role.name,
+                                ...(s.database !== null && s.database !== undefined
+                                  ? { database: s.database }
+                                  : {}),
+                                name: s.name,
+                                value: null,
+                              },
+                            ],
+                          )
                         }
                       >
                         {t('Reset')}
@@ -828,15 +854,20 @@ function AccountDetail({
               disabled={setting.name.trim() === ''}
               data-testid="account-setting-set"
               onClick={() =>
-                void run(t('Set %s').replace('%s', setting.name), [
-                  {
-                    kind: 'setting',
-                    role: role.name,
-                    ...(setting.database !== '' ? { database: setting.database } : {}),
-                    name: setting.name.trim(),
-                    value: setting.value,
-                  },
-                ])
+                void run(
+                  /* i18n-new: title of the confirmation of changing a setting; %s is its name */ t(
+                    'Set %s',
+                  ).replace('%s', setting.name),
+                  [
+                    {
+                      kind: 'setting',
+                      role: role.name,
+                      ...(setting.database !== '' ? { database: setting.database } : {}),
+                      name: setting.name.trim(),
+                      value: setting.value,
+                    },
+                  ],
+                )
               }
             >
               {t('Save')}
@@ -912,7 +943,11 @@ function AccountDetail({
                     )
                   }
                 >
-                  {t('Reassign owned objects')}
+                  {
+                    /* i18n-new: gives everything a role owns in the current database to another role */ t(
+                      'Reassign owned objects',
+                    )
+                  }
                 </Button>
               </>
             )}
@@ -936,7 +971,7 @@ function AccountDetail({
                   )
                 }
               >
-                {t('Drop owned objects')}
+                {/* i18n-new: drops everything a role owns in the current database */ t('Drop owned objects')}
               </Button>
             )}
           </div>

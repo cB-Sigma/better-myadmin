@@ -451,7 +451,7 @@ export function Pills<K extends string>({
 }
 
 /** A small label beside a value: a state, a context, something pending. */
-export function Badge({
+export function Mark({
   children,
   tone = 'neutral',
   title,

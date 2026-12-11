@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, guessMapping, mappingProblem, parseDelimited } from './csv.ts'
+import { byteSize, guessMapping, mappingProblem, parseDelimited } from './csv.ts'
 
 const csv = { delimiter: ',', quote: '"', escape: '"' }
 
@@ -46,10 +46,10 @@ describe('column mapping', () => {
   })
 })
 
-describe('formatBytes', () => {
+describe('byteSize', () => {
   it('prints sizes', () => {
-    expect(formatBytes(512)).toBe('512 B')
-    expect(formatBytes(1536)).toBe('1.5 KiB')
-    expect(formatBytes(50 * 1024 * 1024)).toBe('50 MiB')
+    expect(byteSize(512)).toBe('512 B')
+    expect(byteSize(1536)).toBe('1.5 KiB')
+    expect(byteSize(50 * 1024 * 1024)).toBe('50 MiB')
   })
 })

@@ -13,6 +13,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { type EngineMaintenanceRun, adminApi, adminKey, statementsText } from '../../../lib/engine/admin.ts'
 import { capsOf } from '../../../lib/engine/caps.ts'
 import { editorLanguageOf } from '../../../lib/engine/language.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
@@ -30,7 +31,6 @@ import {
   defaultValues,
 } from '../objects/forms.tsx'
 import { creatableBelow, humanize, parentOf } from '../objects/model.ts'
-import { type EngineMaintenanceRun, adminApi, adminKey, statementsText } from './api.ts'
 
 /**
  * Operations on the object of the page: its own properties (owner, name, comment) and its drop
@@ -125,7 +125,11 @@ export default function OperationsPage({ target, actual }: { target: ObjectRef; 
                 </Link>
                 {below.includes(k) && (
                   <Button size="sm" onClick={() => setDialog(k)} data-create={k.kind}>
-                    {t('Create: %s').replace('%s', k.label)}
+                    {
+                      /* i18n-new: button that opens the form of a new object; %s is its kind */ t(
+                        'Create: %s',
+                      ).replace('%s', k.label)
+                    }
                   </Button>
                 )}
               </span>
