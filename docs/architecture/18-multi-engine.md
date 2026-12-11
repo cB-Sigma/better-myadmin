@@ -820,7 +820,7 @@ The routers for pages that several engines share are mounted under both prefixes
 
 phpMyAdmin's configuration storage (`pmadb`) is a set of MySQL tables on the MySQL server, addressed by `(db_name, table_name)`. It stays exactly that, for MySQL servers that have it.
 
-For every other server the store is the local SQLite store (`DataDir/local-metadata.sqlite`), already behind `MetadataDriver` for seven per-user features. Its tables are keyed by server, user and `refKey(ObjectRef)`. The features that are pmadb-only today move behind the same driver interface one by one, as PostgreSQL needs them: internal relations and display columns first (the designer, the knowledge graph and suggested relations read them), then column comments and transformations, export templates, saved designer pages. Tracking and central columns stay MySQL features until asked for.
+For every other server the store is the local SQLite store (`DataDir/local-metadata.sqlite`), already behind `MetadataDriver` for seven per-user features. Its tables are keyed by server, user and `refKey(ObjectRef)`. The features that are pmadb-only today move behind the same driver interface one by one, as PostgreSQL needs them: internal relations and display columns first (the designer, the knowledge graph and suggested relations read them), then column comments and transformations, export templates, saved designer pages (the neutral Designer already keeps its pages there: [The Designer on an engine-neutral server](#the-designer-on-an-engine-neutral-server)). Tracking and central columns stay MySQL features until asked for.
 
 A PostgreSQL-side store (a `bettermyadmin` schema on the server, shared between installations) is possible behind the same interface and is not planned for the first releases ([open decision 7](#open-decisions)).
 
@@ -1510,6 +1510,64 @@ that removes it:
 | A routine is matched to the kinds list with or without the `IN` of its arguments | The tree and the object kinds name a routine alike |
 | The record field `was` is carried and never shown (`HIDDEN_ITEM_FIELDS` in `designer/plan.ts`) | A hidden flag on `PropertySpec` |
 | Safety classes, notes and warnings are read out of the comment above each statement | A structured preview on the `ddl` port |
+### The Designer on an engine-neutral server
+
+The Designer (the diagram of tables and relations: `apps/web/src/features/database/designer/`) is one
+component for every engine. What differs between engines is behind `DesignerBackend`
+(`designer/backend.ts`): the calls that load tables, relations and pages, the statements a relation
+becomes, where the links of the canvas lead, which MySQL-only parts are shown (display column, the
+relational schema export plugins, the Help link), the owner printed before a table's name, and the
+buttons a backend adds. The default backend is phpMyAdmin's Designer for MySQL, call for call; a
+MySQL server's page never sets another.
+
+A server with the engine-neutral pages has the tab `Designer` on a database and on a schema where
+the connection has `objects.foreignKey`. Its backend is `apps/web/src/features/engine/erd/`:
+
+- **Data.** `GET /api/servers/:s/databases/:db/designer[?schema=]` answers the Designer's contract
+  (`packages/contracts/src/engine-designer.ts`) from `Catalog.children` and `Catalog.describe`: a
+  table's owner is its schema, a column's key mark comes from keys and unique indexes, a reference
+  of several columns is one relation per pair of columns with the constraint's name. References
+  to another schema are drawn when both tables are on the canvas (the database's Designer; tables
+  of another schema can be added to a schema's). The schema is printed before a table's name when
+  the canvas has tables of more than one. At most 300 tables per schema are read (`truncated`).
+- **Relations.** Connecting two columns, or deleting a line, is a `RelationChange` the engine turns
+  into an ordinary change of its `constraint` kind (`DdlPort.relationChange`, optional; PostgreSQL:
+  `objects/relations.ts`). `POST …/designer/relation` previews it (`script`) or runs it (`apply`),
+  so the page shows the statements with their safety classes (`PlanView`) before anything runs and
+  no statement is written outside the engine. The canvas connects one column to one; a reference
+  of several columns is made in the table's form.
+- **Buttons the backend adds.** Arrange tables (columns by reference depth, `erd/layout.ts`), zoom,
+  the diagram as SVG or PNG (`erd/svg.ts`, drawn from the canvas as it stands, in the page's
+  colours), and the schema's Definition page for its SQL. Create table and a table's title lead to
+  the schema's object list and the table's Structure page.
+- **Not there.** The visual query builder, the display column and the relational schema export
+  plugins: they are phpMyAdmin features over MySQL and its configuration storage.
+
+#### Saved pages
+
+A Designer page (a name and where each table stands, shown or hidden) is not the database's: it is
+kept by BetterMyAdmin. For engine-neutral servers there is one store for such named layouts, the
+table `saved_pages` of the local store (`DataDir/local-metadata.sqlite`, `LocalMetadataStore`):
+
+| Column | |
+| --- | --- |
+| `server`, `username` | the server entry and the login (under the neutral pages' own prefix, as recent and favourite tables) |
+| `kind` | whose pages they are: `designer` |
+| `scope` | what they are of: the database |
+| `name` | unique within the four above |
+| `data` | the page, JSON the owning feature reads and writes |
+
+The store is engine-independent and server-side, so a page follows the account, not the browser.
+Without a `DataDir` the pages are kept in the session and end with it; the answer says which
+(`pageStore`: `local` or `session`). The Designer's own browser storage (IndexedDB, used on MySQL
+when the configuration storage is missing) is not used on these servers. The pages of a database
+are shared by its Designer and the Designers of its schemas. The side menu's switches are kept in
+the session.
+
+Follow-ups: the pages behind `MetadataDriver` with the other per-user features when the neutral
+pages get their metadata interface (then a store on the PostgreSQL server becomes possible, open
+decision 7); export templates and saved compare settings as further `kind`s.
+
 ### Recent and favourite tables
 
 A server with the engine-neutral pages has the same two lists above the tree as phpMyAdmin's (`Recent`, `Favorites`), kept differently: in the browser's storage, one shelf per server, by the page address of the table (database, schema where the engine has schemas, table) — `apps/web/src/features/navigation/engine/recents.ts`, shown by `EngineQuickWarp.tsx`. A table's page puts it at the front of Recent once its description loaded; a table the server no longer has leaves both lists when its page is asked for. The star in the list of a schema's objects adds a record container to Favorites. Each shelf holds ten tables. Nothing is sent to the server: the lists are of one browser, not of one account, until the neutral pages have a metadata store.

@@ -23,6 +23,10 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     types.
   - The four authentication modes; the server selector switches between MySQL and PostgreSQL
     servers and names the engine when both are configured. A role needs no superuser rights.
+  - Designer on a database and on a schema: tables with their columns and keys, foreign keys as
+    lines (several columns, across schemas), arranging tables by their references, zoom, a foreign
+    key made by connecting two columns or removed, with the SQL shown before it runs, pages saved
+    per account, and the diagram as SVG or PNG.
   - Not yet: export and import, roles and privileges, administration pages, extensions, creating
     and altering objects through forms, the configuration storage features (bookmarks, saved
     preferences, two-factor authentication), the agent API.
