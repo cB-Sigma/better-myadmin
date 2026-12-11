@@ -30,6 +30,9 @@ export type MysqlDialectFact = keyof typeof FACTS
 
 export const MYSQL_DIALECT_FACTS = Object.keys(FACTS) as MysqlDialectFact[]
 
-export function mysqlDialectFact(facts: MysqlServerFacts | null | undefined, fact: MysqlDialectFact): boolean {
+export function mysqlDialectFact(
+  facts: MysqlServerFacts | null | undefined,
+  fact: MysqlDialectFact,
+): boolean {
   return FACTS[fact](mysqlIdentityOf(facts))
 }
