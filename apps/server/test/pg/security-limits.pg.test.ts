@@ -637,7 +637,7 @@ describe('a hostile file to import', () => {
   // success: silent corruption of the data it was asked to store.
   // Fix: decode with `fatal: true` in the script reader of the import (pg-dump load) and report an
   // issue with the line; or honour the file's client_encoding by sending the bytes as they are.
-  it.fails('bytes that are not UTF-8 are reported, not stored as U+FFFD', async () => {
+  it('bytes that are not UTF-8 are reported, not stored as U+FFFD', async () => {
     await setup(['CREATE TABLE IF NOT EXISTS public.enc (v text)', 'TRUNCATE public.enc'], db)
     const bytes = Buffer.concat([
       Buffer.from("INSERT INTO public.enc VALUES ('caf"),

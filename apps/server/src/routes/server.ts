@@ -9,6 +9,7 @@ import { getServer } from '../config.ts'
 import type { AppConfig } from '../config.ts'
 import { UnsupportedError } from '../engines/http.ts'
 import { AuthExpiredError, AuthRequiredError, NotFoundError } from '../http/errors.ts'
+import { pathHygiene } from '../http/path-hygiene.ts'
 import { withMeta } from '../metadata/service.ts'
 import { syncLanguagePreference } from '../preferences/language-sync.ts'
 import type { SecretBox } from '../session/crypto.ts'
@@ -52,7 +53,9 @@ export const serverRoutes = new Hono<ServerEnv>()
 /** Resolves `:s` → configured server + the session's decrypted credentials for it. */
 const resolveServer: MiddlewareHandler<ServerEnv> = async (c, next) => {
   const { cfg, credBox } = c.get('deps')
-  const s = Number(c.req.param('s'))
+  // one spelling of an index: `01`, `1e0`, `0x1`, `+1` and ` 1` are not addresses of server 1
+  const param = c.req.param('s') ?? ''
+  const s = /^[1-9][0-9]{0,8}$/.test(param) ? Number(param) : Number.NaN
   if (!Number.isInteger(s) || getServer(cfg, s) === undefined)
     // i18n-new: API error (phpMyAdmin has no JSON API)
     throw new NotFoundError(c.get('tr').gettext('Invalid server index!'))
@@ -118,6 +121,7 @@ async function applyUserPreferences(c: Context<ServerEnv>): Promise<void> {
 
 export { asServerRequest, loginCredentials } from '../auth/session-login.ts'
 
+serverRoutes.use('*', pathHygiene)
 serverRoutes.use('/:s', resolveServer)
 serverRoutes.use('/:s/*', resolveServer)
 
