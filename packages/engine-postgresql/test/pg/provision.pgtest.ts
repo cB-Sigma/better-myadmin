@@ -66,12 +66,31 @@ afterAll(async () => {
   await engine.connector.closeAll()
 })
 
+/**
+ * The shared test servers of the repository (docker/seed/pg) have `bma_managed`: CREATEDB,
+ * CREATEROLE and pg_monitor, what a managed service gives its "admin". Used as a third creator
+ * where it exists.
+ */
+const MANAGED: Credentials = { user: 'bma_managed', password: 'bma_managed' }
+const hasManaged = await (async () => {
+  const client = new pgDriver.Client({ host: HOST, port: PORT, ...MANAGED, database: 'postgres' })
+  try {
+    await client.connect()
+    return true
+  } catch {
+    return false
+  } finally {
+    await client.end().catch(() => {})
+  }
+})()
+
 for (const [who, creds] of [
   ['a superuser', SUPER],
   ['a CREATEROLE role', CREATOR],
+  ...(hasManaged ? ([['the managed-service admin', MANAGED]] as const) : []),
 ] as const) {
   describe(`provisioning as ${who}`, () => {
-    const tag = who === 'a superuser' ? 'su' : 'cr'
+    const tag = who === 'a superuser' ? 'su' : who === 'a CREATEROLE role' ? 'cr' : 'mg'
     const name = `${PREFIX}${tag}_Ada.Lovelace@example.com`
     let s: Session
     beforeAll(async () => {
