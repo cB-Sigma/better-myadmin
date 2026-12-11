@@ -54,7 +54,7 @@ export async function withDb<T>(
     noDatabase?: string
   } = {},
 ): Promise<T> {
-  const { pools } = c.get('deps')
+  const { engines } = c.get('deps')
   const session = c.get('session')
   const serverIndex = c.get('serverIndex')
   const login = session.servers[String(serverIndex)]
@@ -67,7 +67,7 @@ export async function withDb<T>(
   const db = opts.db ?? c.req.param('db') ?? ''
   const tr = c.get('tr')
   const meta = new MetaRequest(c, { db })
-  const conn = await pools.acquire(
+  const conn = await engines.conn(
     session.id,
     serverIndex,
     c.get('creds'),
@@ -101,7 +101,7 @@ export async function withDb<T>(
       user: login.user,
     })
   } finally {
-    conn.raw.release()
+    conn.release()
     meta.close()
   }
 }

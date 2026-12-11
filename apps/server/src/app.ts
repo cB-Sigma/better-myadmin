@@ -19,6 +19,7 @@ import type { AppConfig } from './config.ts'
 import type { PoolManager } from './db/pool-manager.ts'
 import { requestScope, runInRequestScope } from './db/request-scope.ts'
 import { statementLog } from './db/statement-log.ts'
+import type { ServerEngines } from './engines/registry.ts'
 import { configPermissions } from './http/config-permissions.ts'
 import { BmaError, CsrfError } from './http/errors.ts'
 import { isHttpsRequest, securityHeaders } from './http/headers.ts'
@@ -42,6 +43,8 @@ export interface AppDeps {
   cfg: AppConfig
   store: SessionStore
   pools: PoolManager
+  /** The engine of each configured server: the one place that selects by `Servers[i].engine`. */
+  engines: ServerEngines
   /** Encrypts credentials kept in the session store. */
   credBox: SecretBox
   /** Encrypts the recalled-username cookie (LoginCookieRecall). */

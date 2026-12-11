@@ -17,7 +17,7 @@ import { storeLogin } from './session-login.ts'
  * pma: src/Plugins/Auth/AuthenticationConfig.php::readCredentials
  */
 export async function configLogin(c: Context<AppEnv>, server: number): Promise<ServerLogin> {
-  const { pools } = c.get('deps')
+  const { engines } = c.get('deps')
   const cfg = c.get('deps').cfg
   const s = getServer(cfg, server)
   if (s === undefined) throw new Error(`Unknown server ${server}`)
@@ -26,7 +26,7 @@ export async function configLogin(c: Context<AppEnv>, server: number): Promise<S
   const ip = requestClientIp(c, cfg.TrustedProxies)
   try {
     checkRules(s, creds.user, creds.password, ip, tr)
-    await connectLogin(pools, server, creds, tr)
+    await connectLogin(engines, server, creds, tr)
   } catch (e) {
     if (e instanceof LoginFailure) logUser(cfg, creds.user, e.failureType, ip)
     throw e

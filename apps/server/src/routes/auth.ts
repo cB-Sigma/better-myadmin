@@ -127,7 +127,7 @@ authRoutes.post('/check-timeout', async (c) => {
  * pma: src/Plugins/Auth/AuthenticationCookie.php::readCredentials, src/Plugins/AuthenticationPlugin.php::authenticate
  */
 authRoutes.post('/login', async (c) => {
-  const { cfg, pools, userBox } = c.get('deps')
+  const { cfg, engines, userBox } = c.get('deps')
   const req = await parseJson(c, LoginRequest)
   const tr = c.get('tr')
   // i18n-new: API error (phpMyAdmin has no JSON API)
@@ -144,7 +144,7 @@ authRoutes.post('/login', async (c) => {
     const locked = limiter.lockedMessage(remoteIp, req.username, tr)
     if (locked !== null) throw new LoginFailure('form', locked)
     try {
-      const r = await cookieLogin(cfg, pools, {
+      const r = await cookieLogin(cfg, engines, {
         serverIndex: req.server,
         username: req.username,
         password: req.password,

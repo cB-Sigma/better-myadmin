@@ -1,6 +1,7 @@
 import { type Gettext, englishTranslator } from '@bettermyadmin/i18n'
 import type { AppConfig } from '../config.ts'
-import type { Credentials, PoolManager } from '../db/pool-manager.ts'
+import type { Credentials } from '../db/pool-manager.ts'
+import type { ServerEngines } from '../engines/registry.ts'
 import { phpRegex } from '../util/php-regex.ts'
 import { AuthMessages, LoginFailure, sanitizeMySQLHost, sanitizeMySQLUser } from './failure.ts'
 import { checkRules, connectLogin } from './login.ts'
@@ -32,10 +33,10 @@ export interface LoginInput {
  */
 export async function cookieLogin(
   cfg: AppConfig,
-  pools: PoolManager,
+  engines: ServerEngines,
   input: LoginInput,
 ): Promise<Credentials> {
-  const server = pools.server(input.serverIndex)
+  const server = engines.configured(input.serverIndex)
   const tr = input.tr ?? english
   const user = sanitizeMySQLUser(input.username)
   if (Buffer.byteLength(input.password, 'utf8') >= 2000) {
@@ -64,6 +65,6 @@ export async function cookieLogin(
   }
 
   checkRules(server, user, creds.password, input.remoteIp, tr)
-  await connectLogin(pools, input.serverIndex, creds, tr)
+  await connectLogin(engines, input.serverIndex, creds, tr)
   return creds
 }

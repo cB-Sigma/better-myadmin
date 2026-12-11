@@ -53,7 +53,7 @@ export type HttpAuthResult = 'ok' | 'challenge' | { error: string }
  * (AuthenticationHttp::showFailure).
  */
 export async function httpPageAuth(c: Context<AppEnv>, server: number): Promise<HttpAuthResult> {
-  const { cfg, pools, credBox } = c.get('deps')
+  const { cfg, engines, credBox } = c.get('deps')
   const s = getServer(cfg, server)
   if (s === undefined) return 'challenge'
   const creds = readBasicCredentials(c.req.header('authorization'))
@@ -74,7 +74,7 @@ export async function httpPageAuth(c: Context<AppEnv>, server: number): Promise<
   try {
     const login: Credentials = { user: creds.user, password: creds.password }
     checkRules(s, login.user, login.password, ip, tr)
-    await connectLogin(pools, server, login, tr)
+    await connectLogin(engines, server, login, tr)
     limiter.succeeded(ip, creds.user)
     await storeLogin(c, server, login, { secure: false })
     return 'ok'

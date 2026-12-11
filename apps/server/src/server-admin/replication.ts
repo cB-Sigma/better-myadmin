@@ -14,10 +14,8 @@ import {
   showReplicasSql,
   skipCounterSql,
 } from '@bettermyadmin/sql-gen'
-import mysql from 'mysql2/promise'
 import { sanitizeMySQLHost } from '../auth/cookie.ts'
-import { Conn } from '../db/connection.ts'
-import { connectionOptions } from '../db/pool-manager.ts'
+import { openStandalone } from '../db/standalone.ts'
 import { MysqlError } from '../http/errors.ts'
 import { NavDbi } from '../navigation/dbi.ts'
 import { TableReader } from '../table/read.ts'
@@ -324,26 +322,26 @@ async function primaryPosition(
     ssl: false,
     compress: false,
   }
-  const pool = mysql.createPool({
-    ...connectionOptions(server, { user: o.username, password: o.password, port: o.port }),
-    connectionLimit: 1,
-  })
+  const link = await openStandalone(
+    server,
+    { user: o.username, password: o.password, port: o.port },
+    ctx.conn.log,
+  ).catch(() => null)
+  if (link === null) return null
   try {
-    const raw = await pool.getConnection().catch(() => null)
-    if (raw === null) return null
     try {
-      const aux = new NavDbi(new Conn(raw, ctx.conn.log), {})
+      const aux = new NavDbi(link.conn, {})
       const rows = await aux.fetchResultSimple(statement)
       const r = rows[0]
       if (r === undefined) return false
       return { file: r.File ?? '', position: r.Position ?? '' }
     } finally {
-      raw.release()
+      link.conn.release()
     }
   } catch (e) {
     if (e instanceof MysqlError) return false
     throw e
   } finally {
-    await pool.end().catch(() => {})
+    await link.end().catch(() => {})
   }
 }

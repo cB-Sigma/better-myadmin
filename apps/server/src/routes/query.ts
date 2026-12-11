@@ -29,7 +29,7 @@ const running = new Map<string, Conn>()
 
 /** POST /api/servers/:s/query — the SQL tab (pma: /import with sql_query) */
 queryRoutes.post('/', async (c) => {
-  const { cfg, pools } = c.get('deps')
+  const { cfg, engines } = c.get('deps')
   const req = await parseJson(c, QueryRequest)
   if (req.sql.trim() === '') throw new ValidationError(c.get('tr').gettext('Missing value in the form!'))
   // ImportController: Assert::stringNotEmpty($delimiter) only when rollback_query is posted; the same
@@ -51,7 +51,7 @@ queryRoutes.post('/', async (c) => {
   await setTrackedDatabase(c, req.db ?? '')
   const executed = c.get('executed')
   const server = c.get('serverIndex')
-  const conn = await pools.acquire(
+  const conn = await engines.conn(
     session.id,
     server,
     c.get('creds'),
@@ -138,8 +138,8 @@ queryRoutes.post('/', async (c) => {
     meta?.close()
     if (runKey !== null) running.delete(runKey)
     // like PHP's connection close: a transaction left open or a changed session setting is discarded
-    if (discard) conn.raw.destroy()
-    else conn.raw.release()
+    if (discard) conn.destroy()
+    else conn.release()
     if (r !== null) {
       // StatementHistory + RecentTableHandling middlewares (pma: src/Application.php)
       await afterSqlBox(c, {
@@ -176,7 +176,7 @@ queryRoutes.post('/simulate', async (c) => {
 
 /** POST /api/servers/:s/query/cancel — KILL QUERY on the connection running `queryId`. */
 queryRoutes.post('/cancel', async (c) => {
-  const { pools } = c.get('deps')
+  const { engines } = c.get('deps')
   const req = await parseJson(c, CancelRequest)
   const session = c.get('session')
   const server = c.get('serverIndex')
@@ -185,7 +185,9 @@ queryRoutes.post('/cancel', async (c) => {
     // KILL QUERY interrupts whatever the link runs: only the user's statement, never the pipeline's
     // own statements (USE, SHOW VARIABLES, the tracking probe); before it starts, it is not sent at all
     if (conn.activeLabel === USER_STATEMENT)
-      await pools.killQuery(session.id, server, conn.threadId, c.get('creds'))
+      await engines
+        .of(server)
+        .connector.cancel(engines.request(session.id, server, c.get('creds')), { threadId: conn.threadId })
     else conn.cancelled = true
   }
   const body: CancelResponse = { killed: conn !== undefined }

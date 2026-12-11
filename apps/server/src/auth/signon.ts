@@ -109,7 +109,7 @@ export type SignonAuthResult = 'ok' | { redirect: string } | { error: string }
  * writes AuthenticationPlugin::getErrorMessage into the signon session (showFailure).
  */
 export async function signonPageAuth(c: Context<AppEnv>, server: number): Promise<SignonAuthResult> {
-  const { cfg, pools, credBox } = c.get('deps')
+  const { cfg, engines, credBox } = c.get('deps')
   const srv = getServer(cfg, server)
   if (srv === undefined) return { error: 'You must set SignonURL!' }
   const tr = c.get('tr')
@@ -163,7 +163,7 @@ export async function signonPageAuth(c: Context<AppEnv>, server: number): Promis
   const ip = requestClientIp(c, cfg.TrustedProxies)
   try {
     checkRules(srv, creds.user, creds.password, ip, tr)
-    await connectLogin(pools, server, creds, tr)
+    await connectLogin(engines, server, creds, tr)
     await storeLogin(c, server, creds, { secure: false })
     return 'ok'
   } catch (e) {

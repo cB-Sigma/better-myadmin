@@ -57,14 +57,14 @@ export const tableStructureRoutes = new Hono<ServerEnv>()
 
 /** A request-scoped reader on a pooled connection of the session. */
 async function withReader<T>(c: Context<ServerEnv>, fn: (reader: TableReader) => Promise<T>): Promise<T> {
-  const { pools } = c.get('deps')
+  const { engines } = c.get('deps')
   const session = c.get('session')
   const serverIndex = c.get('serverIndex')
   const login = session.servers[String(serverIndex)]
   // i18n-new: API error (phpMyAdmin has no JSON API)
   if (login === undefined) throw new ValidationError(c.get('tr').gettext('Invalid server index!'))
   login.cache ??= {}
-  const conn = await pools.acquire(
+  const conn = await engines.conn(
     session.id,
     serverIndex,
     c.get('creds'),
@@ -76,7 +76,7 @@ async function withReader<T>(c: Context<ServerEnv>, fn: (reader: TableReader) =>
     const reader = new TableReader(conn, login.cache, c.get('tr'))
     return await fn(reader)
   } finally {
-    conn.raw.release()
+    conn.release()
   }
 }
 

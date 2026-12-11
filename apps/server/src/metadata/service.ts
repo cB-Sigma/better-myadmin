@@ -243,9 +243,9 @@ export class MetaRequest {
     if (this.#userConn !== null) return this.#userConn
     // concurrent first uses take one connection
     this.#userConnOpening ??= (async () => {
-      const { pools } = this.c.get('deps')
+      const { engines } = this.c.get('deps')
       const session = this.c.get('session')
-      const conn = await pools.acquire(
+      const conn = await engines.conn(
         session.id,
         this.serverIndex,
         this.c.get('creds'),
@@ -436,7 +436,7 @@ export class MetaRequest {
 
   close(): void {
     this.control.release()
-    this.#userConn?.raw.release()
+    this.#userConn?.release()
   }
 }
 

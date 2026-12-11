@@ -1,13 +1,20 @@
 import { MysqlError, isMysqlError } from '../http/errors.ts'
-import type { Conn } from './connection.ts'
+import { type Conn, driverOf } from './connection.ts'
 
-interface CoreQuery {
+/** The driver's event-emitting query: 'fields', 'result', 'error', 'end'. */
+export interface CoreQuery {
   on(ev: string, fn: (...a: never[]) => void): unknown
 }
-interface CoreConnection {
+/** The driver's callback connection under the promise wrapper: what an unbuffered read drives. */
+export interface CoreConnection {
   query(o: { sql: string; rowsAsArray: boolean; typeCast: boolean }): CoreQuery
   pause(): void
   resume(): void
+}
+
+/** The connection an unbuffered result is read from (mysqli's MYSQLI_USE_RESULT). */
+export function coreOf(conn: Conn): CoreConnection {
+  return (driverOf(conn) as unknown as { connection: CoreConnection }).connection
 }
 
 /**
@@ -21,7 +28,7 @@ export async function* streamRows(
   label: string,
 ): AsyncGenerator<Array<Buffer | null>> {
   const start = performance.now()
-  const core = (conn.raw as unknown as { connection: CoreConnection }).connection
+  const core = coreOf(conn)
   const q = core.query({ sql, rowsAsArray: true, typeCast: false })
   const queue: Array<Array<Buffer | null>> = []
   let done = false

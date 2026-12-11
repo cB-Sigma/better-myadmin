@@ -2,6 +2,7 @@ import { type ConfigInput, type ServerInput, resolveConfig } from '@bettermyadmi
 import { type AppDeps, createApp } from '../../src/app.ts'
 import type { AppConfig } from '../../src/config.ts'
 import { PoolManager } from '../../src/db/pool-manager.ts'
+import { ServerEngines } from '../../src/engines/registry.ts'
 import { SecretBox } from '../../src/session/crypto.ts'
 import { MemorySessionStore, type SessionStore } from '../../src/session/store.ts'
 
@@ -30,10 +31,12 @@ export function testConfig(o: ConfigInput = {}, server: ServerInput = {}): AppCo
 
 /** In-process app + a tiny cookie-jar client. */
 export function testApp(cfg = testConfig(), store: SessionStore = new MemorySessionStore()) {
+  const pools = new PoolManager(cfg)
   const deps: AppDeps = {
     cfg,
     store,
-    pools: new PoolManager(cfg),
+    pools,
+    engines: new ServerEngines(cfg, pools),
     credBox: new SecretBox(cfg.blowfish_secret, 'credentials'),
     userBox: new SecretBox(cfg.blowfish_secret, 'username'),
   }

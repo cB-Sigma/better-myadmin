@@ -3,6 +3,7 @@ import { bitBytesToDecimalString, createFieldMetadata } from '@bettermyadmin/mys
 import { backquote, quoteString } from '@bettermyadmin/sql-gen'
 import type { Conn } from '../db/connection.ts'
 import type { RawField } from '../db/field-meta.ts'
+import { coreOf } from '../db/stream.ts'
 import { MysqlError, isMysqlError } from '../http/errors.ts'
 import { strnatcasecmp } from '../navigation/php.ts'
 
@@ -130,7 +131,7 @@ export class ServerExportDbi implements ExportDbi {
   /** An unbuffered result: rows are read from the socket as the consumer asks for them. */
   async #stream(sql: string): Promise<ExportResult | null> {
     const start = performance.now()
-    const core = (this.conn.raw as unknown as { connection: CoreConnection }).connection
+    const core = coreOf(this.conn)
     const q = core.query({ sql, rowsAsArray: true, typeCast: false })
     const queue: Array<Array<Buffer | null>> = []
     let done = false
@@ -255,14 +256,6 @@ export class ServerExportDbi implements ExportDbi {
     this.#lowerCaseNames = v >= 0 && v <= 2 ? v : 0
     return this.#lowerCaseNames
   }
-}
-
-interface CoreConnection {
-  query(o: { sql: string; rowsAsArray: boolean; typeCast: boolean }): {
-    on(ev: string, fn: (...a: never[]) => void): unknown
-  }
-  pause(): void
-  resume(): void
 }
 
 /** The protocol flag bits back from the contract's decoded flags. */

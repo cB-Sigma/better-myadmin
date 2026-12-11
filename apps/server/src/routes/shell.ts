@@ -31,7 +31,7 @@ async function withShell<T>(c: Context<ServerEnv, any, any>, fn: (ctx: ShellCtx)
   const login = session.servers[String(s)]!
   login.cache ??= {}
   const executed = c.get('executed')
-  const conn = await deps.pools.acquire(
+  const conn = await deps.engines.conn(
     session.id,
     s,
     c.get('creds'),
@@ -54,7 +54,7 @@ async function withShell<T>(c: Context<ServerEnv, any, any>, fn: (ctx: ShellCtx)
       lang: c.get('language').code,
     })
   } finally {
-    conn.raw.release()
+    conn.release()
     meta.close()
   }
 }

@@ -36,7 +36,7 @@ export async function withScope<T>(
   fn: (ctx: OpsCtx) => Promise<T>,
   opts: ScopeOptions = {},
 ): Promise<T> {
-  const { pools, cfg } = c.get('deps')
+  const { engines, cfg } = c.get('deps')
   const session = c.get('session')
   const serverIndex = c.get('serverIndex')
   const login = session.servers[String(serverIndex)]
@@ -51,7 +51,7 @@ export async function withScope<T>(
   // i18n-new: API error (phpMyAdmin has no JSON API)
   if (server === undefined) throw new ValidationError(tr.gettext('Invalid server index!'))
   const run = async (meta: OpsMeta | null) => {
-    const conn = await pools.acquire(
+    const conn = await engines.conn(
       session.id,
       serverIndex,
       c.get('creds'),
@@ -89,7 +89,7 @@ export async function withScope<T>(
         features: storageFeatures(meta?.rp ?? null),
       })
     } finally {
-      conn.raw.release()
+      conn.release()
     }
   }
   if (opts.meta === false) return run(null)

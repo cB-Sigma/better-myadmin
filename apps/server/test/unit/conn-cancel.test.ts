@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Conn, USER_STATEMENT } from '../../src/db/connection.ts'
+import { Conn, USER_STATEMENT, driverOf } from '../../src/db/connection.ts'
 import { MysqlError } from '../../src/http/errors.ts'
 
 /**
@@ -35,7 +35,7 @@ describe('cancel before the user statement starts [p09-11fdd7]', () => {
   it('the label of the statement in flight is known while it runs', async () => {
     const { conn } = fakeConn()
     let during: string | null = null
-    ;(conn.raw as unknown as { query: () => Promise<unknown> }).query = async () => {
+    ;(driverOf(conn) as unknown as { query: () => Promise<unknown> }).query = async () => {
       during = conn.activeLabel
       return [[], []]
     }
