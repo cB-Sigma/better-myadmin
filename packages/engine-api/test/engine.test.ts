@@ -115,7 +115,7 @@ describe('descriptorIssues', () => {
 })
 
 describe('defineEngine', () => {
-  const accounts: AccountsPort = { list: async () => [], provision: null }
+  const accounts: AccountsPort = { list: async () => [] }
 
   it('exposes the core and answers null for ports the engine does not have', () => {
     const engine = defineEngine({ ...core(sqlDescriptor), features: { accounts } })
@@ -133,6 +133,7 @@ describe('defineEngine', () => {
       'sqlLanguage',
       'ddl',
       'accounts',
+      'provisioning',
       'activity',
       'settings',
       'status',

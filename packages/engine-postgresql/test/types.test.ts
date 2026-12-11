@@ -124,10 +124,13 @@ describe('deriveCapabilities', () => {
     expect(deriveCapabilities({ ...facts, superuser: true }, new Set(['settings']))).toContain(
       'settings.write',
     )
-    expect(deriveCapabilities({ ...facts, createRole: true }, new Set(['accounts']))).toContain(
-      'accounts.provisionLogin',
+    expect(deriveCapabilities({ ...facts, createRole: true }, new Set(['provisioning']))).toContain(
+      'signon.provision',
     )
-    expect(deriveCapabilities(facts, new Set(['accounts']))).not.toContain('accounts.provisionLogin')
+    expect(deriveCapabilities(facts, new Set(['provisioning']))).not.toContain('signon.provision')
+    expect(deriveCapabilities({ ...facts, createRole: true }, new Set(['accounts']))).not.toContain(
+      'signon.provision',
+    )
     expect(deriveCapabilities({ ...facts, readAllStats: true }, new Set(['status']))).toContain(
       'status.advisor',
     )

@@ -104,7 +104,12 @@ describe('capabilities', () => {
     for (const creds of [SUPER, PLAIN]) {
       const s = await engine.connector.open(request(dbScope(DB), { creds }))
       const caps = await engine.capabilities(s)
-      expect(caps.toJSON()).toEqual(CAPABILITIES.filter((k) => PG_STATIC_CAPABILITIES.includes(k)))
+      // the core, and for a role that may create roles the provisioning port's key
+      expect(caps.toJSON()).toEqual(
+        CAPABILITIES.filter(
+          (k) => PG_STATIC_CAPABILITIES.includes(k) || (k === 'signon.provision' && creds === SUPER),
+        ),
+      )
       expect(
         caps.all(
           'schemas',
@@ -139,6 +144,8 @@ describe('capabilities', () => {
   it('switches on the keys of a feature port only when the port exists and the role may use it', async () => {
     const all = new Set<FeatureKey>([
       'ddl',
+      'accounts',
+      'provisioning',
       'activity',
       'settings',
       'status',
@@ -162,7 +169,7 @@ describe('capabilities', () => {
     expect(root).toEqual(
       expect.arrayContaining([
         'settings.write',
-        'accounts.provisionLogin',
+        'signon.provision',
         'status.advisor',
         'replication',
         'structure.create',
@@ -171,11 +178,9 @@ describe('capabilities', () => {
     expect(plain).toEqual(
       expect.arrayContaining(['activity', 'accounts.changeOwnPassword', 'settings', 'status']),
     )
-    for (const k of ['settings.write', 'accounts.provisionLogin', 'status.advisor', 'replication'] as const)
+    for (const k of ['settings.write', 'signon.provision', 'status.advisor', 'replication'] as const)
       expect(plain).not.toContain(k)
-    expect(monitor).toEqual(
-      expect.arrayContaining(['accounts.provisionLogin', 'status.advisor', 'replication']),
-    )
+    expect(monitor).toEqual(expect.arrayContaining(['signon.provision', 'status.advisor', 'replication']))
     expect(monitor).not.toContain('settings.write')
     // what PostgreSQL does not have is never on
     for (const k of [
@@ -221,7 +226,8 @@ describe('capabilities', () => {
     ] as const) {
       expect(engine.feature(key)).toBeNull()
     }
-    // present for sign-on provisioning only; the account capabilities stay off (not in PORTS)
-    expect(engine.feature('accounts')?.provision).not.toBeNull()
+    // sign-on provisioning is a port of its own: no accounts port, no account capability
+    expect(engine.feature('provisioning')).not.toBeNull()
+    expect(engine.feature('accounts')).toBeNull()
   })
 })

@@ -97,8 +97,9 @@ export function deriveCapabilities(facts: ConnectionFacts, ports: ReadonlySet<Fe
     keys.add('accounts').add('accounts.roles').add('accounts.changeOwnPassword')
     // per-grant ADMIN, INHERIT and SET options exist from 16; plain membership always
     keys.add('accounts.memberships')
-    if (facts.superuser || facts.createRole) keys.add('accounts.provisionLogin')
   }
+  // a role with CREATEROLE makes and alters the logins it made; a superuser any
+  if (ports.has('provisioning') && (facts.superuser || facts.createRole)) keys.add('signon.provision')
   if (ports.has('activity')) {
     // a role always sees and may signal its own backends; others need pg_signal_backend
     keys.add('activity').add('activity.cancel').add('activity.terminate')

@@ -17,6 +17,8 @@ export interface FeaturePorts {
   sqlLanguage: SqlLanguagePort
   ddl: DdlPort
   accounts: AccountsPort
+  /** Logins for sign-on, without the account pages. */
+  provisioning: LoginProvisioner
   activity: ActivityPort
   settings: SettingsPort
   status: StatusPort
@@ -31,6 +33,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'sqlLanguage',
   'ddl',
   'accounts',
+  'provisioning',
   'activity',
   'settings',
   'status',
@@ -212,8 +215,6 @@ export interface AccountSummary {
 
 export interface AccountsPort {
   list(s: Session): Promise<AccountSummary[]>
-  /** Creates logins for sign-on. Null when the engine cannot create logins over a connection. */
-  readonly provision: LoginProvisioner | null
 }
 
 export interface ActivityPort {

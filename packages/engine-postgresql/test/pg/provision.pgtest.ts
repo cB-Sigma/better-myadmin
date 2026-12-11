@@ -1,9 +1,9 @@
 import type { Credentials, Session } from '@bettermyadmin/engine-api/server'
 import pgDriver from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createPostgresqlEngine } from '../../src/server.ts'
+import { createPostgresqlEngine } from '../../src/server/index.ts'
 import { LoginProvisionError, type PgLoginProvisioner } from '../../src/server/provision.ts'
-import { major, since } from '../../src/server/version.ts'
+import { atLeast, major } from '../../src/server/version.ts'
 import { HOST, PORT, SUPER, admin, request, sql } from './support.ts'
 
 /**
@@ -14,7 +14,7 @@ import { HOST, PORT, SUPER, admin, request, sql } from './support.ts'
 const PREFIX = `bma_so_${process.pid}_`
 const CREATOR: Credentials = { user: `${PREFIX}creator`, password: 'creator-secret' }
 const engine = createPostgresqlEngine()
-const provision = engine.feature('accounts')?.provision as PgLoginProvisioner
+const provision = engine.feature('provisioning') as PgLoginProvisioner
 
 const scope = { level: 'server' } as const
 const open = (creds: Credentials) => engine.connector.openDedicated(request(scope, { creds }))
@@ -58,7 +58,7 @@ beforeAll(async () => {
   await dropAll()
   await admin('postgres', `CREATE ROLE "${CREATOR.user}" LOGIN CREATEROLE PASSWORD '${CREATOR.password}'`)
   const s = await open(SUPER)
-  pg16 = since(s.identity, major(16))
+  pg16 = atLeast(s.identity, major(16))
   s.destroy()
 })
 afterAll(async () => {
@@ -245,16 +245,31 @@ describe('a CREATEROLE creator and roles it did not create', () => {
   })
 })
 
-describe('the accounts port', () => {
-  it('lists the roles without the predefined ones', async () => {
+describe('the feature port', () => {
+  it('is the provisioner, with no accounts port next to it', async () => {
+    expect(engine.feature('accounts')).toBeNull()
+    const caps = async (creds: Credentials) => {
+      const s = await open(creds)
+      try {
+        return await engine.capabilities(s)
+      } finally {
+        s.destroy()
+      }
+    }
+    expect((await caps(SUPER)).has('signon.provision')).toBe(true)
+    expect((await caps(CREATOR)).has('signon.provision')).toBe(true)
+    expect((await caps(SUPER)).has('accounts')).toBe(false)
+  })
+
+  it('ignores a host part: a role has none', async () => {
     const s = await open(SUPER)
-    const list = await engine.feature('accounts')?.list(s)
-    s.destroy()
-    expect(list?.find((r) => r.name === CREATOR.user)).toEqual({
-      name: CREATOR.user,
-      canLogin: true,
-      native: {},
-    })
-    expect(list?.some((r) => r.name.startsWith('pg_'))).toBe(false)
+    const name = `${PREFIX}hosted`
+    try {
+      await provision.ensureLogin(s, { name, password: 'Secret-1x', host: 'app.example' })
+      expect(await provision.lockLogin(s, name, 'app.example')).toMatchObject({ changed: true })
+      expect(await provision.unlockLogin(s, name, '%')).toEqual({ changed: true })
+    } finally {
+      s.destroy()
+    }
   })
 })

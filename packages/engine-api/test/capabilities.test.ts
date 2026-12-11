@@ -48,7 +48,7 @@ describe('impliedCapabilities', () => {
 })
 
 describe('capabilitySet', () => {
-  const caps = capabilitySet(['query.explain.visual', 'accounts.provisionLogin', 'edit.rows'])
+  const caps = capabilitySet(['query.explain.visual', 'accounts.roles', 'edit.rows'])
 
   it('is on for declared keys and what they imply, off for the rest', () => {
     expect(caps.has('edit.rows')).toBe(true)
@@ -78,10 +78,10 @@ describe('capabilitySet', () => {
       'query.explain.visual',
       'edit.rows',
       'accounts',
-      'accounts.provisionLogin',
+      'accounts.roles',
     ])
     expect(JSON.stringify({ caps })).toBe(
-      '{"caps":["query.explain","query.explain.visual","edit.rows","accounts","accounts.provisionLogin"]}',
+      '{"caps":["query.explain","query.explain.visual","edit.rows","accounts","accounts.roles"]}',
     )
   })
 

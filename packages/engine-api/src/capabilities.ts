@@ -57,8 +57,9 @@ export const CAPABILITIES = [
   'accounts.hosts',
   'accounts.roles',
   'accounts.memberships',
-  'accounts.provisionLogin',
   'accounts.changeOwnPassword',
+  // sign-on
+  'signon.provision',
   // server
   'activity',
   'activity.cancel',

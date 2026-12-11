@@ -12,7 +12,7 @@
  * A session takes statements as text, so the values are escaped here for the session's sql_mode.
  */
 import type { Cell, EngineError } from '@bettermyadmin/engine-api'
-import type { LoginProvisioner, ProvisionLogin, Session } from '@bettermyadmin/engine-api/server'
+import type { LoginProvisioner, Session } from '@bettermyadmin/engine-api/server'
 import { quoteString } from '@bettermyadmin/sql-gen'
 import { MYSQL_SQL } from '../descriptor/index.ts'
 
@@ -46,34 +46,24 @@ export class MysqlProvisionStatementError extends Error {
   }
 }
 
-export interface MysqlEnsureLoginResult {
-  created: boolean
-  /** True also for an account that existed: its password is set again and cannot be compared. */
-  passwordChanged: boolean
-  outcome: 'created' | 'updated'
-}
-
-export interface MysqlLoginProvisioner extends LoginProvisioner {
-  ensureLogin(admin: Session, login: ProvisionLogin): Promise<MysqlEnsureLoginResult>
-  /**
-   * ACCOUNT LOCK: new connections are refused. Connections that are open stay open; the
-   * application drops its own (`connector.dropLogin`).
-   */
-  lockLogin(admin: Session, name: string, host?: string): Promise<{ changed: true; terminated: null }>
-  unlockLogin(admin: Session, name: string, host?: string): Promise<{ changed: true }>
-}
+/**
+ * The neutral provisioner, as MySQL does it. `ensureLogin` never answers 'unchanged': the password
+ * of an account that existed is set again, because it cannot be compared. `lockLogin` is ACCOUNT
+ * LOCK: new connections are refused, the open ones stay open (`terminated` is always null; the
+ * application drops its own with `connector.dropLogin`), and whether the account was locked before
+ * is not asked, so `changed` is always true.
+ */
+export type MysqlLoginProvisioner = LoginProvisioner
 
 export interface MysqlLoginProvisionerOptions {
   /** The host part of the accounts. Default '%'. */
   host?: string
-  /**
-   * What `loginName` accepts, which has no connection to ask. Default 32, right for every flavour;
-   * 80 for a server known to be MariaDB. `ensureLogin` checks against the connected server.
-   */
-  maxNameLength?: number
 }
 
 const chars = (s: string) => [...s].length
+/** Without a server to go by, the limit every flavour accepts. */
+const maxUserLength = (server: { flavor: string } | undefined) =>
+  server?.flavor === 'mariadb' ? MARIADB_MAX_USER_LENGTH : MYSQL_MAX_USER_LENGTH
 
 function nameIssue(name: string, max: number): string | null {
   if (name === '') return 'A user name cannot be empty'
@@ -93,12 +83,10 @@ async function run(s: Session, text: string, label: string): Promise<Cell[][]> {
 
 export function createMysqlLoginProvisioner(opts: MysqlLoginProvisionerOptions = {}): MysqlLoginProvisioner {
   const defaultHost = opts.host ?? '%'
-  const maxName = opts.maxNameLength ?? MYSQL_MAX_USER_LENGTH
 
   /** `'name'@'host'`, escaped for the session, after the checks the connected server allows. */
   async function account(s: Session, name: string, host: string | undefined) {
-    const max = s.identity.flavor === 'mariadb' ? MARIADB_MAX_USER_LENGTH : MYSQL_MAX_USER_LENGTH
-    const issue = nameIssue(name, max)
+    const issue = nameIssue(name, maxUserLength(s.identity))
     if (issue !== null) throw new MysqlLoginProvisionError('invalid-name', issue)
     const h = host ?? defaultHost
     if (h === '' || h.includes('\0') || chars(h) > MAX_HOST_LENGTH) {
@@ -110,8 +98,8 @@ export function createMysqlLoginProvisioner(opts: MysqlLoginProvisionerOptions =
   }
 
   return {
-    loginName(identity) {
-      const issue = nameIssue(identity, maxName)
+    loginName(identity, server) {
+      const issue = nameIssue(identity, maxUserLength(server))
       return issue === null ? { name: identity } : { error: issue }
     },
 

@@ -21,8 +21,11 @@ function fake(opts: { flavor?: string; reply?: Reply } = {}): Session & { sent: 
   return {
     sent,
     identity: { flavor: opts.flavor ?? 'mysql', version: '8.4.0', versionInt: 80400, comment: '' },
+    server: { index: 1, engine: 'mysql' },
     scope: { level: 'server' },
     target: {},
+    settings: {},
+    transaction: null,
     async *execute(query) {
       expect(query.language).toBe('sql:mysql')
       expect(query.params).toBeUndefined()
@@ -139,9 +142,11 @@ describe('loginName', () => {
     expect(p.loginName('é'.repeat(32))).toEqual({ name: 'é'.repeat(32) })
     expect(p.loginName('a'.repeat(33))).toHaveProperty('error')
     expect(p.loginName('')).toHaveProperty('error')
-    expect(createMysqlLoginProvisioner({ maxNameLength: 80 }).loginName('a'.repeat(80))).toEqual({
-      name: 'a'.repeat(80),
-    })
+    expect(p.loginName('a'.repeat(33), { flavor: 'percona' })).toHaveProperty('error')
+  })
+  it("takes MariaDB's 80 characters when told the server is MariaDB", () => {
+    expect(p.loginName('a'.repeat(80), { flavor: 'mariadb' })).toEqual({ name: 'a'.repeat(80) })
+    expect(p.loginName('a'.repeat(81), { flavor: 'mariadb' })).toHaveProperty('error')
   })
 })
 

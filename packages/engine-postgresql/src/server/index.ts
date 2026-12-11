@@ -11,11 +11,11 @@ import { createCatalog } from './catalog.ts'
 import { PgConnector, type PgConnectorOptions } from './connector.ts'
 import { createDataPort } from './data.ts'
 import { createSqlLanguagePort } from './language.ts'
-import { createProvisioningAccountsPort } from './provision.ts'
+import { createLoginProvisioner } from './provision.ts'
 import { createTypeCatalog } from './types.ts'
 
 /** The feature ports this build has. Capabilities that need a port are off without it. */
-const PORTS: ReadonlySet<FeatureKey> = new Set(['sqlLanguage'])
+const PORTS: ReadonlySet<FeatureKey> = new Set(['sqlLanguage', 'provisioning'])
 
 /** A PostgreSQL engine with its own connection pools. One per application. */
 export function createPostgresqlEngine(opts: PgConnectorOptions = {}): Engine {
@@ -26,7 +26,7 @@ export function createPostgresqlEngine(opts: PgConnectorOptions = {}): Engine {
     data: createDataPort(),
     types: createTypeCatalog(),
     capabilities: createCapabilityProbe(PORTS),
-    features: { sqlLanguage: createSqlLanguagePort(), accounts: createProvisioningAccountsPort() },
+    features: { sqlLanguage: createSqlLanguagePort(), provisioning: createLoginProvisioner() },
   })
 }
 
@@ -58,8 +58,6 @@ export {
 } from './filter.ts'
 export { type DecodedId, type IdentityPlan, decodeId, keyId, rowId } from './identity.ts'
 export {
-  type EnsureLoginResult,
-  type LockLoginResult,
   LoginProvisionError,
   MAX_ROLE_NAME_BYTES,
   type PgLoginProvisioner,

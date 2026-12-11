@@ -14,13 +14,13 @@
 import { createHash, createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Cell, EngineError } from '@bettermyadmin/engine-api'
 import type {
-  AccountsPort,
+  EnsureLoginResult,
   LoginProvisioner,
   ProvisionLogin,
   Session,
 } from '@bettermyadmin/engine-api/server'
-import { PG_SQL } from '../descriptor.ts'
-import { quoteIdent, quoteLiteral } from '../quote.ts'
+import { quoteIdentAlways as quoteIdent, quoteLiteral } from '@bettermyadmin/pg-sql'
+import { PG_SQL } from '../descriptor/index.ts'
 
 /** NAMEDATALEN - 1: what a role name can hold, in bytes of the server encoding (UTF-8 here). */
 export const MAX_ROLE_NAME_BYTES = 63
@@ -46,27 +46,13 @@ export class LoginProvisionError extends Error {
   }
 }
 
-export interface EnsureLoginResult {
-  created: boolean
-  /** False only when the stored password could be read and already matches. */
-  passwordChanged: boolean
-  outcome: 'created' | 'updated' | 'unchanged'
-}
-
-export interface LockLoginResult {
-  /** False when the login was already in the requested state. */
-  changed: boolean
-  /** Sessions of the login that were ended; null when the creator account may not end them. */
-  terminated: number | null
-}
-
-export interface PgLoginProvisioner extends LoginProvisioner {
-  ensureLogin(admin: Session, login: ProvisionLogin): Promise<EnsureLoginResult>
-  /** NOLOGIN, and the role's sessions ended when the creator account may end them. */
-  lockLogin(admin: Session, name: string): Promise<LockLoginResult>
-  /** LOGIN again. Refuses a role that has members: that is a group, not a locked login. */
-  unlockLogin(admin: Session, name: string): Promise<{ changed: boolean }>
-}
+/**
+ * The neutral provisioner, as PostgreSQL does it. `lockLogin` is NOLOGIN, and the role's sessions
+ * are ended when the creator account may end them (`terminated` is null when it may not).
+ * `unlockLogin` is LOGIN again, and refuses a role that has members: that is a group, not a locked
+ * login. A role has no host part: the `host` argument is ignored.
+ */
+export type PgLoginProvisioner = LoginProvisioner
 
 /**
  * The role name of an identity. A name of up to 63 bytes (UTF-8) is kept as it is, case included.
@@ -329,25 +315,6 @@ export function createLoginProvisioner(): PgLoginProvisioner {
       }
       await run(s, `ALTER ROLE ${quoteIdent(name)} LOGIN`, [], 'signon.unlock')
       return { changed: true }
-    },
-  }
-}
-
-/**
- * The accounts port as far as sign-on needs it: the provisioner and the names of the roles. Role
- * management (attributes, memberships, privileges) is a later port and its capabilities stay off.
- */
-export function createProvisioningAccountsPort(): AccountsPort & { provision: PgLoginProvisioner } {
-  return {
-    provision: createLoginProvisioner(),
-    async list(s) {
-      const rows = await run(
-        s,
-        "SELECT rolname, rolcanlogin::text FROM pg_catalog.pg_roles WHERE rolname !~ '^pg_' ORDER BY rolname",
-        [],
-        'accounts.list',
-      )
-      return rows.map((r) => ({ name: String(r[0]), canLogin: r[1] === 'true', native: {} }))
     },
   }
 }

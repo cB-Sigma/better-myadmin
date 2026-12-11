@@ -8,13 +8,18 @@ import {
   engineError,
   impliedCapabilities,
 } from '../src/index.ts'
-import type {
-  Catalog,
-  DataPort,
-  LoginProvisioner,
-  Session,
-  SqlLanguagePort,
-  TypeCatalog,
+import {
+  type Catalog,
+  type DataPort,
+  FEATURE_KEYS,
+  IdentityRejected,
+  type IdentitySource,
+  type LoginProvisioner,
+  type Session,
+  type SignonPipeline,
+  type SqlLanguagePort,
+  type TypeCatalog,
+  identify,
 } from '../src/server.ts'
 
 /** What revision 1 added (docs/architecture/18-multi-engine.md#interface-revisions). */
@@ -161,17 +166,65 @@ describe('revision 1', () => {
   it('locks and unlocks a provisioned login without dropping it', async () => {
     const locked = new Set<string>()
     const provisioner: LoginProvisioner = {
-      ensureLogin: async () => ({ created: true, passwordChanged: false }),
-      loginName: (identity) => ({ name: identity }),
-      lockLogin: async (_admin, login) => {
-        locked.add(login.name)
-        return { existed: true }
+      ensureLogin: async () => ({ created: false, passwordChanged: false, outcome: 'unchanged' }),
+      loginName: (identity, server) =>
+        identity.length <= (server?.flavor === 'mariadb' ? 80 : 32)
+          ? { name: identity }
+          : { error: 'too long' },
+      lockLogin: async (_admin, name) => {
+        const changed = !locked.has(name)
+        locked.add(name)
+        return { changed, terminated: null }
       },
-      unlockLogin: async (_admin, login) => ({ existed: locked.delete(login.name) }),
+      unlockLogin: async (_admin, name) => ({ changed: locked.delete(name) }),
     }
     const admin = {} as Session
-    expect(await provisioner.lockLogin(admin, { name: 'u' })).toEqual({ existed: true })
-    expect(await provisioner.unlockLogin(admin, { name: 'u', host: '%' })).toEqual({ existed: true })
-    expect(await provisioner.unlockLogin(admin, { name: 'u' })).toEqual({ existed: false })
+    expect(await provisioner.lockLogin(admin, 'u')).toEqual({ changed: true, terminated: null })
+    expect(await provisioner.lockLogin(admin, 'u', '%')).toEqual({ changed: false, terminated: null })
+    expect(await provisioner.unlockLogin(admin, 'u', '%')).toEqual({ changed: true })
+    expect(await provisioner.unlockLogin(admin, 'u')).toEqual({ changed: false })
+    expect(provisioner.loginName('x'.repeat(40))).toEqual({ error: 'too long' })
+    expect(provisioner.loginName('x'.repeat(40), { flavor: 'mariadb' })).toEqual({ name: 'x'.repeat(40) })
+  })
+
+  it('has provisioning as a port of its own and a capability outside the account pages', () => {
+    expect(FEATURE_KEYS).toContain('provisioning')
+    expect(CAPABILITIES).toContain('signon.provision')
+    expect(impliedCapabilities('signon.provision')).toEqual([])
+  })
+
+  it('tells a source with nothing to say from one that refuses, and asks the gate', async () => {
+    const quiet: IdentitySource = { id: 'quiet', identify: async () => null }
+    const header: IdentitySource = {
+      id: 'header',
+      identify: async (request, ctx) => {
+        if (request.headers.get('x-user') === null) return null
+        if (ctx.peerIp !== '10.0.0.1') throw new IdentityRejected('header', 'not the proxy')
+        return { subject: 'u', kind: 'person', verified: false, source: 'header' }
+      },
+    }
+    const weak: IdentitySource = {
+      id: 'weak',
+      identify: async () => ({ subject: 'w', kind: 'person', verified: false, source: 'weak' }),
+    }
+    const request = new Request('http://x/', { headers: { 'x-user': 'u' } })
+    const all = [quiet, header, weak]
+    expect((await identify(all, request, { clientIp: '1.2.3.4', peerIp: '10.0.0.1' }))?.source).toBe('header')
+    const refused = identify(all, request, { clientIp: '10.0.0.1', peerIp: '1.2.3.4' })
+    await expect(refused).rejects.toBeInstanceOf(IdentityRejected)
+    await expect(refused).rejects.toMatchObject({ source: 'header' })
+    expect((await identify(all, new Request('http://x/'), { clientIp: '1.2.3.4' }))?.source).toBe('weak')
+
+    const until = new Date(0)
+    const pipeline: SignonPipeline = {
+      sources: all,
+      policy: { credentials: (identity) => ({ name: identity.subject, password: 'p' }) },
+      gate: (identity) =>
+        identity.subject === 'u' ? { allow: true, until } : { allow: false, pending: true },
+    }
+    const about = { index: 1, name: 's', engine: 'mysql' }
+    const u = { subject: 'u', kind: 'person', verified: true, source: 'x' } as const
+    expect(await pipeline.gate?.(u, about)).toEqual({ allow: true, until })
+    expect(await pipeline.gate?.({ ...u, subject: 'v' }, about)).toEqual({ allow: false, pending: true })
   })
 })

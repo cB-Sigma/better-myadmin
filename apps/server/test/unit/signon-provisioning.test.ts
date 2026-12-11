@@ -29,21 +29,29 @@ const srv = (extra: Partial<ServerConfig>): ServerConfig =>
   }) as ServerConfig
 
 /** An engine that records what it was asked instead of talking to a server. */
-function fakeEngine(maxName = 32) {
+function fakeEngine(maxName = 32, flavor = 'mysql') {
   const log: string[] = []
   const logins = new Map<string, string>()
   const locked = new Set<string>()
-  const session = {} as Session
+  const session = { identity: { flavor } } as Session
   const engine: EngineProvisioning = {
     provisioner: {
-      loginName: (identity) =>
-        identity.length > maxName ? { name: identity.slice(0, maxName) } : { name: identity },
+      loginName: (identity, server) => {
+        const max = server?.flavor === 'mariadb' ? 80 : maxName
+        return identity.length > max ? { name: identity.slice(0, max) } : { name: identity }
+      },
       async ensureLogin(_s, login: ProvisionLogin) {
         log.push(`ensure ${login.name}@${login.host ?? '-'}`)
         if (login.name === 'broken@example.com') throw new Error('CREATE USER failed')
         const before = logins.get(login.name)
         logins.set(login.name, login.password)
-        return { created: before === undefined, passwordChanged: before !== login.password }
+        const created = before === undefined
+        const passwordChanged = before !== login.password
+        return {
+          created,
+          passwordChanged,
+          outcome: created ? 'created' : passwordChanged ? 'updated' : 'unchanged',
+        }
       },
       async lockLogin(_s, name) {
         log.push(`lock ${name}`)
@@ -149,7 +157,7 @@ describe('signOn', () => {
         PMA_single_signon_cfgupdate: { verbose: 'Ada Lovelace' },
       },
       expiresAt: null,
-      provisioned: { created: true, passwordChanged: true },
+      provisioned: { created: true, passwordChanged: true, outcome: 'created' },
     })
     expect(mysql.log).toEqual(['open 1 db1.internal as creator', 'ensure ada@example.com@10.%', 'close 1'])
     if (r?.status !== 'ok') throw new Error('not ok')
@@ -202,6 +210,33 @@ describe('signOn', () => {
     expect(await on(1)).toHaveLength(32)
     expect(await on(2)).toBe(long.email)
     expect(helper.loginName('x'.repeat(70), 2)).toHaveLength(63)
+  })
+
+  it('names the login by the flavour the creator session reports: 80 characters on MariaDB', async () => {
+    const maria = fakeEngine(32, 'mariadb')
+    const cfg = { blowfish_secret: SECRET, Servers: { '1': srv({}) } } as unknown as AppConfig
+    const engines = { mysql: maria.engine }
+    const state = new SignonState()
+    const helper = createSignonHelper(
+      { cfg, engines, now: () => NOW },
+      signonServers(cfg, '/signon', signonPagePath, engines),
+      { clientIp: '203.0.113.9', defaultServer: 1, base: '/signon', returnTo: '/' },
+      state,
+    )
+    const long = { ...person, email: `${'a'.repeat(40)}@example.com` }
+    const policy = helper.policies.legacy({ salt: 's' })
+    // nothing is known of the server yet: MySQL's limit
+    expect(helper.loginName(long.email)).toHaveLength(32)
+    const first = await helper.signOn(get(), { sources: fixed(long), policy, admin, reuse: true })
+    expect(first).toMatchObject({ status: 'ok', credentials: { user: long.email } })
+    // one connection: the login was named inside it, once the flavour was known
+    expect(maria.log).toEqual(['open 1 db1.internal as creator', `ensure ${long.email}@-`, 'close 1'])
+    expect(state.flavors.get(1)).toBe('mariadb')
+    expect(helper.loginName(long.email)).toBe(long.email)
+    // the next sign-on names it before connecting, and reuses the login that was made
+    const again = await helper.signOn(get(), { sources: fixed(long), policy, admin, reuse: true })
+    expect(again).toMatchObject({ status: 'ok', provisioned: 'cached' })
+    expect(maria.log).toHaveLength(3)
   })
 
   it('returns null without an identity, and skips unverified ones when asked', async () => {
@@ -344,6 +379,7 @@ describe('ensureLogin, lockLogin and unlockLogin', () => {
     expect(await helper.ensureLogin({ admin, login: { name: 'ada', password: 'p' } })).toEqual({
       created: true,
       passwordChanged: true,
+      outcome: 'created',
     })
     expect(await helper.lockLogin({ server: 2, admin, name: 'ada' })).toEqual({
       changed: true,

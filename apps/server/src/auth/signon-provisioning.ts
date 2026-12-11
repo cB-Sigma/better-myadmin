@@ -1,9 +1,14 @@
 import type {
+  AccessDecision,
+  AccessGate,
+  EnsureLoginResult,
   Identity,
+  LockLoginResult,
   LoginPolicy,
   LoginProvisioner,
   ProvisionLogin,
   Session,
+  SignonPipeline,
   SignonProvisioning,
 } from '@bettermyadmin/engine-api/server'
 import { MYSQL_SQL, createMysqlLoginProvisioner, serverIdentity } from '@bettermyadmin/engine-mysql'
@@ -51,19 +56,9 @@ import {
 
 // ── the engine's part ──────────────────────────────────────────────────────────────────────────
 
-/** A provisioner that can also close and reopen a login (timed access). */
-export interface ManagedLoginProvisioner extends LoginProvisioner {
-  lockLogin?(
-    admin: Session,
-    name: string,
-    host?: string,
-  ): Promise<{ changed: boolean; terminated: number | null }>
-  unlockLogin?(admin: Session, name: string, host?: string): Promise<{ changed: boolean }>
-}
-
 /** How sign-on reaches one engine: its provisioner, and a session as the creator account. */
 export interface EngineProvisioning {
-  provisioner: ManagedLoginProvisioner
+  provisioner: LoginProvisioner
   /** Connects to the server as `admin`. Nothing of the session is logged: its statements carry passwords. */
   open(
     server: ServerConfig,
@@ -98,8 +93,12 @@ export function mysqlProvisioning(): EngineProvisioning {
       }
       const session: Session = {
         identity,
+        server: inner.server,
         scope: inner.scope,
         target: inner.target,
+        // no post-connect set-up ran: the provisioner asks the server for what it needs
+        settings: {},
+        transaction: null,
         execute: (query, opts) => inner.execute(query, opts),
         release: () => inner.release(),
         destroy: () => inner.destroy(),
@@ -117,19 +116,7 @@ export function mysqlProvisioning(): EngineProvisioning {
 
 // ── the access gate ────────────────────────────────────────────────────────────────────────────
 
-/**
- * Whether an identity may sign on to a server now. `until` caps the sign-on: the SignonSession
- * does not outlive it. Not allowed is either a refusal or a request that waits for an approval.
- */
-export type AccessDecision =
-  | { allow: true; until?: Date }
-  | { allow: false; pending?: boolean; message?: string }
-
-/** The gate between identity and login. Where the grants live (built in, an external system) is its business. */
-export type AccessGate = (
-  identity: Identity,
-  server: { index: number; name: string; engine: string },
-) => AccessDecision | Promise<AccessDecision>
+export type { AccessDecision, AccessGate }
 
 const allowAll: AccessGate = () => ({ allow: true })
 
@@ -139,18 +126,12 @@ export type AdminCredentials =
   | { user: string; password: string }
   | ((server: { index: number; name: string; engine: string }) => { user: string; password: string })
 
-export interface SignOnOptions {
+/** The pipeline's steps (`sources`, `gate`, `policy`, `requireVerified`), and what this application adds. */
+export interface SignOnOptions extends SignonPipeline {
   /** The server to sign on to. Default: `?server=N` of the request, then the page's server. */
   server?: number
-  /** One source, or several asked in order. */
-  sources: AppIdentitySource | readonly AppIdentitySource[]
-  policy: LoginPolicy
   /** The account that creates logins, per server when they differ. */
   admin: AdminCredentials
-  /** Default: everybody a source identifies is let in. */
-  gate?: AccessGate
-  /** Skip identities no signature vouches for (header sources, Cloudflare Access without its keys). */
-  requireVerified?: boolean
   /** An identity already established (the callback of an interactive source). */
   identity?: Identity
   /**
@@ -172,7 +153,7 @@ export type SignOnResult =
       cookie: string
       /** When the access gate's grant ends; null without a limit. */
       expiresAt: Date | null
-      provisioned: { created: boolean; passwordChanged: boolean } | 'cached'
+      provisioned: EnsureLoginResult | 'cached'
     }
   | { status: 'denied' | 'pending'; identity: Identity; server: number; message: string }
 
@@ -210,7 +191,7 @@ export interface SignonHelper extends SignonProvisioning {
     admin: { user: string; password: string }
     name: string
     host?: string
-  }): Promise<{ changed: boolean; terminated: number | null }>
+  }): Promise<LockLoginResult>
   unlockLogin(req: {
     server?: number
     admin: { user: string; password: string }
@@ -281,6 +262,8 @@ const DEFAULT_ENGINES: Readonly<Record<string, EngineProvisioning>> = { mysql: m
  */
 export class SignonState {
   readonly provisioned = new Map<string, string>()
+  /** The flavour of each server a creator account has connected to, by server index. */
+  readonly flavors = new Map<number, string>()
 }
 
 export function createSignonHelper(
@@ -308,10 +291,12 @@ export function createSignonHelper(
   async function asAdmin<T>(
     server: PageServer,
     admin: { user: string; password: string },
-    fn: (p: ManagedLoginProvisioner, s: Session) => Promise<T>,
+    fn: (p: LoginProvisioner, s: Session) => Promise<T>,
   ): Promise<T> {
     const p = provisioning(server)
     const { session, close } = await p.open(server.config, server.index, admin)
+    // what loginName goes by from now on: MariaDB stores longer names than MySQL
+    state.flavors.set(server.index, session.identity.flavor)
     try {
       return await fn(p.provisioner, session)
     } finally {
@@ -319,7 +304,12 @@ export function createSignonHelper(
     }
   }
   const loginName = (identity: string, server?: number): string => {
-    const res = provisioning(pick(server)).provisioner.loginName(identity)
+    const srv = pick(server)
+    const flavor = state.flavors.get(srv.index)
+    const res = provisioning(srv).provisioner.loginName(
+      identity,
+      flavor !== undefined ? { flavor } : undefined,
+    )
     if ('error' in res) throw new Error(res.error)
     return res.name
   }
@@ -382,13 +372,29 @@ export function createSignonHelper(
       }
     }
 
-    const login = opts.policy.credentials(identity, about)
-    const key = `${server.index}\0${login.host ?? ''}\0${login.name}`
-    let provisioned: { created: boolean; passwordChanged: boolean } | 'cached' = 'cached'
-    if (opts.reuse !== true || state.provisioned.get(key) !== login.password) {
-      const admin = typeof opts.admin === 'function' ? opts.admin(about) : opts.admin
-      const res = await asAdmin(server, admin, (p, s) => p.ensureLogin(s, login))
-      provisioned = { created: res.created, passwordChanged: res.passwordChanged }
+    const admin = typeof opts.admin === 'function' ? opts.admin(about) : opts.admin
+    const keyOf = (l: ProvisionLogin) => `${server.index}\0${l.host ?? ''}\0${l.name}`
+    let login: ProvisionLogin
+    let provisioned: EnsureLoginResult | 'cached' = 'cached'
+    if (state.flavors.has(server.index)) {
+      login = opts.policy.credentials(identity, about)
+      if (opts.reuse !== true || state.provisioned.get(keyOf(login)) !== login.password) {
+        const wanted = login
+        provisioned = await asAdmin(server, admin, (p, s) => p.ensureLogin(s, wanted))
+      }
+    } else {
+      // The policy names the login through the engine's loginName, whose limits depend on the
+      // flavour. The first sign-on to a server learns it from the creator's session, and names
+      // the login there.
+      const made = await asAdmin(server, admin, async (p, s) => {
+        const wanted = opts.policy.credentials(identity, about)
+        return { wanted, res: await p.ensureLogin(s, wanted) }
+      })
+      login = made.wanted
+      provisioned = made.res
+    }
+    if (provisioned !== 'cached') {
+      const key = keyOf(login)
       state.provisioned.set(key, login.password)
     }
 
@@ -491,7 +497,7 @@ export function createSignonHelper(
         const cb = await source.handleCallback(request)
         if (cb instanceof Response) return cb
         const back = unpackReturn(cb.returnTo)
-        const cookies = 'setCookies' in cb && cb.setCookies !== undefined ? [...cb.setCookies] : []
+        const cookies = cb.setCookies !== undefined ? [...cb.setCookies] : []
         finished = {
           result: await signOn(request, {
             ...opts,
@@ -579,7 +585,6 @@ export function createSignonHelper(
     },
     lockLogin: ({ server, admin, name, host }) =>
       asAdmin(pick(server), admin, async (p, s) => {
-        if (p.lockLogin === undefined) throw new Error('This engine cannot lock a login')
         const res = await p.lockLogin(s, name, host)
         // the next sign-on must not take the login for made
         for (const key of state.provisioned.keys())
@@ -587,10 +592,7 @@ export function createSignonHelper(
         return res
       }),
     unlockLogin: ({ server, admin, name, host }) =>
-      asAdmin(pick(server), admin, async (p, s) => {
-        if (p.unlockLogin === undefined) throw new Error('This engine cannot unlock a login')
-        return p.unlockLogin(s, name, host)
-      }),
+      asAdmin(pick(server), admin, (p, s) => p.unlockLogin(s, name, host)),
     sessionCookie,
     sources: {
       oidc: (o) => {

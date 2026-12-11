@@ -475,7 +475,8 @@ The vocabulary is one constant in `packages/engine-api`. A key names a product f
 | Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab), `query.transactionStatus` (the session knows whether a transaction is open or failed) |
 | Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `filter.raw`, `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
 | Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey`, `objects.foreignTable` |
-| Accounts | `accounts`, `accounts.hosts` (`user@host`), `accounts.roles`, `accounts.memberships`, `accounts.provisionLogin`, `accounts.changeOwnPassword` |
+| Accounts | `accounts`, `accounts.hosts` (`user@host`), `accounts.roles`, `accounts.memberships`, `accounts.changeOwnPassword` |
+| Sign-on | `signon.provision` (this connection may create and lock logins) |
 | Server | `activity`, `activity.cancel`, `activity.terminate`, `settings`, `settings.write`, `status`, `status.advisor`, `status.statements` (per-statement statistics), `replication`, `binlog`, `storageEngines`, `charsets`, `plugins`, `maintenance` |
 | Transfer | `export.nativeDump`, `import.nativeDump`, `import.bulk` (LOAD DATA, COPY FROM), `export.bulk` (COPY TO) |
 | Stored metadata | `metadata.pmadb` (phpMyAdmin configuration storage on this server), `metadata.tracking`, `metadata.centralColumns`, `metadata.designer` |
@@ -586,9 +587,9 @@ interface ObjectKindSpec {
 
 interface AccountsPort {
   list(s: Session): Promise<AccountSummary[]>
-  /** See "Sign-on across engines". Null when the engine cannot create logins over a connection. */
-  readonly provision: LoginProvisioner | null
 }
+// `provisioning` is a port of its own: the LoginProvisioner of "Sign-on across engines"
+
 interface ActivityPort {
   sessions(s: Session): Promise<{ columns: ColumnMeta[]; rows: Cell[][]; idColumn: number }>
   cancel?(s: Session, id: string): Promise<void>
@@ -669,7 +670,13 @@ The interfaces above are version 0: they change until MySQL, PostgreSQL and a do
 | `compileFilter(filter, container, s)`, asynchronous | Quoting a literal depends on the session, and what an operator means for a field is in the connection's type catalogue. |
 | `quoteIdentifier` contract | phpMyAdmin's `backquote` returns `''` and `*` unquoted, which is right inside its own statements and a hole in generic code. The port quotes `*` as a name and throws on an empty one. The MySQL dialect layer keeps `backquote` as it is. |
 | Capability keys `objects.foreignTable`, `status.statements`, `export.bulk` | A foreign table is a container kind of its own with its own pages; per-statement statistics (`pg_stat_statements`, `performance_schema` digests) are a page a connection has or not; COPY TO is the counterpart of `import.bulk`. |
-| `LoginProvisioner.lockLogin`, `unlockLogin` | A timed access grant ends by stopping the login, not by dropping it and what it owns. `ACCOUNT LOCK` in MySQL and MariaDB, `NOLOGIN` in PostgreSQL. |
+| `LoginProvisioner.lockLogin(admin, name, host?)` → `{ changed, terminated }`, `unlockLogin(admin, name, host?)` → `{ changed }` | A timed access grant ends by stopping the login, not by dropping it and what it owns. `ACCOUNT LOCK` in MySQL and MariaDB, `NOLOGIN` in PostgreSQL. The result is what the two provisioners had found they can say: whether anything changed, and how many connections the engine ended (`null`: none, they are the caller's). A login that does not exist is refused, like every other thing a provisioner will not do, so there is no `existed`. |
+| `ensureLogin` → `EnsureLoginResult` with `outcome: 'created' \| 'updated' \| 'unchanged'` | PostgreSQL as a superuser can see that the stored password already matches and leaves it; two booleans said that only in combination. `created` and `passwordChanged` stay, because sign-on modules written before read them. |
+| `provisioning` feature port; `AccountsPort.provision` removed; `accounts.provisionLogin` → `signon.provision` | Sign-on needs the provisioner long before an engine has account pages. Inside `AccountsPort` it forced PostgreSQL to ship an accounts port with a stub list, and the capability key, by the prefix rule, switched `accounts` on with it. A port and a key of their own say what is there. |
+| `loginName(identity, server?: { flavor })` | The limit depends on the flavour (32 characters in MySQL, 80 in MariaDB) and the method has no connection. The caller passes what an earlier session said; without it the engine applies the limit every flavour accepts. A session was not asked for: the policy names a login before one is open. |
+| `IdentifyContext { clientIp, peerIp? }` | A source that trusts a header must check the proxy that sent it, which is the socket's peer, not the client address after `TrustedProxies`. |
+| `IdentityRejected` exported; "null or throw" written into `identify`; `CallbackResult.setCookies` | The rule existed in the application only. A source that returned null for a forged token would let a weaker source answer. An interactive source clears its state cookie on the way back, and the result had no place for it. |
+| `AccessDecision`, `AccessGate`, `SignonPipeline { sources, gate?, policy, requireVerified? }` | The gate is a step of the pipeline like the source and the policy, and a module's configuration should be typed by the interface package, not by the server application. |
 | Entry points | See [Where the code lives](#where-the-code-lives): `engine-postgresql` now has the `src/descriptor/` and `src/server/` layout of `engine-mysql`, which is what `engine/descriptor-is-browser-safe` checks. |
 
 Turned down:
@@ -755,27 +762,40 @@ What is not neutral lives outside this repository: a single sign-on page (the `p
 The design moves provisioning behind the engine and hands the page a helper:
 
 ```ts
+/** The engine's `provisioning` feature port. Every method throws when the engine or the server refuses. */
 interface LoginProvisioner {
   /**
    * Makes sure a login with this name and password exists, with no privileges beyond the engine's
    * defaults for a new login. Runs on a session of an account allowed to create logins.
    */
-  ensureLogin(admin: Session, login: ProvisionLogin): Promise<{ created: boolean; passwordChanged: boolean }>
-  /** The name the engine can store for an identity (length and character limits), or an error. */
-  loginName(identity: string): { name: string } | { error: string }
+  ensureLogin(admin: Session, login: ProvisionLogin): Promise<EnsureLoginResult>
+  /**
+   * The name the engine can store for an identity (length and character limits), or an error.
+   * `server` is what an earlier session said of the server; without it, the limits every flavour accepts.
+   */
+  loginName(identity: string, server?: Pick<ServerIdentity, 'flavor'>): { name: string } | { error: string }
   /**
    * Stops the login from connecting, without dropping it or what it owns: how a timed access grant
-   * ends. Connections that are already open are the caller's to end. `existed` false: no such login.
+   * ends. `host` is for engines with `accounts.hosts`.
    */
-  lockLogin(admin: Session, login: Pick<ProvisionLogin, 'name' | 'host'>): Promise<{ existed: boolean }>
+  lockLogin(admin: Session, name: string, host?: string): Promise<LockLoginResult>
   /** Lets a locked login connect again. `ensureLogin` does not unlock. */
-  unlockLogin(admin: Session, login: Pick<ProvisionLogin, 'name' | 'host'>): Promise<{ existed: boolean }>
+  unlockLogin(admin: Session, name: string, host?: string): Promise<{ changed: boolean }>
 }
 interface ProvisionLogin {
   name: string
   password: string
   /** MySQL: the host part (default '%'). Ignored by engines without `accounts.hosts`. */
   host?: string
+}
+interface EnsureLoginResult {
+  created: boolean
+  passwordChanged: boolean                        // false only when the stored password could be read and matches
+  outcome: 'created' | 'updated' | 'unchanged'
+}
+interface LockLoginResult {
+  changed: boolean                                // false: it was locked already; true also when the engine cannot tell
+  terminated: number | null                       // connections the engine ended; null: none, they are the caller's
 }
 
 // added to SignonPageContext and to the agentCredentials context
@@ -787,18 +807,16 @@ interface SignonProvisioning {
    * and disconnects. Throws when the engine has no provisioner.
    */
   ensureLogin(req: { server?: number; admin: { user: string; password: string }; login: ProvisionLogin }):
-    Promise<{ created: boolean; passwordChanged: boolean }>
+    Promise<EnsureLoginResult>
   loginName(identity: string, server?: number): string
 }
 ```
-
-Both engines' provisioners also have `lockLogin(admin, name)` and `unlockLogin(admin, name)`, which close and reopen a login without dropping it, and report `ensureLogin` as created, updated or unchanged. These are not in the version-0 interface above yet: the engine packages declare them on their own provisioner types, and `LoginProvisioner` takes them over at the next revision of `engine-api`.
 
 Per engine:
 
 | Engine | `ensureLogin` | `lockLogin` / `unlockLogin` | Needs | Notes |
 |---|---|---|---|---|
-| MySQL, MariaDB (`engine-mysql/src/server/provision.ts`) | `CREATE USER IF NOT EXISTS 'name'@'host' IDENTIFIED BY …`, then `ALTER USER … IDENTIFIED BY …`, the values escaped for the session's `sql_mode` | `ALTER USER … ACCOUNT LOCK` / `UNLOCK`. Open connections stay open; the application drops its own. | `CREATE USER` privilege | What the sign-on page did; names up to 32 characters (80 on a connected MariaDB), longer ones are refused |
+| MySQL, MariaDB (`engine-mysql/src/server/provision.ts`) | `CREATE USER IF NOT EXISTS 'name'@'host' IDENTIFIED BY …`, then `ALTER USER … IDENTIFIED BY …`, the values escaped for the session's `sql_mode` | `ALTER USER … ACCOUNT LOCK` / `UNLOCK`. Open connections stay open; the application drops its own. | `CREATE USER` privilege | What the sign-on page did; names up to 32 characters (80 on MariaDB), longer ones are refused. `ensureLogin` never answers `unchanged`, and `lockLogin` always `changed: true`: neither state is asked of the server |
 | PostgreSQL (`engine-postgresql/src/server/provision.ts`) | Look the name up in `pg_roles`; `CREATE ROLE "name" LOGIN PASSWORD …` (no other attribute) or `ALTER ROLE "name" PASSWORD …`. There is no `CREATE ROLE IF NOT EXISTS`; a concurrent create (42710) is retried as an alter. | `ALTER ROLE … NOLOGIN` / `LOGIN`, and `pg_terminate_backend` for the role's sessions when the creator may signal them | `CREATEROLE`, or a superuser | See below |
 | MongoDB (later) | `createUser` with `roles: []`, or `updateUser` | | `userAdmin` on the authentication database | |
 
@@ -810,7 +828,9 @@ PostgreSQL details, as built and tested on 15 and 19:
 - **Roles it will not touch.** A role that is a superuser or has `CREATEROLE`, `REPLICATION` or `BYPASSRLS` is refused by `ensureLogin`, `lockLogin` and `unlockLogin`, before any statement. An existing `NOLOGIN` role is not given a password (it is a group, or a login that was locked: sign-on does not reopen it), and `unlockLogin` refuses a role that has members.
 - **PostgreSQL 16 and later.** A `CREATEROLE` role may only alter roles it has `ADMIN OPTION` on, which it gets for each role it creates. One creator account must therefore make all the logins of a server; a role made by someone else is answered with the server's permission error (42501). The same creator usually may not end the sessions of its roles (`lockLogin` then reports `terminated: null`) unless it is granted `pg_signal_backend`.
 
-`engine.feature('accounts')` of the PostgreSQL engine exists for this only (`provision`, and a bare role list); it is not among the ports the capability probe counts, so the `accounts*` capabilities stay off until role management is written.
+Both engines have the provisioner as `engine.feature('provisioning')`. PostgreSQL has no accounts port yet, and `signon.provision` is on for a superuser or a role with `CREATEROLE`.
+
+The helper remembers the flavour of each server its creator account has connected to and passes it to `loginName`. The first sign-on to a server therefore names the login inside the creator's session, after the flavour is known; later ones name it before connecting, as the agent API's reuse of a made login needs.
 
 Rules that hold for every engine: the created login has no privileges, access is granted afterwards by an administrator, and revoking the identity at the proxy plus dropping the login ends access. Two PostgreSQL facts must be in the deployment notes because the tool cannot change them: `pg_hba.conf` decides whether a password login from BetterMyAdmin's address is accepted at all, and a new role can connect to every database that leaves `CONNECT` granted to `PUBLIC` (the default), although it can read nothing there until granted.
 
@@ -828,7 +848,7 @@ Rules that hold for every engine: the created login has no privileges, access is
 
 The creator account's user and password are given by the module (`admin`, one or per server); there is no configuration key for them yet. The provisioning connection is outside the logins' pools and none of its statements reach a statement log. A module written before the helper existed receives the same context as before plus this one field, and the `SignonSession` cookie it writes is unchanged; `apps/server/examples/signon-oidc.mjs`, `signon-cloudflare.mjs` and `signon-netbird.mjs` are whole modules of about twenty lines.
 
-The server side selects the provisioner by `Servers[i].engine` from a table in `auth/signon-context.ts` that holds MySQL today. It becomes `engine.feature('accounts').provision` when the registry returns whole engines; the PostgreSQL provisioner is tested directly against servers until `Servers[i].engine` accepts `'postgresql'`.
+The server side selects the provisioner by `Servers[i].engine` from a table in `auth/signon-context.ts` that holds MySQL today. It becomes `engine.feature('provisioning')` when the registry returns whole engines; the PostgreSQL provisioner is tested directly against servers until `Servers[i].engine` accepts `'postgresql'`.
 
 ### Identity sources
 
@@ -856,13 +876,29 @@ interface Identity {
 
 interface IdentitySource {
   readonly id: string
-  /** The identity a request carries, or null when this source has nothing to say about it. */
-  identify(request: Request, ctx: { clientIp: string }): Promise<Identity | null>
+  /**
+   * The identity a request carries. Null: this source has nothing to say about the request, and the
+   * next one is asked. Throws IdentityRejected: it carries a credential of this source that is
+   * refused, and no other source is asked.
+   */
+  identify(request: Request, ctx: IdentifyContext): Promise<Identity | null>
   /** Interactive sources: where to send a browser that has no identity yet, and the way back. */
   loginRedirect?(request: Request, returnTo: string): Promise<Response>
-  handleCallback?(request: Request): Promise<{ identity: Identity; returnTo: string } | Response>
+  handleCallback?(request: Request): Promise<CallbackResult | Response>
   /** Where "log out" should also end the session at the source. */
   readonly logoutUrl?: string
+}
+interface IdentifyContext {
+  clientIp: string                                // after TrustedProxies
+  peerIp?: string                                 // the socket's peer: the reverse proxy when there is one
+}
+interface CallbackResult {
+  identity: Identity
+  returnTo: string
+  setCookies?: readonly string[]                  // Set-Cookie values the response must carry
+}
+class IdentityRejected extends Error {
+  readonly source: string                         // the id of the source that refused
 }
 
 interface LoginPolicy {
@@ -905,6 +941,14 @@ type AccessDecision =
 
 type AccessGate = (identity: Identity, server: { index: number; name: string; engine: EngineId }) =>
   AccessDecision | Promise<AccessDecision>
+
+/** The configuration of one sign-on: the steps before the engine's provisioner. */
+interface SignonPipeline {
+  sources: IdentitySource | readonly IdentitySource[]
+  gate?: AccessGate                               // default: everybody a source identifies is let in
+  policy: LoginPolicy
+  requireVerified?: boolean
+}
 ```
 
 The pipeline has the seam and nothing behind it: `signOn` takes `gate`, and without one everybody a source identifies is let in, as before. What the seam guarantees:
@@ -971,7 +1015,7 @@ Each phase ends with the listed exit criterion and with every existing suite gre
 | Phase | Scope | Exit criterion |
 |---|---|---|
 | **0. Guard rails** (done) | This document; `Servers[i].engine`; `server/driver-import` | Suites green; the three driver imports recorded |
-| **1. Extract the MySQL engine** | `packages/engine-api` and `packages/engine-mysql`; `db/*` behind `Connector` and `Session` (no `conn.raw` outside the engine, the three stray driver imports gone); `Catalog` over `TableReader`/`NavDbi`; `sqlLanguage` over `sql-lexer`; `EngineError`; `capabilities()` replacing flavour checks directory by directory; `accounts.provision` and the sign-on helper; the conformance suite, passing on MySQL and MariaDB | No behaviour change: parity baselines unchanged, statement logs identical |
+| **1. Extract the MySQL engine** | `packages/engine-api` and `packages/engine-mysql`; `db/*` behind `Connector` and `Session` (no `conn.raw` outside the engine, the three stray driver imports gone); `Catalog` over `TableReader`/`NavDbi`; `sqlLanguage` over `sql-lexer`; `EngineError`; `capabilities()` replacing flavour checks directory by directory; the `provisioning` port and the sign-on helper; the conformance suite, passing on MySQL and MariaDB | No behaviour change: parity baselines unchanged, statement logs identical |
 | **2. Neutral contracts** | `ObjectRef` in contracts, API client and local store; `ColumnMeta`, `ResultItem`; `RecordId` and `ChangeSet` replacing `where`/`whereSig`; tab and node kinds as registered strings; `query` fields; `ServerScope.caps`. **A throwaway document engine** (in-memory or against a Mongo-compatible test server, not shipped) implements `Catalog`, `DataPort` and `ChangeSet`, and the interfaces are corrected by what it finds | Same gates; no predicate text crosses the API; the spike's findings are recorded here and the interfaces are declared version 1 |
 | **3. PostgreSQL, reading** | `engine-postgresql`: login, pools per database, the tree with schemas, browse with filters and sort, SQL console with a sticky session, several results and cancel, structure view, object definitions, the data-format exports, `engine: 'postgresql'` accepted; released as a beta behind the directive | Conformance suite and oracles O1, O3, O4, O5 on PostgreSQL 15 to 19 |
 | **4. PostgreSQL, writing** | Grid and form editing; DDL with SQL preview for tables, columns, indexes, constraints, sequences, views, materialised views, functions, triggers, enum and composite types; SQL dump export and import over COPY; roles, memberships and grants; activity, settings, maintenance; sign-on provisioning | Oracle O2 round trips; the type-fidelity matrix; RESQL fixtures for the covered kinds |
