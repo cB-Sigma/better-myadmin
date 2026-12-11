@@ -131,7 +131,11 @@ SELECT * FROM (
          (SELECT e.extname::pg_catalog.text FROM pg_catalog.pg_depend x
             JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
            WHERE x.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND x.objid = c.oid AND x.deptype = 'e'
-             AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1) AS extension
+             AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1) AS extension,
+         pg_catalog.has_schema_privilege(n.oid, 'USAGE') AND CASE WHEN c.relkind = 'S'
+           THEN pg_catalog.has_sequence_privilege(c.oid, 'USAGE, SELECT, UPDATE')
+           ELSE pg_catalog.has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+                OR pg_catalog.has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES') END AS usable
     FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
    WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND NOT c.relispartition
   UNION ALL
@@ -143,7 +147,8 @@ SELECT * FROM (
          (SELECT e.extname::pg_catalog.text FROM pg_catalog.pg_depend x
             JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
            WHERE x.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass AND x.objid = p.oid AND x.deptype = 'e'
-             AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1)
+             AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1),
+         pg_catalog.has_schema_privilege(n.oid, 'USAGE') AND pg_catalog.has_function_privilege(p.oid, 'EXECUTE')
     FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
    -- not the functions a type brings with it (the constructors of a range type)
    WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend dep
@@ -156,11 +161,19 @@ SELECT * FROM (
          (SELECT e.extname::pg_catalog.text FROM pg_catalog.pg_depend x
             JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
            WHERE x.classid = 'pg_catalog.pg_type'::pg_catalog.regclass AND x.objid = ty.oid AND x.deptype = 'e'
-             AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1)
+             AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1),
+         pg_catalog.has_schema_privilege(n.oid, 'USAGE') AND pg_catalog.has_type_privilege(ty.oid, 'USAGE')
     FROM pg_catalog.pg_type ty JOIN pg_catalog.pg_namespace n ON n.oid = ty.typnamespace
    WHERE ty.typtype IN ('e', 'd', 'r')
       OR (ty.typtype = 'c' AND EXISTS (SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = ty.typrelid AND c.relkind = 'c'))
 ) o`
+
+/**
+ * 't' when the listings show every object ('show_inaccessible'), 'f' when they show what the
+ * signed-in role can use: the server's own privilege functions decide, which know about owners,
+ * memberships and superusers.
+ */
+const every = (s: PgSession): string => (s.server.show_inaccessible === true ? 't' : 'f')
 
 interface ObjRow {
   kind: string
@@ -218,8 +231,9 @@ async function databases(s: PgSession, req: ChildrenRequest): Promise<TreeNode[]
        FROM pg_catalog.pg_database d
       WHERE ($1::pg_catalog.bool OR (d.datallowconn AND NOT d.datistemplate))
         AND ($2::pg_catalog.text IS NULL OR d.datname ILIKE $2)
+        AND ($5::pg_catalog.bool OR pg_catalog.has_database_privilege(d.oid, 'CONNECT'))
       ORDER BY d.datname LIMIT $3 OFFSET $4`,
-    [all ? 't' : 'f', like(req.search), String(req.limit), String(req.pos)],
+    [all ? 't' : 'f', like(req.search), String(req.limit), String(req.pos), every(s)],
     'databases',
   )
   return rows.map((r) => {
@@ -254,8 +268,9 @@ async function schemas(s: PgSession, req: ChildrenRequest): Promise<TreeNode[]> 
        FROM pg_catalog.pg_namespace n
       WHERE ($1::pg_catalog.bool OR NOT ${SYSTEM_SCHEMA})
         AND ($2::pg_catalog.text IS NULL OR n.nspname ILIKE $2)
+        AND ($5::pg_catalog.bool OR pg_catalog.has_schema_privilege(n.oid, 'USAGE'))
       ORDER BY ${SYSTEM_SCHEMA}, n.nspname LIMIT $3 OFFSET $4`,
-    [system ? 't' : 'f', like(req.search), String(req.limit), String(req.pos)],
+    [system ? 't' : 'f', like(req.search), String(req.limit), String(req.pos), every(s)],
     'schemas',
   )
   return rows.map((r) => ({
@@ -287,8 +302,9 @@ async function schemaObjects(s: PgSession, schema: string, req: ChildrenRequest)
       WHERE o.schema = $1::pg_catalog.text
         AND ($2::pg_catalog.text IS NULL OR o.kind IN (SELECT pg_catalog.json_array_elements_text($2::pg_catalog.json)))
         AND ($3::pg_catalog.text IS NULL OR o.name ILIKE $3)
+        AND ($4::pg_catalog.bool OR o.usable)
       ORDER BY o.ord, o.name`,
-    [schema, kindsParam(req.kinds), like(req.search)],
+    [schema, kindsParam(req.kinds), like(req.search), every(s)],
     'schema objects',
   )
   // paged here: the total is needed and a schema's object list is small next to its data
@@ -682,7 +698,7 @@ async function exists(s: PgSession, r: ObjectRef): Promise<boolean> {
       (await s.value(
         `${SCHEMA_OBJECTS} WHERE o.schema = $1::pg_catalog.text AND o.kind = $2::pg_catalog.text AND o.name = $3::pg_catalog.text
          UNION ALL
-         SELECT 'table', c.relname, 1, false, true, true, NULL, n.nspname, NULL
+         SELECT 'table', c.relname, 1, false, true, true, NULL, n.nspname, NULL, true
            FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
           WHERE n.nspname = $1::pg_catalog.text AND $2::pg_catalog.text = 'table' AND c.relname = $3::pg_catalog.text AND c.relispartition`,
         [a.schema, a.kind, a.name],
@@ -730,9 +746,10 @@ async function search(
         AND ($1::pg_catalog.text IS NOT NULL OR $2::pg_catalog.bool OR NOT ${SYSTEM_SCHEMA})
         AND ($3::pg_catalog.text IS NULL OR o.kind IN (SELECT pg_catalog.json_array_elements_text($3::pg_catalog.json)))
         AND o.name ILIKE $4::pg_catalog.text
+        AND ($7::pg_catalog.bool OR o.usable)
       ORDER BY o.name ILIKE $5::pg_catalog.text DESC, pg_catalog.length(o.name), o.name, o.schema
       LIMIT $6`,
-    [a.schema, system ? 't' : 'f', kinds, pattern, `${likeEscape(req.text)}%`, String(req.limit)],
+    [a.schema, system ? 't' : 'f', kinds, pattern, `${likeEscape(req.text)}%`, String(req.limit), every(s)],
     'search',
   )
   nodes.push(...rows.map((r) => objNode(s, objRow(r))))
@@ -745,8 +762,10 @@ async function search(
         WHERE a.attnum > 0 AND NOT a.attisdropped AND a.attname ILIKE $3::pg_catalog.text
           AND ($1::pg_catalog.text IS NULL OR n.nspname = $1::pg_catalog.name)
           AND ($1::pg_catalog.text IS NOT NULL OR $2::pg_catalog.bool OR NOT ${SYSTEM_SCHEMA})
+          AND ($5::pg_catalog.bool OR (pg_catalog.has_schema_privilege(n.oid, 'USAGE')
+               AND pg_catalog.has_column_privilege(c.oid, a.attnum, 'SELECT, INSERT, UPDATE, REFERENCES')))
         ORDER BY pg_catalog.length(a.attname), a.attname, n.nspname, c.relname LIMIT $4`,
-      [a.schema, system ? 't' : 'f', pattern, String(req.limit)],
+      [a.schema, system ? 't' : 'f', pattern, String(req.limit), every(s)],
       'search columns',
     )
     for (const c of cols) {
@@ -779,26 +798,36 @@ async function completion(s: PgSession, scope: ObjectRef): Promise<CompletionSch
     `SELECT n.nspname, c.relname, c.relkind,
             (SELECT pg_catalog.to_json(pg_catalog.array_agg(att.attname ORDER BY att.attnum))
                FROM pg_catalog.pg_attribute att
-              WHERE att.attrelid = c.oid AND att.attnum > 0 AND NOT att.attisdropped)
+              WHERE att.attrelid = c.oid AND att.attnum > 0 AND NOT att.attisdropped
+                AND ($2::pg_catalog.bool
+                     OR pg_catalog.has_column_privilege(c.oid, att.attnum, 'SELECT, INSERT, UPDATE, REFERENCES')))
        FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
       WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
         AND CASE WHEN $1::pg_catalog.text IS NULL THEN NOT ${SYSTEM_SCHEMA} ELSE n.nspname = $1::pg_catalog.name END
+        AND ($2::pg_catalog.bool OR (pg_catalog.has_schema_privilege(n.oid, 'USAGE')
+             AND (pg_catalog.has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+                  OR pg_catalog.has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))))
       ORDER BY n.nspname = ANY (pg_catalog.current_schemas(false)) DESC, n.nspname, c.relname
       LIMIT ${COMPLETION_LIMIT}`,
-    [a.schema],
+    [a.schema, every(s)],
     'completion',
   )
   const words = await s.rows(
     `SELECT DISTINCT w FROM (
        SELECT n.nspname::pg_catalog.text AS w FROM pg_catalog.pg_namespace n WHERE NOT ${SYSTEM_SCHEMA}
+          AND ($1::pg_catalog.bool OR pg_catalog.has_schema_privilege(n.oid, 'USAGE'))
        UNION ALL
        SELECT p.proname::pg_catalog.text FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
         WHERE NOT ${SYSTEM_SCHEMA}
+          AND ($1::pg_catalog.bool OR (pg_catalog.has_schema_privilege(n.oid, 'USAGE')
+               AND pg_catalog.has_function_privilege(p.oid, 'EXECUTE')))
        UNION ALL
        SELECT ty.typname::pg_catalog.text FROM pg_catalog.pg_type ty JOIN pg_catalog.pg_namespace n ON n.oid = ty.typnamespace
         WHERE NOT ${SYSTEM_SCHEMA} AND ty.typtype IN ('e', 'd', 'r')
+          AND ($1::pg_catalog.bool OR (pg_catalog.has_schema_privilege(n.oid, 'USAGE')
+               AND pg_catalog.has_type_privilege(ty.oid, 'USAGE')))
      ) x ORDER BY w LIMIT 2000`,
-    [],
+    [every(s)],
     'completion words',
   )
   return {

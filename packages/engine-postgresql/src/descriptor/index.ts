@@ -81,6 +81,12 @@ export const postgresqlDescriptor: EngineDescriptor = {
       default: false,
       doc: 'List pg_catalog, information_schema and the pg_toast and pg_temp schemas in the tree.',
     },
+    {
+      name: 'show_inaccessible',
+      type: 'boolean',
+      default: false,
+      doc: 'List also the databases, schemas and objects the signed-in role has no privilege on.',
+    },
   ],
   languages: [{ id: PG_SQL, label: 'SQL', editor: 'sql-postgresql' }],
   staticCapabilities: PG_STATIC_CAPABILITIES,

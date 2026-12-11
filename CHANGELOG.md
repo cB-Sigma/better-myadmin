@@ -27,7 +27,8 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     and altering objects through forms, the configuration storage features (bookmarks, saved
     preferences, two-factor authentication), the agent API.
   - New directives for PostgreSQL servers: `maintenance_db`, `ssl_mode`, `application_name`,
-    `show_system_schemas`. `AllowRoot: false` refuses `postgres` and every superuser.
+    `show_system_schemas`, `show_inaccessible`. The tree, search and completion list what the
+    signed-in role can use. `AllowRoot: false` refuses `postgres` and every superuser.
   - Nothing changes for MySQL and MariaDB servers. The documentation has a page:
     "PostgreSQL (experimental)".
 - **Single sign-on helper.** A `SignonPage` module (and a `SignonScript` function) receives a

@@ -92,6 +92,7 @@ Values are coerced according to the directive's type:
 | `Servers[i].ssl_mode` | `''` | PostgreSQL: `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full` (libpq's sslmode); empty derives it from `ssl` and `ssl_verify` |
 | `Servers[i].application_name` | `'BetterMyAdmin'` | PostgreSQL: the name of the connections in `pg_stat_activity` |
 | `Servers[i].show_system_schemas` | `false` | PostgreSQL: list `pg_catalog`, `information_schema` and the `pg_toast` / `pg_temp` schemas |
+| `Servers[i].show_inaccessible` | `false` | PostgreSQL: list also databases, schemas and objects the signed-in role has no privilege on |
 | `Export.csv_escape_formulas` | `false` | CSV formula escaping (X3) |
 | `Import.MaxDecompressedSize` | `0` (= 10 × `MaxUploadSize`) | decompression cap |
 
