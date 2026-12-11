@@ -70,7 +70,8 @@ import type { ServerEnv } from './server.ts'
 type Ctx = Context<ServerEnv>
 type Neutral = (handler: (c: Ctx) => Promise<Response>) => MiddlewareHandler<ServerEnv>
 
-const statements = (list: readonly NativeQuery[]): EngineStatements => ({
+/** Statements as a preview sends them: each with its plan step where the engine planned it. */
+export const statements = (list: readonly NativeQuery[]): EngineStatements => ({
   statements: list.map(
     (q): EngineNativeQuery => ({
       language: q.language,

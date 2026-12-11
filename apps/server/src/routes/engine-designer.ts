@@ -23,6 +23,7 @@ import { type EngineCtx, withEngine } from '../engines/http.ts'
 import { ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
 import { localStore } from '../metadata/service.ts'
+import { statements } from './engine-admin.ts'
 import type { ServerEnv } from './server.ts'
 
 /**
@@ -154,16 +155,6 @@ function columnIcon(type: string, key: boolean | null): string {
 
 /** DesignerPage.getRandom: where a table without a saved place lands. */
 const random = (max: number, min: number) => Math.floor(Math.random() * (max - min) + min)
-
-const wire = (list: readonly NativeQuery[]): EngineStatements => ({
-  statements: list.map(
-    (q): EngineNativeQuery => ({
-      language: q.language,
-      text: q.text,
-      ...(q.params ? { params: [...q.params] } : {}),
-    }),
-  ),
-})
 
 export function registerDesignerRoutes(routes: Hono<ServerEnv>, neutral: Neutral): void {
   const database = (c: Ctx): { db: string; ref: ObjectRef; scope: Scope } => {
@@ -443,7 +434,7 @@ export function registerDesignerRoutes(routes: Hono<ServerEnv>, neutral: Neutral
               }
             : { action: 'drop', source: table(req.owner, req.table), name: req.constraint }
         const change = await port.relationChange(ctx.session, relation)
-        return wire(
+        return statements(
           req.apply ? await port.apply(ctx.session, change) : await port.script(ctx.session, change),
         )
       })
