@@ -13,6 +13,8 @@ import { getDbComment } from '@bettermyadmin/metadata'
 import { backquote, quoteString } from '@bettermyadmin/sql-gen'
 import type { AppConfig, ServerConfig } from '../config.ts'
 import type { Conn } from '../db/connection.ts'
+import { MysqlSession } from '../db/session.ts'
+import type { ServerEngine } from '../engines/registry.ts'
 import { NotFoundError } from '../http/errors.ts'
 import type { MetaRequest } from '../metadata/service.ts'
 import { type StorageInfo, deniedTabs, storageInfo } from '../pmadb/storage.ts'
@@ -35,6 +37,8 @@ export interface ShellCtx {
   /** The login name (selectedServer['user'] — used for pma__users lookups) */
   username: string
   conn: Conn
+  /** The engine of the server (identity and capabilities of the scope payload). */
+  engine: ServerEngine
   meta: MetaRequest | null
   cache: Record<string, unknown>
   /** The request's catalogue (phpMyAdmin msgids) and language code (Current::$lang). */
@@ -110,6 +114,9 @@ export async function serverScope(ctx: ShellCtx): Promise<ServerScope> {
   const tabs = await allowed(ctx, 'server', keys)
   const si = ctx.conn.serverInfo
   ctx.cache.server_version = si?.version ?? ''
+  // flavour and version decide these: no statement runs
+  const session = new MysqlSession(ctx.conn, { level: 'server' }, ctx.serverIndex)
+  const caps = await ctx.engine.capabilities(session)
   return {
     index: ctx.serverIndex,
     name: breadcrumbServerName(ctx.server),
@@ -120,6 +127,10 @@ export async function serverScope(ctx: ShellCtx): Promise<ServerScope> {
     versionInt,
     versionComment: si?.versionComment ?? '',
     isMariaDb,
+    engine: ctx.engine.id,
+    flavor: session.identity.flavor,
+    caps: caps.toJSON(),
+    namespaceLevels: [...ctx.engine.descriptor.namespaces],
     capabilities: {
       isSuperUser: superUser,
       isGrantUser: grant,

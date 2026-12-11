@@ -89,7 +89,12 @@ describe('GET /api/servers/:s — server tabs (Menu::getServerTabs)', () => {
       authType: 'cookie',
       isMariaDb,
       capabilities: { isSuperUser: true, isGrantUser: true, hasBinaryLogs: true, currentUser: ['root', '%'] },
+      // the engine boundary (docs/architecture/18-multi-engine.md)
+      engine: 'mysql',
+      flavor: isMariaDb ? 'mariadb' : 'mysql',
+      namespaceLevels: ['database'],
     })
+    expect(r.json.caps).toEqual(expect.arrayContaining(['query.sql', 'edit.rows', 'objects.event']))
   })
 
   it('a limited user has no User accounts, Binary log or Replication', async () => {

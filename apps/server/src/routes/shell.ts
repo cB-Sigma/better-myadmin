@@ -48,6 +48,7 @@ async function withShell<T>(c: Context<ServerEnv, any, any>, fn: (ctx: ShellCtx)
       serverIndex: s,
       username: login.user,
       conn,
+      engine: deps.engines.of(s),
       meta,
       cache: login.cache,
       tr: c.get('tr'),
