@@ -27,6 +27,7 @@ Start with [Vision and principles](00-vision-and-principles.md).
 | 17 | [Large data](architecture/17-large-data.md) | Paged results, streamed exports and imports, phpMyAdmin's limits on imports and uploads; measured against phpMyAdmin on 2M rows, 500 MB files, 5,000 tables |
 | 18 | [Multi-engine architecture](architecture/18-multi-engine.md) | Supporting several database engines (PostgreSQL next): the engine boundary and its ports, capabilities, object addressing, sign-on across engines, phases, testing without a reference application |
 | 19 | [PostgreSQL coverage against pgAdmin](architecture/19-postgresql-coverage.md) | Every pgAdmin object type and tool against what BetterMyAdmin has built, plans or leaves out for PostgreSQL; the gaps without an owner |
+| 20 | [Document engine spike](architecture/20-document-engine-spike.md) | A throwaway MongoDB engine against the engine interfaces: conformance results, every place the interfaces assumed a relational engine and the change proposed for revision 2, the out-of-process bridge, its licence questions |
 
 ## Features (what we build, exhaustively, from phpMyAdmin's source)
 
