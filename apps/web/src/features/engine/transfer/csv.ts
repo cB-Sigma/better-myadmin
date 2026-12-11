@@ -71,11 +71,28 @@ export function guessMapping(
   return out
 }
 
-/** What is wrong with a mapping, or null: every column needs a field, and a field takes one column. */
+/**
+ * What is wrong with a mapping, or null. A column of the file with no field ('') is left out of
+ * the import; at least one column has to go somewhere, and a field takes one column.
+ */
 export function mappingProblem(mapping: readonly string[]): 'unmapped' | 'duplicate' | null {
-  if (mapping.some((m) => m === '')) return 'unmapped'
-  if (new Set(mapping).size !== mapping.length) return 'duplicate'
+  const used = mapping.filter((m) => m !== '')
+  if (used.length === 0) return 'unmapped'
+  if (new Set(used).size !== used.length) return 'duplicate'
   return null
+}
+
+/**
+ * The mapping as the server takes it: the field of each column of the file, null for a column
+ * that is left out. Undefined when the columns are the container's fields in their order, which
+ * is what the server assumes without it.
+ */
+export function importFields(
+  mapping: readonly string[],
+  fields: readonly string[],
+): (string | null)[] | undefined {
+  const same = mapping.length === fields.length && mapping.every((m, i) => m === fields[i])
+  return same ? undefined : mapping.map((m) => (m === '' ? null : m))
 }
 
 /** Bytes as a person reads them. */

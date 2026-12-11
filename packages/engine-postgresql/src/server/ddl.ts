@@ -23,6 +23,7 @@ import { run, runAll } from './admin/run.ts'
 import { definition } from './definitions.ts'
 import { PgEngineError } from './errors.ts'
 import { READ_KIND_SPECS, readAddress, readFacts } from './object-facts.ts'
+import { objectStatement } from './object-statements.ts'
 import { cellBoolean, flag, optionText, readOptions } from './options.ts'
 import { type PgSession, pg } from './session.ts'
 import { atLeast, major } from './version.ts'
@@ -687,6 +688,8 @@ export function createDdlPort(): DdlPort {
       const spec = READ_KIND_SPECS.find((k) => k.kind === a.kind) as ObjectKindSpec
       return { kind: a.kind, properties: spec.properties, values: await readFacts(s, a) }
     },
+
+    statement: (session, ref, action, values) => objectStatement(pg(session), ref, action, values),
 
     async properties(session, ref): Promise<ObjectProperties> {
       const s = pg(session)

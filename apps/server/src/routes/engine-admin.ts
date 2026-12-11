@@ -17,6 +17,7 @@ import {
   type EngineObjectKinds,
   type EngineObjectList,
   EngineObjectListRequest,
+  EngineObjectStatementRequest,
   type EngineOptionSpecs,
   EngineOwnPasswordRequest,
   EnginePrivilegesRequest,
@@ -72,7 +73,7 @@ const statements = (list: readonly NativeQuery[]): EngineStatements => ({
               classes: [...q.step.classes],
               note: q.step.note,
               warnings: [...q.step.warnings],
-              sql: q.step.sql,
+              statement: q.step.statement,
             },
           }
         : {}),
@@ -587,6 +588,25 @@ export function registerAdminRoutes(
           if (port.facts === undefined) throw unsupported(c2, 'ddl')
           try {
             return await port.facts(ctx.session, ref)
+          } catch (e) {
+            if (ctx.engine.connector.normaliseError(e)?.sqlState === '0A000') throw unsupported(c2, 'ddl')
+            throw e
+          }
+        })(c)
+      }),
+    )
+
+    /** POST objects/statement: a statement about an object, written and not run. */
+    routes.post(
+      `${ns}/objects/statement`,
+      neutral(async (c) => {
+        const req = await parseJson(c, EngineObjectStatementRequest)
+        const ref = objectRef(c, req.ref)
+        return guarded([], async (c2, ctx) => {
+          const port = ctx.port('ddl')
+          if (port.statement === undefined) throw unsupported(c2, 'ddl')
+          try {
+            return statements(await port.statement(ctx.session, ref, req.action, req.values))
           } catch (e) {
             if (ctx.engine.connector.normaliseError(e)?.sqlState === '0A000') throw unsupported(c2, 'ddl')
             throw e

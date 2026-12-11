@@ -214,7 +214,7 @@ export function preview(p: Plan): NativeQuery[] {
       classes: [...st.safety],
       note: st.note,
       warnings: i === 0 ? [...p.warnings] : [],
-      sql: maskSecrets(st.sql),
+      statement: maskSecrets(st.sql),
     },
   }))
 }
@@ -379,6 +379,7 @@ export function withObjectKinds(base: DdlPort): DdlPort {
   return {
     // what is read of an object is the base port's, whatever form this port has for its kind
     ...(base.facts !== undefined ? { facts: base.facts.bind(base) } : {}),
+    ...(base.statement !== undefined ? { statement: base.statement.bind(base) } : {}),
     // a kind of this port replaces the base port's description of it (one that is only read)
     kinds: (s) => [...base.kinds(s).filter((k) => kindOf(k.kind) === undefined), ...KINDS.map((k) => k.spec)],
 

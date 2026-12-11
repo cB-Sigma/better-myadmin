@@ -252,7 +252,7 @@ export const EngineNativeQuery = z.object({
       classes: z.array(z.string().max(64)).max(16),
       note: z.string().max(4096),
       warnings: z.array(z.string().max(4096)).max(64),
-      sql: z.string().max(64 * 1024 * 1024),
+      statement: z.string().max(64 * 1024 * 1024),
     })
     .optional(),
 })

@@ -236,6 +236,9 @@ export interface ObjectFacts {
   values: Record<string, Cell>
 }
 
+/** A value of a written statement: a constant (null: the null value), or left to its declared default. */
+export type ObjectStatementArgument = { value: string | null } | { default: true }
+
 /** create (`before` null), alter, or drop (`after` null). */
 export interface DdlChange {
   /** The object; for a create, the reference the new object will have. */
@@ -255,6 +258,18 @@ export interface DdlPort {
    * refused.
    */
   facts?(s: Session, ref: ObjectRef): Promise<ObjectFacts>
+  /**
+   * A statement about the object, written for the user to read and send from the query page:
+   * `invoke` (a routine with these values, in the order of its input arguments), `refresh` (a
+   * stored query result) or `select` (the records of a record container). Nothing is run. An
+   * action the object has none for is refused.
+   */
+  statement?(
+    s: Session,
+    ref: ObjectRef,
+    action: string,
+    values?: readonly ObjectStatementArgument[],
+  ): Promise<NativeQuery[]>
   properties(s: Session, ref: ObjectRef): Promise<ObjectProperties>
   /** The statements that would recreate the object. */
   definition(s: Session, ref: ObjectRef): Promise<NativeQuery[]>

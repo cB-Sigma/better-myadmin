@@ -50,6 +50,7 @@ import { EngineNativeQuery, RefPath } from './engine.ts'
  *   POST [db]objects/list                                EngineObjectListRequest → EngineObjectList
  *   POST [db]objects/properties                          EngineRefRequest     → ObjectProperties
  *   POST [db]objects/definition                          EngineRefRequest     → EngineStatements
+ *   POST [db]objects/statement                           EngineObjectStatementRequest → EngineStatements
  *   POST [db]objects/dependencies                        EngineRefRequest     → EngineObjectDependencies
  *   POST [db]objects/changes/preview                     EngineObjectChangeRequest → EngineStatements
  *   POST [db]objects/changes                             EngineObjectChangeRequest → EngineStatements
@@ -71,6 +72,27 @@ export interface EngineStatements {
 
 export const EngineRefRequest = z.object({ ref: RefPath })
 export type EngineRefRequest = z.infer<typeof EngineRefRequest>
+
+/**
+ * A statement the engine writes about an object and does not run: `invoke` a routine with these
+ * values (in the order of its input arguments; `{default: true}` leaves one to its declared
+ * default), `refresh` a stored query result, or `select` the records of a record container (what
+ * the query page starts with on a table's page).
+ */
+export const EngineObjectStatementRequest = z.object({
+  ref: RefPath,
+  action: z.enum(['invoke', 'refresh', 'select']),
+  values: z
+    .array(
+      z.union([
+        z.object({ value: z.string().max(1_000_000).nullable() }).strict(),
+        z.object({ default: z.literal(true) }).strict(),
+      ]),
+    )
+    .max(200)
+    .optional(),
+})
+export type EngineObjectStatementRequest = z.infer<typeof EngineObjectStatementRequest>
 
 // ── accounts and privileges ────────────────────────────────────────────────────────────────────
 

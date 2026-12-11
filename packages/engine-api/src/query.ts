@@ -22,7 +22,7 @@ export interface PlannedStep {
   /** What the person should know before any of the plan runs; on its first statement. */
   warnings: string[]
   /** The statement alone. */
-  sql: string
+  statement: string
 }
 
 /** How the app treats a value: its editor, alignment and formatting. `opaque` always works and edits as text. */

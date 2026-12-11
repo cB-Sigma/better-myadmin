@@ -55,6 +55,12 @@ export interface RecordGridProps {
   returning?: boolean
   /** Texts longer than this are cut for display. */
   limitChars?: number
+  /**
+   * The columns are a selection of a statement, not the container's fields: a cell the server cut
+   * (`GridRecord.truncated`) cannot be completed from the stored record, so it is shown as cut and
+   * neither edited nor written back.
+   */
+  cutLocked?: boolean
   testId?: string
 }
 
@@ -84,6 +90,7 @@ export function RecordGrid({
   onApplied,
   returning = false,
   limitChars = 60,
+  cutLocked = false,
   testId = 'engine-grid',
 }: RecordGridProps) {
   const cols = useMemo(() => columns.map(neutralColumn), [columns])
@@ -118,6 +125,15 @@ export function RecordGrid({
     const pending = updates.get(record.id)?.get(c.name)
     let initial: Cell = pending !== undefined ? pending : (record.values[c.index] ?? null)
     const cut = (record.truncated ?? []).some((p) => p.length === 1 && p[0] === c.name)
+    if (cut && cutLocked) {
+      showMessage(
+        // i18n-new: a cell of a query result holds only the beginning of a long value and cannot be edited there
+        t('This value was cut for display. Edit it on the Browse page of its table.'),
+        null,
+        'warning',
+      )
+      return
+    }
     if (pending === undefined && cut) {
       // a cut value is only its beginning: the whole one is fetched before it is edited
       try {
@@ -384,13 +400,22 @@ export function RecordGrid({
                         limitChars,
                         partial: pending === undefined && cut.has(c.name),
                       })
-                      const canEdit = can.update && record.id !== null && editableCol(c)
+                      const canEdit =
+                        can.update && record.id !== null && editableCol(c) && !(cutLocked && cut.has(c.name))
                       const big = view.truncated || view.kind === 'bytes' || view.code === 'json'
                       return (
                         <td
                           key={c.index}
                           data-column={c.name}
                           data-pending={pending !== undefined ? 'true' : undefined}
+                          // the server sent only the beginning of the value
+                          data-cut={view.partial ? 'true' : undefined}
+                          title={
+                            view.partial
+                              ? // i18n-new: tooltip of a cell whose long value the server cut for display
+                                t('Only the beginning of this value is shown.')
+                              : undefined
+                          }
                           className={[
                             'group relative max-w-[28rem] align-top',
                             c.align === 'end' ? 'text-end tabular-nums' : '',
@@ -569,6 +594,7 @@ export function RecordGrid({
           container={container}
           record={viewer.record}
           column={cols[viewer.col] as NeutralColumn}
+          cutLocked={cutLocked}
           onClose={() => setViewer(null)}
         />
       )}
@@ -762,18 +788,21 @@ function ValueViewer({
   container,
   record,
   column,
+  cutLocked = false,
   onClose,
 }: {
   container: ObjectRef | null
   record: GridRecord
   column: NeutralColumn
+  cutLocked?: boolean
   onClose: () => void
 }) {
   const cut = (record.truncated ?? []).some((p) => p.length === 1 && p[0] === column.name)
   const shown = record.values[column.index] ?? null
   const binary = isBinaryCell(shown)
   // bytes are cut by the server too: the grid has what it was sent
-  const needsWhole = container !== null && record.id !== null && (cut || binary)
+  // a statement's columns are not the stored record's: its cells are shown as they were sent
+  const needsWhole = !cutLocked && container !== null && record.id !== null && (cut || binary)
   const whole = useQuery({
     queryKey: qk.engineWholeRecord(container ?? { server: 0, path: [] }, record.id ?? ''),
     queryFn: () => engineApi.record(container as ObjectRef, record.id as string),
@@ -826,6 +855,12 @@ function ValueViewer({
           </DialogTitle>
         </DialogHeader>
         <DialogBody>
+          {cutLocked && cut && (
+            <p className="mb-2 text-fg-muted" data-testid="engine-viewer-cut">
+              {/* i18n-new: above a long value of a query result in the value viewer: only its beginning was sent */}
+              {t('Only the beginning of this value is shown.')}
+            </p>
+          )}
           <div data-testid="engine-viewer">{body}</div>
         </DialogBody>
         <DialogFooter>

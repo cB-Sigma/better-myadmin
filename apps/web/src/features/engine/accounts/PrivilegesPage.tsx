@@ -18,13 +18,12 @@ import { EngineErrorBox } from '../common.tsx'
 import { ChangeDialog, Section, useChangeDialog } from '../objects/forms.tsx'
 import {
   type AclEntry,
-  DEFAULT_PRIVILEGE_CLASSES,
+  type DefaultPrivilegeClass,
   type GranteeRow,
-  type PrivilegeTarget,
   databaseRefOf,
   granteeRows,
   privilegeChanges,
-  privilegeTarget,
+  withheldKinds,
 } from './model.ts'
 
 // i18n-new: the grantee that stands for every account of the server (PostgreSQL's PUBLIC)
@@ -45,7 +44,6 @@ interface DefaultEntry {
 export default function PrivilegesPage({ target }: { target: ObjectRef }) {
   const server = target.server
   const db = useMemo(() => databaseRefOf(target), [target])
-  const what = useMemo(() => privilegeTarget(target), [target])
   const qc = useQueryClient()
   const dialog = useChangeDialog()
   const [editing, setEditing] = useState<GranteeRow | 'new' | null>(null)
@@ -55,9 +53,12 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
   })
   const report = useQuery({
     queryKey: adminKey(server, 'privileges', target),
-    queryFn: () => adminApi.privileges(db, what as PrivilegeTarget),
-    enabled: what !== null,
+    queryFn: () => adminApi.privileges(target),
+    enabled: target.path.length > 0,
   })
+  // the object as the engine names it in a grant: the server made it of the page's reference
+  const what = report.data?.target ?? null
+  const withheld = withheldKinds(accounts.data, ['privilege', 'default-privilege'])
   const kinds = new Set(accounts.data?.changeKinds ?? [])
   const canChange = kinds.has('privilege')
   const rows = useMemo(() => granteeRows((report.data?.entries ?? []) as AclEntry[]), [report.data])
@@ -70,18 +71,18 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
       destructive,
       preview: async () => {
         const parts: string[] = []
-        for (const c of changes) parts.push(statementsText(await adminApi.previewAccountChange(server, c)))
+        for (const c of changes) parts.push(statementsText(await adminApi.previewAccountChange(db, c)))
         return parts.join('\n')
       },
       apply: async () => {
         // privileges of an object are changed on a connection to its database
-        for (const c of changes) await adminApi.applyAccountChangeIn(db, c)
+        for (const c of changes) await adminApi.applyAccountChange(db, c)
         void qc.invalidateQueries({ queryKey: adminKey(server) })
         done?.()
       },
     })
 
-  if (what === null) return null
+  if (target.path.length === 0) return null
   return (
     <div className="space-y-5" data-testid="engine-privileges">
       <PageHeader>
@@ -231,7 +232,7 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
             dialog.clearError()
           }}
           onSubmit={(grantee, held, want) => {
-            const changes = privilegeChanges(what, grantee, held, want)
+            const changes = what === null ? [] : privilegeChanges(what, grantee, held, want)
             if (changes.length === 0) return setEditing(null)
             void run(`${t('Privileges')}: ${grantee ?? 'PUBLIC'}`, changes, false, () => setEditing(null))
           }}
@@ -245,6 +246,16 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
           current={accounts.data?.current ?? ''}
           run={run}
         />
+      )}
+      {withheld.length > 0 && (
+        <p
+          className="text-fg-muted text-xs"
+          data-testid="privileges-withheld"
+          data-kinds={withheld.join(' ')}
+        >
+          {/* i18n-new: under the privileges of an object, when the role signed in may read them but not change them */}
+          {t('Your role may not change these privileges, so the changes are not offered.')}
+        </p>
       )}
       <ChangeDialog server={server} change={dialog.change} onClose={dialog.close} />
     </div>
@@ -403,8 +414,10 @@ function DefaultPrivileges({
     queryKey: adminKey(db.server, 'default-privileges', db),
     queryFn: () => adminApi.defaultPrivileges(db),
   })
-  const classes = Object.keys(DEFAULT_PRIVILEGE_CLASSES)
-  const [form, setForm] = useState({ forRole: '', inSchema: schema ?? '', objects: 'tables', grantee: '' })
+  // the classes of future object and what each can be granted: the server's description
+  const classes: DefaultPrivilegeClass[] = q.data?.classes ?? []
+  const [form, setForm] = useState({ forRole: '', inSchema: schema ?? '', objects: '', grantee: '' })
+  const chosenClass = classes.find((c) => c.key === form.objects) ?? classes[0]
   const [chosen, setChosen] = useState<string[]>([])
   const entries = ((q.data?.entries ?? []) as DefaultEntry[]).filter(
     (e) => schema === null || e.schema === schema || e.schema === null,
@@ -538,7 +551,8 @@ function DefaultPrivileges({
             className="w-36"
             // i18n-new: placeholder of the schema field of default privileges: empty means all schemas
             placeholder={t('every one')}
-            value={form.inSchema}
+            value={chosenClass?.perNamespace === false ? '' : form.inSchema}
+            disabled={chosenClass?.perNamespace === false}
             onChange={(e) => setForm({ ...form, inSchema: e.target.value })}
             data-testid="default-schema"
           />
@@ -547,7 +561,7 @@ function DefaultPrivileges({
         <label className="flex flex-col gap-0.5">
           {/* i18n-new: column: the class of objects a default privilege applies to */ t('On')}
           <NativeSelect
-            value={form.objects}
+            value={chosenClass?.key ?? ''}
             onChange={(e) => {
               setForm({ ...form, objects: e.target.value })
               setChosen([])
@@ -555,14 +569,14 @@ function DefaultPrivileges({
             data-testid="default-objects"
           >
             {classes.map((c) => (
-              <option key={c} value={c}>
-                {c}
+              <option key={c.key} value={c.key}>
+                {c.label}
               </option>
             ))}
           </NativeSelect>
         </label>
         <span className="flex flex-wrap gap-x-3" data-testid="default-privileges-choice">
-          {(DEFAULT_PRIVILEGE_CLASSES[form.objects] ?? []).map((p) => (
+          {(chosenClass?.privileges ?? []).map((p) => (
             // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
             <label key={p} className="flex items-center gap-1 font-mono text-xs">
               <NativeCheckbox
@@ -605,8 +619,10 @@ function DefaultPrivileges({
                   'grant',
                   {
                     role: form.forRole,
-                    schema: form.inSchema === '' ? null : form.inSchema,
-                    objects: form.objects,
+                    // a class that is of the database takes no schema
+                    schema:
+                      form.inSchema === '' || chosenClass?.perNamespace === false ? null : form.inSchema,
+                    objects: chosenClass?.key ?? '',
                   },
                   chosen,
                   form.grantee === '\u0000' ? null : form.grantee,

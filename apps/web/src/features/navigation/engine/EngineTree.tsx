@@ -1,16 +1,23 @@
 import { type ObjectRef, type TreeNode, refKey, serverRef } from '@bettermyadmin/engine-api'
-import { PmaIcon } from '@bettermyadmin/ui'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  PmaIcon,
+} from '@bettermyadmin/ui'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
 import clsx from 'clsx'
-import { ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, ChevronRight, Ellipsis, LoaderCircle } from 'lucide-react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../../../lib/api.ts'
 import { engineApi } from '../../../lib/engine/api.ts'
 import { kindIcon, kindPlural } from '../../../lib/engine/kinds.ts'
 import { objectFromRest, refHref } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys.ts'
+import { type TreeAction, headingActions, nodeActions, parentOf } from './actions.ts'
 import { ensureTabStop, onTreeKeyDown } from './keys.ts'
 import {
   type EngineRow,
@@ -25,8 +32,18 @@ import {
 } from './model.ts'
 
 const INDENT = 14
-/** Children fetched per request: a level is grouped by kind from what is loaded. */
+
+// the forms and the drop dialog of a node's menu: loaded when an entry is first chosen
+const TreeActionDialog = lazy(() => import('./TreeActionDialog.tsx'))
+/** Children fetched per request. */
 const PAGE = 500
+
+/**
+ * What a level is asked with: the server's headings where it groups (a schema's objects), and the
+ * children of one heading by its kinds.
+ */
+const levelQuery = (pos: number, kinds?: readonly string[]) =>
+  kinds === undefined ? { pos, limit: PAGE, grouped: true } : { pos, limit: PAGE, kinds }
 
 const message = (e: unknown): string => (e instanceof ApiError || e instanceof Error ? e.message : String(e))
 
@@ -55,8 +72,8 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
   live.current = server
 
   const load = useCallback(
-    async (parent: ObjectRef, pos = 0): Promise<boolean> => {
-      const key = refKey(parent)
+    async (parent: ObjectRef, pos = 0, kinds?: readonly string[]): Promise<boolean> => {
+      const key = kinds === undefined ? refKey(parent) : groupKey(parent, kinds[0] ?? '')
       const flag = (on: boolean) =>
         setLoading((s) => {
           const next = new Set(s)
@@ -67,8 +84,8 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
       flag(true)
       try {
         const page = await qc.fetchQuery({
-          queryKey: qk.engineTreeChildren(parent, { pos, limit: PAGE }),
-          queryFn: () => engineApi.treeChildren(parent, { pos, limit: PAGE }),
+          queryKey: qk.engineTreeChildren(parent, levelQuery(pos, kinds)),
+          queryFn: () => engineApi.treeChildren(parent, levelQuery(pos, kinds)),
           staleTime: 30_000,
         })
         if (live.current !== parent.server) return false
@@ -112,23 +129,29 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
         if (!levelsRef.current.has(key) && !(await load(a))) return
         setExpanded((s) => (s.has(key) ? s : new Set(s).add(key)))
       }
-      // where the level mixes kinds, the heading over the shown object opens too
+      // where the level has headings, the one over the shown object opens too: the object is
+      // asked for by its name, which says its kind
       const parent = ancestorsToOpen(current).at(-1)
-      if (cancelled || parent === undefined) return
-      // the level as it was just loaded (the cache has it; the state may not be rendered yet)
-      const level = await qc
+      const name = current.path.at(-1)?.name
+      if (cancelled || parent === undefined || name === undefined) return
+      const q = { search: name, limit: 100 }
+      const found = await qc
         .fetchQuery({
-          queryKey: qk.engineTreeChildren(parent, { pos: 0, limit: PAGE }),
-          queryFn: () => engineApi.treeChildren(parent, { pos: 0, limit: PAGE }),
+          queryKey: qk.engineTreeChildren(parent, q),
+          queryFn: () => engineApi.treeChildren(parent, q),
           staleTime: 30_000,
         })
         .catch(() => null)
-      if (cancelled || level === null) return
-      const shown = level.nodes.find((n) => refKey(nodeAddress(n) ?? n.ref) === refKey(current))
-      if (shown !== undefined) {
-        const gk = groupKey(parent, shown.kind)
-        setExpanded((s) => (s.has(gk) ? s : new Set(s).add(gk)))
-      }
+      if (cancelled || found === null) return
+      const shown = found.nodes.find((n) => refKey(nodeAddress(n) ?? n.ref) === refKey(current))
+      if (shown === undefined) return
+      const gk = groupKey(parent, shown.kind)
+      const heading = levelsRef.current
+        .get(refKey(parent))
+        ?.nodes.find((n) => n.group?.kinds.includes(shown.kind) === true)
+      if (heading?.group !== undefined && !levelsRef.current.has(gk))
+        await load(parent, 0, heading.group.kinds)
+      if (!cancelled) setExpanded((s) => (s.has(gk) ? s : new Set(s).add(gk)))
     })()
     return () => {
       cancelled = true
@@ -137,12 +160,18 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
   const levelsRef = useRef(levels)
   levelsRef.current = levels
 
-  const toggleGroup = (key: string) =>
-    setExpanded((s) => {
-      const next = new Set(s)
-      if (!next.delete(key)) next.add(key)
-      return next
-    })
+  const toggleGroup = (row: EngineRow & { type: 'group' }) => {
+    const flip = () =>
+      setExpanded((s) => {
+        const next = new Set(s)
+        if (!next.delete(row.key)) next.add(row.key)
+        return next
+      })
+    // the children of a server's heading are loaded when it first opens; it opens once they are there
+    if (row.kinds !== null && !expanded.has(row.key) && !levels.has(row.key))
+      void load(row.parent, 0, row.kinds).then(flip)
+    else flip()
+  }
 
   const toggle = (node: TreeNode) => {
     const key = treeNodeKey(node)
@@ -156,6 +185,16 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
     }
     setExpanded((s) => new Set(s).add(key))
     if (!levels.has(key)) void load(node.ref)
+  }
+
+  // what a node's menu opened, and the levels to read again when it is done
+  const [action, setAction] = useState<TreeAction | null>(null)
+  const afterAction = (done: TreeAction) => {
+    const parent = parentOf(done)
+    void qc.invalidateQueries({ queryKey: qk.engineTreeChildren(parent).slice(0, 5) }).then(() => {
+      void load(parent)
+      if (levelsRef.current.has(groupKey(parent, done.kind))) void load(parent, 0, [done.kind])
+    })
   }
 
   const rows = buildEngineRows({ root, levels, expanded, loading, current })
@@ -201,10 +240,20 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
               row={row}
               onToggle={toggle}
               onToggleGroup={toggleGroup}
-              onMore={(parent, pos) => void load(parent, pos)}
+              onMore={(parent, pos, kinds) => void load(parent, pos, kinds)}
+              onAction={setAction}
             />
           ))}
         </div>
+      )}
+      {action !== null && (
+        <Suspense fallback={null}>
+          <TreeActionDialog
+            action={action}
+            onClose={() => setAction(null)}
+            onDone={() => afterAction(action)}
+          />
+        </Suspense>
       )}
     </>
   )
@@ -296,12 +345,16 @@ function Row({
   onToggle,
   onToggleGroup,
   onMore,
+  onAction,
 }: {
   row: EngineRow
   onToggle: (node: TreeNode) => void
-  onToggleGroup: (key: string) => void
-  onMore: (parent: ObjectRef, pos: number) => void
+  onToggleGroup: (row: EngineRow & { type: 'group' }) => void
+  onMore: (parent: ObjectRef, pos: number, kinds?: readonly string[]) => void
+  onAction: (action: TreeAction) => void
 }) {
+  // the menu also opens where the row is right-clicked
+  const [menu, setMenu] = useState(false)
   const pad = { paddingLeft: `calc(var(--nav-guide-base, 0px) + ${4 + row.depth * INDENT}px)` }
   if (row.type === 'error')
     return (
@@ -322,14 +375,15 @@ function Row({
         <button
           type="button"
           className="text-accent hover:underline"
-          onClick={() => onMore(row.parent, row.pos)}
+          onClick={() => onMore(row.parent, row.pos, row.kinds)}
         >
           {/* i18n-new: loads the next page of a long list in the generic navigation tree */}
           {t('Show more')}
         </button>
       </div>
     )
-  if (row.type === 'group')
+  if (row.type === 'group') {
+    const actions = headingActions(row.parent, row.kind, row.actions)
     return (
       <div
         role="treeitem"
@@ -338,18 +392,27 @@ function Row({
         aria-selected={false}
         data-group={row.kind}
         tabIndex={-1}
-        className={`flex h-[22px] items-center gap-1 whitespace-nowrap pr-1 text-[13px] hover:bg-nav-pointer ${FOCUS}`}
+        className={`group flex h-[22px] items-center gap-1 whitespace-nowrap pr-1 text-[13px] hover:bg-nav-pointer ${FOCUS}`}
         style={pad}
+        onContextMenu={(e) => {
+          if (actions.length === 0) return
+          e.preventDefault()
+          setMenu(true)
+        }}
       >
         <button
           type="button"
           className="flex min-w-0 items-center gap-1 text-fg"
           tabIndex={-1}
           aria-label={kindPlural(row.kind)}
-          onClick={() => onToggleGroup(row.key)}
+          onClick={() => {
+            if (!row.loading) onToggleGroup(row)
+          }}
         >
           <span className="flex size-4 shrink-0 items-center justify-center text-fg-muted">
-            {row.expanded ? (
+            {row.loading ? (
+              <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+            ) : row.count === 0 ? null : row.expanded ? (
               <ChevronDown className="nav-chevron size-3.5" aria-hidden />
             ) : (
               <ChevronRight className="nav-chevron size-3.5" aria-hidden />
@@ -362,9 +425,12 @@ function Row({
           {row.count}
           {row.partial ? '+' : ''}
         </span>
+        <NodeMenu actions={actions} open={menu} onOpenChange={setMenu} onAction={onAction} />
       </div>
     )
+  }
   const { node } = row
+  const actions = nodeActions(node.ref, node.kind, node.actions)
   return (
     <div
       role="treeitem"
@@ -381,6 +447,11 @@ function Row({
         row.href === null && 'italic',
       )}
       style={pad}
+      onContextMenu={(e) => {
+        if (actions.length === 0) return
+        e.preventDefault()
+        setMenu(true)
+      }}
     >
       {node.hasChildren ? (
         <button
@@ -425,7 +496,64 @@ function Row({
           {b.text}
         </span>
       ))}
+      <NodeMenu actions={actions} open={menu} onOpenChange={setMenu} onAction={onAction} />
     </div>
+  )
+}
+
+const actionLabel = (a: TreeAction): string =>
+  a.action === 'create'
+    ? // i18n-new: entry of a tree heading's menu: opens the form of a new object of the heading's kind
+      t('Create…')
+    : a.action === 'alter'
+      ? // i18n-new: entry of a tree node's menu: opens the form that changes the object
+        t('Change…')
+      : // i18n-new: entry of a tree node's menu: opens the dialog that drops the object
+        t('Drop…')
+
+/**
+ * The menu of a tree row: one entry per action the server listed for the node. It is a button at
+ * the end of the row, shown while the row is pointed at or has the focus, and a right click.
+ */
+function NodeMenu({
+  actions,
+  open,
+  onOpenChange,
+  onAction,
+}: {
+  actions: readonly TreeAction[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onAction: (action: TreeAction) => void
+}) {
+  if (actions.length === 0) return null
+  return (
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          tabIndex={-1}
+          className={clsx(
+            'ms-auto flex size-4 shrink-0 items-center justify-center rounded text-fg-muted hover:text-fg',
+            'opacity-0 focus:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100',
+            open && 'opacity-100',
+          )}
+          // i18n-new: button at the end of a tree row that opens the menu of what can be done with the object
+          aria-label={t('Actions')}
+          title={t('Actions')}
+          data-testid="engine-node-menu"
+        >
+          <Ellipsis className="size-3.5" aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent data-testid="engine-node-menu-list">
+        {actions.map((a) => (
+          <DropdownMenuItem key={a.action} data-action={a.action} onSelect={() => onAction(a)}>
+            {actionLabel(a)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

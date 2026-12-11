@@ -5,7 +5,9 @@ import { adminKey } from '../../../lib/engine/admin.ts'
 import { engineApi } from '../../../lib/engine/api.ts'
 import { queryLanguagesOf } from '../../../lib/engine/language.ts'
 import { useServerScope } from '../../shell/scope.ts'
-import { speaksPostgres } from '../pgCatalog.ts'
+
+/** The language whose definitions the structured editors of `builders/` can take apart. */
+const STRUCTURED_LANGUAGE = 'sql:postgresql'
 
 /**
  * What the fields of an object's form need to know of where they are: the types the engine's type
@@ -83,7 +85,8 @@ export function FormContextProvider({
     staleTime: 300_000,
   })
   const scope = useServerScope(at.server)
-  const structured = speaksPostgres(queryLanguagesOf(scope.data)[0]?.id)
+  // the structured editors read and write definitions in this one language; others stay text
+  const structured = queryLanguagesOf(scope.data)[0]?.id === STRUCTURED_LANGUAGE
   const value = useMemo<FormContext>(() => {
     const parent: ObjectRef = mode === 'create' ? at : { server: at.server, path: at.path.slice(0, -1) }
     const holds = refLeaf(parent)?.kind

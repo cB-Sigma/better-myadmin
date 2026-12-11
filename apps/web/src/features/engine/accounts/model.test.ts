@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { granteeRows, privilegeChanges, privilegeTarget, roleChange, roleFormOf, roleOf } from './model.ts'
+import { granteeRows, privilegeChanges, roleChange, roleFormOf, roleOf, withheldKinds } from './model.ts'
 
 const account = {
   name: 'app',
@@ -92,16 +92,16 @@ describe('roles', () => {
 
 describe('privileges', () => {
   const db = { kind: 'database', name: 'shop' }
-  it('names the target of a page', () => {
-    expect(privilegeTarget({ server: 1, path: [db] })).toEqual({ kind: 'database', name: 'shop' })
-    expect(privilegeTarget({ server: 1, path: [db, { kind: 'schema', name: 's' }] })).toEqual({
-      kind: 'schema',
-      schema: 's',
-    })
-    expect(
-      privilegeTarget({ server: 1, path: [db, { kind: 'schema', name: 's' }, { kind: 'view', name: 'v' }] }),
-    ).toEqual({ kind: 'table', schema: 's', name: 'v' })
-    expect(privilegeTarget({ server: 1, path: [] })).toBeNull()
+  it('says what the role may not change although the engine has a form for it', () => {
+    const accounts = {
+      changeKinds: ['membership'],
+      allChangeKinds: ['membership', 'privilege', 'create-role'],
+    }
+    expect(withheldKinds(accounts, ['privilege', 'default-privilege'])).toEqual(['privilege'])
+    expect(withheldKinds(accounts, ['membership'])).toEqual([])
+    // a server that does not say what it has withholds nothing that is known
+    expect(withheldKinds({ changeKinds: [] }, ['privilege'])).toEqual([])
+    expect(withheldKinds(undefined, ['privilege'])).toEqual([])
   })
   const entries = [
     { grantee: 'b', grantor: 'o', privileges: [{ privilege: 'SELECT', grantable: false }] },

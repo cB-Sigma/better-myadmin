@@ -49,7 +49,7 @@ const schema = {
 describe('the statements of a planned change', () => {
   const step = (classes: string[], note: string, sql: string, warnings: string[] = []) => ({
     text: `-- [${classes.join(', ')}] ${note}\n${sql};`,
-    step: { classes, note, warnings, sql },
+    step: { classes, note, warnings, statement: sql },
   })
 
   it('takes the classes, the note and the statement as the engine sends them', () => {

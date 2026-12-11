@@ -85,7 +85,7 @@ test('the tree: databases, schemas, grouped kinds, the current object, and searc
   await schema.locator('button').first().click()
   await expect(tree.locator('[data-group="table"]')).toContainText('3')
   await expect(tree.locator('[data-group="view"]')).toBeVisible()
-  await tree.locator('[data-group="table"] button').click()
+  await tree.locator('[data-group="table"] button').first().click()
   await tree.locator('[data-kind="table"][data-name="orders"] a').click()
   await expect(page).toHaveURL(/\/schema\/shop\/t\/orders/)
   await expect(grid(page)).toBeVisible()

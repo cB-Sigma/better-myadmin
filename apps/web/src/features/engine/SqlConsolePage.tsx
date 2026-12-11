@@ -17,19 +17,20 @@ import { ExplainLink } from './admin/ExplainLink.tsx'
 import { sqlDraft } from './admin/sql-draft.ts'
 import { EngineErrorBox, fill } from './common.tsx'
 import { type HistoryEntry, addToHistory, historyKey, loadHistory, saveHistory } from './history.ts'
+import { readsObjectFacts, useObjectStatement } from './objectFacts.ts'
 import { errorMarks } from './records.ts'
 import { RESULT_PAGE_DEFAULT } from './results.ts'
-import { type SessionLost, sessionLostOf } from './sessionLost.ts'
+import {
+  type SessionLost,
+  clock,
+  holdsTransaction,
+  keepAliveEvery,
+  secondsLeft,
+  sessionLostOf,
+  warnWithin,
+} from './sessionLost.ts'
 
 const newTabId = () => `t${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`
-
-/** A starting query for a record container, where the language is one this page can write it in. */
-function starterQuery(language: string, container: ContainerDescription | undefined): string {
-  if (container === undefined || language !== 'sql:postgresql') return ''
-  const quote = (n: string) => `"${n.replaceAll('"', '""')}"`
-  const names = container.ref.path.filter((s) => s.kind !== 'database').map((s) => quote(s.name))
-  return `SELECT * FROM ${names.join('.')}`
-}
 
 /** The statement another page handed over in the address (`?sql=`): shown, never run by itself. */
 const handedOver = (search: string): string => new URLSearchParams(search).get('sql') ?? ''
@@ -62,12 +63,20 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const [failure, setFailure] = useState<unknown>(null)
   const [transaction, setTransaction] = useState<EngineExecuteResponse['transaction']>(null)
   const [lost, setLost] = useState<SessionLost | null>(null)
+  // when the server ends the tab's session if nothing uses it (an open transaction goes with it)
+  const [idleExpiresAt, setIdleExpiresAt] = useState<string | null>(null)
+  const limits = scope.data?.neutral?.console ?? null
   const lastScript = useRef('')
   const search = useLocation({ select: (l) => l.searchStr })
-  const initial = useMemo(
-    () => sqlDraft.take() ?? (handedOver(search) || starterQuery(language?.id ?? '', container)),
-    [search, language?.id, container],
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what the editor starts with is read once
+  const given = useMemo(() => sqlDraft.take() ?? handedOver(search), [])
+  // on a table's page with nothing handed over, the editor starts with the query the server writes for it
+  const starter = useObjectStatement(
+    container?.ref ?? ns,
+    'select',
+    container !== undefined && given === '' && readsObjectFacts(scope.data),
   )
+  const initial = given !== '' ? given : (starter.text ?? '')
   const database = ns.path.find((p) => p.kind === 'database')?.name ?? null
   const storeKey = historyKey(ns.server, database)
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory(storeKey))
@@ -134,6 +143,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
       const gone = sessionLostOf(r)
       setLost(gone)
       setTransaction(gone !== null ? 'idle' : r.transaction)
+      setIdleExpiresAt(gone !== null ? null : (r.idleExpiresAt ?? null))
       if (opts.keep === true) {
         // a commit or rollback from the page's buttons: the results of the script stay
         const s = r.statements[0]
@@ -155,14 +165,64 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
       setFailure(e)
       const gone = sessionLostOf(e)
       if (gone !== null) {
+        // also the answer to a run after the server ended the idle session: the statement was not
+        // run and is not sent again by itself, since what it relied on is rolled back
         setLost(gone)
         setTransaction('idle')
+        setIdleExpiresAt(null)
+        if (gone.idle === true) setFailure(null)
       }
       if (opts.keep !== true) remember(text, true)
     } finally {
       setRunning(false)
     }
   }
+  // While the page is visible and holds a transaction, it tells the server so at an interval well
+  // below the idle limit; a hidden page stops, and the server's limit for a transaction applies.
+  const holding = session && holdsTransaction(transaction)
+  const every = keepAliveEvery(limits)
+  useEffect(() => {
+    if (!holding || every === null) return
+    const server = ns.server
+    const id = tab.current
+    let stopped = false
+    const beat = async () => {
+      if (stopped || document.visibilityState !== 'visible') return
+      try {
+        const k = await engineApi.keepAlive(server, id)
+        if (stopped) return
+        if (k.expired) {
+          // ended while the page was away: said here, in place of the next run's refusal
+          setLost({ transaction: true, idle: true })
+          setTransaction('idle')
+          setIdleExpiresAt(null)
+        } else if (k.alive) {
+          setTransaction(k.transaction)
+          setIdleExpiresAt(k.idleExpiresAt)
+        }
+      } catch {
+        // a call that failed is tried again at the next interval; the run itself reports errors
+      }
+    }
+    const timer = window.setInterval(() => void beat(), every)
+    const seen = () => void beat()
+    document.addEventListener('visibilitychange', seen)
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', seen)
+    }
+  }, [holding, every, ns.server])
+  // the time left is shown only when it is near, so the clock ticks only then
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!holding || idleExpiresAt === null) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [holding, idleExpiresAt])
+  const left = secondsLeft(idleExpiresAt, transaction, now, warnWithin(limits))
+
   const submit = () => void run(editor.current?.getValue() ?? '')
   const cancel = async () => {
     try {
@@ -180,6 +240,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
     <div className="space-y-3" data-testid="engine-console">
       <div className="rounded-(--radius) border border-border">
         <SqlEditor
+          key={starter.waiting ? 'waiting' : 'ready'}
           handleRef={editor}
           id="engine_sqlquery"
           autoFocus
@@ -244,6 +305,12 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
                   : // i18n-new: state of the query page's session: no transaction is open
                     t('No transaction')}
             </span>
+            {left !== null && (
+              <span className="text-xs text-error" role="status" data-testid="engine-idle-warning">
+                {/* i18n-new: beside the open transaction of the query page: the time (m:ss) until the server ends the idle session */}
+                {t('Rolled back in %s unless the page is used', clock(left))}
+              </span>
+            )}
             {transaction !== 'idle' && language.id.startsWith('sql:') && (
               <>
                 {transaction === 'open' && (
@@ -284,16 +351,25 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
       />
       {lost !== null && (
         <MessageBox type="error">
-          <span data-testid="engine-session-lost" data-transaction={lost.transaction ? 'lost' : undefined}>
-            {lost.transaction
-              ? // i18n-new: the query page's connection broke while a transaction was open
+          <span
+            data-testid="engine-session-lost"
+            data-transaction={lost.transaction ? 'lost' : undefined}
+            data-reason={lost.idle === true ? 'idle' : 'connection'}
+          >
+            {lost.idle === true
+              ? // i18n-new: the server ended the query page's session because nothing was run for too long
                 t(
-                  'The connection of this page was lost. The open transaction was rolled back; temporary tables and session settings are gone. The next run starts a new session.',
+                  'This page ran nothing for too long, so the server ended its session. The open transaction was rolled back; temporary tables and session settings are gone. The statement was not run. The next run starts a new session.',
                 )
-              : // i18n-new: the query page's connection broke; no transaction was open
-                t(
-                  'The connection of this page was lost. Temporary tables and session settings are gone. The next run starts a new session.',
-                )}
+              : lost.transaction
+                ? // i18n-new: the query page's connection broke while a transaction was open
+                  t(
+                    'The connection of this page was lost. The open transaction was rolled back; temporary tables and session settings are gone. The next run starts a new session.',
+                  )
+                : // i18n-new: the query page's connection broke; no transaction was open
+                  t(
+                    'The connection of this page was lost. Temporary tables and session settings are gone. The next run starts a new session.',
+                  )}
           </span>
         </MessageBox>
       )}

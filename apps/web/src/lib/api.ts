@@ -275,6 +275,7 @@ import {
 import { type ObjectRef, refChild } from '@bettermyadmin/engine-api'
 import type { ClientConfig } from './config.ts'
 import { refPath } from './engine/ref.ts'
+import { goToSignon } from './signon.ts'
 
 /** The import's event stream broke (pma: StatusController "Could not load the progress of the import."). */
 export class ImportProgressLost extends Error {
@@ -375,7 +376,12 @@ export async function call<T>(
       (env?.code === 'AUTH_REQUIRED' || env?.code === 'AUTH_EXPIRED') &&
       !path.startsWith('/auth/')
     ) {
-      window.dispatchEvent(new CustomEvent(AUTH_LOST_EVENT, { detail: env.code }))
+      // a signon server this session has no login for (another server was chosen): its page signs
+      // on whoever is identified already and comes back here, so nothing is asked
+      const signon = env.code === 'AUTH_REQUIRED' ? env.signon : undefined
+      if (signon === undefined || !goToSignon(signon)) {
+        window.dispatchEvent(new CustomEvent(AUTH_LOST_EVENT, { detail: env.code }))
+      }
     }
     throw new ApiError(res.status, env ?? { code: 'INTERNAL' as const, message: res.statusText })
   }

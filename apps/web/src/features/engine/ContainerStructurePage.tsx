@@ -13,14 +13,9 @@ import { useServerScope } from '../shell/scope.ts'
 import { CodeBlock, sqlPageHref } from './ObjectPage.tsx'
 import { EngineErrorBox } from './common.tsx'
 import { designHref, designRequest } from './designer/design-address.ts'
+import { relationExtras, useObjectStatement } from './objectFacts.ts'
 import { useObjectKinds } from './objects/ObjectActions.tsx'
 import { formKindOf, hasRecords } from './objects/model.ts'
-import {
-  type RelationExtras,
-  readRelationExtras,
-  refreshMatviewStatement,
-  speaksPostgres,
-} from './pgCatalog.ts'
 import { readableName, readableValue } from './readable.ts'
 import { copyText } from './resultExport.ts'
 import { nativeFacts } from './structureFacts.ts'
@@ -70,7 +65,7 @@ function StructureView({ d }: { d: ContainerDescription }) {
   const [dropping, setDropping] = useState<string | null>(null)
   const language = queryLanguagesOf(scope.data)[0]
   const editor = language?.editor ?? 'sql'
-  const pg = speaksPostgres(language?.id)
+  const refresh = useObjectStatement(d.ref, 'refresh', d.kind === 'matview').text
   const ns: ObjectRef = { server: d.ref.server, path: d.ref.path.slice(0, -1) }
   const [filter, setFilter] = useState('')
   const keyOf = new Map<string, 'primary' | 'unique'>()
@@ -114,9 +109,9 @@ function StructureView({ d }: { d: ContainerDescription }) {
           </span>
         )}
         {d.comment !== null && d.comment !== '' && <span className="italic">“{d.comment}”</span>}
-        {pg && d.kind === 'matview' && (
+        {refresh !== undefined && (
           <Link
-            to={sqlPageHref(ns, refreshMatviewStatement(d.ref)) as never}
+            to={sqlPageHref(ns, refresh) as never}
             className="inline-flex items-center gap-1"
             data-testid="engine-matview-refresh"
           >
@@ -362,27 +357,16 @@ function StructureView({ d }: { d: ContainerDescription }) {
           </ul>
         </section>
       )}
-      {pg && <CatalogExtras target={d.ref} editor={editor} />}
+      <CatalogExtras d={d} />
       {d.native !== undefined && <NativeFacts native={d.native} editor={editor} />}
     </div>
   )
 }
 
-/**
- * What the description does not carry and the catalog knows: triggers, partitions and inheritance.
- * Read with catalog queries where the server's language is one this build writes them in; a
- * failure (a role that may not read the catalog) is said once and the rest of the page stays.
- */
-function CatalogExtras({ target, editor }: { target: ObjectRef; editor: string }) {
-  const q = useQuery<RelationExtras>({
-    queryKey: qk.engineContainerExtras(target),
-    queryFn: ({ signal }) => readRelationExtras(target, signal),
-    staleTime: 15_000,
-    retry: false,
-  })
-  if (q.isPending) return null
-  if (q.isError) return <EngineErrorBox error={q.error} />
-  const x = q.data
+/** Triggers, partitions and inheritance, each shown only when the description carries any. */
+function CatalogExtras({ d }: { d: ContainerDescription }) {
+  const target = d.ref
+  const x = relationExtras(d)
   const ns = target.path.slice(0, 1)
   const link = (r: { schema: string; name: string }) => (
     <TargetLink
@@ -507,7 +491,7 @@ function CatalogExtras({ target, editor }: { target: ObjectRef; editor: string }
       {x.triggers.length === 0 &&
         x.partitions.length === 0 &&
         x.parents.length === 0 &&
-        x.children.length === 0 && <span hidden data-testid="engine-extras-none" data-editor={editor} />}
+        x.children.length === 0 && <span hidden data-testid="engine-extras-none" />}
     </>
   )
 }

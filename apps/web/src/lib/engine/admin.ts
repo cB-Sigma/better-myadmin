@@ -82,36 +82,27 @@ export const adminApi = {
   accounts: (server: number) => call<EngineAccountsResponse>('GET', `/servers/${server}/accounts`),
   account: (server: number, name: string) =>
     call<EngineAccountResponse>('GET', `/servers/${server}/accounts/one${qs({ name })}`),
-  previewAccountChange: (server: number, change: object) =>
-    call<EngineStatements>('POST', `/servers/${server}/accounts/changes/preview`, { change }),
-  applyAccountChange: (server: number, change: object) =>
-    call<EngineStatements>('POST', `/servers/${server}/accounts/changes`, { change }),
   /**
-   * A change of privileges on objects of a database. The account routes run on the connection's
-   * own database, where another database's objects do not exist: for those the statements of the
-   * preview are run in the database itself, through the query route.
+   * A change of accounts, memberships or privileges, previewed or made. With a database in `scope`
+   * the statements run there: a grant on its objects, its default privileges, what a role owns in it.
    */
-  applyAccountChangeIn: async (db: ObjectRef, change: object): Promise<EngineStatements> => {
-    if (refDatabase(db) === null)
-      return call<EngineStatements>('POST', `/servers/${db.server}/accounts/changes`, { change })
-    const preview = await call<EngineStatements>('POST', `/servers/${db.server}/accounts/changes/preview`, {
-      change,
-    })
-    for (const q of preview.statements) {
-      const r = await engineApi.execute(db, { query: { language: q.language, text: q.text } } as never)
-      const failed = r.statements.find((st) => st.error !== null)
-      if (failed !== undefined) throw failed.error
-    }
-    return preview
-  },
+  previewAccountChange: (scope: ObjectRef, change: object) =>
+    call<EngineStatements>('POST', `${dbPrefix(scope)}/accounts/changes/preview`, { change }),
+  applyAccountChange: (scope: ObjectRef, change: object) =>
+    call<EngineStatements>('POST', `${dbPrefix(scope)}/accounts/changes`, { change }),
   ownPassword: (server: number, password: string) =>
     call<{ ok: true }>('POST', `/servers/${server}/accounts/own-password`, { password }),
   grantsTo: (scope: ObjectRef, account: string | null) =>
     call<ResultTable>('GET', `${dbPrefix(scope)}/accounts/grants${qs({ account: account ?? undefined })}`),
   defaultPrivileges: (scope: ObjectRef) =>
     call<EngineDefaultPrivileges>('GET', `${dbPrefix(scope)}/accounts/default-privileges`),
-  privileges: (scope: ObjectRef, target: object) =>
-    call<PrivilegeReport>('POST', `${dbPrefix(scope)}/privileges`, { target }),
+  /** The privileges of an object of the tree; `target` is what the engine made of it, for the changes that follow. */
+  privileges: (ref: ObjectRef) =>
+    call<PrivilegeReport & { target: { kind: string } & Record<string, unknown> }>(
+      'POST',
+      `${dbPrefix(ref)}/privileges`,
+      { ref: ref.path },
+    ),
 
   // activity
   activity: (server: number) => call<EngineActivityResponse>('GET', `/servers/${server}/activity`),
@@ -188,6 +179,28 @@ export const adminApi = {
     ).objects as ObjectSummary[],
   objectProperties: (ref: ObjectRef) =>
     call<ObjectProperties>('POST', `${dbPrefix(ref)}/objects/properties`, { ref: ref.path }),
+  /** What a routine, a type or a table is, described by the server itself. */
+  objectFacts: (ref: ObjectRef) =>
+    call<{ kind: string; properties: PropertySpec[]; values: Record<string, Cell> }>(
+      'POST',
+      `${dbPrefix(ref)}/objects/facts`,
+      { ref: ref.path },
+    ),
+  /** A statement about an object, written by the server and not run: the text of its first statement. */
+  objectStatement: async (
+    ref: ObjectRef,
+    action: 'invoke' | 'refresh' | 'select',
+    values?: readonly ({ value: string | null } | { default: true })[],
+  ): Promise<string> =>
+    (
+      await call<EngineStatements>('POST', `${dbPrefix(ref)}/objects/statement`, {
+        ref: ref.path,
+        action,
+        ...(values !== undefined ? { values } : {}),
+      })
+    ).statements
+      .map((q) => q.text)
+      .join('\n'),
   objectDependencies: (ref: ObjectRef) =>
     call<EngineObjectDependencies>('POST', `${dbPrefix(ref)}/objects/dependencies`, { ref: ref.path }),
   /**
@@ -268,13 +281,15 @@ export const adminApi = {
   importBulk: (
     container: ObjectRef,
     body: Blob | string,
-    q: { format: string; fields?: string[]; options?: OptionValues },
+    /** `fields`: per column of the file its field, null for one left out. `onConflict: 'skip'`: records already there are passed over. */
+    q: { format: string; fields?: (string | null)[]; onConflict?: 'skip'; options?: OptionValues },
     signal?: AbortSignal,
   ) =>
     callBody<EngineBulkImportResponse>(
       `${containerPath(container)}/import${qs({
         format: q.format,
         fields: q.fields !== undefined ? JSON.stringify(q.fields) : undefined,
+        onConflict: q.onConflict,
         options: q.options !== undefined ? JSON.stringify(q.options) : undefined,
       })}`,
       body,

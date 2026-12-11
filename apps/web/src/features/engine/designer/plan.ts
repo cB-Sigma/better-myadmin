@@ -21,7 +21,9 @@ export interface ChangePlan {
 /** What an engine says of one statement of a preview: the statement, and its plan where it has one. */
 export interface PreviewStatement {
   text: string
-  step?: { classes: readonly string[]; note: string; warnings: readonly string[]; sql: string } | undefined
+  step?:
+    | { classes: readonly string[]; note: string; warnings: readonly string[]; statement: string }
+    | undefined
 }
 
 /** The plan of a preview: a statement that came without its classes is a step that has none. */
@@ -33,7 +35,7 @@ export function parsePlan(statements: readonly PreviewStatement[]): ChangePlan {
       continue
     }
     plan.warnings.push(...s.step.warnings)
-    plan.steps.push({ classes: [...s.step.classes], note: s.step.note, sql: s.step.sql })
+    plan.steps.push({ classes: [...s.step.classes], note: s.step.note, sql: s.step.statement })
     plan.classed = true
   }
   return plan
