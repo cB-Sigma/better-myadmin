@@ -19,6 +19,7 @@ import { EngineErrorBox, fill } from './common.tsx'
 import { type HistoryEntry, addToHistory, historyKey, loadHistory, saveHistory } from './history.ts'
 import { errorMarks } from './records.ts'
 import { RESULT_PAGE_DEFAULT } from './results.ts'
+import { type SessionLost, sessionLostOf } from './sessionLost.ts'
 
 const newTabId = () => `t${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`
 
@@ -60,6 +61,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const [result, setResult] = useState<EngineExecuteResponse | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
   const [transaction, setTransaction] = useState<EngineExecuteResponse['transaction']>(null)
+  const [lost, setLost] = useState<SessionLost | null>(null)
   const lastScript = useRef('')
   const search = useLocation({ select: (l) => l.searchStr })
   const initial = useMemo(
@@ -114,6 +116,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
     if (language === undefined || text.trim() === '' || running) return
     setRunning(true)
     setFailure(null)
+    setLost(null)
     if (opts.keep !== true) {
       lastScript.current = text
       editor.current?.markErrors?.([])
@@ -126,7 +129,11 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
         onError: continueOnError ? 'continue' : 'stop',
         ...(session ? { tab: tab.current } : { runId: tab.current }),
       })
-      setTransaction(r.transaction)
+      // a broken connection took the session with it: nothing is open any more, the next run
+      // starts another session
+      const gone = sessionLostOf(r)
+      setLost(gone)
+      setTransaction(gone !== null ? 'idle' : r.transaction)
       if (opts.keep === true) {
         // a commit or rollback from the page's buttons: the results of the script stay
         const s = r.statements[0]
@@ -146,6 +153,11 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
         void qc.invalidateQueries({ queryKey: qk.engineAll(ns.server) })
     } catch (e) {
       setFailure(e)
+      const gone = sessionLostOf(e)
+      if (gone !== null) {
+        setLost(gone)
+        setTransaction('idle')
+      }
       if (opts.keep !== true) remember(text, true)
     } finally {
       setRunning(false)
@@ -270,6 +282,21 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
           setHistory([])
         }}
       />
+      {lost !== null && (
+        <MessageBox type="error">
+          <span data-testid="engine-session-lost" data-transaction={lost.transaction ? 'lost' : undefined}>
+            {lost.transaction
+              ? // i18n-new: the query page's connection broke while a transaction was open
+                t(
+                  'The connection of this page was lost. The open transaction was rolled back; temporary tables and session settings are gone. The next run starts a new session.',
+                )
+              : // i18n-new: the query page's connection broke; no transaction was open
+                t(
+                  'The connection of this page was lost. Temporary tables and session settings are gone. The next run starts a new session.',
+                )}
+          </span>
+        </MessageBox>
+      )}
       {failure !== null && <EngineErrorBox error={failure} />}
       {result !== null && (
         <div className="space-y-4" data-testid="engine-results">

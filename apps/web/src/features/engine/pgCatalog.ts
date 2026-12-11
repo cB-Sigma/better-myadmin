@@ -130,6 +130,8 @@ export interface RoutineArgument {
   /** i: in, o: out, b: inout, v: variadic, t: a column of the returned table. */
   mode: 'i' | 'o' | 'b' | 'v' | 't'
   type: string
+  /** The argument has a declared default, so a call may leave it out. */
+  hasDefault?: boolean
 }
 
 export interface RoutineFacts {
@@ -165,6 +167,7 @@ export function routineCatalogQuery(ref: ObjectRef): string {
   p.provolatile::text AS volatility, p.proisstrict, p.prosecdef, p.proparallel::text AS parallel,
   pg_catalog.pg_get_userbyid(p.proowner)::text AS owner,
   pg_catalog.obj_description(p.oid, 'pg_proc') AS comment, p.prosrc AS source,
+  p.pronargdefaults::text AS defaults,
   CASE WHEN p.prokind IN ('f', 'p') THEN pg_catalog.pg_get_functiondef(p.oid) END AS definition,
   (SELECT pg_catalog.json_agg(pg_catalog.json_build_object(
             'name', coalesce(a.name, ''), 'mode', coalesce(a.mode::text, 'i'),
@@ -182,12 +185,17 @@ const VOLATILITY = { i: 'immutable', s: 'stable', v: 'volatile' } as const
 const PARALLEL = { s: 'safe', r: 'restricted', u: 'unsafe' } as const
 const PROKIND = { f: 'function', p: 'procedure', a: 'aggregate', w: 'window' } as const
 
-export function parseRoutineArgs(json: string | null): RoutineArgument[] {
+/**
+ * The arguments of a routine from the catalog's list. `defaults` is `pronargdefaults`: that many
+ * of the last input arguments have a default (the server allows defaults only at the end).
+ */
+export function parseRoutineArgs(json: string | null, defaults = 0): RoutineArgument[] {
   if (json === null) return []
+  let args: RoutineArgument[]
   try {
     const v: unknown = JSON.parse(json)
     if (!Array.isArray(v)) return []
-    return v.flatMap((a: unknown) => {
+    args = v.flatMap((a: unknown) => {
       if (a === null || typeof a !== 'object') return []
       const { name, mode, type } = a as Record<string, unknown>
       if (typeof type !== 'string') return []
@@ -197,7 +205,17 @@ export function parseRoutineArgs(json: string | null): RoutineArgument[] {
   } catch {
     return []
   }
+  let left = Number.isFinite(defaults) ? defaults : 0
+  for (let i = args.length - 1; i >= 0 && left > 0; i--) {
+    const a = args[i] as RoutineArgument
+    if (!isInput(a)) continue
+    a.hasDefault = true
+    left--
+  }
+  return args
 }
+
+const isInput = (a: RoutineArgument): boolean => a.mode === 'i' || a.mode === 'b' || a.mode === 'v'
 
 export async function readRoutine(ref: ObjectRef, signal?: AbortSignal): Promise<RoutineFacts | null> {
   const r = catalogRows((await ask(dbOf(ref), routineCatalogQuery(ref), signal)).statements[0])[0]
@@ -207,7 +225,7 @@ export async function readRoutine(ref: ObjectRef, signal?: AbortSignal): Promise
     name: r.name ?? '',
     kind,
     arguments: r.arguments ?? '',
-    args: parseRoutineArgs(r.args ?? null),
+    args: parseRoutineArgs(r.args ?? null, Number(r.defaults ?? 0)),
     returns: kind === 'procedure' ? null : (r.result ?? null),
     returnsSet: bool(r.proretset),
     language: r.language ?? '',
@@ -224,33 +242,72 @@ export async function readRoutine(ref: ObjectRef, signal?: AbortSignal): Promise
 
 /** One argument's entry in the Execute form. */
 export interface CallValue {
-  /** `value`: the text as a constant of the argument's type; `null`; `default`: left out. */
-  mode: 'value' | 'null' | 'default'
+  /**
+   * `value`: the text as a constant of the argument's type; `empty`: the empty string, said
+   * outright; `null`; `default`: left out, so that the declared default applies.
+   */
+  mode: 'value' | 'empty' | 'null' | 'default'
   text: string
+}
+
+/**
+ * Why an entry of the Execute form cannot be written into the call:
+ * `missing`: nothing was typed, and nothing is not a constant (the empty string has its own choice);
+ * `no-default`: left out, but the argument declares no default;
+ * `gap`: left out before an argument that is given, where the arguments have no names to say which
+ * is which.
+ */
+export type CallProblem = 'missing' | 'no-default' | 'gap'
+
+/** What an argument starts as in the form: left to its default where it has one. */
+export const initialCallValue = (a: RoutineArgument): CallValue => ({
+  mode: a.hasDefault === true ? 'default' : 'value',
+  text: '',
+})
+
+/** Per input argument, what keeps the call from being written; null where the entry is fine. */
+export function callProblems(
+  facts: Pick<RoutineFacts, 'args'>,
+  values: readonly CallValue[],
+): (CallProblem | null)[] {
+  const inputs = facts.args.filter(isInput)
+  const named = inputs.every((a) => a.name !== '')
+  const modes = inputs.map((_, i) => values[i]?.mode ?? 'default')
+  const lastGiven = modes.findLastIndex((m) => m !== 'default')
+  return inputs.map((a, i) => {
+    const v = values[i] ?? { mode: 'default', text: '' }
+    if (v.mode === 'value') return v.text === '' ? 'missing' : null
+    if (v.mode !== 'default') return null
+    if (a.hasDefault !== true) return 'no-default'
+    return !named && i < lastGiven ? 'gap' : null
+  })
 }
 
 /**
  * The statement that runs a routine with the given values: `SELECT * FROM f(…)` for a function,
  * `CALL p(…)` for a procedure. Values are written as constants cast to the argument's type, by
- * name when every argument has one (so one left to its default may be anywhere). Nothing is run
- * here: the statement goes to the query page for the user to read and send.
+ * name when every argument has one (so one left to its default may be anywhere). An entry of mode
+ * `value` with nothing typed is no constant and is left out like a default: `callProblems` says so
+ * and the form does not offer the statement then. Nothing is run here: the statement goes to the
+ * query page for the user to read and send.
  */
 export function callStatement(
   ref: ObjectRef,
   facts: Pick<RoutineFacts, 'name' | 'kind' | 'args'>,
   values: readonly CallValue[],
 ): string {
-  const inputs = facts.args.filter((a) => a.mode === 'i' || a.mode === 'b' || a.mode === 'v')
+  const inputs = facts.args.filter(isInput)
   const named = inputs.every((a) => a.name !== '')
   const parts: string[] = []
   let skipped = false
   inputs.forEach((a, i) => {
     const v = values[i] ?? { mode: 'default', text: '' }
-    if (v.mode === 'default') {
+    if (v.mode === 'default' || (v.mode === 'value' && v.text === '')) {
       skipped = true
       return
     }
-    const constant = v.mode === 'null' ? `NULL::${a.type}` : `${pgText(v.text)}::${a.type}`
+    const constant =
+      v.mode === 'null' ? `NULL::${a.type}` : `${pgText(v.mode === 'empty' ? '' : v.text)}::${a.type}`
     // after a gap positions no longer line up: from there on the name says which argument it is
     const passed = named && skipped ? `${pgName(a.name)} => ${constant}` : constant
     // the rest of the arguments as one array constant

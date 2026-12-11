@@ -3,9 +3,11 @@ import type { TypeInfo } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
 import { HISTORY_MAX, HISTORY_MAX_CHARS, addToHistory, historyKey, parseHistory } from './history.ts'
 import {
+  callProblems,
   callStatement,
   catalogRows,
   countStatement,
+  initialCallValue,
   parseRoutineArgs,
   pgName,
   pgText,
@@ -254,6 +256,53 @@ describe('the statements written for PostgreSQL', () => {
         { mode: 'value', text: "x'y" },
       ]),
     ).toBe('SELECT * FROM "my ""s"""."add"("b" => \'x\'\'y\'::integer);')
+  })
+  it('tells the empty string from nothing typed, NULL and a default', () => {
+    const greet = {
+      name: 'greet',
+      kind: 'function' as const,
+      args: parseRoutineArgs(
+        '[{"name":"who","mode":"i","type":"text"},{"name":"n","mode":"i","type":"integer"},{"name":"sep","mode":"i","type":"text"}]',
+        1,
+      ),
+    }
+    expect(greet.args.map((a) => a.hasDefault === true)).toEqual([false, false, true])
+    expect(greet.args.map(initialCallValue).map((v) => v.mode)).toEqual(['value', 'value', 'default'])
+    // nothing typed is not a constant: it is neither '' nor NULL, and the form says so
+    const untouched = greet.args.map(initialCallValue)
+    expect(callProblems(greet, untouched)).toEqual(['missing', 'missing', null])
+    expect(callStatement(fn, greet, untouched)).not.toContain("''")
+    const empty = { mode: 'empty' as const, text: 'ignored' }
+    const nul = { mode: 'null' as const, text: '' }
+    const left = { mode: 'default' as const, text: '' }
+    expect(callProblems(greet, [empty, nul, left])).toEqual([null, null, null])
+    expect(callStatement(fn, greet, [empty, nul, left])).toBe(
+      `SELECT * FROM "my ""s"""."greet"(''::text, NULL::integer);`,
+    )
+    // an argument without a default cannot be left out
+    expect(callProblems(greet, [empty, left, left])).toEqual([null, 'no-default', null])
+  })
+  it('refuses a gap among arguments without names', () => {
+    const f = {
+      name: 'f',
+      kind: 'function' as const,
+      args: parseRoutineArgs(
+        '[{"name":"","mode":"i","type":"integer"},{"name":"","mode":"i","type":"integer"}]',
+        2,
+      ),
+    }
+    const left = { mode: 'default' as const, text: '' }
+    const two = { mode: 'value' as const, text: '2' }
+    expect(callProblems(f, [left, two])).toEqual(['gap', null])
+    expect(callProblems(f, [two, left])).toEqual([null, null])
+    expect(callProblems(f, [left, left])).toEqual([null, null])
+  })
+  it('does not count defaults on output arguments', () => {
+    const args = parseRoutineArgs(
+      '[{"name":"a","mode":"i","type":"integer"},{"name":"r","mode":"o","type":"integer"}]',
+      1,
+    )
+    expect(args.map((a) => a.hasDefault === true)).toEqual([true, false])
   })
   it('calls a procedure', () => {
     expect(

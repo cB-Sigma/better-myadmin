@@ -1438,3 +1438,13 @@ that removes it:
 | A routine is matched to the kinds list with or without the `IN` of its arguments | The tree and the object kinds name a routine alike |
 | The record field `was` is carried and never shown (`HIDDEN_ITEM_FIELDS` in `designer/plan.ts`) | A hidden flag on `PropertySpec` |
 | Safety classes, notes and warnings are read out of the comment above each statement | A structured preview on the `ddl` port |
+### Recent and favourite tables
+
+A server with the engine-neutral pages has the same two lists above the tree as phpMyAdmin's (`Recent`, `Favorites`), kept differently: in the browser's storage, one shelf per server, by the page address of the table (database, schema where the engine has schemas, table) — `apps/web/src/features/navigation/engine/recents.ts`, shown by `EngineQuickWarp.tsx`. A table's page puts it at the front of Recent once its description loaded; a table the server no longer has leaves both lists when its page is asked for. The star in the list of a schema's objects adds a record container to Favorites. Each shelf holds ten tables. Nothing is sent to the server: the lists are of one browser, not of one account, until the neutral pages have a metadata store.
+
+### Follow-ups on the pages
+
+- **Session loss.** `sessionLost` and `transactionLost` of an execute answer, or of its error, make the query page say that its connection is gone and whether an open transaction was rolled back; the transaction mark goes back to "No transaction" and the next run starts a new session (`sessionLost.ts`).
+- **Execute form.** An argument is given as a value, the empty string, NULL, or left to its default; the last is offered only where the catalog says the argument has one (`pronargdefaults`) and is what such an argument starts as. Nothing typed is not a value: the form says so and offers no statement until every argument is settled. Unnamed arguments can only be left out at the end (`callProblems` in `pgCatalog.ts`).
+- **Printed values.** On the administration and object pages a list without members prints as nothing, a switch as Yes or No, a property that is a count of bytes as a size with the exact number in its title. The Activity table keeps a statement on one line unless full queries are asked for.
+- **A missing table** is reported with the server's message for a table, not for the last kind of container that was tried.
