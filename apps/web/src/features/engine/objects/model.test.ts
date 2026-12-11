@@ -98,3 +98,22 @@ describe('object lists', () => {
     expect(creatableBelow([schema, database, readOnly], 'database').map((k) => k.kind)).toEqual(['schema'])
   })
 })
+
+describe('the kind whose form an object has', () => {
+  const kinds: ObjectKindSpec[] = [
+    { ...schema, kind: 'function', label: 'Function or procedure', covers: ['function', 'procedure'] },
+    { ...schema, kind: 'index', label: 'Index', labelPlural: 'Indexes' },
+  ]
+  it('is its own, or the one that covers it', async () => {
+    const { formKindOf, formRef, pluralOf } = await import('./model.ts')
+    expect(formKindOf(kinds, 'procedure')?.kind).toBe('function')
+    expect(formKindOf(kinds, 'index')?.kind).toBe('index')
+    expect(formKindOf(kinds, 'table')).toBeUndefined()
+    const proc = { server: 1, path: [...db.path, { kind: 'procedure', name: 'p()' }] }
+    expect(formRef(kinds, proc).path.at(-1)).toEqual({ kind: 'function', name: 'p()' })
+    const table = { server: 1, path: [...db.path, { kind: 'table', name: 't' }] }
+    expect(formRef(kinds, table)).toBe(table)
+    expect(pluralOf(kinds[1] as ObjectKindSpec)).toBe('Indexes')
+    expect(pluralOf(kinds[0] as ObjectKindSpec)).toBe('Function or procedure')
+  })
+})

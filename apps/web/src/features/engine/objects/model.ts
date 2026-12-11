@@ -123,3 +123,21 @@ export function creatableBelow(
       (parentKind === null ? k.parentKinds.length === 0 : k.parentKinds.includes(parentKind)),
   )
 }
+
+/**
+ * The kind whose form an object of a catalog kind has: its own, or the one that covers it (a
+ * procedure is changed through the form of functions, a domain through the form of types).
+ */
+export const formKindOf = (kinds: readonly ObjectKindSpec[], catalogKind: string): ObjectKindSpec | undefined =>
+  kinds.find((k) => k.kind === catalogKind) ?? kinds.find((k) => k.covers?.includes(catalogKind) === true)
+
+/** The reference the form of an object is asked with: the object's, under the kind that has the form. */
+export function formRef(kinds: readonly ObjectKindSpec[], ref: ObjectRef): ObjectRef {
+  const leaf = ref.path.at(-1)
+  const as = leaf === undefined ? undefined : formKindOf(kinds, leaf.kind)
+  if (leaf === undefined || as === undefined || as.kind === leaf.kind) return ref
+  return { server: ref.server, path: [...ref.path.slice(0, -1), { kind: as.kind, name: leaf.name }] }
+}
+
+/** The heading of a list of objects of a kind. */
+export const pluralOf = (kind: ObjectKindSpec): string => kind.labelPlural ?? kind.label

@@ -275,4 +275,8 @@ export interface PropertySpec {
   on?: readonly ('create' | 'alter')[]
   help?: string
   group?: string
+  /** Carried with the values and never shown (the name a record was read with). */
+  hidden?: boolean
+  /** Set when the object is created; shown afterwards, and cannot be changed. */
+  fixed?: boolean
 }

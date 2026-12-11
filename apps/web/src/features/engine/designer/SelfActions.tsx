@@ -9,8 +9,8 @@ import { refHref } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
 import { DropDialog, ObjectEditor, useObjectKinds } from '../objects/ObjectActions.tsx'
-import { parentOf } from '../objects/model.ts'
-import { formRef, matchRoutine } from './workarounds.ts'
+import { formRef, parentOf } from '../objects/model.ts'
+import { matchRoutine } from './workarounds.ts'
 
 /**
  * Change and Drop for the object a page shows, where the engine has a form for its kind and the
@@ -26,8 +26,8 @@ export default function SelfActions({
 }) {
   const scope = useServerScope(object.server)
   const caps = capsOf(scope.data)
-  const asked = formRef(object)
-  const kinds = useObjectKinds(asked)
+  const kinds = useObjectKinds(object)
+  const asked = formRef(kinds.data ?? [], object)
   // a routine is asked for by the name the object kinds list it under (see workarounds.ts)
   const routines = useQuery({
     queryKey: adminKey(object.server, 'objects', parentOf(asked), 'function'),

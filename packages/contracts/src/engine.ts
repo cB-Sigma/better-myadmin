@@ -201,6 +201,15 @@ export const EngineNativeQuery = z.object({
   language: z.string().min(1).max(64),
   text: z.string().max(64 * 1024 * 1024),
   params: z.array(z.string().nullable()).max(65_535).optional(),
+  /** A planned statement: its safety classes, note, the plan's warnings and the statement alone. */
+  step: z
+    .object({
+      classes: z.array(z.string().max(64)).max(16),
+      note: z.string().max(4096),
+      warnings: z.array(z.string().max(4096)).max(64),
+      sql: z.string().max(64 * 1024 * 1024),
+    })
+    .optional(),
 })
 export type EngineNativeQuery = z.infer<typeof EngineNativeQuery>
 
