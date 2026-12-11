@@ -1,3 +1,4 @@
+import type { ObjectRef } from '@bettermyadmin/engine-api'
 import {
   Button,
   Input,
@@ -29,6 +30,7 @@ import {
   roleChange,
   roleFormOf,
   roleOf,
+  withheldKinds,
 } from './model.ts'
 
 const FLAG_LABEL: Record<RoleFlag, string> = {
@@ -64,6 +66,19 @@ export default function AccountsPage({ server, rest }: { server: number; rest: s
   if (q.isError) return <EngineErrorBox error={q.error} />
   const roles = q.data.accounts.map(roleOf)
   const kinds = new Set(q.data.changeKinds)
+  // what the engine has a form for and this role may not do is not offered; the page says so once
+  const withheld = withheldKinds(q.data, ACCOUNT_CHANGES)
+  const hint =
+    withheld.length > 0 ? (
+      <p
+        className="mb-2 text-fg-muted text-xs"
+        data-testid="accounts-withheld"
+        data-kinds={withheld.join(' ')}
+      >
+        {/* i18n-new: on the accounts pages, when the role signed in may not create, change or drop roles (or only some of it) */}
+        {t('Your role may not make every change to accounts here: what it cannot do is not offered.')}
+      </p>
+    ) : null
   if (rest.startsWith('account/')) {
     const name = rest.slice('account/'.length)
     const role = roles.find((r) => r.name === name)
@@ -74,10 +89,31 @@ export default function AccountsPage({ server, rest }: { server: number; rest: s
           error={new Error(t('There is no account named %s.').replace('%s', name))}
         />
       )
-    return <AccountDetail server={server} role={role} roles={roles} kinds={kinds} current={q.data.current} />
+    return (
+      <>
+        {hint}
+        <AccountDetail server={server} role={role} roles={roles} kinds={kinds} current={q.data.current} />
+      </>
+    )
   }
-  return <AccountList server={server} roles={roles} kinds={kinds} current={q.data.current} />
+  return (
+    <>
+      {hint}
+      <AccountList server={server} roles={roles} kinds={kinds} current={q.data.current} />
+    </>
+  )
 }
+
+/** The kinds of change the accounts pages have a button for. */
+const ACCOUNT_CHANGES = [
+  'create-role',
+  'alter-role',
+  'drop-roles',
+  'membership',
+  'setting',
+  'reassign-owned',
+  'drop-owned',
+] as const
 
 function useAccountChange(server: number) {
   const qc = useQueryClient()
@@ -85,25 +121,31 @@ function useAccountChange(server: number) {
   const run = (
     title: string,
     changes: object[],
-    opts: { destructive?: boolean; warning?: string; done?: () => void } = {},
-  ) =>
-    dialog.ask({
+    opts: { destructive?: boolean; warning?: string; done?: () => void; database?: string } = {},
+  ) => {
+    // with a database the statements run there (what a role owns is per database)
+    const scope: ObjectRef = {
+      server,
+      path: opts.database ? [{ kind: 'database', name: opts.database }] : [],
+    }
+    return dialog.ask({
       title,
       ...(opts.destructive === true ? { destructive: true } : {}),
       ...(opts.warning !== undefined ? { warning: opts.warning } : {}),
       preview: async () => {
         const parts: string[] = []
-        for (const c of changes) parts.push(statementsText(await adminApi.previewAccountChange(server, c)))
+        for (const c of changes) parts.push(statementsText(await adminApi.previewAccountChange(scope, c)))
         return parts.join('\n')
       },
       apply: async () => {
-        for (const c of changes) await adminApi.applyAccountChange(server, c)
+        for (const c of changes) await adminApi.applyAccountChange(scope, c)
         // i18n-new: a change of users, roles or privileges was carried out
         showMessage(t('The change was made.'), null, 'success')
         void qc.invalidateQueries({ queryKey: adminKey(server) })
         opts.done?.()
       },
     })
+  }
   return { dialog, run }
 }
 
@@ -919,6 +961,13 @@ function AccountDetail({
           testId="account-owned"
         >
           <div className="flex flex-wrap items-center gap-2 text-[13px]">
+            <span className="text-fg-muted" data-testid="owned-database" data-database={database}>
+              {database === ''
+                ? // i18n-new: says where "reassign owned" and "drop owned" act while no database is chosen in the list above
+                  t('In the database of the connection.')
+                : // i18n-new: says where "reassign owned" and "drop owned" act; %s is the database chosen in the list above
+                  t('In database %s.').replace('%s', database)}
+            </span>
             {kinds.has('reassign-owned') && (
               <>
                 <NativeSelect value={owned} onChange={(e) => setOwned(e.target.value)} data-testid="owned-to">
@@ -940,6 +989,7 @@ function AccountDetail({
                       // i18n-new: gives everything a role owns in the current database to another role
                       t('Reassign owned objects'),
                       [{ kind: 'reassign-owned', from: [role.name], to: owned }],
+                      { database },
                     )
                   }
                 >
@@ -962,6 +1012,7 @@ function AccountDetail({
                     t('Drop owned objects'),
                     [{ kind: 'drop-owned', roles: [role.name] }],
                     {
+                      database,
                       destructive: true,
                       // i18n-new: warning before everything a role owns is dropped; %s is the role
                       warning: t(

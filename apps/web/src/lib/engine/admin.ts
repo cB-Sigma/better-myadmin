@@ -82,36 +82,27 @@ export const adminApi = {
   accounts: (server: number) => call<EngineAccountsResponse>('GET', `/servers/${server}/accounts`),
   account: (server: number, name: string) =>
     call<EngineAccountResponse>('GET', `/servers/${server}/accounts/one${qs({ name })}`),
-  previewAccountChange: (server: number, change: object) =>
-    call<EngineStatements>('POST', `/servers/${server}/accounts/changes/preview`, { change }),
-  applyAccountChange: (server: number, change: object) =>
-    call<EngineStatements>('POST', `/servers/${server}/accounts/changes`, { change }),
   /**
-   * A change of privileges on objects of a database. The account routes run on the connection's
-   * own database, where another database's objects do not exist: for those the statements of the
-   * preview are run in the database itself, through the query route.
+   * A change of accounts, memberships or privileges, previewed or made. With a database in `scope`
+   * the statements run there: a grant on its objects, its default privileges, what a role owns in it.
    */
-  applyAccountChangeIn: async (db: ObjectRef, change: object): Promise<EngineStatements> => {
-    if (refDatabase(db) === null)
-      return call<EngineStatements>('POST', `/servers/${db.server}/accounts/changes`, { change })
-    const preview = await call<EngineStatements>('POST', `/servers/${db.server}/accounts/changes/preview`, {
-      change,
-    })
-    for (const q of preview.statements) {
-      const r = await engineApi.execute(db, { query: { language: q.language, text: q.text } } as never)
-      const failed = r.statements.find((st) => st.error !== null)
-      if (failed !== undefined) throw failed.error
-    }
-    return preview
-  },
+  previewAccountChange: (scope: ObjectRef, change: object) =>
+    call<EngineStatements>('POST', `${dbPrefix(scope)}/accounts/changes/preview`, { change }),
+  applyAccountChange: (scope: ObjectRef, change: object) =>
+    call<EngineStatements>('POST', `${dbPrefix(scope)}/accounts/changes`, { change }),
   ownPassword: (server: number, password: string) =>
     call<{ ok: true }>('POST', `/servers/${server}/accounts/own-password`, { password }),
   grantsTo: (scope: ObjectRef, account: string | null) =>
     call<ResultTable>('GET', `${dbPrefix(scope)}/accounts/grants${qs({ account: account ?? undefined })}`),
   defaultPrivileges: (scope: ObjectRef) =>
     call<EngineDefaultPrivileges>('GET', `${dbPrefix(scope)}/accounts/default-privileges`),
-  privileges: (scope: ObjectRef, target: object) =>
-    call<PrivilegeReport>('POST', `${dbPrefix(scope)}/privileges`, { target }),
+  /** The privileges of an object of the tree; `target` is what the engine made of it, for the changes that follow. */
+  privileges: (ref: ObjectRef) =>
+    call<PrivilegeReport & { target: { kind: string } & Record<string, unknown> }>(
+      'POST',
+      `${dbPrefix(ref)}/privileges`,
+      { ref: ref.path },
+    ),
 
   // activity
   activity: (server: number) => call<EngineActivityResponse>('GET', `/servers/${server}/activity`),

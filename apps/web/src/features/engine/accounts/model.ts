@@ -1,4 +1,4 @@
-import { type ObjectRef, refDatabase, refLeaf, refSchema } from '@bettermyadmin/engine-api'
+import { type ObjectRef, refDatabase } from '@bettermyadmin/engine-api'
 
 /**
  * The accounts pages speak the role model an engine answers the generic account routes with
@@ -139,22 +139,8 @@ export interface AclEntry {
   privileges: { privilege: string; grantable: boolean }[]
 }
 
-export type PrivilegeTarget = { kind: string } & Record<string, string>
-
-/**
- * What the privileges of a page's object are read of. The address of a record container has one
- * segment for tables, views and the rest; they share one class of privileges.
- */
-export function privilegeTarget(ref: ObjectRef): PrivilegeTarget | null {
-  const leaf = refLeaf(ref)
-  const schema = refSchema(ref)
-  if (leaf === null) return null
-  if (leaf.kind === 'database') return { kind: 'database', name: leaf.name }
-  if (leaf.kind === 'schema') return { kind: 'schema', schema: leaf.name }
-  if (schema === null) return null
-  if (leaf.kind === 'sequence') return { kind: 'sequence', schema, name: leaf.name }
-  return { kind: 'table', schema, name: leaf.name }
-}
+/** What privileges are read and changed of, in the engine's own shape: the server makes it of the page's object. */
+export type PrivilegeTarget = { kind: string } & Record<string, unknown>
 
 export interface GranteeRow {
   grantee: string | null
@@ -219,14 +205,26 @@ export function databaseRefOf(ref: ObjectRef): ObjectRef {
   return { server: ref.server, path: db === null ? [] : [{ kind: 'database', name: db }] }
 }
 
+/** A class of future object default privileges are set for, as the server describes it. */
+export interface DefaultPrivilegeClass {
+  key: string
+  label: string
+  targetKind: string
+  privileges: string[]
+  /** The class can be limited to one schema; false for one that is of the database. */
+  perNamespace: boolean
+}
+
 /**
- * The classes of object default privileges exist for, with the privileges each has. The generic
- * routes read and change default privileges but do not describe them, so the words are here.
+ * What the account of the connection may not change although the engine has a form for it: the
+ * kinds the server left out of `changeKinds`, among those a page offers.
  */
-export const DEFAULT_PRIVILEGE_CLASSES: Record<string, readonly string[]> = {
-  tables: ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'],
-  sequences: ['USAGE', 'SELECT', 'UPDATE'],
-  functions: ['EXECUTE'],
-  types: ['USAGE'],
-  schemas: ['USAGE', 'CREATE'],
+export function withheldKinds(
+  accounts: { changeKinds: readonly string[]; allChangeKinds?: readonly string[] } | undefined,
+  offered: readonly string[],
+): string[] {
+  if (accounts === undefined) return []
+  const may = new Set(accounts.changeKinds)
+  const all = new Set(accounts.allChangeKinds ?? [])
+  return offered.filter((k) => all.has(k) && !may.has(k))
 }
