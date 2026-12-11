@@ -1,4 +1,5 @@
 import type { CollationsResponse } from '@bettermyadmin/contracts'
+import { mysqlDialectFact } from '@bettermyadmin/engine-mysql'
 import { collationDescription } from '@bettermyadmin/mysql-types'
 import type { AdminCtx } from './context.ts'
 
@@ -63,7 +64,7 @@ async function readCharsets(ctx: AdminCtx): Promise<Charset[]> {
 
 async function readCollations(ctx: AdminCtx): Promise<Map<string, Collation[]>> {
   let sql: string
-  if (ctx.isMariaDb && ctx.versionInt >= 101000) {
+  if (mysqlDialectFact(ctx, 'fullCollationNames')) {
     sql =
       'SELECT `FULL_COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATION_CHARACTER_SET_APPLICABILITY`'
   } else if (ctx.server.DisableIS) {
