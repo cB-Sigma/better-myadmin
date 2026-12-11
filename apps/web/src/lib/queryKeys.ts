@@ -1,3 +1,4 @@
+import { type ObjectRef, refKey } from '@bettermyadmin/engine-api'
 import type { DbRef, TableRef } from './api.ts'
 
 /**
@@ -34,6 +35,11 @@ export const qk = {
   navBranch: (s: number, q: object) => ['srv', s, 'nav', 'db', q] as const,
   /** the command palette's databases / tables (under nav: refreshed whenever the tree is) */
   commandPalette: (s: number, q: string, db: string) => ['srv', s, 'nav', 'palette', q, db] as const,
+  /** the generic tree of an engine served by the neutral pages: under qk.nav, reloaded with it */
+  engineTreeChildren: (parent: ObjectRef, q: object = {}) =>
+    ['srv', parent.server, 'nav', 'engine', refKey(parent), q] as const,
+  /** the catalog's description of a record container (the neutral Structure page) */
+  engineDescription: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'description', refKey(ref)] as const,
   sqlForm: (s: number, db: string, table: string, q: string) =>
     ['srv', s, 'db', db, 't', table, 'sqlForm', q] as const,
   autocomplete: (s: number, db: string) => ['srv', s, 'db', db, 'autocomplete'] as const,

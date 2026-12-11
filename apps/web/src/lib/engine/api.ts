@@ -42,11 +42,3 @@ export const engineApi = {
   /** GET …/tables/:t/description — columns, keys, indexes and relations of a record container. */
   describe: (ref: ObjectRef) => call<ContainerDescription>('GET', `${refPath(ref)}/description`),
 }
-
-/** Query keys of the neutral endpoints: under the server's key, so a logout or reload clears them. */
-export const engineKeys = {
-  tree: (server: number) => ['srv', server, 'nav', 'engine'] as const,
-  treeChildren: (parent: ObjectRef, q: TreeChildrenQuery = {}) =>
-    ['srv', parent.server, 'nav', 'engine', refKey(parent), q] as const,
-  description: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'description', refKey(ref)] as const,
-}

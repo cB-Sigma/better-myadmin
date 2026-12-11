@@ -2,7 +2,21 @@ import type { ObjectRef } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
 import { UnaddressableRefError, refFromPathname, refHref, refNames, refPath, scopeRef } from './ref.ts'
 
-const HOSTILE = ['a/b', 'a b', 'ä→', '%2F', '..', 'a?b#c', 'schema', 't', 'db', "o'r`\"", '100%', ' ', '\u0000x']
+const HOSTILE = [
+  'a/b',
+  'a b',
+  'ä→',
+  '%2F',
+  '..',
+  'a?b#c',
+  'schema',
+  't',
+  'db',
+  'o\'r`"',
+  '100%',
+  ' ',
+  '\u0000x',
+]
 
 describe('refPath', () => {
   it('builds the paths MySQL has always had', () => {
@@ -31,9 +45,28 @@ describe('refPath', () => {
     const bad: ObjectRef[] = [
       { server: 1, path: [{ kind: 'table', name: 't' }] },
       { server: 1, path: [{ kind: 'schema', name: 's' }] },
-      { server: 1, path: [{ kind: 'database', name: 'd' }, { kind: 'sequence', name: 's' }] },
-      { server: 1, path: [{ kind: 'database', name: 'd' }, { kind: 'table', name: 't' }, { kind: 'schema', name: 's' }] },
-      { server: 1, path: [{ kind: 'database', name: 'd' }, { kind: 'database', name: 'e' }] },
+      {
+        server: 1,
+        path: [
+          { kind: 'database', name: 'd' },
+          { kind: 'sequence', name: 's' },
+        ],
+      },
+      {
+        server: 1,
+        path: [
+          { kind: 'database', name: 'd' },
+          { kind: 'table', name: 't' },
+          { kind: 'schema', name: 's' },
+        ],
+      },
+      {
+        server: 1,
+        path: [
+          { kind: 'database', name: 'd' },
+          { kind: 'database', name: 'e' },
+        ],
+      },
     ]
     for (const r of bad) {
       expect(() => refPath(r)).toThrow(UnaddressableRefError)
@@ -59,7 +92,10 @@ describe('refHref and refFromPathname', () => {
           expect(back).toEqual({ ref: r, rest: 'structure/change' })
           if (schema === '') {
             // without a schema level the same address reads the same
-            expect(refFromPathname(`${refHref(r)}/structure/change`)).toEqual({ ref: r, rest: 'structure/change' })
+            expect(refFromPathname(`${refHref(r)}/structure/change`)).toEqual({
+              ref: r,
+              rest: 'structure/change',
+            })
           }
         }
   })
@@ -75,7 +111,10 @@ describe('refHref and refFromPathname', () => {
       rest: '',
     })
     // a database page of a server with schemas
-    expect(refFromPathname('/s/1/db/shop/sql', { schemas: true })).toEqual({ ref: scopeRef(1, 'shop'), rest: 'sql' })
+    expect(refFromPathname('/s/1/db/shop/sql', { schemas: true })).toEqual({
+      ref: scopeRef(1, 'shop'),
+      rest: 'sql',
+    })
     // a table directly below a database is not read where tables live in schemas' sibling position
     expect(refFromPathname('/s/1/db/shop/t/orders/browse', { schemas: true })).toEqual({
       ref: scopeRef(1, 'shop', '', 'orders'),

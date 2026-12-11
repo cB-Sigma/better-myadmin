@@ -42,7 +42,12 @@ export function DatabaseTabBar({ server, db, schema }: { server: number; db: str
     <TabBar
       ariaLabel={inSchema ? 'Schema menu' : 'Database menu'}
       link={TabLink}
-      items={tabItems(inSchema ? 'schema' : 'database', keys, refHref(scopeRef(server, db, schema)), pathname)}
+      items={tabItems(
+        inSchema ? 'schema' : 'database',
+        keys,
+        refHref(scopeRef(server, db, schema)),
+        pathname,
+      )}
     />
   )
 }
@@ -61,7 +66,13 @@ export function TableTabBar({
     <TabBar
       ariaLabel="Table menu"
       link={TabLink}
-      items={tabItems('table', keys, refHref(scopeRef(server, db, schema, table)), pathname, TABLE_TAB_SEARCH)}
+      items={tabItems(
+        'table',
+        keys,
+        refHref(scopeRef(server, db, schema, table)),
+        pathname,
+        TABLE_TAB_SEARCH,
+      )}
     />
   )
 }

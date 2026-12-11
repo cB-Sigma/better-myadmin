@@ -20,7 +20,9 @@ describe('API paths of databases and tables', () => {
     stub()
     for (const db of ['shop', 'a/b', 'ä b', '%2F', '', 'schema']) {
       for (const table of ['orders', 't/1', '', '?#']) {
-        expect(tablePath({ server: 1, db, table })).toBe(`/servers/1/databases/${enc(db)}/tables/${enc(table)}`)
+        expect(tablePath({ server: 1, db, table })).toBe(
+          `/servers/1/databases/${enc(db)}/tables/${enc(table)}`,
+        )
       }
       await api.databaseScope({ server: 7, db })
       expect(calls.at(-1)).toBe(`/api/servers/7/databases/${enc(db)}`)
@@ -46,7 +48,14 @@ describe('API paths of databases and tables', () => {
     expect(qk.db({ server: 1, db: 'shop' })).toEqual(['srv', 1, 'db', 'shop'])
     expect(qk.tbl({ server: 1, db: 'shop', table: 'o' })).toEqual(['srv', 1, 'db', 'shop', 'tbl', 'o'])
     expect(qk.tbl({ server: 1, db: 'shop', schema: 'public', table: 'o' })).toEqual([
-      'srv', 1, 'db', 'shop', 'schema', 'public', 'tbl', 'o',
+      'srv',
+      1,
+      'db',
+      'shop',
+      'schema',
+      'public',
+      'tbl',
+      'o',
     ])
     expect(qk.dbScope({ server: 1, db: 'shop', schema: '' })).toEqual(['srv', 1, 'db', 'shop', 'scope'])
   })

@@ -136,7 +136,14 @@ describe('navHref', () => {
     )
     expect(navHref(1, '/database/structure', { db: 'x' }, 'public')).toBe('/s/1/db/x/schema/public/')
     expect(navHref(1, '/server/databases', {}, 'public')).toBe('/s/1/databases')
-    const ref = { server: 2, path: [{ kind: 'database', name: 'x' }, { kind: 'schema', name: 's' }, { kind: 'table', name: 't' }] }
+    const ref = {
+      server: 2,
+      path: [
+        { kind: 'database', name: 'x' },
+        { kind: 'schema', name: 's' },
+        { kind: 'table', name: 't' },
+      ],
+    }
     expect(refNavHref(ref, '/sql', { pos: 0 })).toBe('/s/2/db/x/schema/s/t/t/')
     expect(refNavHref({ server: 2, path: ref.path.slice(0, 1) }, '/database/sql')).toBe('/s/2/db/x/sql')
     // an empty schema is no schema: the MySQL addresses

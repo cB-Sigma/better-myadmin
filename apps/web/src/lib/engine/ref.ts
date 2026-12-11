@@ -14,7 +14,11 @@ import { type ObjectRef, type RefSegment, refDatabase, refName, refSchema } from
 const enc = encodeURIComponent
 
 /** Path words of the API for the segment kinds that have routes. */
-const API_WORD: Readonly<Record<string, string>> = { database: 'databases', schema: 'schemas', table: 'tables' }
+const API_WORD: Readonly<Record<string, string>> = {
+  database: 'databases',
+  schema: 'schemas',
+  table: 'tables',
+}
 /** Path words of the pages. */
 const PAGE_WORD: Readonly<Record<string, string>> = { database: 'db', schema: 'schema', table: 't' }
 const PAGE_KIND: Readonly<Record<string, string>> = { db: 'database', schema: 'schema', t: 'table' }

@@ -3,9 +3,10 @@ import { Loading, MessageBox, PageHeader, Table } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ApiError } from '../../lib/api.ts'
-import { engineApi, engineKeys } from '../../lib/engine/api.ts'
+import { engineApi } from '../../lib/engine/api.ts'
 import { UnaddressableRefError, refHref } from '../../lib/engine/ref.ts'
 import { t } from '../../lib/i18n'
+import { qk } from '../../lib/queryKeys.ts'
 import { useObjectRef } from '../shell/scope.ts'
 
 const path = (p: FieldPath) => p.join('.')
@@ -20,7 +21,7 @@ const yesNo = (v: boolean | null) => (v === null ? '' : v ? t('Yes') : t('No'))
  */
 export function ContainerStructurePage() {
   const ref = useObjectRef()
-  const q = useQuery({ queryKey: engineKeys.description(ref), queryFn: () => engineApi.describe(ref) })
+  const q = useQuery({ queryKey: qk.engineDescription(ref), queryFn: () => engineApi.describe(ref) })
   if (q.isPending) return <Loading />
   if (q.isError)
     return <MessageBox type="error" text={q.error instanceof ApiError ? q.error.message : String(q.error)} />
@@ -30,7 +31,8 @@ export function ContainerStructurePage() {
 export function ContainerStructure({ d }: { d: ContainerDescription }) {
   const keyOf = new Map<string, 'primary' | 'unique'>()
   for (const k of d.keys)
-    for (const f of k.fields) if (keyOf.get(path(f)) !== 'primary') keyOf.set(path(f), k.primary ? 'primary' : 'unique')
+    for (const f of k.fields)
+      if (keyOf.get(path(f)) !== 'primary') keyOf.set(path(f), k.primary ? 'primary' : 'unique')
   return (
     <div className="space-y-4" data-kind={d.kind}>
       {d.comment !== null && d.comment !== '' && <p className="text-sm italic">{d.comment}</p>}
@@ -60,7 +62,9 @@ export function ContainerStructure({ d }: { d: ContainerDescription }) {
                 </bdo>
               </td>
               <td>{yesNo(f.nullable)}</td>
-              <td>{f.default === null ? <em>{f.generated ? '' : t('None')}</em> : <code>{f.default}</code>}</td>
+              <td>
+                {f.default === null ? <em>{f.generated ? '' : t('None')}</em> : <code>{f.default}</code>}
+              </td>
               <td>{f.comment ?? ''}</td>
             </tr>
           ))}
@@ -68,7 +72,9 @@ export function ContainerStructure({ d }: { d: ContainerDescription }) {
       </Table>
       {d.provenance === 'inferred' && (
         // i18n-new: fields of a schemaless container (a document collection) were sampled, not declared
-        <p className="text-xs text-fg-muted">{t('These fields were found by sampling records; others may exist.')}</p>
+        <p className="text-xs text-fg-muted">
+          {t('These fields were found by sampling records; others may exist.')}
+        </p>
       )}
 
       {d.indexes.length > 0 && (

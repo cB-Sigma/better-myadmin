@@ -7,7 +7,7 @@ import {
   startCompletion,
 } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
-import { MySQL, sql } from '@codemirror/lang-sql'
+import { type SQLDialect, sql } from '@codemirror/lang-sql'
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { type Diagnostic, lintGutter, linter } from '@codemirror/lint'
 import { Compartment, EditorState, type Extension, Prec } from '@codemirror/state'
@@ -15,6 +15,7 @@ import { EditorView, keymap, lineNumbers } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { type Ref, useEffect, useImperativeHandle, useRef } from 'react'
 import { t } from '../../../lib/i18n'
+import { editorDialectNow, loadEditorDialect, mysql } from './language.ts'
 import { lintInWorker } from './lintClient'
 import type { SqlEditorHandle, SqlEditorProps } from './types'
 
@@ -89,6 +90,10 @@ export default function CodeMirrorEditor(props: SqlEditorProps & { handleRef?: R
   const cleanDoc = useRef(props.initialValue)
   const latest = useRef(props)
   latest.current = props
+  const language = props.language ?? mysql.id
+  // the dialect in use: MySQL at once, another language once its chunk is loaded (null until then,
+  // and for a language without a pack: plain text)
+  const dialectRef = useRef<SQLDialect | null>(editorDialectNow(language)?.dialect ?? null)
   const languageConf = useRef(new Compartment())
   const lintConf = useRef(new Compartment())
   const keysConf = useRef(new Compartment())
@@ -160,10 +165,10 @@ export default function CodeMirrorEditor(props: SqlEditorProps & { handleRef?: R
       EditorView.lineWrapping,
       syntaxHighlighting(sqlHighlight),
       darkConf.current.of(EditorView.darkTheme.of(appIsDark())),
-      languageConf.current.of(languageFor(latest.current.autocomplete)),
+      languageConf.current.of(languageFor(latest.current.autocomplete, dialectRef.current)),
       // completeSingle: false — a single candidate is never inserted on its own
       autocompletion({ activateOnTyping: true, defaultKeymap: true }),
-      lintConf.current.of(lintFor(latest.current.lint)),
+      lintConf.current.of(lintFor(lintOf(latest.current))),
       keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
       theme,
       ...(latest.current.dark === true ? [darkTheme] : []),
@@ -199,12 +204,39 @@ export default function CodeMirrorEditor(props: SqlEditorProps & { handleRef?: R
 
   // autocomplete data arrives after the first load
   useEffect(() => {
-    viewRef.current?.dispatch({ effects: languageConf.current.reconfigure(languageFor(props.autocomplete)) })
+    viewRef.current?.dispatch({
+      effects: languageConf.current.reconfigure(languageFor(props.autocomplete, dialectRef.current)),
+    })
   }, [props.autocomplete])
 
+  // a language other than MySQL is a chunk of its own: the editor highlights once it is here
   useEffect(() => {
-    viewRef.current?.dispatch({ effects: lintConf.current.reconfigure(lintFor(props.lint)) })
-  }, [props.lint])
+    // MySQL is here from the start: nothing to load, nothing to reconfigure
+    if (
+      editorDialectNow(language) !== undefined &&
+      dialectRef.current === editorDialectNow(language)?.dialect
+    )
+      return
+    let stale = false
+    void loadEditorDialect(language).then((d) => {
+      if (stale) return
+      dialectRef.current = d?.dialect ?? null
+      viewRef.current?.dispatch({
+        effects: languageConf.current.reconfigure(
+          languageFor(latest.current.autocomplete, dialectRef.current),
+        ),
+      })
+    })
+    return () => {
+      stale = true
+    }
+  }, [language])
+
+  // the lint gutter runs MySQL's parser: only for MySQL
+  const lint = language === mysql.id ? props.lint : null
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: lintConf.current.reconfigure(lintFor(lint)) })
+  }, [lint])
 
   // the console's keys change with its options (Enter executes)
   const keySignature = (props.keys ?? []).map((k) => k.key).join('|')
@@ -237,13 +269,17 @@ function customKeys(latest: { current: SqlEditorProps }): Extension {
   )
 }
 
-function languageFor(ac: SqlEditorProps['autocomplete']): Extension {
+const lintOf = (p: SqlEditorProps): SqlEditorProps['lint'] =>
+  (p.language ?? mysql.id) === mysql.id ? p.lint : null
+
+function languageFor(ac: SqlEditorProps['autocomplete'], dialect: SQLDialect | null): Extension {
+  if (dialect === null) return []
   const schema: Record<string, Array<{ label: string; detail: string; type: string }>> = {}
   for (const [table, columns] of Object.entries(ac?.tables ?? {})) {
     schema[table] = columns.map((c) => ({ label: c.field, detail: c.columnHint, type: 'property' }))
   }
   return sql({
-    dialect: MySQL,
+    dialect,
     schema,
     ...(ac !== null && ac.defaultTable !== '' && schema[ac.defaultTable] !== undefined
       ? { defaultTable: ac.defaultTable }

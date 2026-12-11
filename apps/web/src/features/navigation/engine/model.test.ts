@@ -2,7 +2,6 @@ import type { ObjectRef, TreeNode } from '@bettermyadmin/engine-api'
 import { refKey } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
 import { scopeRef } from '../../../lib/engine/ref.ts'
-import { type ServerListEntryWithEngine, engineBadges, serverEngine } from './servers.ts'
 import {
   type EngineTreeState,
   type LoadedLevel,
@@ -12,6 +11,7 @@ import {
   nodeAddress,
   nodeHref,
 } from './model.ts'
+import { type ServerListEntryWithEngine, engineBadges, serverEngine } from './servers.ts'
 
 const n = (ref: ObjectRef, o: Partial<TreeNode> = {}): TreeNode => ({
   ref,
@@ -75,14 +75,11 @@ describe('engine tree rows', () => {
         current: orders,
       }),
     )
-    expect(rows.map((r) => (r.type === 'node' ? `${'  '.repeat(r.depth)}${r.node.label}${r.current ? ' *' : ''}` : r.type))).toEqual([
-      'shop *',
-      '  public *',
-      '    Tables',
-      '      orders *',
-      '  audit',
-      'crm',
-    ])
+    expect(
+      rows.map((r) =>
+        r.type === 'node' ? `${'  '.repeat(r.depth)}${r.node.label}${r.current ? ' *' : ''}` : r.type,
+      ),
+    ).toEqual(['shop *', '  public *', '    Tables', '      orders *', '  audit', 'crm'])
   })
 
   it('does not descend into a collapsed or unloaded node and marks loading', () => {
@@ -158,12 +155,25 @@ describe('the engine of the listed servers', () => {
   it('takes the engine from the scope, then the list, then MySQL', () => {
     expect(serverEngine(undefined, 1, undefined).pmaPages).toBe(true)
     expect(serverEngine([s(1)], 1, undefined).pmaPages).toBe(true)
-    expect(serverEngine([s(1, 'postgresql')], 1, undefined)).toMatchObject({ engine: 'postgresql', pmaPages: false })
+    expect(serverEngine([s(1, 'postgresql')], 1, undefined)).toMatchObject({
+      engine: 'postgresql',
+      pmaPages: false,
+    })
     expect(serverEngine([s(1, 'postgresql')], 2, undefined).pmaPages).toBe(true)
     expect(
-      serverEngine([s(1)], 1, { engine: 'postgresql', flavor: 'postgresql', namespaceLevels: ['database', 'schema'] }),
+      serverEngine([s(1)], 1, {
+        engine: 'postgresql',
+        flavor: 'postgresql',
+        namespaceLevels: ['database', 'schema'],
+      }),
     ).toMatchObject({ pmaPages: false, hasSchemas: true })
-    expect(serverEngine([s(1, 'postgresql')], 1, { engine: 'mysql', flavor: 'mariadb', namespaceLevels: ['database'] })).toMatchObject({
+    expect(
+      serverEngine([s(1, 'postgresql')], 1, {
+        engine: 'mysql',
+        flavor: 'mariadb',
+        namespaceLevels: ['database'],
+      }),
+    ).toMatchObject({
       pmaPages: true,
       hasSchemas: false,
       flavor: 'mariadb',

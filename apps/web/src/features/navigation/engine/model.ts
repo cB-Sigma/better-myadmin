@@ -9,7 +9,7 @@ import { UnaddressableRefError, refHref } from '../../../lib/engine/ref.ts'
  * The MySQL tree is not built from this: it stays the port of phpMyAdmin's (rows.ts, store.ts).
  */
 
-export const nodeId = (n: Pick<TreeNode, 'ref'>): string => refKey(n.ref)
+export const treeNodeKey = (n: Pick<TreeNode, 'ref'>): string => refKey(n.ref)
 
 export type EngineRow =
   | {
@@ -92,11 +92,12 @@ export function buildEngineRows(s: EngineTreeState): EngineRow[] {
     const pk = refKey(parent)
     const level = s.levels.get(pk)
     if (level === undefined) return
-    if (level.error !== undefined) rows.push({ type: 'error', key: `${pk}#error`, depth, message: level.error })
+    if (level.error !== undefined)
+      rows.push({ type: 'error', key: `${pk}#error`, depth, message: level.error })
     if (level.nodes.length === 0 && level.error === undefined && depth > 0)
       rows.push({ type: 'empty', key: `${pk}#empty`, depth })
     for (const node of level.nodes) {
-      const key = nodeId(node)
+      const key = treeNodeKey(node)
       const expanded = node.hasChildren && s.expanded.has(key)
       rows.push({
         type: 'node',
@@ -119,7 +120,8 @@ export function buildEngineRows(s: EngineTreeState): EngineRow[] {
 /** The ancestors of a ref that the tree has to open to show it, outermost first. */
 export function ancestorsToOpen(current: ObjectRef): ObjectRef[] {
   const out: ObjectRef[] = []
-  for (let i = 1; i < current.path.length; i++) out.push({ server: current.server, path: current.path.slice(0, i) })
+  for (let i = 1; i < current.path.length; i++)
+    out.push({ server: current.server, path: current.path.slice(0, i) })
   return out
 }
 
@@ -130,6 +132,6 @@ export function mergeLevel(
   pos: number,
 ): LoadedLevel {
   if (prev === undefined || pos === 0) return { nodes: page.nodes, total: page.total }
-  const seen = new Set(prev.nodes.map(nodeId))
-  return { nodes: [...prev.nodes, ...page.nodes.filter((n) => !seen.has(nodeId(n)))], total: page.total }
+  const seen = new Set(prev.nodes.map(treeNodeKey))
+  return { nodes: [...prev.nodes, ...page.nodes.filter((n) => !seen.has(treeNodeKey(n)))], total: page.total }
 }

@@ -4,6 +4,7 @@ import { useParams } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import { api } from '../../lib/api'
 import { type EngineInfo, capsOf, engineInfoOf } from '../../lib/engine/caps.ts'
+import { type EditorLanguageId, editorLanguageOf } from '../../lib/engine/language.ts'
 import { scopeRef } from '../../lib/engine/ref.ts'
 import { qk } from '../../lib/queryKeys.ts'
 
@@ -82,4 +83,9 @@ export function useCaps(server: number): CapabilitySet {
 export function useEngineInfo(server: number): EngineInfo {
   const scope = useServerScope(server).data
   return useMemo(() => engineInfoOf(scope), [scope])
+}
+
+/** The editor language of a server's query language; MySQL until the scope says otherwise. */
+export function useEditorLanguage(server: number): EditorLanguageId {
+  return editorLanguageOf(useServerScope(server).data)
 }

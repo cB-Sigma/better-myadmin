@@ -1,26 +1,26 @@
 import { type ObjectRef, type TreeNode, refKey, serverRef } from '@bettermyadmin/engine-api'
-import { type PmaIconName, PmaIcon, pmaIcons } from '@bettermyadmin/ui'
+import { PmaIcon, type PmaIconName, pmaIcons } from '@bettermyadmin/ui'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import clsx from 'clsx'
 import { ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../../../lib/api.ts'
-import { engineApi, engineKeys } from '../../../lib/engine/api.ts'
+import { engineApi } from '../../../lib/engine/api.ts'
 import { t } from '../../../lib/i18n'
+import { qk } from '../../../lib/queryKeys.ts'
 import {
   type EngineRow,
   type LoadedLevel,
   ancestorsToOpen,
   buildEngineRows,
   mergeLevel,
-  nodeId,
+  treeNodeKey,
 } from './model.ts'
 
 const INDENT = 14
 
-const message = (e: unknown): string =>
-  e instanceof ApiError || e instanceof Error ? e.message : String(e)
+const message = (e: unknown): string => (e instanceof ApiError || e instanceof Error ? e.message : String(e))
 
 /**
  * The sidebar tree of a server whose engine is not served by the phpMyAdmin-ported tree: generic
@@ -50,7 +50,7 @@ export function EngineTree({ server, current }: { server: number; current: Objec
       flag(true)
       try {
         const page = await qc.fetchQuery({
-          queryKey: engineKeys.treeChildren(parent, { pos }),
+          queryKey: qk.engineTreeChildren(parent, { pos }),
           queryFn: () => engineApi.treeChildren(parent, { pos }),
           staleTime: 30_000,
         })
@@ -61,7 +61,11 @@ export function EngineTree({ server, current }: { server: number; current: Objec
         if (live.current !== parent.server) return false
         setLevels((m) => {
           const prev = m.get(key)
-          return new Map(m).set(key, { nodes: prev?.nodes ?? [], total: prev?.total ?? null, error: message(e) })
+          return new Map(m).set(key, {
+            nodes: prev?.nodes ?? [],
+            total: prev?.total ?? null,
+            error: message(e),
+          })
         })
         return false
       } finally {
@@ -100,7 +104,7 @@ export function EngineTree({ server, current }: { server: number; current: Objec
   levelsRef.current = levels
 
   const toggle = (node: TreeNode) => {
-    const key = nodeId(node)
+    const key = treeNodeKey(node)
     if (expanded.has(key)) {
       setExpanded((s) => {
         const next = new Set(s)
@@ -163,7 +167,11 @@ function Row({
   if (row.type === 'more')
     return (
       <div className="h-[22px] pr-1 text-[13px]" style={pad}>
-        <button type="button" className="text-accent hover:underline" onClick={() => onMore(row.parent, row.pos)}>
+        <button
+          type="button"
+          className="text-accent hover:underline"
+          onClick={() => onMore(row.parent, row.pos)}
+        >
           {/* i18n-new: loads the next page of a long list in the generic navigation tree */}
           {t('Show more')}
         </button>

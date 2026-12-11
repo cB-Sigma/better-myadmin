@@ -20,7 +20,8 @@ export function engineBadges(servers: readonly ServerListEntryWithEngine[]): Rea
   const engines = new Set(servers.map((s) => s.engine ?? 'mysql'))
   const out = new Map<number, string>()
   if (engines.size <= 1) return out
-  for (const s of servers) out.set(s.index, s.engineLabel ?? ENGINE_NAMES[s.engine ?? 'mysql'] ?? s.engine ?? '')
+  for (const s of servers)
+    out.set(s.index, s.engineLabel ?? ENGINE_NAMES[s.engine ?? 'mysql'] ?? s.engine ?? '')
   return out
 }
 

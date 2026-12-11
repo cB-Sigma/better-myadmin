@@ -2,8 +2,8 @@ import { Alert, PmaIcon } from '@bettermyadmin/ui'
 import { Outlet } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { ApiError } from '../../../lib/api.ts'
-import { DatabaseTabBar, TableTabBar } from '../ScopeTabBars.tsx'
 import { NotFound } from '../NotFound.tsx'
+import { DatabaseTabBar, TableTabBar } from '../ScopeTabBars.tsx'
 import { useDatabaseScope, useScopeParams, useServerScope, useTableScope } from '../scope.ts'
 
 function Sticky({ children }: { children: ReactNode }) {

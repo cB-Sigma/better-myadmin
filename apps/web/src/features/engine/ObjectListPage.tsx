@@ -1,10 +1,19 @@
 import { type TreeNode, refKey } from '@bettermyadmin/engine-api'
-import { Loading, MessageBox, PageHeader, PmaIcon, type PmaIconName, Table, pmaIcons } from '@bettermyadmin/ui'
+import {
+  Loading,
+  MessageBox,
+  PageHeader,
+  PmaIcon,
+  type PmaIconName,
+  Table,
+  pmaIcons,
+} from '@bettermyadmin/ui'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ApiError } from '../../lib/api.ts'
-import { engineApi, engineKeys } from '../../lib/engine/api.ts'
+import { engineApi } from '../../lib/engine/api.ts'
 import { t } from '../../lib/i18n'
+import { qk } from '../../lib/queryKeys.ts'
 import { nodeHref } from '../navigation/engine/model.ts'
 import { useObjectRef } from '../shell/scope.ts'
 
@@ -19,14 +28,14 @@ const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ?
 export function ObjectListPage() {
   const ref = useObjectRef()
   const top = useQuery({
-    queryKey: engineKeys.treeChildren(ref),
+    queryKey: qk.engineTreeChildren(ref),
     queryFn: () => engineApi.treeChildren(ref),
   })
   const nodes = top.data?.nodes ?? []
   const groups = nodes.filter((n) => n.hasChildren && nodeHref(n) === null)
   const members = useQueries({
     queries: groups.map((g) => ({
-      queryKey: engineKeys.treeChildren(g.ref),
+      queryKey: qk.engineTreeChildren(g.ref),
       queryFn: () => engineApi.treeChildren(g.ref),
     })),
   })
@@ -93,7 +102,11 @@ function NodeRow({ node }: { node: TreeNode }) {
       <th scope="row" className="text-left font-normal">
         <PmaIcon name={icon} /> {href === null ? node.label : <Link to={href}>{node.label}</Link>}
         {node.badges?.map((b) => (
-          <span key={b.text} title={b.title} className="ml-1 rounded border border-border px-1 text-[11px] text-fg-muted">
+          <span
+            key={b.text}
+            title={b.title}
+            className="ml-1 rounded border border-border px-1 text-[11px] text-fg-muted"
+          >
             {b.text}
           </span>
         ))}

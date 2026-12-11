@@ -1,6 +1,6 @@
-import { MySQL } from '@codemirror/lang-sql'
 import { highlightTree, tagHighlighter, tags } from '@lezer/highlight'
 import { mysqlDocBuiltin, mysqlDocKeyword } from './docLinks'
+import { type EditorDialect, mysql } from './language.ts'
 
 export interface SqlSpan {
   text: string
@@ -26,9 +26,12 @@ const highlighter = tagHighlighter([
  * CodeMirror.runMode($sql.text(), 'text/x-mysql') + the documentation links of keywords (longest of
  * three, two, one consecutive keywords first) and builtins.
  * pma: resources/js/modules/sql-highlight.ts::highlightSql, ::documentationKeyword, ::documentationBuiltin
+ *
+ * `dialect` is the query language of the text (MySQL when absent). Another language is highlighted
+ * with its own dialect and gets no links: they are pages of the MySQL manual.
  */
-export function highlightSql(text: string): SqlSpan[] {
-  const tree = MySQL.language.parser.parse(text)
+export function highlightSql(text: string, dialect: EditorDialect = mysql): SqlSpan[] {
+  const tree = dialect.dialect.language.parser.parse(text)
   const spans: SqlSpan[] = []
   let pos = 0
   highlightTree(tree, highlighter, (from, to, cls) => {
@@ -37,6 +40,8 @@ export function highlightSql(text: string): SqlSpan[] {
     pos = to
   })
   if (pos < text.length) spans.push({ text: text.slice(pos), cls: '' })
+
+  if (dialect.docs !== 'mysql') return spans
 
   // elements only: plain text between tokens is skipped like jQuery's .next('.cm-keyword')
   const elements = spans.filter((s) => s.cls !== '')
