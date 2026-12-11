@@ -205,6 +205,10 @@ export interface ObjectKindSpec {
   createOptions?: readonly PropertySpec[]
   /** Switches of the drop (cascade, force). */
   dropOptions?: readonly PropertySpec[]
+  /** The label of a list of such objects ('Indexes'). */
+  labelPlural?: string
+  /** The catalog kinds whose objects have this form, when not only `kind` (a procedure, a domain). */
+  covers?: readonly string[]
 }
 
 export interface ObjectSummary {

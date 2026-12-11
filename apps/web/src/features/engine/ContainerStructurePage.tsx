@@ -1,8 +1,9 @@
 import type { ContainerDescription, FieldPath, ObjectRef } from '@bettermyadmin/engine-api'
 import { Button, PageHeader, PmaIcon, Table, showMessage } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import { Suspense, lazy, useState } from 'react'
+import { capsOf } from '../../lib/engine/caps.ts'
 import { kindSingular } from '../../lib/engine/kinds.ts'
 import { queryLanguagesOf } from '../../lib/engine/language.ts'
 import { UnaddressableRefError, objectHref, refHref } from '../../lib/engine/ref.ts'
@@ -11,17 +12,23 @@ import { qk } from '../../lib/queryKeys.ts'
 import { useServerScope } from '../shell/scope.ts'
 import { CodeBlock, sqlPageHref } from './ObjectPage.tsx'
 import { EngineErrorBox } from './common.tsx'
+import { designHref, designRequest } from './designer/design-address.ts'
+import { useObjectKinds } from './objects/ObjectActions.tsx'
+import { formKindOf, hasRecords } from './objects/model.ts'
 import {
   type RelationExtras,
   readRelationExtras,
   refreshMatviewStatement,
   speaksPostgres,
 } from './pgCatalog.ts'
+import { readableName, readableValue } from './readable.ts'
 import { copyText } from './resultExport.ts'
 import { nativeFacts } from './structureFacts.ts'
 
 // what changes the container: loaded only where a page of one is opened
 const TableObjects = lazy(() => import('./designer/TableObjects.tsx'))
+const TableDesigner = lazy(() => import('./designer/TableDesigner.tsx'))
+const RecordDrop = lazy(() => import('./designer/TableDesigner.tsx').then((m) => ({ default: m.RecordDrop })))
 /**
  * Facts of the engine's bag the page does not print: the kind is in the page's first line in
  * words, and a mask of bits says nothing to a reader.
@@ -39,7 +46,28 @@ const yesNo = (v: boolean | null) => (v === null ? '' : v ? t('Yes') : t('No'))
  * docs/architecture/18-multi-engine.md#catalog
  */
 export function ContainerStructure({ d }: { d: ContainerDescription }) {
+  // `?design` on the address of the Structure page is the container's designer, as a page
+  const search = useLocation({ select: (l) => l.searchStr })
+  const design = designRequest(search)
+  if (design !== null)
+    return (
+      <Suspense fallback={null}>
+        <TableDesigner container={d.ref} request={design} />
+      </Suspense>
+    )
+  return <StructureView d={d} />
+}
+
+function StructureView({ d }: { d: ContainerDescription }) {
   const scope = useServerScope(d.ref.server)
+  const caps = capsOf(scope.data)
+  // what the engine has forms for: the container itself (its columns), and what hangs on it
+  const kinds = useObjectKinds(d.ref)
+  const self = formKindOf(kinds.data ?? [], d.kind)
+  const designs =
+    self !== undefined && hasRecords(self) && self.actions.includes('alter') && caps.has('structure.alter')
+  const listsIndexes = (kinds.data ?? []).some((k) => k.kind === 'index' && k.parentKinds.includes(d.kind))
+  const [dropping, setDropping] = useState<string | null>(null)
   const language = queryLanguagesOf(scope.data)[0]
   const editor = language?.editor ?? 'sql'
   const pg = speaksPostgres(language?.id)
@@ -131,6 +159,7 @@ export function ContainerStructure({ d }: { d: ContainerDescription }) {
               <th>{t('Null')}</th>
               <th>{t('Default')}</th>
               <th>{t('Comments')}</th>
+              {designs && <th>{t('Action')}</th>}
             </tr>
           </thead>
           <tbody>
@@ -161,11 +190,31 @@ export function ContainerStructure({ d }: { d: ContainerDescription }) {
                   {f.default === null ? <em>{f.generated ? '' : t('None')}</em> : <code>{f.default}</code>}
                 </td>
                 <td>{f.comment ?? ''}</td>
+                {designs && (
+                  <td className="whitespace-nowrap">
+                    <Link
+                      to={designHref(d.ref, { column: path(f.path) }) as never}
+                      className="inline-flex items-center gap-1"
+                      data-action="column-change"
+                    >
+                      <PmaIcon name="b_edit" /> {t('Change')}
+                    </Link>{' '}
+                    <Button
+                      size="sm"
+                      variant="link"
+                      className="text-error"
+                      onClick={() => setDropping(path(f.path))}
+                      data-action="column-drop"
+                    >
+                      <PmaIcon name="b_drop" /> {t('Drop')}
+                    </Button>
+                  </td>
+                )}
               </tr>
             ))}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={6} className="text-fg-muted italic">
+                <td colSpan={7} className="text-fg-muted italic">
                   {/* i18n-new: shown when a name filter or the object search finds nothing */}
                   {t('No matches found')}
                 </td>
@@ -174,8 +223,22 @@ export function ContainerStructure({ d }: { d: ContainerDescription }) {
           </tbody>
         </Table>
       </div>
+      {designs && (
+        <div>
+          <Button asChild size="sm">
+            <Link to={designHref(d.ref, { add: true }) as never} data-testid="engine-column-add">
+              <PmaIcon name="b_insrow" /> {t('Add column')}
+            </Link>
+          </Button>
+        </div>
+      )}
+      {dropping !== null && (
+        <Suspense fallback={null}>
+          <RecordDrop key={dropping} container={d.ref} name={dropping} onClose={() => setDropping(null)} />
+        </Suspense>
+      )}
       <Suspense fallback={null}>
-        <TableObjects container={d.ref} />
+        <TableObjects container={d.ref} {...(designs ? { designHref: designHref(d.ref) } : {})} />
       </Suspense>
       {d.provenance === 'inferred' && (
         <p className="text-xs text-fg-muted">
@@ -184,8 +247,9 @@ export function ContainerStructure({ d }: { d: ContainerDescription }) {
         </p>
       )}
 
-      {d.indexes.length > 0 && (
-        <section>
+      {/* the indexes are listed, with their actions, where the engine has a form for them */}
+      {d.indexes.length > 0 && !listsIndexes && (
+        <section data-testid="engine-indexes">
           <PageHeader>{t('Indexes')}</PageHeader>
           <div className="overflow-x-auto">
             <Table zebra>
@@ -485,7 +549,7 @@ function NativeFacts({ native, editor }: { native: Record<string, unknown>; edit
             {lines.map((f) => (
               <tr key={f.key} data-fact={f.key}>
                 <th scope="row" className="whitespace-nowrap text-left">
-                  {f.label}
+                  {readableName(f.key)}
                 </th>
                 <td className="break-words font-mono text-xs">
                   {f.type === 'bool' ? (
@@ -493,7 +557,7 @@ function NativeFacts({ native, editor }: { native: Record<string, unknown>; edit
                   ) : f.type === 'ref' ? (
                     <TargetLink target={f.ref} />
                   ) : f.type === 'text' ? (
-                    f.text
+                    (readableValue(f.key, f.text) ?? f.text)
                   ) : null}
                 </td>
               </tr>

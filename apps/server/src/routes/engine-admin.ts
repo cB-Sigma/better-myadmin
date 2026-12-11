@@ -66,6 +66,16 @@ const statements = (list: readonly NativeQuery[]): EngineStatements => ({
       language: q.language,
       text: q.text,
       ...(q.params ? { params: [...q.params] } : {}),
+      ...(q.step
+        ? {
+            step: {
+              classes: [...q.step.classes],
+              note: q.step.note,
+              warnings: [...q.step.warnings],
+              sql: q.step.sql,
+            },
+          }
+        : {}),
     }),
   ),
 })

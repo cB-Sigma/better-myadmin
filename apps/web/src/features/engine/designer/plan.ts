@@ -1,10 +1,9 @@
 import { type Cell, type PropertySpec, listCell, mapCell } from '@bettermyadmin/engine-api'
 
 /**
- * What a change will do, statement by statement. An engine that plans its changes says, above each
- * statement of a preview, what the statement costs (`-- [rewrite, long-lock] why`) and, above the
- * first, what the person should know (`-- Note: …`). Read here so the confirmation can show it as
- * more than a comment. A preview without such comments is a plan whose steps have no class.
+ * What a change will do, statement by statement. An engine that plans its changes says, with each
+ * statement of a preview, what the statement costs (its safety classes and a note) and, with the
+ * first, what the person should know. A preview without them is a plan whose steps have no class.
  */
 export interface PlanStep {
   /** The safety classes, as the engine names them. */
@@ -19,53 +18,23 @@ export interface ChangePlan {
   classed: boolean
 }
 
-const HEAD = /^-- \[([^\]]*)\] ?(.*)$/
-const NOTE = /^-- Note: ?(.*)$/
-
-/** One statement of a preview, with the comment above it taken apart. */
-export function parseStatement(text: string): { warnings: string[]; step: PlanStep; classed: boolean } {
-  const lines = text.split('\n')
-  const warnings: string[] = []
-  const classes: string[] = []
-  const note: string[] = []
-  let i = 0
-  let classed = false
-  for (; i < lines.length; i++) {
-    const line = lines[i] ?? ''
-    if (!line.startsWith('--')) break
-    const head = HEAD.exec(line)
-    if (head !== null && !classed) {
-      classed = true
-      classes.push(
-        ...(head[1] ?? '')
-          .split(',')
-          .map((c) => c.trim())
-          .filter((c) => c !== ''),
-      )
-      if ((head[2] ?? '') !== '') note.push(head[2] ?? '')
-      continue
-    }
-    const warn = NOTE.exec(line)
-    if (warn !== null && !classed) warnings.push(warn[1] ?? '')
-    else if (classed) note.push(line.replace(/^-- ?/, ''))
-    // a comment before the classes that is no note belongs to the statement
-    else break
-  }
-  if (!classed) return { warnings: [], step: { classes: [], note: '', sql: text.trim() }, classed: false }
-  return {
-    warnings,
-    step: { classes, note: note.join('\n'), sql: lines.slice(i).join('\n').trim() },
-    classed: true,
-  }
+/** What an engine says of one statement of a preview: the statement, and its plan where it has one. */
+export interface PreviewStatement {
+  text: string
+  step?: { classes: readonly string[]; note: string; warnings: readonly string[]; sql: string } | undefined
 }
 
-export function parsePlan(statements: readonly { text: string }[]): ChangePlan {
+/** The plan of a preview: a statement that came without its classes is a step that has none. */
+export function parsePlan(statements: readonly PreviewStatement[]): ChangePlan {
   const plan: ChangePlan = { warnings: [], steps: [], classed: false }
   for (const s of statements) {
-    const p = parseStatement(s.text)
-    plan.warnings.push(...p.warnings)
-    plan.steps.push(p.step)
-    plan.classed ||= p.classed
+    if (s.step === undefined) {
+      plan.steps.push({ classes: [], note: '', sql: s.text.trim() })
+      continue
+    }
+    plan.warnings.push(...s.step.warnings)
+    plan.steps.push({ classes: [...s.step.classes], note: s.step.note, sql: s.step.sql })
+    plan.classed = true
   }
   return plan
 }
@@ -103,14 +72,11 @@ export function rowsOf(value: Cell | undefined): Row[] {
 export const recordsCell = (rows: readonly Row[]): Cell => listCell(rows.map((r) => mapCell(r)))
 
 /**
- * Fields a form carries without showing them: the name a record had when it was read, by which the
- * engine tells a rename from a drop and an add. (The description has no flag for it yet.)
+ * The fields of a record that are shown: all when creating; when altering, also the alter-only
+ * ones. A hidden field (the name a record was read with) is carried and never shown.
  */
-export const HIDDEN_ITEM_FIELDS: ReadonlySet<string> = new Set(['was'])
-
-/** The fields of a record that apply: all when creating; when altering, also the alter-only ones. */
 export function itemFields(item: readonly PropertySpec[], mode: 'create' | 'alter'): PropertySpec[] {
-  return item.filter((s) => !HIDDEN_ITEM_FIELDS.has(s.name) && (s.on === undefined || s.on.includes(mode)))
+  return item.filter((s) => s.hidden !== true && (s.on === undefined || s.on.includes(mode)))
 }
 
 /** Which fields of a record sit in its row; the rest open below it. */
@@ -126,8 +92,7 @@ export function splitFields(
 /** A new record: the defaults of its fields. */
 export function blankRow(item: readonly PropertySpec[]): Row {
   const row: Row = {}
-  for (const s of item)
-    if (s.default !== undefined && !HIDDEN_ITEM_FIELDS.has(s.name)) row[s.name] = s.default
+  for (const s of item) if (s.default !== undefined && s.hidden !== true) row[s.name] = s.default
   return row
 }
 

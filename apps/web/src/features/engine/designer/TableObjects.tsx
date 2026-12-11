@@ -1,7 +1,7 @@
 import { type ObjectRef, refLeaf } from '@bettermyadmin/engine-api'
-import type { ObjectKindSpec } from '@bettermyadmin/engine-api/server'
+import type { ObjectKindSpec, ObjectSummary } from '@bettermyadmin/engine-api/server'
 import { Button, Loading, PmaIcon, Table } from '@bettermyadmin/ui'
-import { useQuery } from '@tanstack/react-query'
+import { type UseQueryResult, useQueries } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
@@ -12,7 +12,7 @@ import { useServerScope } from '../../shell/scope.ts'
 import { EngineErrorBox } from '../common.tsx'
 import { DropDialog, ObjectEditor, useObjectKinds } from '../objects/ObjectActions.tsx'
 import { CellText, Section, isOn } from '../objects/forms.tsx'
-import { listColumns } from '../objects/model.ts'
+import { listColumns, pluralOf } from '../objects/model.ts'
 import SelfActions from './SelfActions.tsx'
 
 type Pending =
@@ -23,9 +23,17 @@ type Pending =
  * The designer of a record container, on its Structure page: change or drop the container itself,
  * and make, change and drop what the engine keeps below it (indexes, constraints, triggers,
  * policies, rules). Which kinds those are, and their forms, are the engine's descriptions; an engine
- * that describes none shows nothing here.
+ * that describes none shows nothing here. A kind the container has nothing of takes no section: what
+ * can be added is one row of buttons.
  */
-export default function TableObjects({ container }: { container: ObjectRef }) {
+export default function TableObjects({
+  container,
+  designHref,
+}: {
+  container: ObjectRef
+  /** Where the container's own form is a page: Change is a link there (see TableDesigner). */
+  designHref?: string
+}) {
   const server = container.server
   const scope = useServerScope(server)
   const caps = capsOf(scope.data)
@@ -38,6 +46,12 @@ export default function TableObjects({ container }: { container: ObjectRef }) {
     () => (kinds.data ?? []).filter((k) => leaf !== null && k.parentKinds.includes(leaf.kind)),
     [kinds.data, leaf],
   )
+  const lists = useQueries({
+    queries: below.map((k) => ({
+      queryKey: adminKey(server, 'objects', container, k.kind),
+      queryFn: () => adminApi.objectList(container, k.kind),
+    })),
+  })
   if (kinds.isPending || kinds.isError || leaf === null) return null
   if (self === undefined && below.length === 0) return null
   const mayAlter = caps.has('structure.alter')
@@ -46,6 +60,7 @@ export default function TableObjects({ container }: { container: ObjectRef }) {
     <div className="max-w-5xl space-y-4" data-testid="engine-designer">
       <SelfActions
         object={container}
+        {...(designHref !== undefined ? { editHref: designHref } : {})}
         onMoved={(ref) => {
           const moved: ObjectRef = {
             server,
@@ -54,16 +69,27 @@ export default function TableObjects({ container }: { container: ObjectRef }) {
           void navigate({ to: `${refHref(moved)}/structure` as never })
         }}
       />
-      {below.map((k) => (
-        <ChildList
-          key={k.kind}
-          container={container}
-          kind={k}
-          mayAlter={mayAlter}
-          mayCreate={mayCreate}
-          onAct={setPending}
+      {below.map((k, i) => {
+        const list = lists[i]
+        // a kind with nothing yet is offered in the row below, not as an empty section
+        if (list === undefined || (list.isSuccess && list.data.length === 0)) return null
+        return (
+          <ChildList
+            key={k.kind}
+            kind={k}
+            list={list}
+            mayAlter={mayAlter}
+            mayCreate={mayCreate}
+            onAct={setPending}
+          />
+        )
+      })}
+      {mayCreate && (
+        <AddRow
+          kinds={below.filter((k, i) => lists[i]?.isSuccess === true && lists[i]?.data?.length === 0)}
+          onAdd={(kind) => setPending({ type: 'create', kind })}
         />
-      ))}
+      )}
       {pending?.type === 'create' && (
         <ObjectEditor kind={pending.kind} parent={container} onClose={() => setPending(null)} />
       )}
@@ -82,23 +108,36 @@ export default function TableObjects({ container }: { container: ObjectRef }) {
   )
 }
 
+/** The kinds the container has nothing of yet, each a button that opens its form. */
+function AddRow({ kinds, onAdd }: { kinds: ObjectKindSpec[]; onAdd: (kind: ObjectKindSpec) => void }) {
+  const creatable = kinds.filter((k) => k.actions.includes('create'))
+  if (creatable.length === 0) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[13px]" data-testid="designer-add">
+      {/* i18n-new: before the buttons that add an index, trigger, rule or policy to a table that has none */}
+      <span className="text-fg-muted">{t('Add:')}</span>
+      {creatable.map((k) => (
+        <Button key={k.kind} size="sm" onClick={() => onAdd(k)} data-create={k.kind}>
+          <PmaIcon name="b_insrow" /> {k.label}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
 function ChildList({
-  container,
   kind,
+  list,
   mayAlter,
   mayCreate,
   onAct,
 }: {
-  container: ObjectRef
   kind: ObjectKindSpec
+  list: UseQueryResult<ObjectSummary[]>
   mayAlter: boolean
   mayCreate: boolean
   onAct: (p: Pending) => void
 }) {
-  const list = useQuery({
-    queryKey: adminKey(container.server, 'objects', container, kind.kind),
-    queryFn: () => adminApi.objectList(container, kind.kind),
-  })
   const objects = list.data ?? []
   const columns = useMemo(() => listColumns(kind, objects), [kind, objects])
   // a choice is listed by its label, as the form names it
@@ -117,7 +156,7 @@ function ChildList({
   )
   return (
     <Section
-      title={kind.label}
+      title={pluralOf(kind)}
       testId={`designer-${kind.kind}`}
       actions={
         mayCreate &&

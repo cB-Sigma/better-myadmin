@@ -21,10 +21,20 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     browser.
   - Object pages for sequences, functions and procedures (with a form that builds the call) and
     types.
+  - Designer: tables, views, materialized views, constraints, indexes, triggers, rules, policies,
+    functions, procedures and types are created, changed and dropped through forms. A table's
+    form is a page under its Structure tab (columns as a grid; Change, Drop and Add column on the
+    Structure page open it on that column) and asks before unsaved changes are left. Foreign keys
+    pick their columns and the referenced table from the catalogue; primary, unique and check
+    constraints, index keys (order, NULLS FIRST / LAST) and function arguments, result, language
+    and volatility have fields of their own, with "Edit as SQL" always available and used
+    automatically for a definition the fields cannot express exactly. Every change shows its
+    statements first, each marked with what it costs (rewrites the table, long lock,
+    destructive); a destructive one waits for a tick. A partition key is shown and cannot be
+    changed after the table is created. Sequences have no form yet.
   - The four authentication modes; the server selector switches between MySQL and PostgreSQL
     servers and names the engine when both are configured. A role needs no superuser rights.
-  - Not yet: export and import, roles and privileges, administration pages, extensions, creating
-    and altering objects through forms, the configuration storage features (bookmarks, saved
+  - Not yet: export and import, roles and privileges, administration pages, extensions, the configuration storage features (bookmarks, saved
     preferences, two-factor authentication), the agent API.
   - New directives for PostgreSQL servers: `maintenance_db`, `ssl_mode`, `application_name`,
     `show_system_schemas`, `show_inaccessible`. The tree, search and completion list what the

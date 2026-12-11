@@ -156,6 +156,7 @@ const COLUMN: PropertySpec[] = [
   NAME,
   p('text', 'was', 'Current name', {
     on: ['alter'],
+    hidden: true,
     help: 'Left as it is, a changed name renames the column and keeps its data.',
   }),
   p('type', 'type', 'Type', { required: true }),
@@ -243,6 +244,7 @@ const table: Kind = {
   spec: {
     kind: 'table',
     label: 'Table',
+    labelPlural: 'Tables',
     parentKinds: ['schema'],
     actions: ['create', 'alter', 'rename', 'drop', 'comment'],
     properties: [
@@ -258,8 +260,8 @@ const table: Kind = {
         help: 'Not written to the write-ahead log: faster, emptied after a crash, not replicated.',
       }),
       p('text', 'partitionBy', 'Partition by', {
-        ...CREATE,
-        help: 'RANGE (column), LIST (column) or HASH (column). The key cannot be changed later.',
+        fixed: true,
+        help: 'RANGE (column), LIST (column) or HASH (column). The key is set when the table is created and cannot be changed later.',
       }),
       p('text', 'partitionOf', 'Partition of', {
         help: 'The partitioned table (schema.name) this table is a partition of. Changing it attaches or detaches.',
@@ -421,6 +423,7 @@ const constraint: Kind = {
   spec: {
     kind: 'constraint',
     label: 'Constraint',
+    labelPlural: 'Constraints',
     parentKinds: ['table'],
     actions: ['create', 'alter', 'rename', 'drop', 'comment'],
     properties: [
@@ -541,6 +544,7 @@ const index: Kind = {
   spec: {
     kind: 'index',
     label: 'Index',
+    labelPlural: 'Indexes',
     parentKinds: ['table', 'matview'],
     actions: ['create', 'alter', 'rename', 'drop', 'comment'],
     properties: [
@@ -643,6 +647,7 @@ const trigger: Kind = {
   spec: {
     kind: 'trigger',
     label: 'Trigger',
+    labelPlural: 'Triggers',
     parentKinds: ['table', 'view'],
     actions: ['create', 'alter', 'rename', 'drop', 'comment'],
     properties: [NAME, DEFINED('trigger', 'CREATE TRIGGER'), FIRES, COMMENT],
@@ -685,6 +690,7 @@ const rule: Kind = {
   spec: {
     kind: 'rule',
     label: 'Rule',
+    labelPlural: 'Rules',
     parentKinds: ['table', 'view'],
     actions: ['create', 'alter', 'rename', 'drop', 'comment'],
     properties: [NAME, DEFINED('rule', 'CREATE RULE'), FIRES, COMMENT],
@@ -722,6 +728,7 @@ const policy: Kind = {
   spec: {
     kind: 'policy',
     label: 'Policy',
+    labelPlural: 'Policies',
     parentKinds: ['table'],
     actions: ['create', 'alter', 'rename', 'drop', 'comment'],
     properties: [
@@ -829,6 +836,7 @@ function viewKind(kind: 'view' | 'matview'): Kind {
     spec: {
       kind,
       label: kind === 'view' ? 'View' : 'Materialized view',
+      labelPlural: kind === 'view' ? 'Views' : 'Materialized views',
       parentKinds: ['schema'],
       actions: ['create', 'alter', 'rename', 'drop', 'comment'],
       properties,
@@ -892,6 +900,8 @@ const routine: Kind = {
   spec: {
     kind: 'function',
     label: 'Function or procedure',
+    labelPlural: 'Functions and procedures',
+    covers: ['function', 'procedure'],
     parentKinds: ['schema'],
     actions: ['create', 'alter', 'rename', 'drop', 'comment'],
     properties: [
@@ -967,6 +977,8 @@ const type: Kind = {
   spec: {
     kind: 'type',
     label: 'Type',
+    labelPlural: 'Types',
+    covers: ['type', 'domain'],
     parentKinds: ['schema'],
     actions: ['create', 'alter', 'rename', 'drop', 'comment'],
     properties: [
@@ -1078,6 +1090,7 @@ const eventTrigger: Kind = {
   spec: {
     kind: 'event-trigger',
     label: 'Event trigger',
+    labelPlural: 'Event triggers',
     parentKinds: ['database'],
     actions: ['create', 'alter', 'rename', 'drop', 'comment'],
     properties: [

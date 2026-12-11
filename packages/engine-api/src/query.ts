@@ -10,6 +10,19 @@ export interface NativeQuery {
   text: string
   /** Positional parameters, as text. */
   params?: readonly (string | null)[]
+  /** What a planned statement costs, where the engine plans its changes. */
+  step?: PlannedStep
+}
+
+/** A statement of a planned change, apart from the comment that says the same in `text`. */
+export interface PlannedStep {
+  /** The safety classes, gravest or not, as the engine names them. */
+  classes: string[]
+  note: string
+  /** What the person should know before any of the plan runs; on its first statement. */
+  warnings: string[]
+  /** The statement alone. */
+  sql: string
 }
 
 /** How the app treats a value: its editor, alignment and formatting. `opaque` always works and edits as text. */

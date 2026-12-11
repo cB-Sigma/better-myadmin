@@ -210,6 +210,12 @@ export function preview(p: Plan): NativeQuery[] {
   return p.statements.map((st, i) => ({
     language: PG_SQL,
     text: `${i === 0 && head.length > 0 ? `${head.join('\n')}\n` : ''}${comment(`[${st.safety.join(', ')}] ${st.note}`)}\n${maskSecrets(st.sql)};`,
+    step: {
+      classes: [...st.safety],
+      note: st.note,
+      warnings: i === 0 ? [...p.warnings] : [],
+      sql: maskSecrets(st.sql),
+    },
   }))
 }
 

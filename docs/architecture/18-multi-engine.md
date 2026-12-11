@@ -1492,24 +1492,44 @@ Creating and altering objects is one form, drawn from the object kinds an engine
   columns of a table, the checks of a domain. The first short fields of a record are the cells of its
   row; the rest open below it. A record keeps the name it was read with, so a new name is a rename.
 - A property of type `type` suggests the types of the type catalogue (`designer/context.tsx`).
-- A preview whose statements carry their safety classes (`-- [rewrite, long-lock] why`) is shown
-  statement by statement with the classes as marks (`designer/plan.ts`, `PlanView.tsx`); a plan with
-  a `destructive` statement waits for a tick before Go.
+- A preview's statements carry what they cost as data (`NativeQuery.step`: classes, note,
+  warnings, the statement without its comment) and are shown statement by statement with the classes
+  as marks (`designer/plan.ts`, `PlanView.tsx`); a plan with a `destructive` statement waits for a
+  tick before Go.
 - A drop lists what depends on the object and offers the kind's drop options (CASCADE).
-- The Structure page of a record container has Change and Drop for the container and a list, with
-  create, edit and drop, for every kind the engine keeps below it (`designer/TableObjects.tsx`); the
-  page of any other object has Change and Drop where its kind has a form (`designer/SelfActions.tsx`).
+- The Structure page of a record container has Change and Drop for the container, Change and Drop on
+  each column, Add column, and a list with create, edit and drop for every kind the engine keeps
+  below it (`designer/TableObjects.tsx`, titled with the kind's `labelPlural`); kinds the container
+  has nothing of share one "Add:" row. The page of any other object has Change and Drop where its
+  kind has a form (`designer/SelfActions.tsx`).
+- A kind whose form has a grid of records opens as a page, not a dialog (`designer/TableDesigner.tsx`,
+  `ObjectEditorPage`): the Structure page's address with `?design=1`, `&column=<name>` to open on a
+  record, `&add=1` on a new one (`designer/design-address.ts`). Leaving with something typed asks.
+- `PropertySpec.hidden` is carried and never shown; `PropertySpec.fixed` is set at creation and shown
+  locked afterwards, with the reason (a partition key). `ObjectKindSpec.covers` names the tree kinds
+  a form serves besides its own (`function` covers `procedure`, `type` covers `domain`).
+- Structured builders (`designer/builders/`): where the language is PostgreSQL's, a constraint's
+  definition, an index's key and a routine's definition are edited as parts (`constraint.ts`,
+  `indexColumns.ts`, `routine.ts`) and written back as the text the kind expects. A definition is
+  shown as parts only when composing its parts gives the same text again (`lossless` in
+  `sqltext.ts`); anything else — `EXCLUDE`, `WITHOUT OVERLAPS`, `NOT ENFORCED`, `TRANSFORM FOR TYPE` —
+  stays text, and "Edit as SQL" is always there. The round trip is tested over definitions printed by
+  a PostgreSQL 19 regression database (`builders/fixtures.json`). This is knowledge of one language
+  in the web client; the request that removes it is for a kind to describe the parts of a definition
+  (a `parts` property type with its own item fields and a server-side compose/parse).
 
-What the pages work out themselves is in one file, `designer/workarounds.ts`, each with the request
-that removes it:
+What the pages still work out themselves is in one file, `designer/workarounds.ts`, each with the
+request that removes it:
 
 | Workaround | Request |
 | --- | --- |
 | The reference of a new routine is built from its name and the arguments of its definition | The engine derives the reference of a new object from its properties |
-| A procedure's page asks the form of kind `function`; a domain's, of kind `type` | `ObjectKindSpec` names the tree kinds it covers |
 | A routine is matched to the kinds list with or without the `IN` of its arguments | The tree and the object kinds name a routine alike |
-| The record field `was` is carried and never shown (`HIDDEN_ITEM_FIELDS` in `designer/plan.ts`) | A hidden flag on `PropertySpec` |
-| Safety classes, notes and warnings are read out of the comment above each statement | A structured preview on the `ddl` port |
+
+Removed by contract changes: the hidden record field (`PropertySpec.hidden`), the table of tree kinds
+per form (`ObjectKindSpec.covers`), and the classes read out of statement comments
+(`NativeQuery.step`).
+
 ### Recent and favourite tables
 
 A server with the engine-neutral pages has the same two lists above the tree as phpMyAdmin's (`Recent`, `Favorites`), kept differently: in the browser's storage, one shelf per server, by the page address of the table (database, schema where the engine has schemas, table) — `apps/web/src/features/navigation/engine/recents.ts`, shown by `EngineQuickWarp.tsx`. A table's page puts it at the front of Recent once its description loaded; a table the server no longer has leaves both lists when its page is asked for. The star in the list of a schema's objects adds a record container to Favorites. Each shelf holds ten tables. Nothing is sent to the server: the lists are of one browser, not of one account, until the neutral pages have a metadata store.
