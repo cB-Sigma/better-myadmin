@@ -13,7 +13,6 @@ import { useLockPage } from '../../shell/page-chrome.tsx'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineCode, EngineErrorBox } from '../common.tsx'
 import { PlanView } from '../designer/PlanView.tsx'
-import { sqlName } from '../designer/builders/sqltext.ts'
 import { FormContextProvider, type FormFocus } from '../designer/context.tsx'
 import { blankRow, parsePlan, recordsCell, rowsIncomplete, rowsOf } from '../designer/plan.ts'
 import {
@@ -162,15 +161,9 @@ function useObjectForm({ kind, parent, object = null, preset, addTo, onClose, on
   const missing =
     fields.some((s) => s.required === true && (values?.[s.name] ?? '') === '') ||
     fields.some((s) => s.item !== undefined && rowsIncomplete(s.item, rowsOf(values?.[s.name])))
-  // the name a new object's statement writes: its schema and the Name field
-  const schema = parent.path.find((p) => p.kind === 'schema')?.name
+  // the name a new object will have: the Name field, as typed
   const typed = typeof values?.name === 'string' ? values.name.trim() : ''
-  const newName =
-    !creating || typed === ''
-      ? null
-      : schema === undefined
-        ? sqlName(typed)
-        : `${sqlName(schema)}.${sqlName(typed)}`
+  const newName = !creating || typed === '' ? null : typed
   return {
     server,
     creating,

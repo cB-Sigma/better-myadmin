@@ -14,7 +14,6 @@ import {
   rowsOf,
   splitFields,
 } from './plan.ts'
-import { identityArguments, newObjectName } from './workarounds.ts'
 
 const COLUMN: PropertySpec[] = [
   { name: 'name', label: 'Name', type: 'text', required: true },
@@ -167,40 +166,5 @@ describe('the change of an object with records', () => {
     )
     expect(hasChanges(properties, renamed.after)).toBe(true)
     expect(rowsOf(renamed.after.values.columns)[0]).toMatchObject({ name: 'b', was: 'a' })
-  })
-})
-
-describe('the reference of a new routine', () => {
-  it('names the arguments without their defaults', () => {
-    expect(identityArguments('CREATE FUNCTION s.f(n integer) RETURNS integer AS $$ select 1 $$')).toBe(
-      'n integer',
-    )
-    expect(
-      identityArguments("CREATE FUNCTION f(a text DEFAULT 'x,y', b numeric(10,2) = 0) RETURNS int"),
-    ).toBe('a text, b numeric(10,2)')
-    expect(identityArguments('CREATE PROCEDURE p() LANGUAGE sql')).toBe('')
-    expect(identityArguments('CREATE FUNCTION f(IN a int, OUT b int, INOUT c text) RETURNS record')).toBe(
-      'IN a int, INOUT c text',
-    )
-    expect(identityArguments('nothing here')).toBe('')
-  })
-
-  it('is its name and arguments; any other object is referred to by its name', () => {
-    expect(newObjectName('function', { name: 'f', definition: 'CREATE FUNCTION f(n int) RETURNS int' })).toBe(
-      'f(n int)',
-    )
-    expect(newObjectName('table', { name: 't' })).toBe('t')
-    expect(newObjectName('table', {})).toBe('')
-  })
-})
-
-describe('a routine named by the tree and by the object kinds', () => {
-  it('is the same routine with or without the default mode of its arguments', async () => {
-    const { matchRoutine, routineKey } = await import('./workarounds.ts')
-    expect(routineKey('tidy(IN days integer, INOUT n integer)')).toBe('tidy(days integer, INOUT n integer)')
-    const listed = [{ label: 'tidy(IN days integer)' }, { label: 'add(a integer, b integer)' }]
-    expect(matchRoutine(listed, 'tidy(days integer)')).toBe(listed[0])
-    expect(matchRoutine(listed, 'add(a integer, b integer)')).toBe(listed[1])
-    expect(matchRoutine(listed, 'nope()')).toBeUndefined()
   })
 })

@@ -6,21 +6,21 @@ import { closing, lossless, splitTop } from './sqltext.ts'
  * kept as written in `other`; the body is kept whole. A window function stays text.
  */
 export interface RoutineArgument {
-  mode: '' | 'IN' | 'OUT' | 'INOUT' | 'VARIADIC'
+  mode: '' | 'in' | 'out' | 'inout' | 'variadic'
   name: string
   type: string
   default: string
 }
-export interface RoutineParts {
-  variety: 'FUNCTION' | 'PROCEDURE'
+export type RoutineParts = {
+  variety: 'function' | 'procedure'
   /** The name as the statement writes it (schema.name). */
   name: string
   args: RoutineArgument[]
   /** What follows RETURNS; empty for a procedure. */
   returns: string
   language: string
-  volatility: '' | 'IMMUTABLE' | 'STABLE'
-  parallel: '' | 'SAFE' | 'RESTRICTED'
+  volatility: '' | 'immutable' | 'stable'
+  parallel: '' | 'safe' | 'restricted'
   leakproof: boolean
   strict: boolean
   securityDefiner: boolean
@@ -34,11 +34,11 @@ export interface RoutineParts {
   body: string
 }
 
-export const blankRoutine = (name: string, variety: RoutineParts['variety'] = 'FUNCTION'): RoutineParts => ({
+export const blankRoutine = (name: string, variety: RoutineParts['variety'] = 'function'): RoutineParts => ({
   variety,
   name,
   args: [],
-  returns: variety === 'FUNCTION' ? 'integer' : '',
+  returns: variety === 'function' ? 'integer' : '',
   language: 'sql',
   volatility: '',
   parallel: '',
@@ -47,19 +47,19 @@ export const blankRoutine = (name: string, variety: RoutineParts['variety'] = 'F
   securityDefiner: false,
   cost: '',
   other: '',
-  tag: '$function$',
-  body: variety === 'FUNCTION' ? ' SELECT 1 ' : '\nBEGIN\nEND\n',
+  tag: variety === 'function' ? '$function$' : '$procedure$',
+  body: ' SELECT 1 ',
 })
 
 export const composeArgument = (a: RoutineArgument): string =>
-  `${a.mode !== '' ? `${a.mode} ` : ''}${a.name !== '' ? `${a.name} ` : ''}${a.type}${
+  `${a.mode !== '' ? `${a.mode.toUpperCase()} ` : ''}${a.name !== '' ? `${a.name} ` : ''}${a.type}${
     a.default.trim() !== '' ? ` DEFAULT ${a.default.trim()}` : ''
   }`
 
 export function composeRoutine(p: RoutineParts): string {
   const attrs = [
-    p.volatility,
-    p.parallel !== '' ? `PARALLEL ${p.parallel}` : '',
+    p.volatility.toUpperCase(),
+    p.parallel !== '' ? `PARALLEL ${p.parallel.toUpperCase()}` : '',
     p.leakproof ? 'LEAKPROOF' : '',
     p.strict ? 'STRICT' : '',
     p.securityDefiner ? 'SECURITY DEFINER' : '',
@@ -68,8 +68,8 @@ export function composeRoutine(p: RoutineParts): string {
     .filter((x) => x !== '')
     .join(' ')
   const lines = [
-    `CREATE OR REPLACE ${p.variety} ${p.name}(${p.args.map(composeArgument).join(', ')})`,
-    ...(p.variety === 'FUNCTION' && p.returns.trim() !== '' ? [` RETURNS ${p.returns.trim()}`] : []),
+    `CREATE OR REPLACE ${p.variety.toUpperCase()} ${p.name}(${p.args.map(composeArgument).join(', ')})`,
+    ...(p.variety === 'function' && p.returns.trim() !== '' ? [` RETURNS ${p.returns.trim()}`] : []),
     ` LANGUAGE ${p.language.trim()}`,
     ...(attrs !== '' ? [` ${attrs}`] : []),
     ...p.other
@@ -99,8 +99,18 @@ function readArgument(text: string): RoutineArgument | null {
   const after = rest.slice(first.length).trim()
   if (first === '') return null
   return after === ''
-    ? { mode: (mode?.[1] ?? '') as RoutineArgument['mode'], name: '', type: first, default: def }
-    : { mode: (mode?.[1] ?? '') as RoutineArgument['mode'], name: first, type: after, default: def }
+    ? {
+        mode: (mode?.[1] ?? '').toLowerCase() as RoutineArgument['mode'],
+        name: '',
+        type: first,
+        default: def,
+      }
+    : {
+        mode: (mode?.[1] ?? '').toLowerCase() as RoutineArgument['mode'],
+        name: first,
+        type: after,
+        default: def,
+      }
 }
 
 function read(def: string): RoutineParts | null {
@@ -143,11 +153,11 @@ function read(def: string): RoutineParts | null {
         rest = rest.slice(hit[0].length).trim()
         return true
       }
-      if (word(/^IMMUTABLE\b/)) volatility = 'IMMUTABLE'
-      else if (word(/^STABLE\b/)) volatility = 'STABLE'
+      if (word(/^IMMUTABLE\b/)) volatility = 'immutable'
+      else if (word(/^STABLE\b/)) volatility = 'stable'
       const par = /^PARALLEL (SAFE|RESTRICTED)\b/.exec(rest)
       if (par !== null) {
-        parallel = par[1] as RoutineParts['parallel']
+        parallel = (par[1] as string).toLowerCase() as RoutineParts['parallel']
         rest = rest.slice(par[0].length).trim()
       }
       if (word(/^LEAKPROOF\b/)) leakproof = true
@@ -170,7 +180,7 @@ function read(def: string): RoutineParts | null {
     body = tail.slice(start, end)
   }
   return {
-    variety: head[1] as RoutineParts['variety'],
+    variety: (head[1] as string).toLowerCase() as RoutineParts['variety'],
     name: def.slice(head[0].length, open),
     args,
     returns,
@@ -197,13 +207,41 @@ export const routineComplete = (p: RoutineParts): boolean =>
   p.name.trim() !== '' &&
   p.language.trim() !== '' &&
   p.args.every((a) => a.type.trim() !== '') &&
-  (p.variety === 'PROCEDURE' ||
+  (p.variety === 'procedure' ||
     p.returns.trim() !== '' ||
-    p.args.some((a) => a.mode === 'OUT' || a.mode === 'INOUT'))
+    p.args.some((a) => a.mode === 'out' || a.mode === 'inout'))
 
 /** The arguments a routine is referred to by: the ones it takes, without names' defaults. */
 export const routineIdentity = (p: RoutineParts): string =>
   p.args
-    .filter((a) => a.mode !== 'OUT')
+    .filter((a) => a.mode !== 'out')
     .map((a) => composeArgument({ ...a, default: '' }))
     .join(', ')
+
+/**
+ * The arguments a routine is referred to by, read from its statement whatever its layout: the ones
+ * it takes (not what it returns through OUT arguments), without their defaults.
+ */
+export function identityArguments(definition: string): string {
+  const open = definition.indexOf('(')
+  if (open < 0) return ''
+  const end = closing(definition, open)
+  if (end < 0) return ''
+  return splitTop(definition.slice(open + 1, end - 1))
+    .map((a) =>
+      a
+        .replace(/\s+(DEFAULT\b|=)[\s\S]*$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/^IN\s+/i, ''),
+    )
+    .filter((a) => a !== '')
+    .join(', ')
+}
+
+/** A routine's name and arguments without the IN that is the default mode: one name for both ways of printing it. */
+export const routineKey = (name: string): string =>
+  name
+    .replace(/([(,]\s*)IN\s+/gi, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()

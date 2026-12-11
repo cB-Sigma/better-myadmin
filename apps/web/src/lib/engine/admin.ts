@@ -11,6 +11,7 @@ import type {
   EngineMaintenanceOperations,
   EngineMaintenanceResult,
   EngineObjectDependencies,
+  EngineObjectParts,
   EngineSettingsResponse,
   EngineStatements,
   EngineStoredSettings,
@@ -201,6 +202,20 @@ export const adminApi = {
     ).statements
       .map((q) => q.text)
       .join('\n'),
+  /** The parts of a definition the engine keeps as text; null when it stays text. */
+  definitionParts: async (at: ObjectRef, kind: string, property: string, text: string) =>
+    (await call<EngineObjectParts>('POST', `${dbPrefix(at)}/objects/parts`, { kind, property, text }))
+      .parts ?? null,
+  /** The definition the parts of its form make. */
+  definitionText: async (
+    at: ObjectRef,
+    kind: string,
+    property: string,
+    parts: Record<string, unknown>,
+    named?: { name: string; namespace?: string },
+  ) =>
+    (await call<EngineObjectParts>('POST', `${dbPrefix(at)}/objects/parts`, { kind, property, parts, named }))
+      .text ?? '',
   objectDependencies: (ref: ObjectRef) =>
     call<EngineObjectDependencies>('POST', `${dbPrefix(ref)}/objects/dependencies`, { ref: ref.path }),
   /**

@@ -1,92 +1,196 @@
+import type { Cell, DefinitionParts, DefinitionPartsSpec, PropertySpec } from '@bettermyadmin/engine-api'
 import { Button, Input, NativeCheckbox, NativeSelect, PmaIcon, Table, Textarea } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useId, useState } from 'react'
-import { adminKey } from '../../../../lib/engine/admin.ts'
+import { adminApi, adminKey } from '../../../../lib/engine/admin.ts'
 import { engineApi } from '../../../../lib/engine/api.ts'
 import { t } from '../../../../lib/i18n'
+import { EngineErrorBox } from '../../common.tsx'
 import { TYPE_LIST_ID, useFormContext } from '../context.tsx'
 import {
   type ConstraintParts,
-  type Deferrable,
-  FOREIGN_ACTIONS,
-  type ForeignAction,
-  blankConstraint,
-  composeConstraint,
-  constraintComplete,
-  parseConstraint,
-} from './constraint.ts'
-import { type IndexColumn, blankIndexColumn, composeIndexColumns, parseIndexColumns } from './indexColumns.ts'
-import {
+  type IndexColumn,
+  type IndexKeyParts,
   type RoutineArgument,
   type RoutineParts,
-  blankRoutine,
-  composeRoutine,
-  parseRoutine,
-  routineComplete,
-} from './routine.ts'
-import { sqlName } from './sqltext.ts'
+  blankOf,
+  choicesOf,
+  constraintFilled,
+  indexKeyFilled,
+  indexKeySent,
+  partsCell,
+  partsIn,
+  routineFilled,
+} from './parts.ts'
 
 /**
- * Structured editors for definitions an engine describes as one text field: a constraint, the key
- * of an index, a routine. Each reads the text into parts and writes the parts back as text; where
- * the text has something the parts cannot carry it is edited as SQL, and a person can always choose
- * to. They know PostgreSQL's way of printing definitions, so they are offered only on a server that
- * speaks it (docs/architecture/18-multi-engine.md, designer pages).
+ * Forms for definitions an engine keeps as one text: a constraint, the key of an index, a routine.
+ * The engine says which fields have such a form (`PropertySpec.parts`), takes the text apart into
+ * the parts and puts the parts together again; the page shows the parts as fields and sends them
+ * back as they are. A definition the engine cannot take apart whole is edited as text, and a person
+ * can always choose to (docs/architecture/18-multi-engine.md, designer pages).
  */
 
 interface BuilderProps {
-  value: string
-  onChange: (value: string) => void
+  /** The field: its `parts` say what the form offers. */
+  spec: PropertySpec & { parts: DefinitionPartsSpec }
+  /** The definition as text, or the parts of it this form made. */
+  value: Cell | undefined
+  onChange: (value: Cell) => void
   disabled: boolean
-  /** The plain text field, shown when the definition is edited as SQL. */
+  /** The plain text field, shown when the definition is edited as text. */
   sql: ReactNode
 }
 
-/** The structured editor of a field of a kind, if there is one. */
-export function builderFor(kind: string, field: string): ((p: BuilderProps) => ReactNode) | null {
-  if (kind === 'constraint' && field === 'definition') return ConstraintBuilder
-  if (kind === 'index' && field === 'columns') return IndexColumnsBuilder
-  if (kind === 'function' && field === 'definition') return RoutineBuilder
-  return null
+/** The form of the parts of a field, where the engine describes parts the page has a form for. */
+export function builderFor(spec: PropertySpec): ((p: BuilderProps) => ReactNode) | null {
+  switch (spec.parts?.shape) {
+    case 'constraint':
+      return ConstraintBuilder
+    case 'index-key':
+      return IndexColumnsBuilder
+    case 'routine':
+      return RoutineBuilder
+    default:
+      return null
+  }
+}
+
+/**
+ * The parts of a definition and the text of it, one at a time: the text is taken apart by the
+ * engine when the form opens on one and when a person comes back from typing it, and put together
+ * by the engine when a person asks for the text.
+ */
+function useParts<T extends DefinitionParts>({
+  spec,
+  value,
+  onChange,
+  filled,
+  start,
+  named,
+  sent = (parts) => parts,
+  startsFilled = false,
+}: Pick<BuilderProps, 'spec' | 'value' | 'onChange'> & {
+  /** True when the parts are enough to be a definition. */
+  filled: (parts: T) => boolean
+  /** The parts of a new definition. */
+  start: () => T
+  /** What the form calls a new object whose text names it. */
+  named?: { name: string; namespace?: string } | undefined
+  /** The parts as they go to the engine, where that is not as the form shows them. */
+  sent?: (parts: T) => DefinitionParts
+  /** A new definition is one as it starts: it is the value before anything is typed. */
+  startsFilled?: boolean
+}) {
+  const { database, kind } = useFormContext()
+  const text = typeof value === 'string' ? value : ''
+  const [state, setState] = useState<{ parts: T | null; mode: 'parts' | 'text' | 'reading'; whole: boolean }>(
+    () => {
+      const held = partsIn<T>(value)
+      if (held !== null) return { parts: held, mode: 'parts', whole: true }
+      return text.trim() === ''
+        ? { parts: start(), mode: 'parts', whole: true }
+        : { parts: null, mode: 'reading', whole: true }
+    },
+  )
+  const [error, setError] = useState<unknown>(null)
+  const send = (parts: T) => onChange(filled(parts) ? partsCell(parts, sent(parts)) : '')
+  const read = async (definition: string) => {
+    setError(null)
+    if (database === null) return setState({ parts: null, mode: 'text', whole: false })
+    setState((s) => ({ ...s, mode: 'reading' }))
+    try {
+      const parts = await adminApi.definitionParts(database, kind, spec.name, definition)
+      setState(
+        parts === null
+          ? { parts: null, mode: 'text', whole: false }
+          : { parts: parts as T, mode: 'parts', whole: true },
+      )
+    } catch (e) {
+      setError(e)
+      setState({ parts: null, mode: 'text', whole: true })
+    }
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the form opens
+  useEffect(() => {
+    if (state.mode === 'reading') void read(text)
+    else if (startsFilled && text.trim() === '' && state.parts !== null && partsIn(value) === null)
+      send(state.parts)
+  }, [])
+  const asText = async (want: boolean) => {
+    setError(null)
+    if (!want) {
+      if (text.trim() === '')
+        return setState((s) => ({ parts: s.parts ?? start(), mode: 'parts', whole: true }))
+      return read(text)
+    }
+    const parts = state.parts
+    setState((s) => ({ ...s, mode: 'text', whole: true }))
+    if (typeof value === 'string' || parts === null || database === null) return
+    try {
+      onChange(
+        filled(parts) ? await adminApi.definitionText(database, kind, spec.name, sent(parts), named) : '',
+      )
+    } catch (e) {
+      setError(e)
+      onChange('')
+    }
+  }
+  return {
+    parts: state.mode === 'parts' ? state.parts : null,
+    mode: state.mode,
+    /** False when the engine could not take the text apart whole. */
+    whole: state.whole,
+    error,
+    set: (next: T) => {
+      setState({ parts: next, mode: 'parts', whole: true })
+      send(next)
+    },
+    asText,
+  }
 }
 
 /** The switch between the parts and the text, and the reason when only the text is possible. */
 function Frame({
-  asSql,
-  onAsSql,
-  forced,
+  mode,
+  whole,
+  error,
+  onAsText,
   sql,
   children,
   testId,
 }: {
-  asSql: boolean
-  onAsSql: (v: boolean) => void
-  /** The definition has something the parts cannot carry. */
-  forced: boolean
+  mode: 'parts' | 'text' | 'reading'
+  /** False when the definition has something the parts cannot carry. */
+  whole: boolean
+  error: unknown
+  onAsText: (v: boolean) => void
   sql: ReactNode
   children: ReactNode
   testId: string
 }) {
   return (
-    <div className="space-y-2" data-testid={testId} data-mode={asSql || forced ? 'sql' : 'parts'}>
-      {forced ? (
+    <div className="space-y-2" data-testid={testId} data-mode={mode === 'text' ? 'sql' : mode}>
+      {!whole && (
         <p className="text-xs text-fg-muted" data-testid="builder-forced">
           {/* i18n-new: under a definition the structured form cannot show in parts */}
           {t('This definition has parts the form has no fields for; it is edited as SQL.')}
         </p>
-      ) : (
+      )}
+      {mode !== 'reading' && (
         // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
         <label className="flex w-fit items-center gap-1.5 text-[13px]">
           <NativeCheckbox
-            checked={asSql}
-            onChange={(e) => onAsSql(e.target.checked)}
+            checked={mode === 'text'}
+            onChange={(e) => onAsText(e.target.checked)}
             data-testid="builder-as-sql"
           />
           {/* i18n-new: switch of a structured form (constraint, index, function) to typing the SQL itself */}
           {t('Edit as SQL')}
         </label>
       )}
-      {asSql || forced ? sql : children}
+      {error !== null && <EngineErrorBox error={error} />}
+      {mode === 'text' ? sql : mode === 'parts' ? children : null}
     </div>
   )
 }
@@ -215,40 +319,65 @@ const Check = ({
 
 // ── constraints ────────────────────────────────────────────────────────────────────────────────
 
-function constraintTypes(): { value: ConstraintParts['type']; label: string }[] {
-  return [
-    // i18n-new: kind of constraint: the columns that identify a row
-    { value: 'primary', label: t('Primary key') },
-    { value: 'unique', label: t('Unique') },
-    // i18n-new: kind of constraint: columns that must match a row of another table
-    { value: 'foreign', label: t('Foreign key') },
-    // i18n-new: kind of constraint: a condition every row must meet
-    { value: 'check', label: t('Check') },
-  ]
-}
-
-function actionLabel(a: ForeignAction): string {
-  switch (a) {
-    case 'NO ACTION':
-      // i18n-new: what happens to referencing rows when the referenced row changes: the change is refused at the end of the statement
-      return t('Refuse (NO ACTION)')
-    case 'RESTRICT':
-      // i18n-new: what happens to referencing rows when the referenced row changes: the change is refused at once
-      return t('Refuse at once (RESTRICT)')
-    case 'CASCADE':
-      // i18n-new: what happens to referencing rows when the referenced row changes: they change or go with it
-      return t('Do the same (CASCADE)')
-    case 'SET NULL':
-      // i18n-new: what happens to referencing rows when the referenced row changes: their columns become NULL
-      return t('Set to NULL')
-    case 'SET DEFAULT':
-      // i18n-new: what happens to referencing rows when the referenced row changes: their columns take their default
-      return t('Set to the default')
+/** The page's words for the kinds of constraint; a kind it has none for keeps the engine's. */
+function constraintTypeLabel(type: string): string | null {
+  switch (type) {
+    case 'primary':
+      // i18n-new: kind of constraint: the columns that identify a row
+      return t('Primary key')
+    case 'unique':
+      return t('Unique')
+    case 'foreign':
+      // i18n-new: kind of constraint: columns that must match a row of another table
+      return t('Foreign key')
+    case 'check':
+      // i18n-new: kind of constraint: a condition every row must meet
+      return t('Check')
+    default:
+      return null
   }
 }
 
-/** The tables of the database a foreign key can point at, as SQL names them, with their columns. */
-function useTargets(): { name: string; short: string; fields: string[] }[] {
+function actionLabel(action: string): string | null {
+  switch (action) {
+    case 'none':
+      // i18n-new: what happens to referencing rows when the referenced row changes: the change is refused at the end of the statement
+      return t('Refuse (NO ACTION)')
+    case 'restrict':
+      // i18n-new: what happens to referencing rows when the referenced row changes: the change is refused at once
+      return t('Refuse at once (RESTRICT)')
+    case 'cascade':
+      // i18n-new: what happens to referencing rows when the referenced row changes: they change or go with it
+      return t('Do the same (CASCADE)')
+    case 'null':
+      // i18n-new: what happens to referencing rows when the referenced row changes: their columns become NULL
+      return t('Set to NULL')
+    case 'default':
+      // i18n-new: what happens to referencing rows when the referenced row changes: their columns take their default
+      return t('Set to the default')
+    default:
+      return null
+  }
+}
+
+function deferLabel(when: string): string | null {
+  switch (when) {
+    case '':
+      // i18n-new: a constraint is checked at the end of each statement
+      return t('After each statement')
+    case 'deferrable':
+      // i18n-new: a constraint is checked after each statement, and a transaction may put it off
+      return t('After each statement; can be deferred')
+    case 'deferred':
+      // i18n-new: a constraint is checked when the transaction commits
+      return t('At the end of the transaction')
+    default:
+      return null
+  }
+}
+
+/** The tables of the database a foreign key can point at, with their columns. */
+function useTargets(): { schema: string; table: string; fields: string[] }[] {
   const { database } = useFormContext()
   const q = useQuery({
     queryKey: adminKey(database?.server ?? 0, 'designer-targets', database),
@@ -259,58 +388,86 @@ function useTargets(): { name: string; short: string; fields: string[] }[] {
   })
   return (q.data?.containers ?? [])
     .filter((c) => c.kind === 'table')
-    .map((c) => {
-      const schema = c.ref.path.find((p) => p.kind === 'schema')?.name
-      const table = c.ref.path.at(-1)?.name ?? ''
-      return {
-        name: schema === undefined ? sqlName(table) : `${sqlName(schema)}.${sqlName(table)}`,
-        short: sqlName(table),
-        fields: c.fields,
-      }
-    })
+    .map((c) => ({
+      schema: c.ref.path.find((p) => p.kind === 'schema')?.name ?? '',
+      table: c.ref.path.at(-1)?.name ?? '',
+      fields: c.fields,
+    }))
 }
 
-function ConstraintBuilder({ value, onChange, disabled, sql }: BuilderProps) {
+/** A table as the value of a choice, and as a person reads it. */
+const tableKey = (schema: string, table: string): string => JSON.stringify([schema, table])
+const tableLabel = (schema: string, table: string): string => (schema === '' ? table : `${schema}.${table}`)
+
+function Choice({
+  field,
+  value,
+  choices,
+  disabled,
+  onChange,
+}: {
+  field: string
+  value: string
+  choices: { value: string; label: string }[]
+  disabled: boolean
+  onChange: (value: string) => void
+}) {
+  return (
+    <NativeSelect
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+      data-field={field}
+    >
+      {choices.map((c) => (
+        <option key={c.value} value={c.value}>
+          {c.label}
+        </option>
+      ))}
+    </NativeSelect>
+  )
+}
+
+function ConstraintBuilder({ spec, value, onChange, disabled, sql }: BuilderProps) {
   const { mode } = useFormContext()
-  const read = value.trim() === '' ? blankConstraint('primary') : parseConstraint(value)
-  const [parts, setParts] = useState<ConstraintParts | null>(read)
-  const [asSql, setAsSql] = useState(false)
+  const form = useParts<ConstraintParts>({
+    spec,
+    value,
+    onChange,
+    filled: constraintFilled,
+    start: () => blankOf<ConstraintParts>(spec.parts, 'primary'),
+  })
   const fields = useContainerFields()
   const targets = useTargets()
-  const listId = useId()
-  // a definition typed as SQL is read again when the parts are asked for
-  const toParts = (want: boolean) => {
-    if (want) return setAsSql(true)
-    const again = value.trim() === '' ? (parts ?? blankConstraint('primary')) : parseConstraint(value)
-    setParts(again)
-    setAsSql(false)
-  }
-  const forced = (asSql ? parseConstraint(value) : parts) === null && value.trim() !== ''
-  const set = (next: ConstraintParts) => {
-    setParts(next)
-    // an unfinished constraint is no definition yet: the form waits for the rest
-    onChange(constraintComplete(next) ? composeConstraint(next) : '')
-  }
-  const p = parts
+  const p = form.parts
+  const set = form.set
+  // a definition that names the table alone means the one its search path finds: the first of the name
   const target =
-    p?.type === 'foreign' ? targets.find((x) => x.name === p.table || x.short === p.table) : undefined
+    p?.type === 'foreign'
+      ? targets.find((x) => x.table === p.refTable && (p.refSchema === '' || x.schema === p.refSchema))
+      : undefined
+  const pointsAt =
+    p?.type === 'foreign' && p.refTable !== '' ? tableKey(target?.schema ?? p.refSchema, p.refTable) : ''
+  const deferrable = choicesOf(spec.parts, 'deferrable', deferLabel)
   return (
-    <Frame asSql={asSql} onAsSql={toParts} forced={forced} sql={sql} testId="constraint-builder">
+    <Frame
+      mode={form.mode}
+      whole={form.whole}
+      error={form.error}
+      onAsText={(v) => void form.asText(v)}
+      sql={sql}
+      testId="constraint-builder"
+    >
       {p !== null && (
         <div className="space-y-2">
           <Row label={t('Type')}>
-            <NativeSelect
+            <Choice
+              field="constraintType"
               value={p.type}
+              choices={choicesOf(spec.parts, 'type', constraintTypeLabel)}
               disabled={disabled || mode === 'alter'}
-              onChange={(e) => set(blankConstraint(e.target.value as ConstraintParts['type']))}
-              data-field="constraintType"
-            >
-              {constraintTypes().map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </NativeSelect>
+              onChange={(type) => set(blankOf<ConstraintParts>(spec.parts, type))}
+            />
           </Row>
           {(p.type === 'primary' || p.type === 'unique' || p.type === 'foreign') && (
             <Row label={t('Columns')}>
@@ -335,10 +492,33 @@ function ConstraintBuilder({ value, onChange, disabled, sql }: BuilderProps) {
               />
             </Row>
           )}
+          {(p.type === 'primary' || p.type === 'unique') && p.overlaps !== undefined && (
+            <Check
+              field="overlaps"
+              checked={p.overlaps}
+              disabled={disabled}
+              onChange={(overlaps) => set({ ...p, overlaps })}
+            >
+              {/* i18n-new: option of a key whose last column is a range of time: no two rows of the same key may overlap (WITHOUT OVERLAPS) */}
+              {t('The last column must not overlap (WITHOUT OVERLAPS)')}
+            </Check>
+          )}
+          {(p.type === 'primary' || p.type === 'unique') && (
+            // i18n-new: when a constraint is checked: at each statement, or at the end of the transaction
+            <Row label={t('Checked')}>
+              <Choice
+                field="deferrable"
+                value={p.deferrable}
+                choices={deferrable}
+                disabled={disabled}
+                onChange={(d) => set({ ...p, deferrable: d })}
+              />
+            </Row>
+          )}
           {p.type === 'unique' && (
             <Check
               field="nullsNotDistinct"
-              checked={p.nullsNotDistinct}
+              checked={p.nullsNotDistinct === true}
               disabled={disabled}
               onChange={(nullsNotDistinct) => set({ ...p, nullsNotDistinct })}
             >
@@ -374,21 +554,28 @@ function ConstraintBuilder({ value, onChange, disabled, sql }: BuilderProps) {
             <>
               {/* i18n-new: the table a foreign key points at */}
               <Row label={t('References table')}>
-                <Input
-                  className="max-w-md"
-                  value={p.table}
-                  list={listId}
+                <NativeSelect
+                  value={pointsAt}
                   disabled={disabled}
-                  onChange={(e) => set({ ...p, table: e.target.value, refColumns: [] })}
+                  onChange={(e) => {
+                    const [refSchema, refTable] =
+                      e.target.value === '' ? ['', ''] : (JSON.parse(e.target.value) as [string, string])
+                    set({ ...p, refSchema, refTable, refColumns: [] })
+                  }}
                   data-field="table"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-                <datalist id={listId}>
+                >
+                  {/* i18n-new: first entry of the list of tables a foreign key can point at */}
+                  <option value="">{t('Choose a table…')}</option>
+                  {/* a table the list does not have (not loaded, or not one this account sees) stays chosen */}
+                  {pointsAt !== '' && target === undefined && (
+                    <option value={pointsAt}>{tableLabel(p.refSchema, p.refTable)}</option>
+                  )}
                   {targets.map((x) => (
-                    <option key={x.name} value={x.name} />
+                    <option key={tableKey(x.schema, x.table)} value={tableKey(x.schema, x.table)}>
+                      {tableLabel(x.schema, x.table)}
+                    </option>
                   ))}
-                </datalist>
+                </NativeSelect>
               </Row>
               {/* i18n-new: the columns of the referenced table a foreign key points at */}
               <Row label={t('Its columns')}>
@@ -406,49 +593,35 @@ function ConstraintBuilder({ value, onChange, disabled, sql }: BuilderProps) {
                   </div>
                 )}
               </Row>
-              <Row label="ON DELETE">
-                <NativeSelect
+              {/* i18n-new: label of what a foreign key does when the row it points at is deleted */}
+              <Row label={t('When the row is deleted')}>
+                <Choice
+                  field="onDelete"
                   value={p.onDelete}
+                  choices={choicesOf(spec.parts, 'onDelete', actionLabel)}
                   disabled={disabled}
-                  onChange={(e) => set({ ...p, onDelete: e.target.value as ForeignAction })}
-                  data-field="onDelete"
-                >
-                  {FOREIGN_ACTIONS.map((a) => (
-                    <option key={a} value={a}>
-                      {actionLabel(a)}
-                    </option>
-                  ))}
-                </NativeSelect>
+                  onChange={(onDelete) => set({ ...p, onDelete })}
+                />
               </Row>
-              <Row label="ON UPDATE">
-                <NativeSelect
+              {/* i18n-new: label of what a foreign key does when the key of the row it points at changes */}
+              <Row label={t('When its key changes')}>
+                <Choice
+                  field="onUpdate"
                   value={p.onUpdate}
+                  choices={choicesOf(spec.parts, 'onUpdate', actionLabel)}
                   disabled={disabled}
-                  onChange={(e) => set({ ...p, onUpdate: e.target.value as ForeignAction })}
-                  data-field="onUpdate"
-                >
-                  {FOREIGN_ACTIONS.map((a) => (
-                    <option key={a} value={a}>
-                      {actionLabel(a)}
-                    </option>
-                  ))}
-                </NativeSelect>
+                  onChange={(onUpdate) => set({ ...p, onUpdate })}
+                />
               </Row>
               {/* i18n-new: when a foreign key is checked: at each statement, or at the end of the transaction */}
               <Row label={t('Checked')}>
-                <NativeSelect
+                <Choice
+                  field="deferrable"
                   value={p.deferrable}
+                  choices={deferrable}
                   disabled={disabled}
-                  onChange={(e) => set({ ...p, deferrable: e.target.value as Deferrable })}
-                  data-field="deferrable"
-                >
-                  {/* i18n-new: a constraint is checked at the end of each statement */}
-                  <option value="">{t('After each statement')}</option>
-                  {/* i18n-new: a constraint is checked after each statement, and a transaction may put it off */}
-                  <option value="DEFERRABLE">{t('After each statement; can be deferred')}</option>
-                  {/* i18n-new: a constraint is checked when the transaction commits */}
-                  <option value="DEFERRABLE INITIALLY DEFERRED">{t('At the end of the transaction')}</option>
-                </NativeSelect>
+                  onChange={(d) => set({ ...p, deferrable: d })}
+                />
               </Row>
               <Check
                 field="matchFull"
@@ -460,6 +633,28 @@ function ConstraintBuilder({ value, onChange, disabled, sql }: BuilderProps) {
                 {t('All columns NULL or none (MATCH FULL)')}
               </Check>
             </>
+          )}
+          {p.type === 'foreign' && p.period !== undefined && (
+            <Check
+              field="period"
+              checked={p.period}
+              disabled={disabled}
+              onChange={(period) => set({ ...p, period })}
+            >
+              {/* i18n-new: option of a foreign key whose last column is a range of time: the referenced rows must cover it (PERIOD) */}
+              {t('The last column is a period the referenced rows must cover (PERIOD)')}
+            </Check>
+          )}
+          {(p.type === 'foreign' || p.type === 'check') && p.notEnforced !== undefined && (
+            <Check
+              field="notEnforced"
+              checked={p.notEnforced}
+              disabled={disabled}
+              onChange={(notEnforced) => set({ ...p, notEnforced })}
+            >
+              {/* i18n-new: option of a constraint: the server records it and does not check it (NOT ENFORCED) */}
+              {t('Recorded, not checked (NOT ENFORCED)')}
+            </Check>
           )}
           {(p.type === 'foreign' || p.type === 'check') && (
             <Check
@@ -480,29 +675,48 @@ function ConstraintBuilder({ value, onChange, disabled, sql }: BuilderProps) {
 
 // ── the key of an index ────────────────────────────────────────────────────────────────────────
 
-function IndexColumnsBuilder({ value, onChange, disabled, sql }: BuilderProps) {
-  const read = parseIndexColumns(value)
-  const [rows, setRows] = useState<IndexColumn[] | null>(
-    read !== null && read.length === 0 ? [blankIndexColumn()] : read,
-  )
-  const [asSql, setAsSql] = useState(false)
+function nullsLabel(place: string): string | null {
+  switch (place) {
+    case '':
+      return t('Default')
+    case 'first':
+      // i18n-new: NULLs sort before other values in an index column
+      return t('First')
+    case 'last':
+      // i18n-new: NULLs sort after other values in an index column
+      return t('Last')
+    default:
+      return null
+  }
+}
+
+function IndexColumnsBuilder({ spec, value, onChange, disabled, sql }: BuilderProps) {
   const fields = useContainerFields()
+  const form = useParts<IndexKeyParts>({
+    spec,
+    value,
+    onChange,
+    filled: indexKeyFilled,
+    start: () => blankOf<IndexKeyParts>(spec.parts, ''),
+    // a row that is the name of a column is sent as the column, so the engine writes the name its way
+    sent: (parts) => indexKeySent(parts, fields),
+  })
   const listId = useId()
-  const toParts = (want: boolean) => {
-    if (want) return setAsSql(true)
-    const again = parseIndexColumns(value)
-    setRows(again !== null && again.length === 0 ? [blankIndexColumn()] : again)
-    setAsSql(false)
-  }
-  const forced = (asSql ? parseIndexColumns(value) : rows) === null
-  const set = (next: IndexColumn[]) => {
-    setRows(next)
-    onChange(composeIndexColumns(next))
-  }
+  const rows = form.parts === null ? null : form.parts.columns
+  const set = (next: IndexColumn[]) => form.set({ columns: next })
   const patch = (i: number, change: Partial<IndexColumn>) =>
     set((rows ?? []).map((r, j) => (j === i ? { ...r, ...change } : r)))
+  const blankRow = (): IndexColumn =>
+    blankOf<IndexKeyParts>(spec.parts, '').columns[0] ?? { expression: '', descending: false, nulls: '' }
   return (
-    <Frame asSql={asSql} onAsSql={toParts} forced={forced} sql={sql} testId="index-builder">
+    <Frame
+      mode={form.mode}
+      whole={form.whole}
+      error={form.error}
+      onAsText={(v) => void form.asText(v)}
+      sql={sql}
+      testId="index-builder"
+    >
       {rows !== null && (
         <div className="space-y-2">
           <Table className="w-auto [&_td]:align-top" data-testid="index-columns">
@@ -544,18 +758,13 @@ function IndexColumnsBuilder({ value, onChange, disabled, sql }: BuilderProps) {
                     </NativeSelect>
                   </td>
                   <td>
-                    <NativeSelect
+                    <Choice
+                      field="nulls"
                       value={r.nulls}
+                      choices={choicesOf(spec.parts, 'nulls', nullsLabel)}
                       disabled={disabled}
-                      onChange={(e) => patch(i, { nulls: e.target.value as IndexColumn['nulls'] })}
-                      data-field="nulls"
-                    >
-                      <option value="">{t('Default')}</option>
-                      {/* i18n-new: NULLs sort before other values in an index column */}
-                      <option value="FIRST">{t('First')}</option>
-                      {/* i18n-new: NULLs sort after other values in an index column */}
-                      <option value="LAST">{t('Last')}</option>
-                    </NativeSelect>
+                      onChange={(nulls) => patch(i, { nulls })}
+                    />
                   </td>
                   <td>
                     {rows.length > 1 && (
@@ -577,13 +786,13 @@ function IndexColumnsBuilder({ value, onChange, disabled, sql }: BuilderProps) {
           </Table>
           <datalist id={listId}>
             {fields.map((f) => (
-              <option key={f} value={sqlName(f)} />
+              <option key={f} value={f} />
             ))}
           </datalist>
           <Button
             size="sm"
             disabled={disabled}
-            onClick={() => set([...rows, blankIndexColumn()])}
+            onClick={() => set([...rows, blankRow()])}
             data-testid="index-column-add"
           >
             <PmaIcon name="b_insrow" /> {/* i18n-new: adds a record (a column) to a list in a form */}
@@ -597,64 +806,94 @@ function IndexColumnsBuilder({ value, onChange, disabled, sql }: BuilderProps) {
 
 // ── routines ───────────────────────────────────────────────────────────────────────────────────
 
-const LANGUAGES = ['sql', 'plpgsql']
+function varietyLabel(variety: string): string | null {
+  return variety === 'function' ? t('Function') : variety === 'procedure' ? t('Procedure') : null
+}
 
-function RoutineBuilder({ value, onChange, disabled, sql }: BuilderProps) {
-  const { mode } = useFormContext()
-  const newName = useNewRoutineName()
-  const read = value.trim() === '' ? blankRoutine(newName ?? '') : parseRoutine(value)
-  const [parts, setParts] = useState<RoutineParts | null>(read)
-  const [asSql, setAsSql] = useState(false)
+function volatilityLabel(v: string): string | null {
+  switch (v) {
+    case '':
+      // i18n-new: a function whose result may differ on every call, or that changes data
+      return t('Volatile')
+    case 'stable':
+      // i18n-new: a function whose result is the same within one statement
+      return t('Stable')
+    case 'immutable':
+      // i18n-new: a function whose result depends on its arguments only
+      return t('Immutable')
+    default:
+      return null
+  }
+}
+
+function parallelLabel(v: string): string | null {
+  switch (v) {
+    case '':
+      // i18n-new: a function that must not run in a parallel query
+      return t('Unsafe')
+    case 'restricted':
+      // i18n-new: a function that may run in the leader of a parallel query only
+      return t('Restricted')
+    case 'safe':
+      // i18n-new: a function that may run in parallel workers
+      return t('Safe')
+    default:
+      return null
+  }
+}
+
+function RoutineBuilder({ spec, value, onChange, disabled, sql }: BuilderProps) {
+  const { mode, newName, namespace } = useFormContext()
+  const varieties = choicesOf(spec.parts, 'variety', varietyLabel)
+  // a kind of routine that starts without a result has none (a procedure)
+  const returnsNothing = (variety: string) => blankOf<RoutineParts>(spec.parts, variety).returns === ''
+  const form = useParts<RoutineParts>({
+    spec,
+    value,
+    onChange,
+    filled: (parts) => routineFilled(parts, returnsNothing(parts.variety)),
+    start: () => blankOf<RoutineParts>(spec.parts, varieties[0]?.value ?? ''),
+    // a new routine is named as the form's Name field names it: the engine writes the name
+    named:
+      mode === 'create' && newName !== null
+        ? { name: newName, ...(namespace !== null ? { namespace } : {}) }
+        : undefined,
+    startsFilled: mode === 'create',
+  })
   const langId = useId()
-  const toParts = (want: boolean) => {
-    if (want) return setAsSql(true)
-    const again = value.trim() === '' ? (parts ?? blankRoutine(newName ?? '')) : parseRoutine(value)
-    setParts(again)
-    setAsSql(false)
-  }
-  const forced = (asSql ? parseRoutine(value) : parts) === null && value.trim() !== ''
-  const set = (next: RoutineParts) => {
-    setParts(next)
-    onChange(routineComplete(next) ? composeRoutine(next) : '')
-  }
-  // a new routine's statement names it as the form's Name field does
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new name writes the statement again
-  useEffect(() => {
-    if (mode !== 'create' || asSql || parts === null || newName === null || parts.name === newName) return
-    set({ ...parts, name: newName })
-  }, [newName, mode, asSql])
-  // a new routine starts as a complete statement
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the form opens
-  useEffect(() => {
-    if (mode === 'create' && value.trim() === '' && parts !== null && routineComplete(parts))
-      onChange(composeRoutine(parts))
-  }, [])
-  const p = parts
+  const p = form.parts
+  const set = form.set
   const patchArg = (i: number, change: Partial<RoutineArgument>) =>
     p !== null && set({ ...p, args: p.args.map((a, j) => (j === i ? { ...a, ...change } : a)) })
   return (
-    <Frame asSql={asSql} onAsSql={toParts} forced={forced} sql={sql} testId="routine-builder">
+    <Frame
+      mode={form.mode}
+      whole={form.whole}
+      error={form.error}
+      onAsText={(v) => void form.asText(v)}
+      sql={sql}
+      testId="routine-builder"
+    >
       {p !== null && (
         <div className="space-y-2">
           {mode === 'create' && (
             <Row label={t('Type')}>
-              <NativeSelect
+              <Choice
+                field="variety"
                 value={p.variety}
+                choices={varieties}
                 disabled={disabled}
-                onChange={(e) => {
-                  const variety = e.target.value as RoutineParts['variety']
+                onChange={(variety) => {
+                  // what a routine of the other kind starts with, where this one has nothing of its own
+                  const other = blankOf<RoutineParts>(spec.parts, variety)
                   set({
                     ...p,
                     variety,
-                    returns: variety === 'PROCEDURE' ? '' : p.returns === '' ? 'integer' : p.returns,
-                    tag: variety === 'PROCEDURE' ? '$procedure$' : '$function$',
+                    returns: other.returns === '' ? '' : p.returns === '' ? other.returns : p.returns,
+                    tag: other.tag,
                   })
                 }}
-                data-field="variety"
-              >
-                <option value="FUNCTION">{t('Function')}</option>
-                <option value="PROCEDURE">{t('Procedure')}</option>
-              </NativeSelect>
+              />
             </Row>
           )}
           <div>
@@ -682,17 +921,13 @@ function RoutineBuilder({ value, onChange, disabled, sql }: BuilderProps) {
                   // biome-ignore lint/suspicious/noArrayIndexKey: arguments are positional
                   <tr key={i} data-arg={i}>
                     <td>
-                      <NativeSelect
+                      <Choice
+                        field="mode"
                         value={a.mode}
+                        choices={choicesOf(spec.parts, 'mode')}
                         disabled={disabled}
-                        onChange={(e) => patchArg(i, { mode: e.target.value as RoutineArgument['mode'] })}
-                        data-field="mode"
-                      >
-                        <option value="">IN</option>
-                        <option value="OUT">OUT</option>
-                        <option value="INOUT">INOUT</option>
-                        <option value="VARIADIC">VARIADIC</option>
-                      </NativeSelect>
+                        onChange={(m) => patchArg(i, { mode: m })}
+                      />
                     </td>
                     <td>
                       <Input
@@ -750,7 +985,7 @@ function RoutineBuilder({ value, onChange, disabled, sql }: BuilderProps) {
               <PmaIcon name="b_insrow" /> {t('Add parameter')}
             </Button>
           </div>
-          {p.variety === 'FUNCTION' && (
+          {!returnsNothing(p.variety) && (
             <Row label={t('Returns')}>
               <Input
                 className="max-w-md"
@@ -780,44 +1015,32 @@ function RoutineBuilder({ value, onChange, disabled, sql }: BuilderProps) {
               spellCheck={false}
             />
             <datalist id={langId}>
-              {LANGUAGES.map((l) => (
-                <option key={l} value={l} />
+              {choicesOf(spec.parts, 'language').map((l) => (
+                <option key={l.value} value={l.value} />
               ))}
             </datalist>
           </Row>
-          {p.variety === 'FUNCTION' && (
+          {!returnsNothing(p.variety) && (
             <>
               {/* i18n-new: whether a function's result can change for the same arguments (VOLATILE, STABLE, IMMUTABLE) */}
               <Row label={t('Volatility')}>
-                <NativeSelect
+                <Choice
+                  field="volatility"
                   value={p.volatility}
+                  choices={choicesOf(spec.parts, 'volatility', volatilityLabel)}
                   disabled={disabled}
-                  onChange={(e) => set({ ...p, volatility: e.target.value as RoutineParts['volatility'] })}
-                  data-field="volatility"
-                >
-                  {/* i18n-new: a function whose result may differ on every call, or that changes data */}
-                  <option value="">{t('Volatile')}</option>
-                  {/* i18n-new: a function whose result is the same within one statement */}
-                  <option value="STABLE">{t('Stable')}</option>
-                  {/* i18n-new: a function whose result depends on its arguments only */}
-                  <option value="IMMUTABLE">{t('Immutable')}</option>
-                </NativeSelect>
+                  onChange={(volatility) => set({ ...p, volatility })}
+                />
               </Row>
               {/* i18n-new: whether a function may run in parallel workers */}
               <Row label={t('Parallel')}>
-                <NativeSelect
+                <Choice
+                  field="parallel"
                   value={p.parallel}
+                  choices={choicesOf(spec.parts, 'parallel', parallelLabel)}
                   disabled={disabled}
-                  onChange={(e) => set({ ...p, parallel: e.target.value as RoutineParts['parallel'] })}
-                  data-field="parallel"
-                >
-                  {/* i18n-new: a function that must not run in a parallel query */}
-                  <option value="">{t('Unsafe')}</option>
-                  {/* i18n-new: a function that may run in the leader of a parallel query only */}
-                  <option value="RESTRICTED">{t('Restricted')}</option>
-                  {/* i18n-new: a function that may run in parallel workers */}
-                  <option value="SAFE">{t('Safe')}</option>
-                </NativeSelect>
+                  onChange={(parallel) => set({ ...p, parallel })}
+                />
               </Row>
               <Check
                 field="strict"
@@ -872,9 +1095,4 @@ function RoutineBuilder({ value, onChange, disabled, sql }: BuilderProps) {
       )}
     </Frame>
   )
-}
-
-/** The name a new routine's statement writes: the schema of the form and the Name field. */
-function useNewRoutineName(): string | null {
-  return useFormContext().newName
 }

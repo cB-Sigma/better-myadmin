@@ -1,6 +1,6 @@
 import type { Cell } from './cell.ts'
 import type { Filter } from './filter.ts'
-import type { ContainerDescription, PropertySpec } from './model.ts'
+import type { ContainerDescription, DefinitionParts, PropertySpec } from './model.ts'
 import type { Catalog, Session } from './ports.ts'
 import type { ColumnMeta, NativeQuery, ResultItem } from './query.ts'
 import type { ObjectRef } from './ref.ts'
@@ -271,6 +271,23 @@ export interface DdlPort {
     values?: readonly ObjectStatementArgument[],
   ): Promise<NativeQuery[]>
   properties(s: Session, ref: ObjectRef): Promise<ObjectProperties>
+  /**
+   * The parts of the text of a field that has them (`PropertySpec.parts`); null when the engine
+   * could not write the same text back from parts, and the field stays text. Nothing is run.
+   */
+  takeApart?(s: Session, kind: string, property: string, text: string): Promise<DefinitionParts | null>
+  /**
+   * The text the parts of such a field make. Parts that are not enough for one are refused. `named`
+   * is what the form calls a new object the text has to name itself (a routine), where it differs
+   * from what the parts say.
+   */
+  putTogether?(
+    s: Session,
+    kind: string,
+    property: string,
+    parts: DefinitionParts,
+    named?: { name: string; namespace?: string | undefined },
+  ): Promise<string>
   /** The statements that would recreate the object. */
   definition(s: Session, ref: ObjectRef): Promise<NativeQuery[]>
   /** The statements of a change, without running them. */

@@ -10,7 +10,6 @@ import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
 import { DropDialog, ObjectEditor, useObjectKinds } from '../objects/ObjectActions.tsx'
 import { formRef, hasRecords, parentOf } from '../objects/model.ts'
-import { matchRoutine } from './workarounds.ts'
 
 /**
  * Change and Drop for the object a page shows, where the engine has a form for its kind and the
@@ -30,23 +29,13 @@ export default function SelfActions({
   const scope = useServerScope(object.server)
   const caps = capsOf(scope.data)
   const kinds = useObjectKinds(object)
-  const asked = formRef(kinds.data ?? [], object)
-  // a routine is asked for by the name the object kinds list it under (see workarounds.ts)
-  const routines = useQuery({
-    queryKey: adminKey(object.server, 'objects', parentOf(asked), 'function'),
-    queryFn: () => adminApi.objectList(parentOf(asked), 'function'),
-    enabled: refLeaf(asked)?.kind === 'function',
-  })
-  const target =
-    refLeaf(asked)?.kind === 'function'
-      ? (matchRoutine(routines.data ?? [], refLeaf(asked)?.name ?? '')?.ref ?? asked)
-      : asked
+  // the engine finds a routine under either way its arguments are printed
+  const target = formRef(kinds.data ?? [], object)
   const navigate = useNavigate()
   const [pending, setPending] = useState<'edit' | 'drop' | null>(null)
   const leaf = refLeaf(target)
   const self = kinds.data?.find((k) => k.kind === leaf?.kind)
   if (self === undefined || !caps.has('structure.alter')) return null
-  if (leaf?.kind === 'function' && routines.isPending) return null
   // the list the object is in: its schema's (or database's) page
   const home = () => {
     const ns: ObjectRef = {

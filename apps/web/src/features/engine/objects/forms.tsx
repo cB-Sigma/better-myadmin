@@ -175,13 +175,19 @@ export function PropertyControl({
           data-field={spec.name}
         />
       )
-      // a definition the page has a structured editor for, on a server whose definitions it reads
-      const Builder = form.structured && !compact ? builderFor(form.kind, spec.name) : null
+      // a definition the engine describes parts of, where the page has a form for them
+      const Builder = compact ? null : builderFor(spec)
       control =
-        Builder === null ? (
+        Builder === null || spec.parts === undefined ? (
           plain
         ) : (
-          <Builder value={text} onChange={onChange} disabled={disabled} sql={plain} />
+          <Builder
+            spec={{ ...spec, parts: spec.parts }}
+            value={value}
+            onChange={onChange}
+            disabled={disabled}
+            sql={plain}
+          />
         )
       break
     }
@@ -237,13 +243,9 @@ export function PropertyField({
   const control = (
     <PropertyControl spec={spec} value={value} onChange={onChange} disabled={disabled} id={id} />
   )
-  const form = useFormContext()
   // a list of records, and a definition edited in parts, take the width of the form: the label is
   // a heading above
-  if (
-    (spec.type === 'list' && spec.item !== undefined) ||
-    (form.structured && builderFor(form.kind, spec.name) !== null)
-  )
+  if ((spec.type === 'list' && spec.item !== undefined) || builderFor(spec) !== null)
     return (
       <tr>
         <td colSpan={2} className="!px-0">

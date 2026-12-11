@@ -8,7 +8,7 @@
  * where every statement allows it, otherwise the transactional runs each in their own and the
  * statements that cannot be in a transaction alone, with a report of how far it got when one fails.
  */
-import type { NativeQuery, ObjectRef } from '@bettermyadmin/engine-api'
+import type { Cell, NativeQuery, ObjectRef } from '@bettermyadmin/engine-api'
 import type {
   DdlChange,
   DdlPort,
@@ -34,6 +34,8 @@ import { PgEngineError } from '../errors.ts'
 import { type PgSession, pg } from '../session.ts'
 import { type Address, KINDS as BASE_KINDS, type Kind, type Values } from './kinds.ts'
 import { MORE_KINDS, holdsSecret, maskSecrets } from './more-kinds.ts'
+import { definitionText, partsFields, putTogether, shapeOf, takeApart } from './parts/index.ts'
+import { identityArguments, routineKey } from './parts/routine.ts'
 
 const KINDS: readonly Kind[] = [...BASE_KINDS, ...MORE_KINDS]
 const kindOf = (kind: string): Kind | undefined => KINDS.find((k) => k.spec.kind === kind)
@@ -156,11 +158,20 @@ function placeConstraint(objects: DbObject[], cur: DbObject | undefined, next: D
 
 function find(objects: DbObject[], t: Target): DbObject | undefined {
   const a = t.address
-  return objects.find((o) => {
-    if (!t.kind.is(o) || t.kind.refName(o) !== a.name) return false
+  const at = (o: DbObject, same: (named: string) => boolean): boolean => {
+    if (!t.kind.is(o) || !same(t.kind.refName(o))) return false
     if ('tableSchema' in o) return o.tableSchema === a.schema && o.tableName === a.table
     return o.schema === a.schema
-  })
+  }
+  // a routine is found under either way its arguments are printed (with the default IN or without)
+  const found = objects.find((o) =>
+    at(o, (named) => named === a.name || (o.kind === 'function' && routineKey(named) === routineKey(a.name))),
+  )
+  if (found !== undefined || a.name.includes('(')) return found
+  // and under its name alone while no other routine of the schema shares it: what a page that has
+  // just made one knows of it
+  const sharing = objects.filter((o) => o.kind === 'function' && at(o, () => o.name === a.name))
+  return sharing.length === 1 ? sharing[0] : undefined
 }
 
 const RELATION_KIND: Record<string, string> = { table: 'table', view: 'view', materializedView: 'matview' }
@@ -282,7 +293,7 @@ export async function planChange(session: Session, change: DdlChange): Promise<P
     if (side !== null && side.kind !== t.kind.spec.kind)
       refuse(`The properties are not those of a ${t.kind.spec.kind}`)
   const before = await read(s)
-  const cur = find(withChecks(before.objects), t)
+  let cur = find(withChecks(before.objects), t)
 
   if (change.after === null) {
     if (change.before === null) refuse('A change creates, alters or drops')
@@ -302,10 +313,36 @@ export async function planChange(session: Session, change: DdlChange): Promise<P
     )
   }
 
-  const values: Values = change.after.values
   const known = new Set(t.kind.spec.properties.map((p) => p.name))
-  for (const name of Object.keys(values))
+  for (const name of Object.keys(change.after.values))
     if (!known.has(name)) refuse(`A ${t.kind.spec.kind} has no property "${name}"`)
+  // a definition sent as the parts of its form is put together here; a new routine is named as the
+  // form names it, and its reference gets the arguments its definition says
+  const sent = change.after.values
+  const built: Record<string, Cell> = { ...sent }
+  const creates = change.before === null
+  for (const field of partsFields(t.kind.spec.kind)) {
+    const shape = shapeOf(t.kind.spec.kind, field)
+    const value = sent[field]
+    if (shape === undefined || value === undefined) continue
+    built[field] = definitionText(
+      shape,
+      value,
+      creates && shape === 'routine' && typeof sent.name === 'string'
+        ? {
+            routineName: quoteQualified(
+              typeof sent.schema === 'string' && sent.schema !== '' ? sent.schema : (t.address.schema ?? ''),
+              sent.name,
+            ),
+          }
+        : undefined,
+    )
+  }
+  const values: Values = built
+  if (creates && t.kind.spec.kind === 'function' && !t.address.name.includes('(')) {
+    t.address.name = `${t.address.name}(${typeof values.definition === 'string' ? identityArguments(values.definition) : ''})`
+    cur = find(withChecks(before.objects), t)
+  }
   if (change.before === null && cur)
     refuse(`The ${t.kind.spec.kind} "${t.address.name}" exists already`, '42710')
   if (change.before !== null && !cur)
@@ -418,6 +455,35 @@ export function withObjectKinds(base: DdlPort): DdlPort {
           sqlState: '42704',
         })
       return { kind: t.kind.spec.kind, values: t.kind.read(o, snap.objects) }
+    },
+
+    async takeApart(session, kind, property, text) {
+      const shape = shapeOf(kind, property)
+      if (shape === undefined) {
+        if (base.takeApart !== undefined) return base.takeApart(session, kind, property, text)
+        return refuse(`The ${property} of a ${kind} has no parts`)
+      }
+      return takeApart(shape, text)
+    },
+
+    async putTogether(session, kind, property, parts, named) {
+      const shape = shapeOf(kind, property)
+      if (shape === undefined) {
+        if (base.putTogether !== undefined) return base.putTogether(session, kind, property, parts, named)
+        return refuse(`The ${property} of a ${kind} has no parts`)
+      }
+      return putTogether(
+        shape,
+        parts,
+        named !== undefined && named.name !== ''
+          ? {
+              routineName:
+                named.namespace !== undefined && named.namespace !== ''
+                  ? quoteQualified(named.namespace, named.name)
+                  : quoteIdent(named.name),
+            }
+          : undefined,
+      )
     },
 
     async definition(session, ref) {
