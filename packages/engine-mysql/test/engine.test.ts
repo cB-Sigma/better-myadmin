@@ -6,6 +6,7 @@ import {
   flavorOf,
   mysqlCapabilities,
   mysqlErrorKind,
+  mysqlSyntaxErrorPosition,
   normaliseMysqlError,
   serverIdentity,
   since,
@@ -92,6 +93,33 @@ describe('error mapping', () => {
     expect(mysqlErrorKind(2002)).toBe('connection')
     expect(mysqlErrorKind(1205)).toBe('timeout')
     expect(mysqlErrorKind(1)).toBe('other')
+  })
+
+  it('places a syntax error where the server says the parser stopped', () => {
+    const near = (text: string, line: number) =>
+      `You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '${text}' at line ${line}`
+    const at = (statement: string, text: string, line: number) =>
+      normaliseMysqlError({ errno: 1064, sqlState: '42000', sqlMessage: near(text, line) }, statement)
+        ?.position
+    expect(at('SELECT * FRM t', 'FRM t', 1)).toBe(9)
+    // the line is the one the named text starts on: the same words earlier do not count
+    expect(at('SELECT t\nFROM a\nWHER t = 1', 't = 1', 3)).toBe(21)
+    // the statement ended where more was expected
+    expect(at('SELECT 1 +', '', 1)).toBe(10)
+    // a text with a quote and a line break in it
+    expect(at("SELECT 'a' 'b'\n x y z", 'y z', 2)).toBe(18)
+    // not found as it is, a line the statement does not have, or no statement at all
+    expect(at('SELECT 1', 'nothing like it', 1)).toBeNull()
+    expect(at('SELECT 1', '1', 5)).toBeNull()
+    expect(normaliseMysqlError({ errno: 1064, sqlMessage: near('x', 1) })?.position).toBeNull()
+    // only a syntax error has a place
+    expect(
+      normaliseMysqlError(
+        { errno: 1146, sqlMessage: "Table 'a.b' doesn't exist near 'b' at line 1" },
+        'SELECT b',
+      )?.position,
+    ).toBeNull()
+    expect(mysqlSyntaxErrorPosition('no place named', 'SELECT 1')).toBeNull()
   })
 
   it('normalises a driver error and keeps number, state and statement', () => {

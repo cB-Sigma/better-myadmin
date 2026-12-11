@@ -20,6 +20,12 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     `show_system_schemas`. `AllowRoot: false` refuses `postgres` and every superuser.
   - Nothing changes for MySQL and MariaDB servers. The documentation has a page:
     "PostgreSQL (experimental)".
+- **The engine-neutral API on MySQL and MariaDB (experimental, off by default).** The new server
+  directive `neutral_api` makes the API that serves PostgreSQL servers answer for a MySQL or MariaDB
+  server too: the tree, table descriptions, rows with filters, editing rows, SQL scripts with
+  per-statement results, error positions and cancel, and `SHOW CREATE` definitions. It uses the
+  connections of the login the server already has. Without the directive nothing changes for a
+  MySQL or MariaDB server.
 - **Single sign-on helper.** A `SignonPage` module (and a `SignonScript` function) receives a
   `signon` helper that identifies the person, derives their database login and creates it, on MySQL,
   MariaDB or PostgreSQL. The module only says which parts to use.

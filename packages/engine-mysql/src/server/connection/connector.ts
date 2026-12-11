@@ -76,6 +76,10 @@ export class MysqlConnector implements Connector {
           conn.release()
           throw e
         })
+        // The server has no statement that takes the selection back, and the MySQL pages never
+        // leave one on a pooled connection (their `USE` closes it): a later request without a
+        // database must not find this one current, so the connection is not reused either.
+        conn.dirty = true
       }
     }
     return new MysqlSession(conn, req.scope, req.server)
