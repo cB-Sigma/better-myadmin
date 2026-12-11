@@ -471,6 +471,117 @@ describe('privileges', () => {
     })
   })
 
+  it('grants and revokes on many objects at once, in one transaction', async () => {
+    const many = `${P}many`
+    await accounts.apply(s, { kind: 'create-role', role: { name: many } })
+    await admin(
+      DB,
+      `CREATE SCHEMA bulk;
+       CREATE TABLE bulk.a (id int); CREATE TABLE bulk."B" (id int); CREATE VIEW bulk.v AS SELECT 1 AS x;
+       CREATE SEQUENCE bulk.s1; CREATE SEQUENCE bulk.s2;
+       CREATE FUNCTION bulk.f(n integer) RETURNS integer LANGUAGE sql AS 'SELECT n'`,
+    )
+    const listed = await accounts.grantable(s, 'bulk')
+    expect(listed.truncated).toBe(false)
+    expect(listed.objects.map((o) => `${o.target.kind}:${o.name}:${o.type}`)).toEqual([
+      'schema:bulk:schema',
+      'table:B:table',
+      'table:a:table',
+      'table:v:view',
+      'sequence:s1:sequence',
+      'sequence:s2:sequence',
+      'function:f(n integer):function',
+    ])
+    expect(listed.kinds.find((k) => k.kind === 'function')).toMatchObject({
+      privileges: ['EXECUTE'],
+      wholeKind: 'routines',
+    })
+    const granted = async (target: Parameters<typeof accounts.privileges>[1]) =>
+      ((await accounts.privileges(s, target)).entries.find((e) => e.grantee === many)?.privileges ?? []).map(
+        (p) => `${p.privilege}${p.grantable ? '*' : ''}`,
+      )
+    const change: AccountChange = {
+      kind: 'privilege-many',
+      action: 'grant',
+      objects: [
+        { kind: 'table', schema: 'bulk', name: 'a' },
+        { kind: 'table', schema: 'bulk', name: 'B' },
+        { kind: 'table', schema: 'bulk', name: 'v' },
+        { kind: 'function', schema: 'bulk', name: 'f', args: 'n integer' },
+      ],
+      allIn: { schema: 'bulk', kinds: ['sequences'] },
+      privileges: ['SELECT'],
+      grantees: [many],
+      grantOption: true,
+    }
+    expect(await kindOf(accounts.preview(s, change))).toBe('other')
+    change.objects = change.objects.filter((o) => o.kind !== 'function')
+    const steps = await accounts.previewChange(s, { ...change })
+    expect(steps.map((q) => q.text)).toEqual([
+      `GRANT SELECT ON ALL SEQUENCES IN SCHEMA "bulk" TO "${many}" WITH GRANT OPTION`,
+      `GRANT SELECT ON TABLE "bulk"."a", "bulk"."B", "bulk"."v" TO "${many}" WITH GRANT OPTION`,
+    ])
+    expect(steps[0]?.step?.classes).toEqual(['metadata'])
+    expect(steps[0]?.step?.warnings?.length).toBeGreaterThan(0)
+    await accounts.applyChange(s, { ...change })
+    expect(await granted({ kind: 'table', schema: 'bulk', name: 'B' })).toEqual(['SELECT*'])
+    expect(await granted({ kind: 'table', schema: 'bulk', name: 'v' })).toEqual(['SELECT*'])
+    expect(await granted({ kind: 'sequence', schema: 'bulk', name: 's2' })).toEqual(['SELECT*'])
+
+    // EXECUTE on the routine by its argument list; an argument list the server does not know is refused
+    const fn = { kind: 'function', schema: 'bulk', name: 'f', args: 'n integer' } as const
+    await accounts.applyChange(s, {
+      kind: 'privilege-many',
+      action: 'grant',
+      objects: [fn],
+      privileges: ['EXECUTE'],
+      grantees: [many],
+    })
+    expect(await granted(fn)).toEqual(['EXECUTE'])
+    expect(
+      await kindOf(
+        accounts.applyChange(s, {
+          kind: 'privilege-many',
+          action: 'grant',
+          objects: [{ ...fn, args: 'n integer); DROP TABLE bulk.a; --' }],
+          privileges: ['EXECUTE'],
+          grantees: [many],
+        }),
+      ),
+    ).toBe('not-found')
+
+    // one failing statement leaves every object as it was
+    expect(
+      await kindOf(
+        accounts.applyChange(s, {
+          kind: 'privilege-many',
+          action: 'revoke',
+          objects: [
+            { kind: 'table', schema: 'bulk', name: 'a' },
+            { kind: 'table', schema: 'bulk', name: 'gone' },
+          ],
+          allIn: { schema: 'bulk', kinds: ['sequences'] },
+          privileges: 'ALL',
+          grantees: [many],
+        }),
+      ),
+    ).not.toBe('no error')
+    expect(await granted({ kind: 'sequence', schema: 'bulk', name: 's1' })).toEqual(['SELECT*'])
+
+    await accounts.applyChange(s, {
+      kind: 'privilege-many',
+      action: 'revoke',
+      objects: [{ kind: 'schema', schema: 'bulk' }],
+      allIn: { schema: 'bulk', kinds: ['tables', 'sequences', 'routines'] },
+      privileges: 'ALL',
+      grantees: [many],
+      cascade: true,
+    })
+    expect(await granted({ kind: 'table', schema: 'bulk', name: 'a' })).toEqual([])
+    expect(await granted({ kind: 'sequence', schema: 'bulk', name: 's1' })).toEqual([])
+    expect(await granted(fn)).toEqual([])
+  })
+
   it('lists every explicit grant to a role', async () => {
     const t = await accounts.grantsTo(s, reader)
     expect(t.columns.map((c) => c.name)).toEqual([

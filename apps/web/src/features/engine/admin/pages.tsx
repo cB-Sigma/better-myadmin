@@ -14,6 +14,7 @@ const StatusPage = lazy(() => import('./StatusPage.tsx'))
 const ReplicationPage = lazy(() => import('./ReplicationPage.tsx'))
 const OperationsPage = lazy(() => import('./OperationsPage.tsx'))
 const ExplainPage = lazy(() => import('./ExplainPage.tsx'))
+const JobsPage = lazy(() => import('./JobsPage.tsx'))
 const ObjectsPage = lazy(() =>
   import('../objects/ObjectActions.tsx').then((m) => ({ default: m.ObjectsPage })),
 )
@@ -50,6 +51,7 @@ export function adminPage(
     else if (first === 'privileges') page = <AccountsPage server={server} rest={more.join('/')} />
     else if (rest === 'explain') page = <ExplainPage ns={target} />
     else if (rest === 'export') page = <GlobalsExportPage server={server} />
+    else if (rest === 'jobs') page = <JobsPage scope={target} />
   } else {
     if (rest === 'operations') page = <OperationsPage target={target} actual={actual ?? target} />
     else if (rest === 'privileges') page = <PrivilegesPage target={target} />
@@ -59,6 +61,7 @@ export function adminPage(
     else if (rest === 'compare' && level !== 'table') page = <ComparePage target={target} />
     else if (rest === 'extensions' && level === 'database')
       page = <ObjectsPage parent={target} kind="extension" icon="b_plugin" />
+    else if (rest === 'jobs' && level === 'database') page = <JobsPage scope={target} />
   }
   if (first === 'objects' && more.length === 1 && more[0] !== '' && level !== 'table')
     page = <ObjectsPage parent={target} kind={more[0] ?? ''} />

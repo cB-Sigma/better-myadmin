@@ -319,6 +319,41 @@ rounded: a value you read and save again is stored as the same bytes.
 
 ``raster`` and the topology types are shown as text and have no viewer.
 
+.. _postgresql-grant-many:
+
+Grants on many objects at once
+------------------------------
+
+On a schema's :guilabel:`Privileges` page, :guilabel:`Grant on many objects`
+grants or revokes the same privileges for the same accounts on many objects
+of the schema at once: the schema itself, tables and views, sequences,
+functions and procedures, types and domains. Filter the list by kind, tick
+objects one by one or all those shown, choose accounts and privileges, then
+:guilabel:`Preview SQL`. Only the privileges that every selected kind of
+object has are offered (a table and a sequence share ``SELECT`` and
+``UPDATE``; a table and a function share none). When every object of a kind
+is ticked, the statement names the whole kind (``ALL TABLES IN SCHEMA``),
+which also covers objects created since the list was read but not objects
+created later; use default privileges for those. All the statements run in
+one transaction: if one fails, nothing changes.
+
+.. _postgresql-jobs:
+
+Scheduled jobs (pg_cron)
+------------------------
+
+When the `pg_cron <https://github.com/citusdata/pg_cron>`_ extension is
+installed, a :guilabel:`Jobs` tab appears at the server level and in the
+database that holds pg_cron's jobs (``cron.database_name``, normally
+``postgres``). It lists the jobs with their schedule, command, database, user
+and whether they are active, and their run history from
+``cron.job_run_details``, newest first, 25 runs to a page. A job can be
+scheduled (in another database or as another user, if your role may), edited
+and unscheduled; each change shows its statement first. A password in a
+command or a run message is shown as ``********``; editing such a job leaves
+its command as it is unless you type a new one. pg_cron must be in
+``shared_preload_libraries``; BetterMyAdmin does not install it.
+
 .. _postgresql-permissions:
 
 Permissions a role needs

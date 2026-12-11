@@ -228,3 +228,60 @@ export function withheldKinds(
   const all = new Set(accounts.allChangeKinds ?? [])
   return offered.filter((k) => all.has(k) && !may.has(k))
 }
+
+/** A kind of object of a grant on many objects, as the engine describes it. */
+export interface GrantableKind {
+  kind: string
+  label: string
+  privileges: string[]
+  /** What names every object of the kind in the schema at once; null when nothing does. */
+  wholeKind: string | null
+}
+export interface GrantableObject {
+  target: { kind: string } & Record<string, unknown>
+  name: string
+  type: string
+}
+
+/** The privileges every kind of the selection has: only those can be granted on all of it at once. */
+export function sharedPrivileges(kinds: readonly GrantableKind[], chosen: ReadonlySet<string>): string[] {
+  const of = kinds.filter((k) => chosen.has(k.kind))
+  if (of.length === 0) return []
+  return (of[0]?.privileges ?? []).filter((p) => of.every((k) => k.privileges.includes(p)))
+}
+
+/**
+ * The change of a grant on many objects. A kind whose every object is selected, where the engine
+ * can name the whole kind at once, is sent as that (it also covers objects listed past a limit);
+ * the other objects one by one.
+ */
+export function manyChange(
+  action: 'grant' | 'revoke',
+  schema: string,
+  kinds: readonly GrantableKind[],
+  objects: readonly GrantableObject[],
+  selected: ReadonlySet<number>,
+  privileges: string[] | 'ALL',
+  grantees: (string | null)[],
+  grantOption: boolean,
+  complete: boolean,
+): Record<string, unknown> {
+  const whole = new Map<string, string>()
+  if (complete) {
+    for (const k of kinds) {
+      if (k.wholeKind === null) continue
+      const all = objects.map((o, i) => [o, i] as const).filter(([o]) => o.target.kind === k.kind)
+      if (all.length > 0 && all.every(([, i]) => selected.has(i))) whole.set(k.kind, k.wholeKind)
+    }
+  }
+  const named = objects.filter((o, i) => selected.has(i) && !whole.has(o.target.kind)).map((o) => o.target)
+  return {
+    kind: 'privilege-many',
+    action,
+    objects: named,
+    ...(whole.size > 0 ? { allIn: { schema, kinds: [...whole.values()] } } : {}),
+    privileges,
+    grantees,
+    ...(action === 'grant' ? { grantOption } : {}),
+  }
+}

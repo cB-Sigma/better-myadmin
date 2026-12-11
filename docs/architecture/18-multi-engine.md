@@ -508,6 +508,8 @@ interface FeaturePorts {
   nativeDump: NativeDumpPort
   replication: unknown        // MySQL only: the existing server-admin services, typed by engine-mysql
   spatial: SpatialPort        // spatial values prepared for a map ('types.spatial'; see PostGIS below)
+  compare: ComparePort
+  jobs: JobsPort              // jobs the server runs on a schedule (PostgreSQL: pg_cron); capability `jobs`
 }
 
 /** `format` and `lint` are members an engine may not have ('query.format', 'query.lint'): absent, never a function that throws. */
@@ -1440,6 +1442,8 @@ The PostgreSQL engine has `accounts`, `activity`, `settings`, `status`, `mainten
 - **Maintenance.** VACUUM, ANALYZE, REINDEX and CLUSTER with the options of the server's version (`maintenance-sql.ts`); what cannot run inside a transaction block is refused before it is sent; sizes, row estimates, last (auto)vacuum and analyze per table, and the indexes of a table.
 - **Explain.** `EXPLAIN (FORMAT JSON, …)` read into `PgPlan`, a tree of `PgPlanNode` with per-node exclusive times. With ANALYZE the statement runs inside a transaction that is rolled back, or a savepoint when the session already has one open.
 - **Replication**: recovery state, `pg_stat_replication`, the WAL receiver, slots, publications and subscriptions (never the connection strings).
+- **Grants on many objects** (accounts change kind `privilege-many`, `grantable`): the objects of a schema named one by one or, a kind selected whole, as `ALL TABLES / SEQUENCES / ROUTINES IN SCHEMA`; one statement per kind in one transaction; the preview's steps carry the `metadata` class. `AccountsPort.grantable` (optional) lists what such a grant can name with the privileges of each kind, so the page offers their intersection without knowing the engine's privilege names.
+- **Jobs** (`jobs.ts`, port `jobs`, capability `jobs`): pg_cron's `cron.job` and `cron.job_run_details`, and changes `schedule`, `alter`, `unschedule` (calls of `cron.schedule`, `cron.schedule_in_database`, `cron.alter_job`, `cron.unschedule`) previewed with their safety classes. The capability is on only where the extension is installed in the connection's database (pg_cron keeps its jobs in the one database of `cron.database_name`). A password in a command or a run message (connection string, URI, `PASSWORD '…'`) is replaced by `********` in what the port returns and in the statement log. Routes: `GET [db]/jobs`, `GET [db]/jobs/runs?job&offset&limit`, `POST [db]/jobs/changes/preview` and `POST [db]/jobs/changes`.
 
 Interface requests from this work, not applied to `engine-api`: `AccountsPort`, `SettingsPort`, `MaintenancePort` and `ExplainPort` carry only the lowest common shape (`ExplainPort.explain` takes `{ analyze }` and returns `plan: unknown`; `MaintenancePort` has no options; `SettingsPort.set` has no reset and no scope), so a generic page can list and run but every option goes through the engine's own types; `StatusSnapshot.values` is flat text, which is enough for both engines; `FeaturePorts.replication` is `unknown` for both.
 

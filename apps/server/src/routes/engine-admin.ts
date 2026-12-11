@@ -7,7 +7,13 @@ import {
   type EngineDefaultPrivileges,
   EngineExplainRequest,
   type EngineExplainResponse,
+  type EngineGrantableObjects,
+  EngineGrantableQuery,
   EngineGrantsQuery,
+  EngineJobChangeRequest,
+  EngineJobRunsQuery,
+  type EngineJobRunsResponse,
+  type EngineJobsResponse,
   type EngineMaintenanceOperations,
   EngineMaintenanceRequest,
   type EngineMaintenanceResult,
@@ -36,6 +42,7 @@ import type { CapabilityKey, EngineError, NativeQuery, ObjectRef } from '@better
 import type {
   AccountChange,
   DdlChange,
+  JobChange,
   PrivilegeTarget,
   ReplicationReader,
   SettingScope,
@@ -207,6 +214,17 @@ export function registerAdminRoutes(
       ),
     )
 
+    routes.get(
+      `${ns}/accounts/grantable`,
+      neutral(
+        guarded('accounts', async (c, ctx): Promise<EngineGrantableObjects> => {
+          const q = parse(EngineGrantableQuery, query(c))
+          const port = ctx.port('accounts')
+          return member(c, port.grantable?.bind(port), 'accounts')(ctx.session, q.schema)
+        }),
+      ),
+    )
+
     routes.post(
       `${ns}/privileges`,
       neutral(async (c) => {
@@ -231,6 +249,55 @@ export function registerAdminRoutes(
         })(c)
       }),
     )
+  }
+
+  // ── scheduled jobs ───────────────────────────────────────────────────────────────────────────
+
+  for (const ns of DB) {
+    routes.get(
+      `${ns}/jobs`,
+      neutral(
+        guarded('jobs', async (_c, ctx): Promise<EngineJobsResponse> => {
+          const port = ctx.port('jobs')
+          return {
+            jobs: (await port.list(ctx.session)).map((j) => ({ ...j })),
+            changeKinds: [...port.changeKinds],
+          }
+        }),
+      ),
+    )
+
+    routes.get(
+      `${ns}/jobs/runs`,
+      neutral(
+        guarded('jobs', async (c, ctx): Promise<EngineJobRunsResponse> => {
+          const q = parse(EngineJobRunsQuery, query(c))
+          const got = await ctx
+            .port('jobs')
+            .runs(ctx.session, { job: q.job ?? null, offset: q.offset, limit: q.limit })
+          return { runs: got.runs.map((r) => ({ ...r })), total: got.total }
+        }),
+      ),
+    )
+
+    for (const [path, apply] of [
+      [`${ns}/jobs/changes/preview`, false],
+      [`${ns}/jobs/changes`, true],
+    ] as const) {
+      routes.post(
+        path,
+        neutral(async (c) => {
+          const req = await parseJson(c, EngineJobChangeRequest)
+          return guarded('jobs', async (_c, ctx) => {
+            const port = ctx.port('jobs')
+            const change = req.change as JobChange
+            return statements(
+              await (apply ? port.applyChange(ctx.session, change) : port.previewChange(ctx.session, change)),
+            )
+          })(c)
+        }),
+      )
+    }
   }
 
   // ── activity ─────────────────────────────────────────────────────────────────────────────────

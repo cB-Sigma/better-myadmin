@@ -83,6 +83,11 @@ class Reader {
     this.#seen.add(name)
     return undefined
   }
+  list(name: string): unknown[] {
+    const v = this.#get(name)
+    if (!Array.isArray(v)) return bad(`${this.where}${name} must be a list`)
+    return [...v]
+  }
   obj(name: string): Reader {
     const v = this.#get(name)
     if (typeof v !== 'object' || v === null || Array.isArray(v))
@@ -118,6 +123,9 @@ function attributes(r: Reader) {
     password: r.nullStr('password'),
   }
 }
+
+/** Objects one grant on many objects may name: a page of a schema's objects, with room to spare. */
+export const MANY_OBJECTS = 5000
 
 const TARGET_KINDS = [
   'database',
@@ -165,6 +173,7 @@ export const ACCOUNT_CHANGE_KINDS = [
   'membership',
   'setting',
   'privilege',
+  'privilege-many',
   'default-privilege',
   'reassign-owned',
   'drop-owned',
@@ -251,6 +260,40 @@ export function readAccountChange(value: unknown): AccountChange {
         cascade: r.bool('cascade'),
       })
       break
+    case 'privilege-many': {
+      const objects = r.list('objects').map((o, i) => {
+        if (typeof o !== 'object' || o === null || Array.isArray(o))
+          return bad(`objects.${i} must be an object`)
+        return target(new Reader(o as Bag, `objects.${i}.`))
+      })
+      if (objects.length > MANY_OBJECTS) return bad(`at most ${MANY_OBJECTS} objects are taken at once`)
+      const all = r.bag.allIn === undefined ? undefined : r.obj('allIn')
+      const allIn =
+        all === undefined
+          ? undefined
+          : {
+              schema: all.str('schema'),
+              kinds: all
+                .strs('kinds')
+                .map((k) =>
+                  k === 'tables' || k === 'sequences' || k === 'routines'
+                    ? k
+                    : bad('allIn.kinds must be tables, sequences or routines'),
+                ),
+            }
+      all?.done()
+      out = defined({
+        kind,
+        action: r.oneOf('action', ['grant', 'revoke'] as const),
+        objects,
+        allIn,
+        privileges: privileges(r),
+        grantees: r.strs('grantees', true),
+        grantOption: r.bool('grantOption'),
+        cascade: r.bool('cascade'),
+      })
+      break
+    }
     case 'default-privilege':
       out = defined({
         kind,
