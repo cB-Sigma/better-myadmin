@@ -69,11 +69,15 @@ authRoutes.get('/state', async (c) => {
     servers: serverIndexes(cfg)
       .map((index) => ({ s: getServer(cfg, index)!, index }))
       .filter(({ s }) => !phpEmpty(s.host))
-      .map(({ s, index }) => ({
-        index,
-        label: serverLabel(s),
-        authType: s.auth_type as AuthState['servers'][number]['authType'],
-      })),
+      .map(({ s, index }) => {
+        const neutral = c.get('deps').engines.neutral(index)
+        return {
+          index,
+          label: serverLabel(s),
+          authType: s.auth_type as AuthState['servers'][number]['authType'],
+          ...(neutral !== null ? { engine: { id: neutral.id, label: neutral.descriptor.label } } : {}),
+        }
+      }),
     recalledUser,
     allowArbitraryServer: cfg.AllowArbitraryServer,
     csrfToken: session.csrfToken,
@@ -242,7 +246,7 @@ authRoutes.post('/two-factor', async (c) => {
  * pma: src/Plugins/AuthenticationPlugin.php::logOut, src/Plugins/Auth/AuthenticationCookie.php::logOut
  */
 authRoutes.post('/logout', async (c) => {
-  const { cfg, pools } = c.get('deps')
+  const { cfg, engines } = c.get('deps')
   const session = c.get('session')
   const server = session.currentServer
   const srv = getServer(cfg, server)
@@ -257,7 +261,7 @@ authRoutes.post('/logout', async (c) => {
   const cookieAuth = srv?.auth_type === 'cookie'
   delete session.servers[String(server)]
   forgetServerMetadata(session, server)
-  await pools.dropSession(session.id, server)
+  await engines.dropSession(session.id, server)
   // the other servers still holding a cookie login (pmaAuth-N cookies)
   const remaining =
     cfg.LoginCookieDeleteAll || !cookieAuth
@@ -268,7 +272,7 @@ authRoutes.post('/logout', async (c) => {
   if (remaining.length === 0) {
     // session_unset() + session_destroy()
     for (const n of Object.keys(session.servers).map(Number)) forgetServerMetadata(session, n)
-    await pools.dropSession(session.id)
+    await engines.dropSession(session.id)
     const fresh = regenerate(c.get('deps').store, session, server)
     fresh.servers = {}
     c.set('session', fresh)

@@ -64,7 +64,7 @@ export async function cookieLogin(
     }
   }
 
-  checkRules(server, user, creds.password, input.remoteIp, tr)
+  checkRules(server, user, creds.password, input.remoteIp, tr, engines.extras(input.serverIndex).rootNames)
   await connectLogin(engines, input.serverIndex, creds, tr)
   return creds
 }

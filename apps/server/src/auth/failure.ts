@@ -24,10 +24,21 @@ export class LoginFailure extends BmaError {
   readonly failureType: 'server-denied' | 'allow-denied' | 'root-denied' | 'empty-denied' | 'form'
   /** The connection error number of a server-denied failure (DatabaseInterface::getConnectionErrorNumber). */
   readonly errno: number | undefined
-  constructor(failureType: LoginFailure['failureType'], message: string, errno?: number) {
+  /**
+   * Set by the login of an engine-neutral server, whose errors have no mysqli number: whether the
+   * server did not answer or answered with a refusal.
+   */
+  readonly neutral: 'unreachable' | 'rejected' | undefined
+  constructor(
+    failureType: LoginFailure['failureType'],
+    message: string,
+    errno?: number,
+    neutral?: 'unreachable' | 'rejected',
+  ) {
     super('FORBIDDEN', message, 403)
     this.failureType = failureType
     this.errno = errno
+    this.neutral = neutral
   }
 }
 

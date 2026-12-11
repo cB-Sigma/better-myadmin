@@ -66,6 +66,9 @@ importers:
       '@bettermyadmin/engine-mysql':
         specifier: workspace:*
         version: link:../../packages/engine-mysql
+      '@bettermyadmin/engine-postgresql':
+        specifier: workspace:*
+        version: link:../../packages/engine-postgresql
       '@bettermyadmin/export':
         specifier: workspace:*
         version: link:../../packages/export
@@ -269,6 +272,9 @@ importers:
 
   packages/contracts:
     dependencies:
+      '@bettermyadmin/engine-api':
+        specifier: workspace:*
+        version: link:../engine-api
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -307,6 +313,9 @@ importers:
       '@bettermyadmin/engine-api':
         specifier: workspace:*
         version: link:../engine-api
+      '@bettermyadmin/pg-ddl':
+        specifier: workspace:*
+        version: link:../pg-ddl
       '@bettermyadmin/pg-sql':
         specifier: workspace:*
         version: link:../pg-sql

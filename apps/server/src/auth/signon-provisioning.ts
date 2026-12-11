@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type {
   AccessDecision,
   AccessGate,
@@ -18,9 +19,11 @@ import {
   openStandalone,
   serverIdentity,
 } from '@bettermyadmin/engine-mysql'
+import { PgConnector, createLoginProvisioner } from '@bettermyadmin/engine-postgresql'
 import { serialize } from 'hono/utils/cookie'
 import type { AppConfig, ServerConfig } from '../config.ts'
 import { mysqlHost } from '../engines/mysql-host.ts'
+import { neutralServerConfig } from '../engines/registry.ts'
 import { SecretBox } from '../session/crypto.ts'
 import {
   type AppIdentitySource,
@@ -118,6 +121,34 @@ export function mysqlProvisioning(): EngineProvisioning {
         async close() {
           inner.release()
           await end().catch(() => {})
+        },
+      }
+    },
+  }
+}
+
+/**
+ * PostgreSQL, over connections of its own: the creator account's sessions are not in a login's
+ * pools, and none of their statements reach a statement log.
+ */
+export function postgresqlProvisioning(): EngineProvisioning {
+  const connector = new PgConnector({ poolSize: 1 })
+  return {
+    provisioner: createLoginProvisioner(),
+    async open(server, index, admin) {
+      const loginKey = `provision:${randomUUID()}`
+      const session = await connector.open({
+        loginKey,
+        server: neutralServerConfig(server, index),
+        creds: { user: admin.user, password: admin.password },
+        scope: SERVER_SCOPE,
+        log: { record: () => {} },
+      })
+      return {
+        session,
+        async close() {
+          session.release()
+          await connector.dropLogin(loginKey).catch(() => {})
         },
       }
     },
@@ -230,7 +261,7 @@ export interface SignonHelper extends SignonProvisioning {
 
 export interface SignonEnvironment {
   cfg: AppConfig
-  /** The engines sign-on can provision on, by `Servers[i].engine`. Default: MySQL. */
+  /** The engines sign-on can provision on, by `Servers[i].engine`. Default: MySQL and PostgreSQL. */
   engines?: Readonly<Record<string, EngineProvisioning>>
   now?: () => number
 }
@@ -264,7 +295,10 @@ export function signonServers(
   return out
 }
 
-const DEFAULT_ENGINES: Readonly<Record<string, EngineProvisioning>> = { mysql: mysqlProvisioning() }
+const DEFAULT_ENGINES: Readonly<Record<string, EngineProvisioning>> = {
+  mysql: mysqlProvisioning(),
+  postgresql: postgresqlProvisioning(),
+}
 
 /**
  * The state that outlives a request: which logins this process already made (agent requests sign

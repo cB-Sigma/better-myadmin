@@ -226,7 +226,7 @@ function sessionMiddleware(deps: AppDeps): MiddlewareHandler<AppEnv> {
       for (const login of Object.values(session.servers)) logUser(deps.cfg, login.user, 'no-activity', ip)
       session.servers = {}
       session.expired = true
-      void deps.pools.dropSession(session.id)
+      void deps.engines.dropSession(session.id)
     }
     c.set('session', session)
     await next()

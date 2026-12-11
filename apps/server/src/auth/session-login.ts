@@ -51,6 +51,8 @@ export async function withTwoFactor<T>(
   fn: (tf: TwoFactor) => Promise<T>,
   fallback: T,
 ): Promise<T> {
+  // the second factor is a user preference of the MySQL pages' configuration storage
+  if (c.get('deps').engines.neutral(server) !== null) return fallback
   const creds = loginCredentials(c.get('deps').credBox, login)
   if (creds === null) return fallback
   try {
@@ -77,11 +79,11 @@ export async function storeLogin(
   opts: { secure: boolean },
 ): Promise<ServerLogin> {
   const ac = c
-  const { credBox, store, pools } = ac.get('deps')
+  const { credBox, store, engines } = ac.get('deps')
   const previous = ac.get('session')
   const session = opts.secure ? regenerate(store, previous, server) : previous
   // the old session id is gone: so are its connections
-  if (session !== previous && previous !== null) await pools.dropSession(previous.id)
+  if (session !== previous && previous !== null) await engines.dropSession(previous.id)
   session.currentServer = server
   const login: ServerLogin = {
     user: creds.user,

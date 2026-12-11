@@ -81,11 +81,12 @@ async function main() {
     process.exit(1)
   }
   console.log(`sessions: ${cfg.SessionStore === 'redis' ? 'Redis' : join(dataDir, 'sessions.sqlite')}`)
+  const engines = new ServerEngines(cfg, pools)
   const deps = {
     cfg,
     store,
     pools,
-    engines: new ServerEngines(cfg, pools),
+    engines,
     credBox: new SecretBox(secret, 'credentials'),
     userBox: new SecretBox(secret, 'username'),
     configuredSecret,
@@ -141,13 +142,14 @@ async function main() {
     void (async () => {
       await store.sweep(Math.floor(Date.now() / 1000), sessionTtl)
       // the connections of swept (or otherwise deleted, or expired in Redis) sessions
-      await pools.dropSessionsExcept(async (id) => (await store.get(id)) !== null)
+      await engines.dropSessionsExcept(async (id) => (await store.get(id)) !== null)
     })().catch((e) => console.error('session sweep:', e))
   }, 60_000)
   sweep.unref()
 
   const shutdown = async () => {
     server.close()
+    await engines.closeAll()
     await pools.closeAll()
     await store.close()
     process.exit(0)

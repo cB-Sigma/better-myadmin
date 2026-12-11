@@ -6,6 +6,7 @@ import {
   SignonState,
   createSignonHelper,
   mysqlProvisioning,
+  postgresqlProvisioning,
   signonServers,
 } from './signon-provisioning.ts'
 
@@ -17,7 +18,7 @@ import {
 // biome-ignore lint/suspicious/noExplicitAny: any route context
 type AnyContext = Context<any, any, any>
 
-const ENGINES = { mysql: mysqlProvisioning() }
+const ENGINES = { mysql: mysqlProvisioning(), postgresql: postgresqlProvisioning() }
 /** One per process: which logins it already made for agent requests. */
 const STATE = new SignonState()
 
