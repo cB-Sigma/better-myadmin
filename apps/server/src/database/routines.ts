@@ -7,6 +7,7 @@ import type {
   RoutinesListResponse,
   SqlMessage,
 } from '@bettermyadmin/contracts'
+import { mysqlFamilyOf } from '@bettermyadmin/engine-mysql'
 import { sprintf } from '@bettermyadmin/i18n'
 import {
   getAllFunctions,
@@ -37,7 +38,7 @@ const SQL_DATA_ACCESS = ['CONTAINS SQL', 'NO SQL', 'READS SQL DATA', 'MODIFIES S
 export const NUMERIC_OPTIONS = ['UNSIGNED', 'ZEROFILL', 'UNSIGNED ZEROFILL']
 
 const serverInfo = (ctx: DbCtx) => ({
-  vendor: (ctx.conn.serverInfo?.isMariaDb ? 'mariadb' : 'mysql') as 'mariadb' | 'mysql',
+  vendor: mysqlFamilyOf(ctx.conn.serverInfo),
   version: ctx.conn.serverInfo?.versionInt ?? 0,
 })
 

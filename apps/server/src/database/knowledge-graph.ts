@@ -214,7 +214,7 @@ export async function loadGraphSchema(ctx: DbCtx): Promise<LoadedSchema> {
     'knowledgeGraph.foreignKeys',
   )
   // MariaDB has no JSON type: JSON is LONGTEXT with a json_valid() check named after the column
-  const checks = ctx.conn.serverInfo?.isMariaDb
+  const checks = mysqlDialectFact(ctx.conn.serverInfo, 'jsonAsCheckedText')
     ? await ctx.conn
         .rows(
           `SELECT \`TABLE_NAME\`, \`CONSTRAINT_NAME\`, \`CHECK_CLAUSE\` FROM \`information_schema\`.\`CHECK_CONSTRAINTS\` WHERE \`CONSTRAINT_SCHEMA\` ${collate} = ${ctx.dbi.quoteString(db)} AND \`LEVEL\` = 'Column'`,

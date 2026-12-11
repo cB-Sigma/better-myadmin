@@ -16,7 +16,7 @@ import type {
   QueryResponse,
   StatementResult,
 } from '@bettermyadmin/contracts'
-import type { Conn } from '@bettermyadmin/engine-mysql'
+import { type Conn, mysqlFamilyOf } from '@bettermyadmin/engine-mysql'
 import { type Translator, sprintf } from '@bettermyadmin/i18n'
 import { mbStrlen, parseEnumSetValues } from '@bettermyadmin/mysql-types'
 import {
@@ -277,7 +277,7 @@ export async function gridSave(
       })),
     },
     {
-      server: { vendor: info?.isMariaDb ? 'mariadb' : 'mysql', version: info?.versionInt ?? 0 },
+      server: { vendor: mysqlFamilyOf(info), version: info?.versionInt ?? 0 },
     },
   )
   let affected = 0
