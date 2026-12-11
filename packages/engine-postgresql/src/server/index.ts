@@ -18,6 +18,7 @@ import { createNativeDumpPort } from './dump.ts'
 import { createSqlLanguagePort } from './language.ts'
 import { withObjectKinds } from './objects/index.ts'
 import { createLoginProvisioner } from './provision.ts'
+import { createSpatialPort } from './spatial.ts'
 import { createTypeCatalog } from './types.ts'
 
 /** The feature ports this build has. Capabilities that need a port are off without it. */
@@ -29,6 +30,7 @@ const PORTS: ReadonlySet<FeatureKey> = new Set([
   'ddl',
   'nativeDump',
   'compare',
+  'spatial',
   ...ADMIN_PORT_KEYS,
 ])
 
@@ -48,6 +50,7 @@ export function createPostgresqlEngine(opts: PgConnectorOptions = {}): Engine {
       ddl: withObjectKinds(createDdlPort()),
       nativeDump: createNativeDumpPort(),
       compare: createComparePort(),
+      spatial: createSpatialPort(),
       ...createAdminPorts(),
     },
   })
@@ -56,6 +59,7 @@ export function createPostgresqlEngine(opts: PgConnectorOptions = {}): Engine {
 export * from '../descriptor/index.ts'
 export * from './admin/index.ts'
 export { COMPARE_OPTIONS, compareSnapshots, createComparePort } from './compare.ts'
+export { MAX_SPATIAL_VALUES, createSpatialPort, spatialFactsOf } from './spatial.ts'
 export { type ConnectionFacts, connectionFacts, deriveCapabilities } from './capabilities.ts'
 export {
   type PgAddress,

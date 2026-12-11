@@ -1,6 +1,6 @@
 import type { Cell } from './cell.ts'
 import type { Filter } from './filter.ts'
-import type { ContainerDescription, PropertySpec } from './model.ts'
+import type { ContainerDescription, PropertySpec, SpatialDisplayItem } from './model.ts'
 import type { Catalog, Session } from './ports.ts'
 import type { ColumnMeta, NativeQuery, ResultItem } from './query.ts'
 import type { ObjectRef } from './ref.ts'
@@ -36,6 +36,8 @@ export interface FeaturePorts {
   replication: unknown
   /** The statements that make one namespace look like another (capability `structure.compare`). */
   compare: ComparePort
+  /** Stored spatial values prepared for a map, for an engine whose types include `geometry`. */
+  spatial: SpatialPort
 }
 export type FeatureKey = keyof FeaturePorts
 export const FEATURE_KEYS: readonly FeatureKey[] = [
@@ -53,6 +55,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'nativeDump',
   'replication',
   'compare',
+  'spatial',
 ]
 
 // ── SQL as a query language ────────────────────────────────────────────────────────────────────
@@ -603,6 +606,16 @@ export interface ComparePort {
     target: CompareSide,
     options?: Readonly<Record<string, Cell>>,
   ): Promise<CompareResult>
+}
+
+// ── Spatial values ─────────────────────────────────────────────────────────────────────────────
+
+export interface SpatialPort {
+  /**
+   * Values of `geometry` columns, as cells carry them, in the form a map viewer reads. `namespace`
+   * says where the values came from (the database whose spatial types they are of).
+   */
+  display(s: Session, namespace: ObjectRef, values: readonly (string | null)[]): Promise<SpatialDisplayItem[]>
 }
 
 // ── The engine's own dump format ───────────────────────────────────────────────────────────────

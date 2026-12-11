@@ -38,6 +38,8 @@ export const CAPABILITIES = [
   'edit.replace',
   'edit.returning',
   'filter.raw',
+  /** Spatial values (`geometry` columns) can be prepared for a map and filtered by position. */
+  'types.spatial',
   'count.exact',
   'count.estimate',
   'paging.offset',

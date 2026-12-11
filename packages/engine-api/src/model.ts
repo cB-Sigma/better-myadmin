@@ -402,6 +402,18 @@ export interface TypeInfo {
   functions: readonly TypeFunction[]
   enumValues?: readonly string[]
   alignRight: boolean
+  /** A spatial type's declaration: what an editor must keep to when it writes a value. */
+  spatial?: SpatialTypeFacts
+}
+
+export interface SpatialTypeFacts {
+  /** 'POINT', 'MULTIPOLYGON', … without a dimension suffix; 'GEOMETRY' when any kind is accepted. */
+  subtype: string
+  /** The reference system values must be in; 0 when the column does not fix one. */
+  srid: number
+  dimensions: 'XY' | 'XYZ' | 'XYM' | 'XYZM'
+  /** Coordinates are longitude and latitude on the spheroid, distances are metres (`geography`). */
+  geodetic: boolean
 }
 
 /** A form field described as data: object-kind properties, dump options. */
@@ -427,4 +439,33 @@ export interface PropertySpec {
   on?: readonly ('create' | 'alter')[]
   help?: string
   group?: string
+}
+
+// ── Spatial values ─────────────────────────────────────────────────────────────────────────────
+
+/** What had to be done to a stored value before a flat map can draw it. Nothing stored changes. */
+export const SPATIAL_NOTES = [
+  /** Reprojected from its own reference system to WGS 84 (EPSG:4326). */
+  'reprojected',
+  /** Arcs were replaced by short straight segments. */
+  'curves-approximated',
+  /** Z and M coordinates were left out. */
+  'dimensions-dropped',
+  /** The reference system is not known to the server: drawn as plain coordinates. */
+  'unknown-srid',
+  /** A kind of geometry the viewer has no drawing for (a surface made of faces). */
+  'not-drawable',
+] as const
+export type SpatialNote = (typeof SPATIAL_NOTES)[number]
+
+export interface SpatialDisplayItem {
+  /** Two-dimensional WKT with straight segments; null for NULL and for an empty geometry. */
+  wkt: string | null
+  /** The reference system of `wkt`: 4326, 3857 or 0 (plain coordinates), unless `unknown-srid`. */
+  srid: number
+  /** The reference system the value is stored in. */
+  storedSrid: number
+  /** The stored value's type as the engine names it ('MULTIPOLYGON', 'CIRCULARSTRING'); null for NULL. */
+  type: string | null
+  notes: SpatialNote[]
 }
