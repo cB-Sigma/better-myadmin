@@ -421,6 +421,19 @@ importers:
         specifier: 1.17.1
         version: 1.17.1
 
+  packages/pg-ddl:
+    dependencies:
+      '@bettermyadmin/pg-sql':
+        specifier: workspace:*
+        version: link:../pg-sql
+    devDependencies:
+      '@types/node':
+        specifier: 22.15.3
+        version: 22.15.3
+      typescript:
+        specifier: 5.8.3
+        version: 5.8.3
+
   packages/pg-sql:
     devDependencies:
       '@types/node':
