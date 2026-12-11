@@ -116,7 +116,6 @@ function RelationDialog({
     setError(null)
     try {
       await designerApi.relation(server, db, true, ask)
-      refresh()
       onDone({
         success: true,
         message: {
@@ -128,6 +127,8 @@ function RelationDialog({
           ),
         },
       })
+      // after the dialog is gone: its preview is not asked for again
+      refresh()
     } catch (e) {
       setError(e)
     } finally {

@@ -9,7 +9,8 @@ export interface LayoutBox {
   height: number
 }
 
-export const LAYOUT = { left: 20, top: 20, gapX: 80, gapY: 30 }
+/** `left` clears the Designer's side menu, which lies over the canvas. */
+export const LAYOUT = { left: 90, top: 20, gapX: 80, gapY: 30 }
 
 /**
  * `relations`: [referencing, referenced] keys. A table's column is one past the furthest table it

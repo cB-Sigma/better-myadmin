@@ -54,6 +54,12 @@ async function shot(page: Page, name: string): Promise<void> {
   })
 }
 
+/** A button of the side menu; the menu opens under the pointer and lies over the canvas, so the pointer leaves it. */
+async function menu(page: Page, id: string): Promise<void> {
+  await page.locator(`#${id}`).click({ force: true })
+  await page.mouse.move(1300, 850)
+}
+
 const fks = (page: Page, table: string) =>
   scalar(
     page,
@@ -74,12 +80,11 @@ test('the Designer of a schema draws its tables, keys and references', async ({ 
   await expect(page.locator('[id="shop.orders"]')).toContainText('customer_id : integer')
   // one schema on the canvas: its name is not repeated on every table
   await expect(customers.locator('.owner')).toHaveText('')
-  await expect(page.locator('#tables_counter')).toHaveText('5')
+  await expect(page.locator('[id^="id_tbody_"]')).toHaveCount(5)
   // the tables of another schema are not here
   await expect(page.locator('[id="audit.log"]')).toHaveCount(0)
   // orders→customers, items→orders, and both columns of item_notes→items
-  await expect(page.locator('#canvas line').first()).toBeVisible()
-  expect(await page.locator('#canvas line').count()).toBeGreaterThanOrEqual(4)
+  await expect.poll(() => page.locator('#canvas line').count()).toBeGreaterThanOrEqual(4)
   await expect(page.locator('#page_name')).toHaveText('Untitled')
   // what belongs to the MySQL configuration storage is not offered
   await expect(page.locator('#exportPages')).toHaveCount(0)
@@ -96,8 +101,8 @@ test('the Designer of a database shows every schema, names qualified, references
   await expect(log).toBeVisible()
   await expect(log.locator('.owner')).toContainText('audit')
   await expect(page.locator('[id="shop.orders"] .owner')).toContainText('shop')
-  await expect(page.locator('#tables_counter')).toHaveText('6')
-  await page.locator('#erdArrange').click({ force: true })
+  await expect(page.locator('[id^="id_tbody_"]')).toHaveCount(6)
+  await menu(page, 'erdArrange')
   await expect(page.locator('#saved_state')).toHaveText('*')
   // arranged by references: what is referred to stands left of what refers to it
   const x = async (id: string) => (await page.locator(`[id="${id}"]`).boundingBox())?.x ?? -1
@@ -112,10 +117,10 @@ test('a foreign key is drawn from column to column and runs after its statement 
   await login(page)
   await page.goto(`${shop}/designer`)
   await expect(page.locator('[id="shop.tags"]')).toBeVisible()
-  await page.locator('#erdArrange').click({ force: true })
+  await menu(page, 'erdArrange')
   expect(await fks(page, 'shop.tags')).toBe('')
   const lines = await page.locator('#canvas line').count()
-  await page.locator('#rel_button').click({ force: true })
+  await menu(page, 'rel_button')
   await page.locator('[id="shop.customers.id"]').click()
   await page.locator('[id="shop.tags.customer_id"]').click()
   await page.locator('#ok_new_rel_panel').click()
@@ -152,10 +157,10 @@ test('a page is saved with where its tables stand and is there after a reload', 
   await login(page)
   await page.goto(`${shop}/designer`)
   await expect(page.locator('[id="shop.customers"]')).toBeVisible()
-  await page.locator('#erdArrange').click({ force: true })
+  await menu(page, 'erdArrange')
   await expect(page.locator('#saved_state')).toHaveText('*')
   const before = await page.locator('[id="shop.orders"]').boundingBox()
-  await page.locator('#savePos').click({ force: true })
+  await menu(page, 'savePos')
   await page.locator('#designerGoModal input[name="selected_value"]').fill('shop overview')
   await page.locator('#designerModalGoButton').click()
   await expect(page.locator('#page_name')).toHaveText('shop overview')

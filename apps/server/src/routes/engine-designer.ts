@@ -463,7 +463,7 @@ function settingsOf(c: Ctx): Partial<DesignerSideMenu> {
     ...(s.angular_direct !== undefined ? { angular_direct: s.angular_direct === 'angular' } : {}),
     ...(s.snap_to_grid !== undefined ? { snap_to_grid: s.snap_to_grid === 'on' } : {}),
     ...(s.pin_text !== undefined ? { pin_text: s.pin_text === 'true' } : {}),
-    ...(s.relation_lines !== undefined ? { relation_lines: s.relation_lines === 'true' } : {}),
+    ...(s.relation_lines !== undefined ? { relation_lines: s.relation_lines === 'false' } : {}),
     ...(s.small_big_all !== undefined ? { small_big_all: s.small_big_all === 'v' } : {}),
     ...(s.side_menu !== undefined ? { side_menu: s.side_menu === 'true' } : {}),
   }
