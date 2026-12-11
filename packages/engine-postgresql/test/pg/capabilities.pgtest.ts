@@ -113,7 +113,6 @@ describe('capabilities', () => {
   it('switches on the keys of a feature port only when the port exists and the role may use it', async () => {
     const all = new Set<FeatureKey>([
       'ddl',
-      'accounts',
       'activity',
       'settings',
       'status',
@@ -170,7 +169,6 @@ describe('capabilities', () => {
     for (const key of [
       'sqlLanguage',
       'ddl',
-      'accounts',
       'activity',
       'settings',
       'status',
@@ -181,5 +179,7 @@ describe('capabilities', () => {
     ] as const) {
       expect(engine.feature(key)).toBeNull()
     }
+    // present for sign-on provisioning only; the account capabilities stay off (not in PORTS)
+    expect(engine.feature('accounts')?.provision).not.toBeNull()
   })
 })
