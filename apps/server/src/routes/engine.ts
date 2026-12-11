@@ -26,6 +26,7 @@ import {
 } from '@bettermyadmin/contracts'
 import {
   type ChangeSet,
+  type Count,
   type ObjectRef,
   type RecordData,
   changeSetRequires,
@@ -412,6 +413,10 @@ engineRoutes.post(
   }),
 )
 
+/** A count that chose between exact and estimated says up to where it is exact (ExactCountLimit). */
+const counted = (c: Ctx, count: Count, mode: string): Count =>
+  mode === 'auto' ? { ...count, exactLimit: c.get('deps').cfg.ExactCountLimit } : count
+
 // ── a record container ─────────────────────────────────────────────────────────────────────────
 
 /** Below the innermost namespace of the engine, whichever depth that is. */
@@ -478,6 +483,7 @@ for (const CONTAINER of CONTAINERS) {
               mode: req.count,
               exactLimit: c.get('deps').cfg.ExactCountLimit,
             })
+            .then((n) => counted(c, n, req.count))
             // a count the account may not take (or that timed out) does not cost the page
             .catch(() => null)
         }
@@ -496,12 +502,13 @@ for (const CONTAINER of CONTAINERS) {
       return c.json(
         await withEngine(c, scope, async (ctx) => {
           if (filterHasRaw(req.filter)) ctx.need('filter.raw')
-          return ctx.engine.data.count(ctx.session, {
+          const n = await ctx.engine.data.count(ctx.session, {
             container: ref,
             filter: req.filter,
             mode: req.mode,
             exactLimit: c.get('deps').cfg.ExactCountLimit,
           })
+          return counted(c, n, req.mode)
         }),
       )
     }),

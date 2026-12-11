@@ -180,10 +180,12 @@ describe('the tree: headings, facts, icons', () => {
       const r = await t.get(`/api/servers/1/tree${q(parent === undefined ? { limit: 5 } : { parent })}`)
       for (const n of r.json.nodes as Json[]) {
         seen.add(n.icon)
-        if (depth < 3 && n.hasChildren && (depth > 0 || n.label === db)) await walk(n.ref.path, depth + 1)
+        if (depth > 0 && depth < 3 && n.hasChildren) await walk(n.ref.path, depth + 1)
       }
     }
+    // the databases of the server, then everything below the one of this test
     await walk(undefined, 0)
+    await walk(dbRef(), 1)
     const grouped = await t.get(`/api/servers/1/tree${q({ parent: schemaRef(), grouped: '1' })}`)
     for (const n of grouped.json.nodes as Json[]) seen.add(n.icon)
     expect([...seen].filter((icon) => !(TREE_ICONS as readonly string[]).includes(icon))).toEqual([])

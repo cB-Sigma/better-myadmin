@@ -304,8 +304,8 @@ export interface Count {
   value: number
   quality: 'exact' | 'estimated' | 'unknown'
   /**
-   * Of a count that chose by itself (`auto`): up to how many expected records it counts exactly.
-   * Absent when the mode was asked for, or the engine has no such limit.
+   * Of a count that chose by itself (`auto`): up to how many expected records it is taken exactly.
+   * Set by the caller that gave the engine that limit; absent when the mode was asked for.
    */
   exactLimit?: number
 }

@@ -26,7 +26,7 @@ describe('tree and search queries', () => {
       limit: 10,
     })
     expect(EngineTreeQuery.parse({})).toEqual({ pos: 0, limit: 250 })
-    expect(EngineSearchQuery.parse({ text: 'x' })).toEqual({ text: 'x', limit: 50 })
+    expect(EngineSearchQuery.parse({ text: 'x' })).toEqual({ text: 'x', limit: 50, pos: 0 })
   })
 
   it('refuse what is not a reference', () => {
@@ -137,6 +137,7 @@ describe('console and definition requests', () => {
     expect(EngineExecuteRequest.parse({ query: { language: 'sql', text: 'select 1' } })).toEqual({
       query: { language: 'sql', text: 'select 1' },
       limit: 1000,
+      count: false,
       offset: 0,
       onError: 'stop',
     })

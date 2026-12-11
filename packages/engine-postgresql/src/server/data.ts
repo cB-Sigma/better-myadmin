@@ -371,8 +371,8 @@ async function count(
   if (mode === 'estimate') {
     return estimate === null ? { value: 0, quality: 'unknown' } : { value: estimate, quality: 'estimated' }
   }
-  if (estimate === null || estimate <= limit) return { ...(await exact()), exactLimit: limit }
-  return { value: estimate, quality: 'estimated', exactLimit: limit }
+  if (estimate === null || estimate <= limit) return exact()
+  return { value: estimate, quality: 'estimated' }
 }
 
 async function get(s: PgSession, container: ObjectRef, id: RecordId): Promise<RecordData | null> {
