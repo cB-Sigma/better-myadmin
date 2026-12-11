@@ -2,7 +2,7 @@ import { type ObjectRef, refLeaf } from '@bettermyadmin/engine-api'
 import { Loading, TabBar } from '@bettermyadmin/ui'
 import { useLocation, useRouter } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useMemo } from 'react'
-import { capsOf, engineInfoOf } from '../../lib/engine/caps.ts'
+import { engineInfoOf, usesNeutralPages } from '../../lib/engine/caps.ts'
 import { markNeutralServer } from '../../lib/engine/neutralServers.ts'
 import { objectFromRest, refFromPathname, refHref } from '../../lib/engine/ref.ts'
 import { useTableVisit } from '../navigation/engine/EngineQuickWarp.tsx'
@@ -53,7 +53,7 @@ export default function EnginePages({ server }: { server: number }) {
   // the ported page at `/s/N/databases` has search parameters with defaults; this server's page at
   // that address has none: once the server is known as neutral they are taken out of the address
   const router = useRouter()
-  const isNeutral = scope.data?.neutral !== undefined
+  const isNeutral = usesNeutralPages(scope.data)
   const search = useLocation({ select: (l) => l.searchStr })
   useEffect(() => {
     if (!isNeutral) return
@@ -62,7 +62,7 @@ export default function EnginePages({ server }: { server: number }) {
   }, [isNeutral, server, pathname, search, router])
   if (scope.isPending) return <Loading />
   if (scope.isError) return <EngineErrorBox error={scope.error} />
-  if (at === null || scope.data.neutral === undefined) return <NotAvailable />
+  if (at === null || !usesNeutralPages(scope.data)) return <NotAvailable />
   const { ref, rest, object } = at
   const leaf = refLeaf(ref)
   const key = `${pathname}`

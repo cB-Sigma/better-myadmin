@@ -53,3 +53,40 @@ describe('the names of object kinds', () => {
     expect(kindSingular('something-new')).toBe('something-new')
   })
 })
+
+describe('which pages a server has', () => {
+  it('a PostgreSQL server has the neutral pages', async () => {
+    const { engineInfoOf, usesNeutralPages } = await import('./caps.ts')
+    const scope = { engine: 'postgresql', neutral: {}, mysqlPages: false }
+    expect(usesNeutralPages(scope)).toBe(true)
+    expect(engineInfoOf(scope).pmaPages).toBe(false)
+  })
+  it('a MySQL server with the neutral API on keeps the pages ported from phpMyAdmin', async () => {
+    const { engineInfoOf, usesNeutralPages } = await import('./caps.ts')
+    const scope = { engine: 'mysql', flavor: 'mariadb', neutral: {}, mysqlPages: true }
+    expect(usesNeutralPages(scope)).toBe(false)
+    expect(engineInfoOf(scope).pmaPages).toBe(true)
+  })
+  it('a MySQL server without it, and an answer of a server that sends no flag', async () => {
+    const { engineInfoOf, usesNeutralPages } = await import('./caps.ts')
+    expect(usesNeutralPages({ mysqlPages: true })).toBe(false)
+    expect(usesNeutralPages({})).toBe(false)
+    expect(usesNeutralPages(undefined)).toBe(false)
+    expect(usesNeutralPages({ neutral: {} })).toBe(true)
+    expect(engineInfoOf({ engine: 'postgresql', neutral: {} }).pmaPages).toBe(false)
+    expect(engineInfoOf({ engine: 'mysql' }).pmaPages).toBe(true)
+  })
+  it('the server list says the same before the scope is loaded', async () => {
+    const { listedAsNeutral, serverEngine } = await import('../../features/navigation/engine/servers.ts')
+    const list = [
+      { index: 1, engine: { id: 'mysql', label: 'MySQL' }, mysqlPages: true },
+      { index: 2, engine: { id: 'postgresql', label: 'PostgreSQL' }, mysqlPages: false },
+      { index: 3 },
+    ] as never
+    expect(listedAsNeutral(list, 1)).toBe(false)
+    expect(listedAsNeutral(list, 2)).toBe(true)
+    expect(listedAsNeutral(list, 3)).toBe(false)
+    expect(serverEngine(list, 1, undefined).pmaPages).toBe(true)
+    expect(serverEngine(list, 2, undefined).pmaPages).toBe(false)
+  })
+})

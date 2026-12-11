@@ -1,5 +1,6 @@
 import { TabBar, type TabItem, type TabLinkComponent } from '@bettermyadmin/ui'
 import { Link, useLocation } from '@tanstack/react-router'
+import { usesNeutralPages } from '../../lib/engine/caps.ts'
 import { refHref, scopeRef } from '../../lib/engine/ref.ts'
 import { parsePhpQuery } from '../../lib/search'
 import { useDatabaseScope, useServerScope, useTableScope } from './scope.ts'
@@ -21,7 +22,7 @@ export function ServerTabBar({ server }: { server: number }) {
   const { pathname } = useLocation()
   const keys: string[] = scope.data?.tabs.map((t) => t.key) ?? []
   // a server of the engine-neutral pages: the scope names its administration tabs
-  keys.push(...(scope.data?.neutral?.adminTabs ?? []))
+  if (usesNeutralPages(scope.data)) keys.push(...(scope.data?.neutral?.adminTabs ?? []))
   return (
     <TabBar
       ariaLabel="Server menu"

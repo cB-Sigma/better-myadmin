@@ -18,7 +18,8 @@ export function engineBadges(servers: readonly ServerListEntry[]): ReadonlyMap<n
 
 /** The server list says it: a server with an `engine` entry is served by the engine-neutral pages. */
 export function listedAsNeutral(servers: readonly ServerListEntry[] | undefined, server: number): boolean {
-  return servers?.find((s) => s.index === server)?.engine !== undefined
+  const entry = servers?.find((s) => s.index === server)
+  return entry?.engine !== undefined && entry.mysqlPages !== true
 }
 
 /**
@@ -32,8 +33,9 @@ export function serverEngine(
   scope: Parameters<typeof engineInfoOf>[0],
 ): EngineInfo {
   if (scope !== null && scope !== undefined && scope.engine !== undefined) return engineInfoOf(scope)
-  const listed = servers?.find((s) => s.index === server)?.engine
-  if (listed === undefined) return DEFAULT_ENGINE_INFO
+  const entry = servers?.find((s) => s.index === server)
+  const listed = entry?.engine
+  if (listed === undefined || entry?.mysqlPages === true) return DEFAULT_ENGINE_INFO
   // the levels are not known yet; the tree does not need them and the scope arrives with the page
   return {
     engine: listed.id,
