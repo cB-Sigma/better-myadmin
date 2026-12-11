@@ -110,6 +110,23 @@
   #server-breadcrumb ol:has(> li:nth-child(3)) > li:last-of-type a {
     line-height: 20px;
   }
+  /* an engine with a schema level has a fourth crumb (database › schema › table, or an object of
+     a schema): the database goes too — the drawer shows it — so the two lines are the schema,
+     small, above the table. A MySQL or MariaDB server never has four. */
+  #server-breadcrumb ol:has(> li:nth-child(4)) > li:nth-child(2) {
+    display: none;
+  }
+  #server-breadcrumb ol:has(> li:nth-child(4)) > li:nth-child(3) {
+    font-size: 12px;
+    opacity: 0.8;
+  }
+  #server-breadcrumb ol:has(> li:nth-child(4)) > li:nth-child(3) a {
+    line-height: 16px;
+  }
+  #server-breadcrumb ol:has(> li:nth-child(4)) > li:nth-child(3) .icon {
+    width: 12px;
+    height: 12px;
+  }
   /* native: the connection capsule, padded, as tall as the buttons beside it */
   :root[data-theme="native"] #server-breadcrumb ol,
   [data-theme="native"] #server-breadcrumb ol {

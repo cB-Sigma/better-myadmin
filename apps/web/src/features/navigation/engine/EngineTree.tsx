@@ -1,15 +1,17 @@
 import { type ObjectRef, type TreeNode, refKey, serverRef } from '@bettermyadmin/engine-api'
 import { PmaIcon } from '@bettermyadmin/ui'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import clsx from 'clsx'
 import { ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../../../lib/api.ts'
 import { engineApi } from '../../../lib/engine/api.ts'
 import { kindIcon, kindPlural } from '../../../lib/engine/kinds.ts'
+import { objectFromRest, refHref } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys.ts'
+import { ensureTabStop, onTreeKeyDown } from './keys.ts'
 import {
   type EngineRow,
   type LoadedLevel,
@@ -33,8 +35,17 @@ const message = (e: unknown): string => (e instanceof ApiError || e instanceof E
  * nodes, one level per request, with whatever levels the engine has (a schema level included).
  * It looks like the MySQL tree (NavTree.tsx): the same row height, indent, chevrons and selection.
  */
-export function EngineTree({ server, current }: { server: number; current: ObjectRef | null }) {
+export function EngineTree({ server, current: scopeCurrent }: { server: number; current: ObjectRef | null }) {
   const qc = useQueryClient()
+  // an object page (`o/<kind>/<name>` below a namespace) shows that object, not only its namespace
+  const pathname = useLocation({ select: (l) => l.pathname })
+  const current = useMemo(
+    () => objectOfAddress(scopeCurrent, pathname) ?? scopeCurrent,
+    [scopeCurrent, pathname],
+  )
+  const treeEl = useRef<HTMLDivElement>(null)
+  // the tree is one Tab stop; the arrow keys move within it (keys.ts)
+  useEffect(() => ensureTabStop(treeEl.current))
   const root = useMemo(() => serverRef(server), [server])
   const [levels, setLevels] = useState<ReadonlyMap<string, LoadedLevel>>(new Map())
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
@@ -173,6 +184,8 @@ export function EngineTree({ server, current }: { server: number; current: Objec
           role="tree"
           aria-label={t('Navigation panel')}
           className="min-h-0 flex-1 overflow-auto pb-2"
+          ref={treeEl}
+          onKeyDown={onTreeKeyDown}
         >
           {rootLevel === undefined && (
             <div className="flex items-center gap-1 px-3 py-1 text-[13px] text-fg-muted">
@@ -324,12 +337,14 @@ function Row({
         aria-expanded={row.expanded}
         aria-selected={false}
         data-group={row.kind}
-        className="flex h-[22px] items-center gap-1 whitespace-nowrap pr-1 text-[13px] hover:bg-nav-pointer"
+        tabIndex={-1}
+        className={`flex h-[22px] items-center gap-1 whitespace-nowrap pr-1 text-[13px] hover:bg-nav-pointer ${FOCUS}`}
         style={pad}
       >
         <button
           type="button"
           className="flex min-w-0 items-center gap-1 text-fg"
+          tabIndex={-1}
           aria-label={kindPlural(row.kind)}
           onClick={() => onToggleGroup(row.key)}
         >
@@ -358,8 +373,10 @@ function Row({
       aria-selected={row.current}
       data-kind={node.kind}
       data-name={node.ref.path.at(-1)?.name}
+      tabIndex={-1}
       className={clsx(
         'group flex h-[22px] items-center gap-1 whitespace-nowrap pr-1 text-[13px] hover:bg-nav-pointer',
+        FOCUS,
         row.current && 'selected bg-nav-pointer font-semibold',
         row.href === null && 'italic',
       )}
@@ -371,6 +388,7 @@ function Row({
           className="flex size-4 shrink-0 items-center justify-center rounded text-fg-muted hover:text-fg"
           title={t('Expand/Collapse')}
           aria-label={t('Expand/Collapse')}
+          tabIndex={-1}
           onClick={() => {
             if (!row.loading) onToggle(node)
           }}
@@ -390,7 +408,11 @@ function Row({
       {row.href === null ? (
         <span className="min-w-0 truncate text-fg">{node.label}</span>
       ) : (
-        <Link to={row.href} className="min-w-0 truncate text-fg hover:text-accent hover:no-underline">
+        <Link
+          to={row.href}
+          tabIndex={-1}
+          className="min-w-0 truncate text-fg hover:text-accent hover:no-underline"
+        >
           {node.label}
         </Link>
       )}
@@ -405,6 +427,21 @@ function Row({
       ))}
     </div>
   )
+}
+
+/** The focus ring of a tree item: inside the row, so the panel's edge does not cut it. */
+const FOCUS = 'outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent'
+
+/** The object an object page's address names below the namespace the scope gives; else null. */
+function objectOfAddress(ns: ObjectRef | null, pathname: string): ObjectRef | null {
+  if (ns === null || ns.path.length === 0) return null
+  let base: string
+  try {
+    base = `${refHref(ns)}/`
+  } catch {
+    return null
+  }
+  return pathname.startsWith(base) ? (objectFromRest(ns, pathname.slice(base.length))?.ref ?? null) : null
 }
 
 /** A node's picture: the catalog's icon word, drawn with the UI kit's icon for it. */
