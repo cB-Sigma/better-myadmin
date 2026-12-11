@@ -1,8 +1,9 @@
+import type { ObjectRef } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
 import { designHref, designRequest } from './design-address.ts'
 
-const table = {
-  server: '1',
+const table: ObjectRef = {
+  server: 1,
   path: [
     { kind: 'database', name: 'app' },
     { kind: 'schema', name: 'shop' },
