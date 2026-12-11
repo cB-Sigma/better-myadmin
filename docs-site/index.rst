@@ -13,6 +13,7 @@ Contents:
     require
     setup
     config
+    postgresql
     user
     agents
     faq

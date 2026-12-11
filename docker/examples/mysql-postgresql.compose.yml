@@ -1,0 +1,50 @@
+# BetterMyAdmin with one MySQL server and one PostgreSQL server (PostgreSQL support is experimental):
+#
+#   docker compose -f docker/examples/mysql-postgresql.compose.yml up -d
+#
+# then http://localhost:8080 and pick the server on the login form:
+#   MySQL        root / example
+#   PostgreSQL   postgres / example
+#
+# The servers are listed in the BMA_HOSTS family of variables, one value per server and in the same
+# order; BMA_ENGINES names the engine of each (`mysql`, the default, is MySQL and MariaDB).
+# docs-site/setup.rst has the table of variables, docs-site/postgresql.rst what works on PostgreSQL.
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: example
+    volumes:
+      - mysql-data:/var/lib/mysql
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: example
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  bettermyadmin:
+    # the repository root; an image that contains PostgreSQL support works in its place
+    build: ../..
+    depends_on:
+      - mysql
+      - postgres
+    ports:
+      - "8080:80"
+    environment:
+      BMA_HOSTS: mysql,postgres
+      BMA_PORTS: "3306,5432"
+      BMA_ENGINES: mysql,postgresql
+      BMA_HOST_LABELS: MySQL,PostgreSQL
+    volumes:
+      # sessions, the generated blowfish_secret, the local metadata store
+      - bma-data:/var/lib/bettermyadmin
+      # per-server directives that have no variable (ssl_mode, maintenance_db, …) go in a
+      # configuration file, which overrides the variables above:
+      # - ./bettermyadmin.config.json:/etc/bettermyadmin/bettermyadmin.config.json:ro
+
+volumes:
+  mysql-data:
+  postgres-data:
+  bma-data:
