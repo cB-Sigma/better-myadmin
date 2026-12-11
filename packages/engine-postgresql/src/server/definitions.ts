@@ -3,6 +3,7 @@ import type { DefinitionsPort, Session } from '@bettermyadmin/engine-api/server'
 import {
   MIN_VERSION as DDL_MIN_VERSION,
   type ScriptOptions,
+  schemaObjectScript,
   scriptWithReport,
   snapshot,
 } from '@bettermyadmin/pg-ddl'
@@ -24,6 +25,8 @@ export interface Definition {
   /** What could not be written as it is in the source. */
   warnings: string[]
 }
+
+const RELATION_KINDS = new Set(['table', 'view', 'matview', 'foreign-table', 'sequence'])
 
 const ddlConnection = (s: PgSession) => ({
   query: (text: string, values: Array<string | null> = []) => s.rows(text, values, 'definition'),
@@ -67,6 +70,31 @@ export async function definition(
       throw new PgEngineError('not-found', `There is no schema "${a.schema}"`, { sqlState: '3F000' })
     }
     return scriptWithReport(await snapshot(conn, { schemas: [a.schema] }), options)
+  }
+  if (a.kind === 'function' || a.kind === 'procedure' || a.kind === 'type') {
+    // a routine is listed as `name(identity arguments)`; a bare name means every overload
+    const open = a.kind === 'type' ? -1 : a.name.indexOf('(')
+    const name = open < 0 ? a.name : a.name.slice(0, open)
+    const args = open < 0 || !a.name.endsWith(')') ? undefined : a.name.slice(open + 1, -1)
+    const found = await schemaObjectScript(
+      conn,
+      {
+        schema: a.schema,
+        kind: a.kind === 'type' ? 'type' : 'routine',
+        name,
+        ...(args !== undefined ? { identityArguments: args } : {}),
+      },
+      options,
+    )
+    if (found === null) {
+      throw new PgEngineError('not-found', `There is no ${a.kind} "${a.schema}"."${a.name}"`, {
+        sqlState: a.kind === 'type' ? '42704' : '42883',
+      })
+    }
+    return found
+  }
+  if (!RELATION_KINDS.has(a.kind ?? '')) {
+    throw new PgEngineError('other', `A ${a.kind} has no definition of its own`)
   }
   // the kind of the reference must be the relation's: a table is not answered under /views/
   const rel = await relation(s, ref)

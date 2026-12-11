@@ -11,7 +11,9 @@ import {
   type ScriptOptions,
   type Snapshot,
   type SnapshotScope,
+  type SchemaObjectRef,
   objectScript,
+  schemaObjectScript,
   scriptWithReport,
   snapshot,
 } from '../src/index.ts'
@@ -36,6 +38,13 @@ export const objectScriptOf = (
   ref: RelationRef,
   options: ScriptOptions = {},
 ): Promise<string> => withConnection(database, (conn) => objectScript(conn, ref, options))
+
+export const schemaObjectScriptOf = (
+  database: string,
+  ref: SchemaObjectRef,
+  options: ScriptOptions = {},
+): Promise<string | null> =>
+  withConnection(database, async (conn) => (await schemaObjectScript(conn, ref, options))?.sql ?? null)
 
 export interface Restored {
   /** the new database */
