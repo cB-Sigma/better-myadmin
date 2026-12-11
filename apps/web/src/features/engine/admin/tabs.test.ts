@@ -51,4 +51,14 @@ describe('adminTabKeys', () => {
     // a capability without the port behind the generic routes shows no tab
     expect(adminTabKeys('server', caps, [])).toEqual([])
   })
+  it('offers a comparison where the engine can compare, and the server-wide export where it writes one', () => {
+    const caps = capabilitySet(['structure.compare', 'export.globals'])
+    expect(adminTabKeys('database', caps, ['compare'])).toEqual(['engine-compare'])
+    expect(adminTabKeys('schema', caps, ['compare'])).toEqual(['engine-compare'])
+    expect(adminTabKeys('table', caps, ['compare'])).toEqual([])
+    expect(adminTabKeys('server', caps, ['nativeDump'])).toEqual(['export'])
+    // neither without the port the routes use
+    expect(adminTabKeys('database', caps, [])).toEqual([])
+    expect(adminTabKeys('server', caps, [])).toEqual([])
+  })
 })

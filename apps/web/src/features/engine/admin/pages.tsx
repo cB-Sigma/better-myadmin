@@ -24,6 +24,8 @@ const AccountsPage = lazy(() => import('../accounts/AccountsPage.tsx'))
 const PrivilegesPage = lazy(() => import('../accounts/PrivilegesPage.tsx'))
 const ExportPage = lazy(() => import('../transfer/ExportPage.tsx'))
 const ImportPage = lazy(() => import('../transfer/ImportPage.tsx'))
+const GlobalsExportPage = lazy(() => import('../transfer/GlobalsExportPage.tsx'))
+const ComparePage = lazy(() => import('../compare/ComparePage.tsx'))
 
 /**
  * The page of this module at `rest` below `target` (the server's root, a database, a schema or a
@@ -47,12 +49,14 @@ export function adminPage(
     else if (rest === 'replication') page = <ReplicationPage server={server} />
     else if (first === 'privileges') page = <AccountsPage server={server} rest={more.join('/')} />
     else if (rest === 'explain') page = <ExplainPage ns={target} />
+    else if (rest === 'export') page = <GlobalsExportPage server={server} />
   } else {
     if (rest === 'operations') page = <OperationsPage target={target} actual={actual ?? target} />
     else if (rest === 'privileges') page = <PrivilegesPage target={target} />
     else if (rest === 'export') page = <ExportPage target={target} />
     else if (rest === 'import') page = <ImportPage target={target} />
     else if (rest === 'explain' && level !== 'table') page = <ExplainPage ns={target} />
+    else if (rest === 'compare' && level !== 'table') page = <ComparePage target={target} />
     else if (rest === 'extensions' && level === 'database')
       page = <ObjectsPage parent={target} kind="extension" icon="b_plugin" />
   }
