@@ -161,14 +161,16 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
   levelsRef.current = levels
 
   const toggleGroup = (row: EngineRow & { type: 'group' }) => {
-    // the children of a server's heading are loaded when it first opens
+    const flip = () =>
+      setExpanded((s) => {
+        const next = new Set(s)
+        if (!next.delete(row.key)) next.add(row.key)
+        return next
+      })
+    // the children of a server's heading are loaded when it first opens; it opens once they are there
     if (row.kinds !== null && !expanded.has(row.key) && !levels.has(row.key))
-      void load(row.parent, 0, row.kinds)
-    setExpanded((s) => {
-      const next = new Set(s)
-      if (!next.delete(row.key)) next.add(row.key)
-      return next
-    })
+      void load(row.parent, 0, row.kinds).then(flip)
+    else flip()
   }
 
   const toggle = (node: TreeNode) => {

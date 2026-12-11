@@ -105,6 +105,8 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
     [q.data],
   )
   const count = exact ?? q.data?.count ?? null
+  // up to how many expected rows the server counts exactly by itself: said where a count is an estimate
+  const estimateLimit = q.data?.count?.exactLimit
   const from = state.pos
   const to = state.pos + records.length
   const hasNext =
@@ -121,7 +123,20 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
           {records.length > 0 ? t('Showing rows %1s - %2s', from, to - 1) : null}
         </span>
         {count !== null && (
-          <span data-testid="engine-count" data-quality={count.quality}>
+          <span
+            data-testid="engine-count"
+            data-quality={count.quality}
+            data-exact-limit={count.quality !== 'exact' ? estimateLimit : undefined}
+            title={
+              count.quality !== 'exact' && estimateLimit !== undefined
+                ? // i18n-new: tooltip of an estimated row count; %d is the number of rows up to which the server counts exactly
+                  t('Tables expected to hold more than %d rows are counted from the statistics.').replace(
+                    '%d',
+                    estimateLimit.toLocaleString(),
+                  )
+                : undefined
+            }
+          >
             {count.quality === 'exact'
               ? fill(
                   // i18n-new: the number of rows of a table, counted exactly

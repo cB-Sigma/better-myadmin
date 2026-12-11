@@ -1011,6 +1011,28 @@ describe('what can be done with a node, and what a table is', () => {
     const missing = await t.post(`${dbPath}/objects/facts`, { ref: obj('table', 'no_such_table') })
     expect(missing.status).toBe(404)
   })
+
+  it('a statement about an object is written, not run: a call, a query of a table', async () => {
+    const statement = (ref: Json[], action: string, values?: Json[]) =>
+      t.post(`${dbPath}/objects/statement`, { ref, action, ...(values !== undefined ? { values } : {}) })
+    const fn = obj('function', 'add(a integer, b integer)')
+    const read = await t.post(`${dbPath}/objects/facts`, { ref: fn })
+    expect((read.json.values.args.list as Json[]).map((a) => a.map.hasDefault)).toEqual(['false', 'false'])
+    const call = await statement(fn, 'invoke', [{ value: "4'" }, { value: null }])
+    expect(call.status, JSON.stringify(call.json)).toBe(200)
+    expect(call.json.statements).toEqual([
+      { language: 'sql:postgresql', text: `SELECT * FROM "app"."add"('4'''::integer, NULL::integer);` },
+    ])
+    // more values than the routine takes, an argument without a default left out
+    expect((await statement(fn, 'invoke', [{ value: '1' }, { value: '2' }, { value: '3' }])).status).toBe(400)
+    const select = await statement(obj('table', 'customers'), 'select')
+    expect(select.json.statements[0].text).toBe('SELECT * FROM "app"."customers"')
+    // an action the object has none for, an action that is not one, an object that is not there
+    expect((await statement(obj('table', 'customers'), 'refresh')).status).toBe(404)
+    expect((await statement(obj('table', 'customers'), 'invoke')).status).toBe(404)
+    expect((await statement(fn, 'drop')).status).toBe(400)
+    expect((await statement(obj('function', 'no_such(a integer)'), 'invoke')).status).toBe(404)
+  })
 })
 
 describe('accounts and privileges from a page of an object', () => {

@@ -126,8 +126,8 @@ export function RecordGrid({
     let initial: Cell = pending !== undefined ? pending : (record.values[c.index] ?? null)
     const cut = (record.truncated ?? []).some((p) => p.length === 1 && p[0] === c.name)
     if (cut && cutLocked) {
-      // i18n-new: a cell of a query result holds only the beginning of a long value and cannot be edited there
       showMessage(
+        // i18n-new: a cell of a query result holds only the beginning of a long value and cannot be edited there
         t('This value was cut for display. Edit it on the Browse page of its table.'),
         null,
         'warning',
@@ -408,6 +408,14 @@ export function RecordGrid({
                           key={c.index}
                           data-column={c.name}
                           data-pending={pending !== undefined ? 'true' : undefined}
+                          // the server sent only the beginning of the value
+                          data-cut={view.partial ? 'true' : undefined}
+                          title={
+                            view.partial
+                              ? // i18n-new: tooltip of a cell whose long value the server cut for display
+                                t('Only the beginning of this value is shown.')
+                              : undefined
+                          }
                           className={[
                             'group relative max-w-[28rem] align-top',
                             c.align === 'end' ? 'text-end tabular-nums' : '',

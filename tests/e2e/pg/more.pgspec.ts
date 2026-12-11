@@ -325,7 +325,7 @@ test('functions and procedures: signature, source, definition, and a call writte
   await expect(page.getByTestId('engine-routine-source')).toContainText('NEW.note := coalesce')
 
   // a procedure is called, an argument left to its default is left out
-  await page.locator('#bma_engine_tree [data-group="procedure"] button').click()
+  await page.locator('#bma_engine_tree [data-group="procedure"] button').first().click()
   await page.locator('#bma_engine_tree [data-kind="procedure"] a').click()
   await expect(page.getByTestId('engine-object')).toHaveAttribute('data-kind', 'procedure')
   await expect(page.locator('#server-breadcrumb [data-kind="procedure"]')).toContainText(
@@ -590,6 +590,8 @@ test('navigation: the tree by keyboard, clean addresses, empty and missing thing
   // Enter follows the link of the item
   await tree.locator('[data-group="sequence"]').focus()
   await page.keyboard.press('ArrowRight')
+  // the sequences are asked for when their heading first opens
+  await expect(tree.locator('[data-group="sequence"]')).toHaveAttribute('aria-expanded', 'true')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp(`${shop}/o/sequence/`))
