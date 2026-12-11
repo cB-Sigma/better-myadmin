@@ -104,10 +104,30 @@ describe('capabilities', () => {
     for (const creds of [SUPER, PLAIN]) {
       const s = await engine.connector.open(request(dbScope(DB), { creds }))
       const caps = await engine.capabilities(s)
-      // the core, and for a role that may create roles the provisioning port's key
+      // the core, the keys of the administration ports, and what only a superuser has of them
+      const admin = [
+        'accounts',
+        'accounts.roles',
+        'accounts.memberships',
+        'accounts.changeOwnPassword',
+        'activity',
+        'activity.cancel',
+        'activity.terminate',
+        'settings',
+        'status',
+        // the extension is in this database; whether the server loaded it a plain role cannot see
+        'status.statements',
+        'maintenance',
+        'query.explain',
+        'query.explain.visual',
+      ]
+      const superOnly = ['signon.provision', 'settings.write', 'status.advisor', 'replication']
       expect(caps.toJSON()).toEqual(
         CAPABILITIES.filter(
-          (k) => PG_STATIC_CAPABILITIES.includes(k) || (k === 'signon.provision' && creds === SUPER),
+          (k) =>
+            PG_STATIC_CAPABILITIES.includes(k) ||
+            admin.includes(k) ||
+            (superOnly.includes(k) && creds === SUPER),
         ),
       )
       expect(
@@ -126,17 +146,7 @@ describe('capabilities', () => {
       // nothing formats or lints PostgreSQL's SQL in this build
       expect(caps.any('query.format', 'query.lint')).toBe(false)
       // no feature port, no capability, whatever the role is
-      expect(
-        caps.any(
-          'activity',
-          'accounts',
-          'settings',
-          'structure.create',
-          'export.nativeDump',
-          'edit.replace',
-          'paging.cursor',
-        ),
-      ).toBe(false)
+      expect(caps.any('structure.create', 'export.nativeDump', 'edit.replace', 'paging.cursor')).toBe(false)
       s.release()
     }
   })
@@ -210,24 +220,22 @@ describe('capabilities', () => {
     }
   })
 
-  it('has the SQL language port and no other feature port yet', () => {
+  it('has the SQL language, provisioning and administration ports; DDL and dump are not written yet', () => {
     expect(engine.feature('sqlLanguage')).not.toBeNull()
     expect(engine.feature('sqlLanguage')?.format).toBeUndefined()
     expect(engine.feature('sqlLanguage')?.lint).toBeUndefined()
+    for (const key of ['ddl', 'nativeDump'] as const) expect(engine.feature(key)).toBeNull()
     for (const key of [
-      'ddl',
+      'provisioning',
+      'accounts',
       'activity',
       'settings',
       'status',
       'maintenance',
       'explain',
-      'nativeDump',
       'replication',
     ] as const) {
-      expect(engine.feature(key)).toBeNull()
+      expect(engine.feature(key)).not.toBeNull()
     }
-    // sign-on provisioning is a port of its own: no accounts port, no account capability
-    expect(engine.feature('provisioning')).not.toBeNull()
-    expect(engine.feature('accounts')).toBeNull()
   })
 })

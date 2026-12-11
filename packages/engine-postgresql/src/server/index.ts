@@ -1,11 +1,12 @@
 /**
  * The server half of the PostgreSQL engine (`@bettermyadmin/engine-postgresql`): the mandatory core
  * of docs/architecture/18-multi-engine.md over node-postgres, and the `sqlLanguage` port over
- * packages/pg-sql. The other feature ports (DDL, accounts, activity, settings, status, maintenance,
- * explain, dump, replication) are absent: `engine.feature(key)` is null for each until it is written.
+ * packages/pg-sql. The administration ports are in ./admin. The DDL and dump ports are absent:
+ * `engine.feature(key)` is null for each until it is written.
  */
 import { type Engine, type FeatureKey, defineEngine } from '@bettermyadmin/engine-api/server'
 import { postgresqlDescriptor } from '../descriptor/index.ts'
+import { ADMIN_PORT_KEYS, createAdminPorts } from './admin/index.ts'
 import { createCapabilityProbe } from './capabilities.ts'
 import { createCatalog } from './catalog.ts'
 import { PgConnector, type PgConnectorOptions } from './connector.ts'
@@ -15,7 +16,7 @@ import { createLoginProvisioner } from './provision.ts'
 import { createTypeCatalog } from './types.ts'
 
 /** The feature ports this build has. Capabilities that need a port are off without it. */
-const PORTS: ReadonlySet<FeatureKey> = new Set(['sqlLanguage', 'provisioning'])
+const PORTS: ReadonlySet<FeatureKey> = new Set(['sqlLanguage', 'provisioning', ...ADMIN_PORT_KEYS])
 
 /** A PostgreSQL engine with its own connection pools. One per application. */
 export function createPostgresqlEngine(opts: PgConnectorOptions = {}): Engine {
@@ -26,11 +27,16 @@ export function createPostgresqlEngine(opts: PgConnectorOptions = {}): Engine {
     data: createDataPort(),
     types: createTypeCatalog(),
     capabilities: createCapabilityProbe(PORTS),
-    features: { sqlLanguage: createSqlLanguagePort(), provisioning: createLoginProvisioner() },
+    features: {
+      sqlLanguage: createSqlLanguagePort(),
+      provisioning: createLoginProvisioner(),
+      ...createAdminPorts(),
+    },
   })
 }
 
 export * from '../descriptor/index.ts'
+export * from './admin/index.ts'
 export { type ConnectionFacts, connectionFacts, deriveCapabilities } from './capabilities.ts'
 export {
   type PgAddress,

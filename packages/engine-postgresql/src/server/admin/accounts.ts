@@ -1,0 +1,483 @@
+/**
+ * Roles, memberships and privileges (`engine.feature('accounts')`). Reading works for any role:
+ * `pg_roles` and the catalogues' ACL columns are public. A change is a value: `preview` returns its
+ * statements (passwords hidden) and `apply` runs the same statements; what the connected role may
+ * not do, the server refuses, and the refusal comes back as a `permission` error.
+ */
+import { createHash } from 'node:crypto'
+import type { AccountSummary, AccountsPort, Session } from '@bettermyadmin/engine-api/server'
+import { PgEngineError } from '../errors.ts'
+import { scramVerifier } from '../provision.ts'
+import { pg } from '../session.ts'
+import { atLeast, major } from '../version.ts'
+import { type AclEntry, type AclObjectKind, parseAcl, privilegesOf } from './acl.ts'
+import {
+  type DefaultAclKind,
+  type DefaultPrivilegeChange,
+  type MembershipChange,
+  type PrivilegeChange,
+  type PrivilegeTarget,
+  type RoleAlteration,
+  type RoleDefinition,
+  type ScopedSetting,
+  alterRoleSql,
+  createRoleSql,
+  defaultPrivilegeSql,
+  dropOwnedSql,
+  dropRoleSql,
+  membershipSql,
+  privilegeSql,
+  reassignOwnedSql,
+  scopedSettingSql,
+} from './role-sql.ts'
+import { type AdminTable, adminTable, isTrue, parseTextArray, run, runAll } from './run.ts'
+
+export interface PgMembership {
+  /** The group. */
+  role: string
+  member: string
+  grantor: string | null
+  admin: boolean
+  /** Null before PostgreSQL 16, where the member's own INHERIT attribute decides. */
+  inherit: boolean | null
+  /** Null before PostgreSQL 16, where SET ROLE is always allowed. */
+  set: boolean | null
+}
+
+export interface PgRoleSetting {
+  /** Null: in every database. */
+  database: string | null
+  name: string
+  value: string
+}
+
+export interface PgRole {
+  oid: string
+  name: string
+  superuser: boolean
+  inherit: boolean
+  createRole: boolean
+  createDb: boolean
+  login: boolean
+  replication: boolean
+  bypassRls: boolean
+  connectionLimit: number
+  /** As the server prints it; null when the password never expires. */
+  validUntil: string | null
+  comment: string | null
+  /** One of the server's own roles (`pg_…`): not altered or dropped. */
+  predefined: boolean
+  /** The groups it is a member of. */
+  memberOf: PgMembership[]
+  /** Its members. */
+  members: PgMembership[]
+  settings: PgRoleSetting[]
+}
+
+export interface ObjectPrivileges {
+  owner: string | null
+  /** False when the object has no ACL of its own and `entries` are the built-in defaults. */
+  explicit: boolean
+  entries: AclEntry[]
+  /** The privileges this kind of object has on this server. */
+  available: string[]
+}
+
+export interface DefaultPrivileges {
+  /** Objects this role creates. */
+  role: string
+  /** In this schema; null is everywhere. */
+  schema: string | null
+  objects: DefaultAclKind
+  entries: AclEntry[]
+}
+
+/** A password in the changes below is the clear text; it is replaced by a verifier before it is sent. */
+export type AccountChange =
+  | { kind: 'create-role'; role: RoleDefinition }
+  | { kind: 'alter-role'; name: string; change: RoleAlteration }
+  | { kind: 'drop-roles'; names: readonly string[]; ifExists?: boolean }
+  | ({ kind: 'membership' } & MembershipChange)
+  | ({ kind: 'setting' } & ScopedSetting)
+  | ({ kind: 'privilege' } & PrivilegeChange)
+  | ({ kind: 'default-privilege' } & DefaultPrivilegeChange)
+  | { kind: 'reassign-owned'; from: readonly string[]; to: string }
+  | { kind: 'drop-owned'; roles: readonly string[]; cascade?: boolean }
+
+export interface PgAccountsPort extends AccountsPort {
+  roles(s: Session): Promise<PgRole[]>
+  role(s: Session, name: string): Promise<PgRole | null>
+  /** The statements of a change, passwords hidden. */
+  preview(s: Session, change: AccountChange): Promise<string[]>
+  /** Runs a change in one transaction and returns what `preview` returns. */
+  apply(s: Session, change: AccountChange): Promise<string[]>
+  /** The connected role's own password. */
+  changeOwnPassword(s: Session, password: string): Promise<void>
+  privileges(s: Session, target: PrivilegeTarget): Promise<ObjectPrivileges>
+  /** Every explicit grant to a role (or to PUBLIC, with null) in the connection's database. */
+  grantsTo(s: Session, role: string | null): Promise<AdminTable>
+  defaultPrivileges(s: Session): Promise<DefaultPrivileges[]>
+}
+
+const ROLES = `
+SELECT r.oid, r.rolname, r.rolsuper, r.rolinherit, r.rolcreaterole, r.rolcreatedb, r.rolcanlogin,
+       r.rolreplication, r.rolbypassrls, r.rolconnlimit, r.rolvaliduntil,
+       pg_catalog.shobj_description(r.oid, 'pg_authid'),
+       r.rolname OPERATOR(pg_catalog.~) '^pg_'
+  FROM pg_catalog.pg_roles r`
+
+const membershipsSql = (v16: boolean) => `
+SELECT g.rolname, m.rolname, gr.rolname, am.admin_option,
+       ${v16 ? 'am.inherit_option, am.set_option' : 'NULL::pg_catalog.bool, NULL::pg_catalog.bool'}
+  FROM pg_catalog.pg_auth_members am
+  JOIN pg_catalog.pg_roles g ON g.oid = am.roleid
+  JOIN pg_catalog.pg_roles m ON m.oid = am.member
+  LEFT JOIN pg_catalog.pg_roles gr ON gr.oid = am.grantor
+ ORDER BY g.rolname, m.rolname, gr.rolname`
+
+const ROLE_SETTINGS = `
+SELECT r.rolname, d.datname, s.setconfig
+  FROM pg_catalog.pg_db_role_setting s
+  JOIN pg_catalog.pg_roles r ON r.oid = s.setrole
+  LEFT JOIN pg_catalog.pg_database d ON d.oid = s.setdatabase
+ ORDER BY r.rolname, d.datname NULLS FIRST`
+
+const bool3 = (v: string | null | undefined): boolean | null => (v == null ? null : v === 't')
+
+async function loadRoles(session: Session, only: string | null): Promise<PgRole[]> {
+  const s = pg(session)
+  const rows = (
+    await run(
+      s,
+      `${ROLES}${only !== null ? ' WHERE r.rolname = $1::pg_catalog.name' : ''} ORDER BY r.rolname`,
+      only !== null ? [only] : [],
+      'roles',
+    )
+  ).rows
+  const roles = new Map<string, PgRole>()
+  for (const r of rows) {
+    roles.set(r[1] as string, {
+      oid: r[0] as string,
+      name: r[1] as string,
+      superuser: isTrue(r[2]),
+      inherit: isTrue(r[3]),
+      createRole: isTrue(r[4]),
+      createDb: isTrue(r[5]),
+      login: isTrue(r[6]),
+      replication: isTrue(r[7]),
+      bypassRls: isTrue(r[8]),
+      connectionLimit: Number(r[9]),
+      validUntil: r[10] ?? null,
+      comment: r[11] ?? null,
+      predefined: isTrue(r[12]),
+      memberOf: [],
+      members: [],
+      settings: [],
+    })
+  }
+  if (roles.size === 0) return []
+  for (const r of (await run(s, membershipsSql(atLeast(s.identity, major(16))), [], 'role memberships'))
+    .rows) {
+    const m: PgMembership = {
+      role: r[0] as string,
+      member: r[1] as string,
+      grantor: r[2] ?? null,
+      admin: isTrue(r[3]),
+      inherit: bool3(r[4]),
+      set: bool3(r[5]),
+    }
+    roles.get(m.member)?.memberOf.push(m)
+    roles.get(m.role)?.members.push(m)
+  }
+  for (const r of (await run(s, ROLE_SETTINGS, [], 'role settings')).rows) {
+    const role = roles.get(r[0] as string)
+    if (role === undefined) continue
+    for (const item of parseTextArray(r[2] ?? null)) {
+      if (item === null) continue
+      const eq = item.indexOf('=')
+      role.settings.push({
+        database: r[1] ?? null,
+        name: eq === -1 ? item : item.slice(0, eq),
+        value: eq === -1 ? '' : item.slice(eq + 1),
+      })
+    }
+  }
+  return [...roles.values()]
+}
+
+// ── passwords ──────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What is written after PASSWORD: never the clear text when a verifier can be computed here. With
+ * SCRAM that is every password of printable ASCII (SASLprep leaves those as they are); any other
+ * password is sent as it is and the server prepares and hashes it, as `ALTER ROLE … PASSWORD` does.
+ */
+export function passwordOperand(password: string, role: string, encryption: string): string {
+  if (password === '') throw new PgEngineError('other', 'A password cannot be empty')
+  if (password.includes('\0')) throw new PgEngineError('other', 'A password cannot contain a NUL character')
+  if (encryption === 'md5') {
+    return `md5${createHash('md5').update(password, 'utf8').update(role, 'utf8').digest('hex')}`
+  }
+  return /^[\x20-\x7e]*$/.test(password) ? scramVerifier(password) : password
+}
+
+async function encryptionOf(s: Session): Promise<string> {
+  return (
+    (await run(s, "SELECT pg_catalog.current_setting('password_encryption')", [], 'accounts')).rows[0]?.[0] ??
+    ''
+  )
+}
+
+// ── privileges ─────────────────────────────────────────────────────────────────────────────────
+
+const ACL = (col: string) => `ARRAY(SELECT a::pg_catalog.text FROM pg_catalog.unnest(${col}) a)`
+const ROLE_OF = (col: string) => `pg_catalog.pg_get_userbyid(${col})`
+
+interface AclQuery {
+  text: string
+  params: string[]
+  what: string
+}
+
+function aclQuery(t: PrivilegeTarget): AclQuery {
+  const acl = (col: string, type: string, owner: string) =>
+    `${ROLE_OF(owner)}, ${col} IS NOT NULL, ${ACL(`coalesce(${col}, pg_catalog.acldefault('${type}', ${owner}))`)}`
+  switch (t.kind) {
+    case 'database':
+      return {
+        text: `SELECT ${acl('d.datacl', 'd', 'd.datdba')} FROM pg_catalog.pg_database d WHERE d.datname = $1::pg_catalog.name`,
+        params: [t.name],
+        what: `database "${t.name}"`,
+      }
+    case 'schema':
+      return {
+        text: `SELECT ${acl('n.nspacl', 'n', 'n.nspowner')} FROM pg_catalog.pg_namespace n WHERE n.nspname = $1::pg_catalog.name`,
+        params: [t.schema],
+        what: `schema "${t.schema}"`,
+      }
+    case 'table':
+    case 'sequence':
+      return {
+        text: `SELECT ${acl('c.relacl', t.kind === 'sequence' ? 's' : 'r', 'c.relowner')}
+                 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = $1::pg_catalog.name AND c.relname = $2::pg_catalog.name
+                  AND c.relkind ${t.kind === 'sequence' ? "= 'S'" : "IN ('r', 'v', 'm', 'f', 'p')"}`,
+        params: [t.schema, t.name],
+        what: `${t.kind} "${t.schema}"."${t.name}"`,
+      }
+    case 'column':
+      return {
+        text: `SELECT ${ROLE_OF('c.relowner')}, a.attacl IS NOT NULL, ${ACL('a.attacl')}
+                 FROM pg_catalog.pg_attribute a
+                 JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+                 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = $1::pg_catalog.name AND c.relname = $2::pg_catalog.name
+                  AND a.attname = $3::pg_catalog.name AND a.attnum > 0 AND NOT a.attisdropped`,
+        params: [t.schema, t.table, t.column],
+        what: `column "${t.column}" of "${t.schema}"."${t.table}"`,
+      }
+    case 'function':
+      return {
+        text: `SELECT ${acl('p.proacl', 'f', 'p.proowner')}
+                 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = $1::pg_catalog.name AND p.proname = $2::pg_catalog.name
+                  AND pg_catalog.pg_get_function_identity_arguments(p.oid) = $3`,
+        params: [t.schema, t.name, t.args],
+        what: `routine "${t.schema}"."${t.name}"(${t.args})`,
+      }
+    case 'type':
+      return {
+        text: `SELECT ${acl('y.typacl', 'T', 'y.typowner')}
+                 FROM pg_catalog.pg_type y JOIN pg_catalog.pg_namespace n ON n.oid = y.typnamespace
+                WHERE n.nspname = $1::pg_catalog.name AND y.typname = $2::pg_catalog.name`,
+        params: [t.schema, t.name],
+        what: `type "${t.schema}"."${t.name}"`,
+      }
+    case 'parameter':
+      return {
+        text: `SELECT NULL::pg_catalog.text, true, ${ACL('p.paracl')}
+                 FROM pg_catalog.pg_parameter_acl p WHERE p.parname = pg_catalog.lower($1)`,
+        params: [t.name],
+        what: `parameter "${t.name}"`,
+      }
+  }
+}
+
+const DEFACL_KIND: Record<string, DefaultAclKind> = {
+  r: 'tables',
+  S: 'sequences',
+  f: 'functions',
+  T: 'types',
+  n: 'schemas',
+}
+
+/** Explicit grants to one role across the kinds of object a database holds. */
+const GRANTS_TO = `
+WITH g(kind, schema, name, col, acl) AS (
+  SELECT 'database', NULL::pg_catalog.name, d.datname, NULL::pg_catalog.name, d.datacl
+    FROM pg_catalog.pg_database d WHERE d.datname = pg_catalog.current_database()
+  UNION ALL
+  SELECT 'schema', n.nspname, NULL, NULL, n.nspacl FROM pg_catalog.pg_namespace n
+  UNION ALL
+  SELECT CASE c.relkind WHEN 'S' THEN 'sequence' ELSE 'table' END, n.nspname, c.relname, NULL, c.relacl
+    FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+   WHERE c.relkind IN ('r', 'v', 'm', 'f', 'p', 'S')
+  UNION ALL
+  SELECT 'column', n.nspname, c.relname, a.attname, a.attacl
+    FROM pg_catalog.pg_attribute a
+    JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+   WHERE a.attacl IS NOT NULL AND NOT a.attisdropped
+  UNION ALL
+  SELECT 'function', n.nspname,
+         p.proname || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')', NULL, p.proacl
+    FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  UNION ALL
+  SELECT 'type', n.nspname, y.typname, NULL, y.typacl
+    FROM pg_catalog.pg_type y JOIN pg_catalog.pg_namespace n ON n.oid = y.typnamespace
+)
+SELECT g.kind, g.schema, g.name, g.col AS "column", x.privilege_type AS privilege,
+       x.is_grantable AS grantable, pg_catalog.pg_get_userbyid(x.grantor) AS grantor
+  FROM g, LATERAL pg_catalog.aclexplode(g.acl) x
+ WHERE g.acl IS NOT NULL
+   AND x.grantee = coalesce((SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = $1::pg_catalog.name), 0)
+   AND ($1 IS NOT NULL OR x.grantee = 0)
+   AND ($1 IS NULL OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname = $1::pg_catalog.name))
+ ORDER BY 1, 2 NULLS FIRST, 3, 4 NULLS FIRST, 5`
+
+export function createAccountsPort(): PgAccountsPort {
+  /** The statements of a change; `redact` hides password operands. */
+  async function statements(session: Session, change: AccountChange, redact: boolean): Promise<string[]> {
+    const s = pg(session)
+    const v = s.identity.versionInt
+    switch (change.kind) {
+      case 'create-role': {
+        const role = { ...change.role }
+        if (typeof role.password === 'string' && !redact) {
+          role.password = passwordOperand(role.password, role.name, await encryptionOf(s))
+        }
+        return createRoleSql(role, { redact })
+      }
+      case 'alter-role': {
+        const c = { ...change.change }
+        if (typeof c.password === 'string' && !redact) {
+          c.password = passwordOperand(c.password, change.name, await encryptionOf(s))
+        }
+        return alterRoleSql(change.name, c, { redact })
+      }
+      case 'drop-roles':
+        return dropRoleSql(change.names, change.ifExists === true ? { ifExists: true } : {})
+      case 'membership':
+        return membershipSql(change, v)
+      case 'setting':
+        return scopedSettingSql(change)
+      case 'privilege': {
+        const t = change.target
+        if (t.kind === 'parameter' && !atLeast(v, major(15))) {
+          throw new PgEngineError('other', 'Privileges on configuration parameters need PostgreSQL 15')
+        }
+        if (t.kind === 'function') {
+          // the argument list is written into the statement as it is: it must be one the server printed
+          const q = aclQuery(t)
+          if ((await run(s, q.text, q.params, 'privileges')).rows.length === 0) {
+            throw new PgEngineError('not-found', `There is no ${q.what}`, { sqlState: '42883' })
+          }
+        }
+        return privilegeSql(change, v)
+      }
+      case 'default-privilege':
+        return defaultPrivilegeSql(change, v)
+      case 'reassign-owned':
+        return reassignOwnedSql(change.from, change.to)
+      case 'drop-owned':
+        return dropOwnedSql(change.roles, change.cascade === true ? { cascade: true } : {})
+    }
+  }
+
+  const guarded = async (session: Session, change: AccountChange, redact: boolean): Promise<string[]> => {
+    try {
+      return await statements(session, change, redact)
+    } catch (e) {
+      // a builder refuses a value it cannot write
+      if (e instanceof RangeError) throw new PgEngineError('other', e.message)
+      throw e
+    }
+  }
+
+  return {
+    async list(s) {
+      return (await loadRoles(s, null)).map(
+        (r): AccountSummary => ({
+          name: r.name,
+          canLogin: r.login,
+          native: r as unknown as Record<string, unknown>,
+        }),
+      )
+    },
+    roles: (s) => loadRoles(s, null),
+    role: async (s, name) => (await loadRoles(s, name))[0] ?? null,
+
+    preview: (s, change) => guarded(s, change, true),
+
+    async apply(s, change) {
+      await runAll(s, await guarded(s, change, false), 'accounts')
+      return guarded(s, change, true)
+    },
+
+    async changeOwnPassword(session, password) {
+      const s = pg(session)
+      const me = (await run(s, 'SELECT CURRENT_USER', [], 'accounts')).rows[0]?.[0] ?? ''
+      const [text] = alterRoleSql(me, { password: passwordOperand(password, me, await encryptionOf(s)) })
+      await run(s, text as string, [], 'accounts')
+    },
+
+    async privileges(session, target) {
+      const s = pg(session)
+      if (target.kind === 'parameter' && !atLeast(s.identity, major(15))) {
+        return { owner: null, explicit: false, entries: [], available: [] }
+      }
+      const q = aclQuery(target)
+      const row = (await run(s, q.text, q.params, 'privileges')).rows[0]
+      const available = privilegesOf(target.kind as AclObjectKind, s.identity.versionInt)
+      if (row === undefined) {
+        // a parameter nobody was granted anything on has no row
+        if (target.kind === 'parameter') return { owner: null, explicit: false, entries: [], available }
+        throw new PgEngineError('not-found', `There is no ${q.what}`, { sqlState: '42704' })
+      }
+      return {
+        owner: row[0] ?? null,
+        explicit: isTrue(row[1]),
+        entries: parseAcl(parseTextArray(row[2] ?? null)),
+        available,
+      }
+    },
+
+    grantsTo: (s, role) => adminTable(s, GRANTS_TO, [role], 'grants'),
+
+    async defaultPrivileges(s) {
+      const rows = (
+        await run(
+          s,
+          `SELECT ${ROLE_OF('d.defaclrole')}, n.nspname, d.defaclobjtype, ${ACL('d.defaclacl')}
+             FROM pg_catalog.pg_default_acl d
+             LEFT JOIN pg_catalog.pg_namespace n ON n.oid = d.defaclnamespace
+            ORDER BY 1, 2 NULLS FIRST, 3`,
+          [],
+          'default privileges',
+        )
+      ).rows
+      const out: DefaultPrivileges[] = []
+      for (const r of rows) {
+        const objects = DEFACL_KIND[r[2] ?? '']
+        if (objects === undefined) continue
+        out.push({
+          role: r[0] as string,
+          schema: r[1] ?? null,
+          objects,
+          entries: parseAcl(parseTextArray(r[3] ?? null)),
+        })
+      }
+      return out
+    },
+  }
+}
