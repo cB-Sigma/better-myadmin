@@ -302,13 +302,14 @@ rounded: a value you read and save again is stored as the same bytes.
   coordinates without the map. TIN, polyhedral surface and triangle values
   are not drawn; the dialog counts them.
 * **Editing.** Double-click a cell and type the value as text
-  (``SRID=4326;POINT(1 2)``). The server refuses a value of another kind or
-  reference system than the column allows, and the message is shown on the
-  row. In the Insert form a spatial field has an **Edit/Insert** button that
-  opens the geometry editor for two-dimensional points, lines and polygons
-  (and their multiples and collections). The value is written in the
-  reference system of the column. Values with Z or M, curves and surfaces are
-  typed as text.
+  (``SRID=4326;POINT(1 2)``), also in a new row of a table that has no rows
+  yet. The server refuses a value of another kind or reference system than
+  the column allows, and the message is shown on the row. The cell editor and
+  the Insert form have an **Edit/Insert** button that opens the geometry
+  editor for two-dimensional points, lines and polygons (and their multiples
+  and collections). The value is written in the reference system of the
+  column; in the grid, press Enter after **Copy** to keep it. Values with Z or
+  M, curves and surfaces are typed as text.
 * **Filter.** A spatial column offers *intersects*, *is within*, *contains*,
   *is within a distance of* (a value and a distance, in the units of the
   reference system, or metres for ``geography``) and *bounding box overlaps*.
@@ -317,7 +318,21 @@ rounded: a value you read and save again is stored as the same bytes.
   (``geometry(Point,4326)``) and the access method of each index (``gist``,
   ``spgist``, ``brin``).
 
-``raster`` and the topology types are shown as text and have no viewer.
+* **Export as GeoJSON.** On the Export page of a table, or with a query,
+  choose *GeoJSON*; a query result with a spatial column also has
+  *GeoJSON — all rows* in its **Save as…** menu. Each row becomes a feature:
+  the spatial column (the first one, or the one named in *Geometry column*) is
+  the geometry, the other columns are its properties. Coordinates are
+  converted to WGS 84 longitude and latitude (EPSG:4326) for the file only;
+  **the stored values are not changed**. Values without a reference system
+  (SRID 0), or in one the server does not know, are written as stored, and
+  the file's ``warnings`` member says how many there were. Curves are written
+  as short straight segments. KML is not offered.
+
+``raster`` and ``topogeometry`` values are made with PostGIS functions, not
+typed: their columns are shown *read-only* in the grid, with the reason in the
+header's tooltip, and the Insert form does not ask for them. They have no
+viewer.
 
 .. _postgresql-permissions:
 
