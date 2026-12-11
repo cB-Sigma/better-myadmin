@@ -12,6 +12,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { createApp } from './app.ts'
 import type { AppConfig } from './config.ts'
 import { PoolManager } from './db/pool-manager.ts'
+import { ServerEngines } from './engines/registry.ts'
 import { SecretBox } from './session/crypto.ts'
 import { type SessionStore, SqliteSessionStore, connectRedisStore } from './session/store.ts'
 import { setupOpenWarning } from './setup/service.ts'
@@ -83,6 +84,7 @@ async function main() {
     cfg,
     store,
     pools,
+    engines: new ServerEngines(cfg, pools),
     credBox: new SecretBox(secret, 'credentials'),
     userBox: new SecretBox(secret, 'username'),
     configuredSecret,

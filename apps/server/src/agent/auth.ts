@@ -73,7 +73,7 @@ export async function withAgent<T>(
   tr: Translator,
   fn: (ctx: AgentCtx) => Promise<T>,
 ): Promise<T> {
-  const { cfg, pools } = deps
+  const { cfg, engines } = deps
   if (!cfg.AgentApi) throw new NotFoundError('The agent API is not enabled (AgentApi).')
   const server = getServer(cfg, serverIndex)
   if (server === undefined) throw new NotFoundError(`Unknown server ${serverIndex}.`)
@@ -111,7 +111,7 @@ export async function withAgent<T>(
 
   let conn: Conn
   try {
-    conn = await pools.acquire(agentPoolId(serverIndex, creds.user, creds.password), serverIndex, creds, [])
+    conn = await engines.conn(agentPoolId(serverIndex, creds.user, creds.password), serverIndex, creds, [])
   } catch (e) {
     if (isMysqlError(e) && e.errno !== undefined && ACCESS_DENIED.has(e.errno)) {
       limiter.failed(ip, creds.user)
@@ -123,6 +123,6 @@ export async function withAgent<T>(
   try {
     return await fn({ cfg, server, serverIndex, conn, tr })
   } finally {
-    conn.raw.release()
+    conn.release()
   }
 }

@@ -25,8 +25,8 @@ export const sqlRoutes = new Hono<ServerEnv>()
 
 /** Runs `fn` with a pooled connection of the session for this server. */
 export async function withConn<T>(c: HonoContext<ServerEnv>, fn: (conn: Conn) => Promise<T>): Promise<T> {
-  const { pools } = c.get('deps')
-  const conn = await pools.acquire(
+  const { engines } = c.get('deps')
+  const conn = await engines.conn(
     c.get('session').id,
     c.get('serverIndex'),
     c.get('creds'),
@@ -37,7 +37,7 @@ export async function withConn<T>(c: HonoContext<ServerEnv>, fn: (conn: Conn) =>
   try {
     return await fn(conn)
   } finally {
-    conn.raw.release()
+    conn.release()
   }
 }
 

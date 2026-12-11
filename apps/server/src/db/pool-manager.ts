@@ -1,13 +1,14 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Executed } from '@bettermyadmin/contracts'
+import { versionInt } from '@bettermyadmin/engine-mysql'
 import { quoteString } from '@bettermyadmin/sql-gen'
 import { createServerContext } from '@bettermyadmin/sql-lexer'
 import mysql, { type Pool, type PoolConnection, type PoolOptions } from 'mysql2/promise'
 import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
 import { abortBackground } from './background.ts'
 import { type BudgetedPool, ConnectionBudget, isIdle } from './budget.ts'
-import { Conn, type ServerInfo } from './connection.ts'
+import { Conn, type ServerInfo, driverOf } from './connection.ts'
 import { ControlConnections } from './control.ts'
 import { type SharedLink, requestScope } from './request-scope.ts'
 
@@ -89,11 +90,8 @@ export function caDirectory(dir: string): string[] {
   }
 }
 
-/** "8.4.2-log" → 80402 (DatabaseInterface::setVersion) */
-export function versionInt(version: string): number {
-  const [maj = 0, min = 0, pat = 0] = version.split(/[.-]/).map((p) => Number.parseInt(p, 10) || 0)
-  return maj * 10000 + min * 100 + pat
-}
+/** "8.4.2-log" → 80402 (DatabaseInterface::setVersion); it lives with the engine's version helpers */
+export { versionInt }
 
 /**
  * Connection set-up, in phpMyAdmin's order: postConnect (version probe, the default connection
@@ -228,7 +226,7 @@ export class PoolManager {
   /**
    * The request's user link: a second acquire in the same request (withDb, then MetaRequest, the
    * tracker) gets the connection it already holds, like phpMyAdmin's one link per request. Every
-   * holder calls `conn.raw.release()`; the connection goes back (or is closed) after the last.
+   * holder calls `conn.release()`; the connection goes back (or is closed) after the last.
    */
   async acquire(
     sessionId: string,
@@ -252,16 +250,17 @@ export class PoolManager {
     link.conn = this.#open(sessionId, serverIndex, creds, log, collation, mysqlLocale, holdsAny).then(
       (conn) => {
         scope.held++
-        const realRelease = conn.raw.release.bind(conn.raw)
+        const raw = driverOf(conn)
+        const realRelease = raw.release.bind(raw)
         const finish = () => {
           if (--link.refs > 0) return
           scope.links.delete(linkKey)
           scope.held--
           realRelease()
         }
-        conn.raw.release = finish
+        raw.release = finish
         // a holder's discard (rollback, changed foreign key checks): closed after the last holder
-        conn.raw.destroy = () => {
+        raw.destroy = () => {
           conn.dirty = true
           finish()
         }

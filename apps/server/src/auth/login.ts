@@ -1,7 +1,8 @@
 import { type Gettext, sprintf } from '@bettermyadmin/i18n'
 import type { Context } from 'hono'
 import type { ServerConfig } from '../config.ts'
-import { type Credentials, type PoolManager, versionInt } from '../db/pool-manager.ts'
+import { type Credentials, versionInt } from '../db/pool-manager.ts'
+import type { ServerEngines } from '../engines/registry.ts'
 import { BmaError, isMysqlError } from '../http/errors.ts'
 import { AuthMessages, LoginFailure, connectionErrorMessage } from './failure.ts'
 import { getClientIp, isForbiddenByRules } from './ip-allow-deny.ts'
@@ -38,15 +39,15 @@ export function checkRules(
 
 /** DatabaseInterface::connect for the login: the connection error becomes a server-denied failure. */
 export async function connectLogin(
-  pools: PoolManager,
+  engines: ServerEngines,
   serverIndex: number,
   creds: Credentials,
   tr: Gettext,
 ): Promise<void> {
-  const server = pools.server(serverIndex)
+  const server = engines.configured(serverIndex)
   let version: string
   try {
-    version = (await pools.probe(serverIndex, creds)).version
+    version = (await engines.of(serverIndex).connector.probe(engines.server(serverIndex), creds)).version
   } catch (e) {
     const errno = isMysqlError(e) ? e.errno : connectionErrno(e)
     throw new LoginFailure(
@@ -56,7 +57,7 @@ export async function connectLogin(
     )
   }
   // DatabaseServerVersionChecking: MysqlMinVersion
-  const { MysqlMinVersion } = pools.config
+  const { MysqlMinVersion } = engines.config
   if (versionInt(version) < MysqlMinVersion.internal)
     throw new BmaError(
       'UNSUPPORTED_SERVER',

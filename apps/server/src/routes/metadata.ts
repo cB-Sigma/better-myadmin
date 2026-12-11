@@ -274,11 +274,11 @@ metadataRoutes.post('/bookmarks/:id{[0-9]+}/run', async (c) => {
     // i18n-new: API error (phpMyAdmin has no JSON API)
     if (b === null) throw new NotFoundError(c.get('tr').gettext('Bookmark not found.'))
     const sql = req.variables !== undefined ? applyVariables(b.query, req.variables) : b.query
-    const { cfg, pools } = c.get('deps')
+    const { cfg, engines } = c.get('deps')
     const session = c.get('session')
     const executed = c.get('executed')
     const settings = await m.settings()
-    const conn = await pools.acquire(
+    const conn = await engines.conn(
       session.id,
       m.serverIndex,
       c.get('creds'),
@@ -308,11 +308,11 @@ metadataRoutes.post('/bookmarks/:id{[0-9]+}/run', async (c) => {
         },
       )
     } catch (e) {
-      conn.raw.release()
+      conn.release()
       throw e
     }
-    if (r.discardConnection) conn.raw.destroy()
-    else conn.raw.release()
+    if (r.discardConnection) conn.destroy()
+    else conn.release()
     await recordSqlBoxHistory(m, {
       current: { db: r.db, table: r.table, sqlQuery: r.sqlQuery },
       noHistory: req.noHistory === true,

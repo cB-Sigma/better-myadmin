@@ -14,7 +14,7 @@ import type { ServerEnv } from './server.ts'
 export const navigationRoutes = new Hono<ServerEnv>()
 
 async function withDeps<T>(c: Context<ServerEnv>, fn: (deps: NavServiceDeps) => Promise<T>): Promise<T> {
-  const { cfg, pools } = c.get('deps')
+  const { cfg, engines } = c.get('deps')
   const session = c.get('session')
   const serverIndex = c.get('serverIndex')
   const server = getServer(cfg, serverIndex)
@@ -23,7 +23,7 @@ async function withDeps<T>(c: Context<ServerEnv>, fn: (deps: NavServiceDeps) => 
     // i18n-new: API error (phpMyAdmin has no JSON API)
     throw new ValidationError(c.get('tr').gettext('Invalid server index!'))
   login.cache ??= {}
-  const conn = await pools.acquire(
+  const conn = await engines.conn(
     session.id,
     serverIndex,
     c.get('creds'),
@@ -35,7 +35,7 @@ async function withDeps<T>(c: Context<ServerEnv>, fn: (deps: NavServiceDeps) => 
     const base = { cfg, server, conn, cache: login.cache, tr: c.get('tr') }
     return await fn({ ...base, hiding: navigationHiding(base) })
   } finally {
-    conn.raw.release()
+    conn.release()
   }
 }
 

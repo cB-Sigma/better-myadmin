@@ -1,10 +1,10 @@
 import type { Translator } from '@bettermyadmin/i18n'
 import { KB_MARIADB, KB_MYSQL, getDocLinkByName } from '@bettermyadmin/kbs'
 import type { Context } from 'hono'
-import mysql from 'mysql2/promise'
 import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
-import { Conn } from '../db/connection.ts'
-import { connectionOptions, postConnect } from '../db/pool-manager.ts'
+import type { Conn } from '../db/connection.ts'
+import { postConnect } from '../db/pool-manager.ts'
+import { openStandalone } from '../db/standalone.ts'
 import { ValidationError } from '../http/errors.ts'
 import { NavDbi } from '../navigation/dbi.ts'
 import type { ServerEnv } from '../routes/server.ts'
@@ -39,7 +39,7 @@ export async function withAdmin<T>(
   fn: (ctx: AdminCtx) => Promise<T>,
   fresh = false,
 ): Promise<T> {
-  const { cfg, pools } = c.get('deps')
+  const { cfg, engines } = c.get('deps')
   const session = c.get('session')
   const serverIndex = c.get('serverIndex')
   const server = getServer(cfg, serverIndex)
@@ -51,9 +51,9 @@ export async function withAdmin<T>(
   let conn: Conn
   let end: () => Promise<void>
   if (fresh) {
-    const pool = mysql.createPool({ ...connectionOptions(server, creds), connectionLimit: 1 })
-    conn = new Conn(await pool.getConnection(), c.get('executed'))
-    end = () => pool.end()
+    const link = await openStandalone(server, creds, c.get('executed'))
+    conn = link.conn
+    end = link.end
     conn.serverInfo = await postConnect(
       conn,
       server,
@@ -61,7 +61,7 @@ export async function withAdmin<T>(
       locale,
     )
   } else {
-    conn = await pools.acquire(session.id, serverIndex, creds, c.get('executed'), undefined, locale)
+    conn = await engines.conn(session.id, serverIndex, creds, c.get('executed'), undefined, locale)
     end = async () => {}
   }
   try {
@@ -78,7 +78,7 @@ export async function withAdmin<T>(
       isMariaDb: conn.serverInfo?.isMariaDb ?? false,
     })
   } finally {
-    conn.raw.release()
+    conn.release()
     await end()
   }
 }

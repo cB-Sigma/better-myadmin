@@ -1,6 +1,6 @@
 # Multi-engine architecture
 
-BetterMyAdmin talks to MySQL and MariaDB only. This document is the design of record for supporting several database engines in one installation: PostgreSQL first, with a document database (MongoDB) as the test of whether the design is general enough. It describes the target, the order of work and the rules that hold from now on. Phase 0 (this document, the `Servers[i].engine` directive and the `server/driver-import` rule) is done; nothing else below exists yet.
+BetterMyAdmin talks to MySQL and MariaDB only. This document is the design of record for supporting several database engines in one installation: PostgreSQL first, with a document database (MongoDB) as the test of whether the design is general enough. It describes the target, the order of work and the rules that hold from now on. Phase 0 (this document, the `Servers[i].engine` directive and the `server/driver-import` rule) is done, and phase 1 has started: see [phase 1 progress](#phase-1-progress) for what exists.
 
 The interfaces in this document are **version 0**. They are frozen only after two SQL engines and one throwaway document engine have been written against them ([phases](#phases)). Until then a change to them is a change to this document in the same commit.
 
@@ -49,7 +49,7 @@ Engines are workspace packages, not a new top-level directory. `pnpm-workspace.y
 
 Each engine package has two entry points. `@bettermyadmin/engine-<id>/descriptor` is safe to bundle into the web app (identity, connection form, query languages, static capabilities, identifier quoting for previews). `@bettermyadmin/engine-<id>` is the server half. The split follows what `apps/web` needs today from `sql-gen` (`backquote`) and `mysql-types` (`typeGroupLabel`).
 
-`sql-gen`, `sql-lexer`, `mysql-types` and `kbs` keep their names and places. They are MySQL-specific by construction and become dependencies of `engine-mysql`; moving them would only produce churn. `apps/server/src/db/*` moves into `engine-mysql/src/server/` in phase 1, and the `server/driver-import` rule's allowed directory moves with it.
+`sql-gen`, `sql-lexer`, `mysql-types` and `kbs` keep their names and places. They are MySQL-specific by construction and become dependencies of `engine-mysql`; moving them would only produce churn. `apps/server/src/db/*` moves into `engine-mysql/src/server/` in phase 1, and the `server/driver-import` rule's allowed directory moves with it. Until then `db/` is where the MySQL engine's `Connector` and `Session` are implemented (`db/connector.ts`, `db/session.ts`), because the pools still depend on the application's configuration, HTTP errors and query hook.
 
 Server feature directories stay organised by page area (`browse/`, `table/`, `database/`, …). Those that are neutral logic with MySQL SQL mixed in are split over time into a page service that calls engine ports, and the SQL, which moves into the engine package. Directories for features that only MySQL has (`privileges/`, `server-admin/`, `pmadb/`, the events, partitions, tracking and maintenance files) are not rewritten: they become the MySQL engine's feature ports and page services, reached only when the capability is present.
 
@@ -736,7 +736,7 @@ Rules for borrowed files:
 
 `pnpm conventions:check` (`tools/conventions`) keeps the boundary from eroding:
 
-- **`server/driver-import`** (in force). A database driver is imported only by the connection layer: `mysql2` only under `apps/server/src/db/`. Tests are exempt. The three existing violations are on the shrink-only allow-list (`server-admin/context.ts`, `server-admin/replication.ts`, `setup/service.ts`). With phase 1 the allowed directory becomes `packages/engine-mysql/src/server/`, and `pg` is added for `packages/engine-postgresql/src/server/`.
+- **`server/driver-import`** (in force). A database driver is imported only by the connection layer: `mysql2` only under `apps/server/src/db/`. Tests are exempt. Its allow-list is empty: the three imports that existed (`server-admin/context.ts`, `server-admin/replication.ts`, `setup/service.ts`) now go through `db/standalone.ts`. When `db/*` moves the allowed directory becomes `packages/engine-mysql/src/server/`, and `pg` is added for `packages/engine-postgresql/src/server/`.
 - **`engine/no-flavour-checks`** (phase 1, when the allow-list can be reasonable). Outside engine packages, no read of `isMariaDb`, `isPercona`, `versionInt` or an engine id in a condition. Today that is 102 `isMariaDb` and 84 `versionInt` occurrences in the server alone, so the rule is introduced directory by directory as each is moved behind capabilities, not as one allow-list of two hundred entries.
 - **`engine/no-foreign-sql-packages`** (phase 1). `sql-gen`, `sql-lexer` and `mysql-types` are imported only by `engine-mysql`, by MySQL-only page services, and by each other.
 - **`engine/descriptor-is-browser-safe`** (phase 1). Nothing under `src/descriptor/` imports from `src/server/`, a driver, or a `node:` module.
@@ -757,6 +757,24 @@ Each phase ends with the listed exit criterion and with every existing suite gre
 | **6. Document engine** | The out-of-process engine bridge and a MongoDB engine | Conformance suite with document capabilities |
 
 Phase 1 is the largest and changes nothing a user can see. Its order follows the cost of each area: the connection layer, navigation, browse, the query pipeline, table and database services, then the export and import adapters. The MySQL-only directories move last and without being rewritten.
+
+### Phase 1 progress
+
+**Connection layer (done).**
+
+- `packages/engine-mysql` exists with its two halves. The descriptor half has the identity, the namespace levels, the query language and the static capabilities. The server half has `serverIdentity`, `since()`, `mysqlCapabilities`, `normaliseMysqlError`, `columnMeta` and `mysqlEngineCore`, which assembles the part of `Engine` that is built: `id`, `descriptor`, `connector` and `capabilities`.
+- `apps/server/src/engines/registry.ts` (`ServerEngines`) is the selection point. Requests obtain their connection with `engines.conn(…)`, which opens a session through the engine's connector and hands the MySQL page services the `Conn` underneath; login probes with `connector.probe`, and query cancellation goes through `connector.cancel`.
+- `db/connector.ts` implements `Connector` over `PoolManager`, and `db/session.ts` implements `Session` over `Conn` (`execute` yields `ResultItem`s; a failed statement is an `error` item carrying an `EngineError`). `Conn` no longer exposes the driver connection: `conn.release()` and `conn.destroy()` replace `conn.raw.release()`, the export's row stream reads it through `coreOf` in `db/stream.ts`, and a connection outside the pools is `openStandalone` or `testConnection` in `db/standalone.ts`.
+- `ServerScope` gained `engine`, `flavor`, `caps` and `namespaceLevels`, next to `isMariaDb` and `versionInt`, which stay until their readers are moved. `caps` holds the connection-scope keys the flavour and version decide; what the user's privileges decide is still in `capabilities` (`ServerCapabilities`).
+- The `MYSQL_ERROR` envelope is unchanged. `EngineError` is produced by `connector.normaliseError` and by `Session.execute`, and nothing in the API answers with it yet.
+
+**Still MySQL-shaped in the connection layer**, to be removed by the later steps of this phase:
+
+- `db/*` is in `apps/server`, not in the engine package, and `PoolManager` is still in `AppDeps` for the control user's link, `dropSession` at logout and the connection budget.
+- `ServerEngines.conn` returns `Conn`, and every MySQL page service still takes one (`selectDb`, `query`, `rows`, `value`).
+- The login flow reads the driver's `errno` and network code for its messages and applies `MysqlMinVersion` itself (`auth/login.ts`).
+- `server-admin/context.ts` calls `postConnect` on its standalone connection, and `export/dbi.ts` reads rows from the driver's event interface through `coreOf`.
+- `MysqlError` in `http/errors.ts` is what `Conn` throws; the registry's engine type is `MysqlEngineCore`, not the whole `Engine`.
 
 ## Testing
 

@@ -97,6 +97,19 @@ export const ServerScope = z.object({
   versionInt: z.number().int(),
   versionComment: z.string(),
   isMariaDb: z.boolean(),
+  /** The engine of the server (`Servers[i].engine`): 'mysql'. docs/architecture/18-multi-engine.md */
+  engine: z.string(),
+  /** The flavour of the engine this server is: 'mysql' | 'mariadb' | 'percona'. */
+  flavor: z.string(),
+  /**
+   * The capabilities of the connection: keys of the vocabulary in packages/engine-api (CAPABILITIES),
+   * decided by the engine from the flavour and version. Pages will read these in place of
+   * `isMariaDb` and `versionInt`.
+   */
+  caps: z.array(z.string()),
+  /** The levels between the server and a table, outermost first: ['database']. */
+  namespaceLevels: z.array(z.string()),
+  /** What the MySQL engine's own pages read: the user's privileges and the configuration storage. */
   capabilities: ServerCapabilities,
   /** Visible server tabs after privilege checks and user-group filtering, in phpMyAdmin's order. */
   tabs: z.array(Tab(ServerTabKey)),

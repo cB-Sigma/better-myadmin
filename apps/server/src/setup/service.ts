@@ -19,9 +19,9 @@ import type {
   SetupServerResponse,
 } from '@bettermyadmin/contracts'
 import { type Gettext, type LanguageManager, convertBBCode, sprintf } from '@bettermyadmin/i18n'
-import mysql from 'mysql2/promise'
 import type { AppDeps } from '../app.ts'
 import { sanitizeMySQLHost } from '../auth/failure.ts'
+import { testConnection } from '../db/standalone.ts'
 import { ConfigFile, canonical } from '../preferences/config-file.ts'
 import { FormDisplay, type FormDisplayContext, type PostedForm } from '../preferences/form-display.ts'
 import { type ConnectionTest, validateSetup } from '../preferences/validator.ts'
@@ -119,15 +119,7 @@ function connectionTest(deps: AppDeps, tr: Gettext): ConnectionTest {
     if (deps.cfg.DBG.demo) return null
     const h = sanitizeMySQLHost(host)
     try {
-      const conn = await mysql.createConnection({
-        user,
-        password,
-        connectTimeout: 10_000,
-        ...(socket !== '' && (h === '' || h === 'localhost')
-          ? { socketPath: socket }
-          : { host: h === '' ? 'localhost' : h, port: port === '' ? 3306 : Number(port) }),
-      })
-      await conn.end().catch(() => {})
+      await testConnection({ user, password, host: h, port, socket })
       return null
     } catch (e) {
       const err = e as {

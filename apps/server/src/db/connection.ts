@@ -68,7 +68,8 @@ export function changesSessionState(sql: string, label: string): boolean {
 export const USER_STATEMENT = 'query.user'
 
 export class Conn {
-  readonly raw: PoolConnection
+  /** The driver's connection: read only inside the connection layer, through `driverOf`. */
+  readonly #raw: PoolConnection
   readonly log: Executed[]
   serverInfo: ServerInfo | null = null
   /**
@@ -90,12 +91,30 @@ export class Conn {
   cancelled = false
 
   constructor(raw: PoolConnection, log: Executed[]) {
-    this.raw = raw
+    this.#raw = raw
     this.log = log
   }
 
+  /** For `driverOf` only. */
+  static driver(conn: Conn): PoolConnection {
+    return conn.#raw
+  }
+
   get threadId(): number {
-    return this.raw.threadId
+    return this.#raw.threadId
+  }
+
+  /**
+   * Gives the connection back. A request's shared link goes back after its last holder; a
+   * connection whose session state may differ from a fresh one's is closed instead of reused.
+   */
+  release(): void {
+    this.#raw.release()
+  }
+
+  /** Discards the connection (a transaction left open, a changed session setting): it is closed, not reused. */
+  destroy(): void {
+    this.#raw.destroy()
   }
 
   /**
@@ -127,7 +146,7 @@ export class Conn {
     this.activeLabel = label
     try {
       // typeCast:false keeps every value as the exact bytes the server sent (docs/architecture/06 numeric fidelity)
-      res = (await this.raw.query({
+      res = (await this.#raw.query({
         sql,
         rowsAsArray: true,
         typeCast: false,
@@ -182,7 +201,7 @@ export class Conn {
     this.dirty = true
     const start = performance.now()
     try {
-      const [rows] = await this.raw.execute({ sql, values: params })
+      const [rows] = await this.#raw.execute({ sql, values: params })
       const list = Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : []
       return list.map((r) =>
         Object.fromEntries(
@@ -199,6 +218,14 @@ export class Conn {
       this.log.push({ sql, ms: performance.now() - start, label })
     }
   }
+}
+
+/**
+ * The driver's connection of a `Conn`, for the connection layer itself (the pools, the unbuffered
+ * reader). Page services release with `conn.release()` and never see the driver.
+ */
+export function driverOf(conn: Conn): PoolConnection {
+  return Conn.driver(conn)
 }
 
 /** mysql2's LOCAL INFILE stream: only the import file in hand, any other request fails. */

@@ -42,14 +42,14 @@ export interface ExportSession {
 
 /** Opens the user link + configuration storage for an export (kept for the whole stream). */
 export async function openExportSession(c: Context<ServerEnv>, db = ''): Promise<ExportSession> {
-  const { cfg, pools } = c.get('deps')
+  const { cfg, engines } = c.get('deps')
   const session = c.get('session')
   const serverIndex = c.get('serverIndex')
   const server = getServer(cfg, serverIndex)
   const login = session.servers[String(serverIndex)]
   if (server === undefined || login === undefined) throw new ValidationError('Invalid server index!')
   login.cache ??= {}
-  const conn = await pools.acquire(
+  const conn = await engines.conn(
     session.id,
     serverIndex,
     c.get('creds'),
@@ -84,7 +84,7 @@ export async function openExportSession(c: Context<ServerEnv>, db = ''): Promise
     } catch {
       // the link is released anyway
     }
-    conn.raw.release()
+    conn.release()
   }
   try {
     const settings = await meta.settings()
