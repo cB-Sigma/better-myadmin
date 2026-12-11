@@ -20,7 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Expand, Lock } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { engineApi } from '../../lib/engine/api.ts'
-import { type NeutralColumn, cellView, neutralColumn } from '../../lib/engine/grid.ts'
+import { type NeutralColumn, cellView, editText, isSpatialHex, neutralColumn } from '../../lib/engine/grid.ts'
 import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { EngineErrorBox, errorParts, fill } from './common.tsx'
@@ -86,7 +86,21 @@ export function RecordGrid({
   limitChars = 60,
   testId = 'engine-grid',
 }: RecordGridProps) {
-  const cols = useMemo(() => columns.map(neutralColumn), [columns])
+  const cols = useMemo(
+    () =>
+      columns.map((c, i) =>
+        // a spatial column whose values came as the text of their bytes is typed and written as text
+        neutralColumn(c, i, {
+          spatialText:
+            c.rep === 'geometry' &&
+            records.some((r) => {
+              const v = r.values[i]
+              return typeof v === 'string' && isSpatialHex(v)
+            }),
+        }),
+      ),
+    [columns, records],
+  )
   const confirm = useConfirm()
   const [updates, setUpdates] = useState<Map<string, Map<string, Cell>>>(new Map())
   const [inserts, setInserts] = useState<Map<string, Cell>[]>([])
@@ -134,7 +148,7 @@ export function RecordGrid({
       }
     }
     if (typeof initial !== 'string' && initial !== null) return
-    setEditing({ row: rowKey, col: c.index, initial })
+    setEditing({ row: rowKey, col: c.index, initial: editText(initial, c) })
   }
 
   const commitEdit = (
@@ -468,7 +482,7 @@ export function RecordGrid({
                             setEditing({
                               row: rowKey,
                               col: c.index,
-                              initial: has ? (value as string | null) : '',
+                              initial: has ? (editText(value, c) as string | null) : '',
                             })
                           }
                         >
@@ -809,7 +823,7 @@ function ValueViewer({
       </>
     )
   } else {
-    text = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+    text = typeof value === 'string' ? (editText(value, column) as string) : JSON.stringify(value, null, 2)
     if (column.rep === 'json') text = prettyJson(text)
     body = (
       <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words font-mono text-xs" dir="ltr">

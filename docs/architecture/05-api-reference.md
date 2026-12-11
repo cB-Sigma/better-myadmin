@@ -289,6 +289,7 @@ On such a server the MySQL page routes of this document (everything else below `
 | GET | `/api/servers/:s/:ns/completion` | `CompletionSchema` for the editor: containers with their fields, routines, keywords |
 | GET | `/api/servers/:s/:ns/types` | `{groups: TypeGroup[]}`: the type catalogue |
 | GET | `/api/servers/:s/:ns/types/describe?type=` | `TypeInfo`: representation, editor, filter operators (`{op, label, operands}`), insert functions, enum values |
+| POST | `/api/servers/:s/databases/:db/spatial/display` | Capability `types.spatial`. Body `{values: (string \| null)[]}` (at most 2000 spatial values as the cells hold them). `{items: {wkt, srid, storedSrid, type, notes}[]}`: each value prepared for a map (transformed to EPSG:4326 when its reference system is not 0, 4326 or 3857, curves as segments, two dimensions) with notes saying what was done. Reads only |
 | GET | `/api/servers/:s/:ns/containers/:name` | `{ref, kind}`: the container of that name in the innermost namespace, whatever its kind (a table, a view, …); `404` when there is none. For a client whose page address does not carry the kind |
 | GET | `/api/servers/:s/:c` | `ContainerDescription`: fields, keys, indexes, relations, checks, row estimate, `features` |
 | POST | `/api/servers/:s/:c/browse` | `{filter?, sort?, page? ({offset, limit} or {after, limit}), projection?, truncate?, count? (none, auto, exact, estimate)}` → `{columns, records: [{id, values, truncated?}], next, count}`; `id` is a record token or null |

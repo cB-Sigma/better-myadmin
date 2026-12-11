@@ -282,6 +282,43 @@ Sequences, functions and types
   attributes of a composite type, the base type, default and constraints of a
   domain, the subtype of a range.
 
+Spatial values (PostGIS)
+++++++++++++++++++++++++
+
+In a database where the ``postgis`` extension is installed, ``geometry`` and
+``geography`` columns are read as text with their reference system, for
+example ``SRID=4326;POINT(2.3522 48.8566)``. Z and M coordinates, empty
+values, collections and curves are shown as PostGIS writes them. Nothing is
+rounded: a value you read and save again is stored as the same bytes.
+
+* **Visualize GIS data**, above a Browse page or a query result with a spatial
+  column, draws the values of the rows shown. Choose the spatial column and a
+  column to label the shapes with. Values in EPSG:4326 or EPSG:3857 can be
+  drawn on OpenStreetMap. Values in another reference system are converted to
+  EPSG:4326 by the server for the drawing; **the stored values are not
+  changed**, and the dialog says how many were converted. Curves are drawn as
+  short straight segments and Z and M coordinates are left out. Values without
+  a reference system, or in one the server does not know, are drawn as plain
+  coordinates without the map. TIN, polyhedral surface and triangle values
+  are not drawn; the dialog counts them.
+* **Editing.** Double-click a cell and type the value as text
+  (``SRID=4326;POINT(1 2)``). The server refuses a value of another kind or
+  reference system than the column allows, and the message is shown on the
+  row. In the Insert form a spatial field has an **Edit/Insert** button that
+  opens the geometry editor for two-dimensional points, lines and polygons
+  (and their multiples and collections). The value is written in the
+  reference system of the column. Values with Z or M, curves and surfaces are
+  typed as text.
+* **Filter.** A spatial column offers *intersects*, *is within*, *contains*,
+  *is within a distance of* (a value and a distance, in the units of the
+  reference system, or metres for ``geography``) and *bounding box overlaps*.
+  The value is written like a cell value.
+* **Structure** shows the declared type with its kind and reference system
+  (``geometry(Point,4326)``) and the access method of each index (``gist``,
+  ``spgist``, ``brin``).
+
+``raster`` and the topology types are shown as text and have no viewer.
+
 .. _postgresql-permissions:
 
 Permissions a role needs

@@ -69,6 +69,14 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   - Examples: `apps/server/examples/signon-oidc.mjs`, `signon-cloudflare.mjs`, `signon-netbird.mjs`.
 
 ## 1.1.0 (2026-12-09)
+- **PostGIS on PostgreSQL servers.** In a database with the `postgis` extension, `geometry` and
+  `geography` values are read and edited as text with their reference system
+  (`SRID=4326;POINT(1 2)`) and are stored unchanged, including Z, M, curves and collections.
+  Browse and query results have "Visualize GIS data": the values of the rows shown as a drawing
+  or on OpenStreetMap; values in other reference systems are converted to EPSG:4326 for the
+  drawing only. The insert form opens the geometry editor for two-dimensional points, lines and
+  polygons and writes in the column's reference system. Filters offer intersects, within,
+  contains, within a distance and bounding-box operators.
 
 ### New
 

@@ -18,6 +18,7 @@ import {
   nextSort,
   parseBrowseState,
 } from './records.ts'
+import { SpatialMapButton } from './spatial/SpatialMap.tsx'
 
 const nsOf = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
 
@@ -148,6 +149,9 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
           </Button>
         )}
         <span className="ms-auto flex items-center gap-2">
+          {q.data !== undefined && q.data.columns !== null && (
+            <SpatialMapButton ns={ns} columns={q.data.columns} records={records} />
+          )}
           <Button
             size="sm"
             variant={builderOpen ? 'primary' : 'secondary'}
