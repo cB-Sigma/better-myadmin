@@ -23,6 +23,7 @@ import {
 import { createPostgresqlEngine } from '@bettermyadmin/engine-postgresql'
 import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
 import { ConsoleSessions } from './console-sessions.ts'
+import { mysqlNeutralEngine } from './mysql-neutral.ts'
 
 /**
  * The engine of a MySQL-family server as far as phase 1 has built it: identity, connections and
@@ -34,8 +35,13 @@ export type ServerEngine = MysqlEngineCore
 interface Entry {
   descriptor: EngineDescriptor
   connector: Connector
-  /** The whole engine, for the engine-neutral pages; null while the engine's pages are its own. */
-  neutral: Engine | null
+  /** The phpMyAdmin-ported MySQL page services serve this engine's servers (their login, pools and routes). */
+  mysqlPages: boolean
+  /**
+   * The whole engine behind the engine-neutral API. With `mysqlPages` it answers only for the
+   * servers that ask for it (`Servers[i].neutral_api`).
+   */
+  neutral: Engine
 }
 
 /** libpq's sslmode from the shared `ssl` directives, when `ssl_mode` is not set. */
@@ -75,7 +81,9 @@ export class ServerEngines {
         {
           descriptor: this.#mysql.descriptor,
           connector: this.#mysql.connector,
-          neutral: null,
+          mysqlPages: true,
+          // the same connector: one set of pools per login, whichever API a request calls
+          neutral: mysqlNeutralEngine(this.#mysql.connector, pools.host),
         },
       ],
       [
@@ -83,6 +91,7 @@ export class ServerEngines {
         {
           descriptor: postgresql.descriptor,
           connector: postgresql.connector,
+          mysqlPages: false,
           neutral: postgresql,
         },
       ],
@@ -117,7 +126,7 @@ export class ServerEngines {
   server(serverIndex: number, creds?: Credentials): EngineServerConfig {
     const s = this.configured(serverIndex)
     const base: EngineServerConfig = { ...s, index: serverIndex, engine: s.engine }
-    if (this.#entry(serverIndex).neutral === null) return base
+    if (this.#entry(serverIndex).mysqlPages) return base
     return {
       ...base,
       ...(creds?.overrides ?? {}),
@@ -131,7 +140,7 @@ export class ServerEngines {
 
   /** The MySQL-family engine of a configured server; throws for a server of another engine. */
   of(serverIndex: number): ServerEngine {
-    if (this.#entry(serverIndex).neutral !== null)
+    if (!this.#entry(serverIndex).mysqlPages)
       throw new Error(`Servers[${serverIndex}] is not served by the MySQL page services`)
     return this.#mysql
   }
@@ -147,11 +156,24 @@ export class ServerEngines {
   }
 
   /**
-   * The whole engine of a server whose pages are the engine-neutral ones; null for a server whose
-   * pages are the phpMyAdmin-ported MySQL services (every request of those goes through `conn`).
+   * Is the server served by the phpMyAdmin-ported MySQL page services: their login and probe, the
+   * user preferences and tracker of the configuration storage, the agent API and every MySQL route
+   * (each request of those goes through `conn`)? True for every MySQL-family server, whether or not
+   * the engine-neutral API answers for it too.
+   */
+  mysqlPages(serverIndex: number): boolean {
+    return this.#entry(serverIndex).mysqlPages
+  }
+
+  /**
+   * The whole engine of a server the engine-neutral API answers for; null for a server it does not:
+   * a MySQL-family server that has not asked for it (`Servers[i].neutral_api`), whose requests all
+   * go on to the MySQL page services.
    */
   neutral(serverIndex: number): Engine | null {
-    return this.#entry(serverIndex).neutral
+    const entry = this.#entry(serverIndex)
+    if (entry.mysqlPages && !this.configured(serverIndex).neutral_api) return null
+    return entry.neutral
   }
 
   /** The account names `AllowRoot = false` refuses before connecting. */
@@ -206,7 +228,9 @@ export class ServerEngines {
     return {
       loginKey: key,
       server: this.server(serverIndex, creds),
-      creds: { user: creds.user, password: creds.password },
+      // the MySQL connection layer reads the login's own settings (its collation, the server it
+      // named) from the credentials: without them the request would not be the login's pool's
+      creds: this.#entry(serverIndex).mysqlPages ? creds : { user: creds.user, password: creds.password },
       scope,
       log,
     }
@@ -242,7 +266,7 @@ export class ServerEngines {
     this.#logins.clear()
     for (const entry of this.#byId.values()) {
       // the MySQL pools are the PoolManager's, closed by its owner
-      if (entry.neutral !== null) await entry.connector.closeAll().catch(() => {})
+      if (!entry.mysqlPages) await entry.connector.closeAll().catch(() => {})
     }
   }
 }

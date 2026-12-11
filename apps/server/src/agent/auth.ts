@@ -82,7 +82,7 @@ export async function withAgent<T>(
   // The agent API's operations are the MySQL page services. A machine client of another engine
   // signs on at the server's SignonURL with its own credential (the sign-on module identifies it
   // like any request) and then uses the engine-neutral API with the cookie it was given.
-  if (engines.neutral(serverIndex) !== null)
+  if (!engines.mysqlPages(serverIndex))
     throw new UnsupportedError(
       `The agent API does not serve ${engines.descriptor(serverIndex).label} servers yet. Sign on at the server's SignonURL and use the engine-neutral API (/api/servers/${serverIndex}).`,
       'agent',
