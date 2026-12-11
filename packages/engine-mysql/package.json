@@ -6,13 +6,16 @@
   "type": "module",
   "exports": {
     ".": "./src/server/index.ts",
-    "./descriptor": "./src/descriptor/index.ts"
+    "./descriptor": "./src/descriptor/index.ts",
+    "./language": "./src/language/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@bettermyadmin/engine-api": "workspace:*",
-    "@bettermyadmin/sql-gen": "workspace:*"
+    "@bettermyadmin/mysql-types": "workspace:*",
+    "@bettermyadmin/sql-gen": "workspace:*",
+    "@bettermyadmin/sql-lexer": "workspace:*"
   }
 }

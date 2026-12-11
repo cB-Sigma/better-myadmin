@@ -24,32 +24,33 @@ export interface Rule {
   id: string
   /** docs/architecture/16-golden-path.md anchor */
   doc: string
+  /** The document `doc` is an anchor of, when it is not the golden path. */
+  docFile?: string
   summary: string
   check(files: Source[]): Violation[]
 }
 
 const DOC = 'docs/architecture/16-golden-path.md'
-export const docLink = (anchor: string) => `${DOC}#${anchor}`
+export const docLink = (anchor: string, file = DOC) => `${file}#${anchor}`
+const ENGINE_DOC = 'docs/architecture/18-multi-engine.md'
 
 const isCode = (p: string) => /\.(ts|tsx)$/.test(p) && !/\.d\.ts$/.test(p)
 const isTest = (p: string) => /\.(test|spec|e2e)\.tsx?$/.test(p) || /(^|\/)test\//.test(p)
 const isGenerated = (p: string) => /(^|\/)generated\/|routeTree\.gen\.ts$/.test(p)
 const WEB = 'apps/web/src/'
 
-const astCache = new Map<string, ts.SourceFile>()
+const astCache = new Map<string, { text: string; sf: ts.SourceFile }>()
 export function parse(f: Source): ts.SourceFile {
-  const key = `${f.path}\0${f.text.length}`
-  let sf = astCache.get(key)
-  if (sf === undefined) {
-    sf = ts.createSourceFile(
-      f.path,
-      f.text,
-      ts.ScriptTarget.Latest,
-      true,
-      f.path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-    )
-    astCache.set(key, sf)
-  }
+  const hit = astCache.get(f.path)
+  if (hit !== undefined && hit.text === f.text) return hit.sf
+  const sf = ts.createSourceFile(
+    f.path,
+    f.text,
+    ts.ScriptTarget.Latest,
+    true,
+    f.path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  astCache.set(f.path, { text: f.text, sf })
   return sf
 }
 
@@ -476,45 +477,335 @@ const serverNoSql: Rule = {
   },
 }
 
-/** Database drivers and the one directory whose sources may import each (docs/architecture/18-multi-engine.md). */
-export const DRIVERS: ReadonlyArray<{ module: string; home: string }> = [
-  { module: 'mysql2', home: 'apps/server/src/db/' },
+/**
+ * Database drivers and the directories whose sources may import each
+ * (docs/architecture/18-multi-engine.md#convention-rules). Tests are exempt.
+ */
+const PG_HOMES = ['packages/engine-postgresql/', 'packages/pg-ddl/']
+export const DRIVERS: ReadonlyArray<{ module: string; homes: readonly string[] }> = [
+  { module: 'mysql2', homes: ['apps/server/src/db/'] },
+  { module: 'pg', homes: PG_HOMES },
+  { module: 'pg-cursor', homes: PG_HOMES },
+  { module: 'pg-query-stream', homes: PG_HOMES },
+  { module: 'pg-copy-streams', homes: PG_HOMES },
+  { module: 'pg-pool', homes: PG_HOMES },
+  { module: 'pg-protocol', homes: PG_HOMES },
+  { module: 'pg-types', homes: PG_HOMES },
 ]
+
+/** The module an import, re-export, `import()` or `require()` names; null for any other node. */
+function importSpecifier(n: ts.Node): string | null {
+  if (
+    (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) &&
+    n.moduleSpecifier !== undefined &&
+    ts.isStringLiteral(n.moduleSpecifier)
+  )
+    return n.moduleSpecifier.text
+  if (
+    ts.isCallExpression(n) &&
+    (n.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(n.expression) && n.expression.text === 'require')) &&
+    n.arguments[0] !== undefined &&
+    ts.isStringLiteral(n.arguments[0])
+  )
+    return n.arguments[0].text
+  return null
+}
+
+/** `import type …` / `export type … from`: erased by the compiler, so it loads nothing. */
+const isTypeOnly = (n: ts.Node): boolean =>
+  (ts.isImportDeclaration(n) && n.importClause?.isTypeOnly === true) ||
+  (ts.isExportDeclaration(n) && n.isTypeOnly)
 
 const driverImport: Rule = {
   id: 'server/driver-import',
   doc: 'adding-an-endpoint',
   summary:
-    'a database driver (mysql2) is imported only by the connection layer (apps/server/src/db), never by services',
+    "a database driver (mysql2, pg) is imported only by its engine's connection layer, never by services",
   check(files) {
     const out: Violation[] = []
     for (const f of files) {
       if (!/^(apps|packages)\/[^/]+\/src\//.test(f.path) || !isCode(f.path) || isTest(f.path)) continue
       const sf = parse(f)
       walk(sf, (n) => {
-        const spec =
-          (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) &&
-          n.moduleSpecifier !== undefined &&
-          ts.isStringLiteral(n.moduleSpecifier)
-            ? n.moduleSpecifier.text
-            : ts.isCallExpression(n) &&
-                (n.expression.kind === ts.SyntaxKind.ImportKeyword ||
-                  (ts.isIdentifier(n.expression) && n.expression.text === 'require')) &&
-                n.arguments[0] !== undefined &&
-                ts.isStringLiteral(n.arguments[0])
-              ? n.arguments[0].text
-              : null
+        const spec = importSpecifier(n)
         if (spec === null) return
         const driver = DRIVERS.find((d) => spec === d.module || spec.startsWith(`${d.module}/`))
-        if (driver === undefined || f.path.startsWith(driver.home)) return
+        if (driver === undefined || driver.homes.some((h) => f.path.startsWith(h))) return
         out.push({
           rule: this.id,
           file: f.path,
           line: lineOf(sf, n),
           symbol: driver.module,
-          message: `only ${driver.home} imports ${driver.module}: ask the connection layer for a connection instead`,
+          message: `only ${driver.homes.join(', ')} import${driver.homes.length === 1 ? 's' : ''} ${driver.module}: ask the connection layer for a connection instead`,
         })
       })
+    }
+    return out
+  },
+}
+
+// ------------------------------------------------------------------------------------------------
+// engines (docs/architecture/18-multi-engine.md)
+// ------------------------------------------------------------------------------------------------
+
+/**
+ * Packages that know one engine's SQL, and the code that may import each: the engine's own
+ * packages, and the page services and pages that are that engine's (a directory ends in `/`,
+ * anything else is one file).
+ *
+ * The MySQL list is what imported these packages when the rule was written. It is not a list of
+ * exceptions to work down by itself: those files ARE the MySQL engine's code, which phase 1 of
+ * docs/architecture/18-multi-engine.md moves behind the engine ports directory by directory, and
+ * an entry is deleted when its directory no longer needs the package. New code that is meant to
+ * work for every engine must not be added to it: it asks the engine (`sqlLanguage`, `catalog`,
+ * `types`, …) instead.
+ */
+export const SQL_PACKAGE_OWNERS: ReadonlyArray<{
+  engine: string
+  packages: readonly string[]
+  owners: readonly string[]
+}> = [
+  {
+    engine: 'MySQL',
+    packages: [
+      '@bettermyadmin/sql-gen',
+      '@bettermyadmin/sql-lexer',
+      '@bettermyadmin/mysql-types',
+      '@bettermyadmin/kbs',
+    ],
+    owners: [
+      // the packages themselves and the engine
+      'packages/sql-gen/',
+      'packages/sql-lexer/',
+      'packages/mysql-types/',
+      'packages/kbs/',
+      'packages/engine-mysql/',
+      // MySQL page services (ports of phpMyAdmin's controllers)
+      'apps/server/src/browse/',
+      'apps/server/src/database/',
+      'apps/server/src/db/',
+      'apps/server/src/export/',
+      'apps/server/src/import/',
+      'apps/server/src/insert-edit/',
+      'apps/server/src/metadata/',
+      'apps/server/src/navigation/',
+      'apps/server/src/pmadb/',
+      'apps/server/src/privileges/',
+      'apps/server/src/query/',
+      'apps/server/src/server-admin/',
+      'apps/server/src/table/',
+      // single files in directories that are otherwise engine-neutral
+      'apps/server/src/agent/service.ts',
+      'apps/server/src/preferences/form-display.ts',
+      'apps/server/src/preferences/validator.ts',
+      'apps/server/src/routes/insert-edit.ts',
+      'apps/server/src/routes/sql.ts',
+      'apps/server/src/routes/table-structure.ts',
+      'apps/server/src/shell/home.ts',
+      'apps/server/src/shell/password.ts',
+      'apps/server/src/shell/privileges.ts',
+      'apps/server/src/shell/scope.ts',
+      'apps/server/src/util/expand-user-string.ts',
+      'apps/server/src/util/mb.ts',
+      // MySQL's SQL dump, SQL import and pmadb storage
+      'packages/export/',
+      'packages/metadata/',
+      'packages/import/src/import.ts',
+      'packages/import/src/plugins/csv.ts',
+      'packages/import/src/plugins/sql.ts',
+      'packages/import/src/plugins/xml.ts',
+      'packages/graph-export/src/infer/extract.ts',
+      // MySQL pages of the web app
+      'apps/web/src/features/sql/SqlPage.tsx',
+      'apps/web/src/features/sql/editor/lint.worker.ts',
+      'apps/web/src/features/sql/editor/lintClient.ts',
+      'apps/web/src/features/table/structure/ColumnForm.tsx',
+      'apps/web/src/features/transformations/OverviewPage.tsx',
+      'apps/web/src/features/transformations/registry.tsx',
+    ],
+  },
+  {
+    engine: 'PostgreSQL',
+    packages: ['@bettermyadmin/pg-sql', '@bettermyadmin/pg-ddl'],
+    owners: ['packages/pg-sql/', 'packages/pg-ddl/', 'packages/engine-postgresql/'],
+  },
+]
+
+const ownedBy = (owners: readonly string[], path: string) =>
+  owners.some((o) => (o.endsWith('/') ? path.startsWith(o) : path === o))
+
+const foreignSqlPackages: Rule = {
+  id: 'engine/no-foreign-sql-packages',
+  doc: 'convention-rules',
+  docFile: ENGINE_DOC,
+  summary:
+    "one engine's SQL packages (sql-gen, sql-lexer, mysql-types, kbs; pg-sql, pg-ddl) are imported only by that engine's code",
+  check(files) {
+    const out: Violation[] = []
+    for (const f of files) {
+      if (!/^(apps|packages)\/[^/]+\/src\//.test(f.path) || !isCode(f.path) || isTest(f.path)) continue
+      const sf = parse(f)
+      walk(sf, (n) => {
+        const spec = importSpecifier(n)
+        if (spec === null) return
+        const group = SQL_PACKAGE_OWNERS.find((g) =>
+          g.packages.some((p) => spec === p || spec.startsWith(`${p}/`)),
+        )
+        if (group === undefined || ownedBy(group.owners, f.path)) return
+        const pkg = group.packages.find((p) => spec === p || spec.startsWith(`${p}/`)) as string
+        out.push({
+          rule: this.id,
+          file: f.path,
+          line: lineOf(sf, n),
+          symbol: pkg,
+          message: `${pkg} is ${group.engine}'s: engine-neutral code asks the engine (its sqlLanguage, catalog or types port) instead of importing it`,
+        })
+      })
+    }
+    return out
+  },
+}
+
+/** Node's built-in modules by bare name (`fs`, `fs/promises`); `node:` specifiers are matched by prefix. */
+const NODE_BUILTINS = new Set([
+  'assert',
+  'async_hooks',
+  'buffer',
+  'child_process',
+  'cluster',
+  'console',
+  'constants',
+  'crypto',
+  'dgram',
+  'diagnostics_channel',
+  'dns',
+  'domain',
+  'events',
+  'fs',
+  'http',
+  'http2',
+  'https',
+  'inspector',
+  'module',
+  'net',
+  'os',
+  'path',
+  'perf_hooks',
+  'process',
+  'punycode',
+  'querystring',
+  'readline',
+  'repl',
+  'stream',
+  'string_decoder',
+  'sys',
+  'timers',
+  'tls',
+  'trace_events',
+  'tty',
+  'url',
+  'util',
+  'v8',
+  'vm',
+  'wasi',
+  'worker_threads',
+  'zlib',
+])
+const isNodeBuiltin = (spec: string) =>
+  spec.startsWith('node:') || NODE_BUILTINS.has(spec) || NODE_BUILTINS.has(spec.split('/')[0] as string)
+
+/** `a/b/c.ts` + `../d.ts` → `a/d.ts`; null for a specifier that is not relative. */
+function resolveRelative(from: string, spec: string): string | null {
+  if (!spec.startsWith('./') && !spec.startsWith('../')) return null
+  const parts = from.split('/').slice(0, -1)
+  for (const p of spec.split('/')) {
+    if (p === '.' || p === '') continue
+    if (p === '..') parts.pop()
+    else parts.push(p)
+  }
+  return parts.join('/')
+}
+
+/**
+ * The half of an engine package the web app bundles, and the half only the server loads
+ * (docs/architecture/18-multi-engine.md#where-the-code-lives). A package with `src/descriptor/` has
+ * its browser half there and its server half in `src/server/`, reached by the bare package name; a
+ * package with `src/server.ts` beside `src/index.ts` (engine-api) has them the other way round.
+ */
+function engineHalves(root: string, paths: ReadonlySet<string>) {
+  const descriptorDir = `${root}src/descriptor/`
+  const hasDescriptor = [...paths].some((p) => p.startsWith(descriptorDir))
+  const isServer = (p: string) => p === `${root}src/server.ts` || p.startsWith(`${root}src/server/`)
+  const roots = hasDescriptor
+    ? [...paths].filter((p) => p.startsWith(descriptorDir))
+    : paths.has(`${root}src/server.ts`) && paths.has(`${root}src/index.ts`)
+      ? [`${root}src/index.ts`]
+      : []
+  return { roots, isServer, bareIsServer: hasDescriptor }
+}
+
+const descriptorBrowserSafe: Rule = {
+  id: 'engine/descriptor-is-browser-safe',
+  doc: 'convention-rules',
+  docFile: ENGINE_DOC,
+  summary:
+    'the browser half of an engine package (src/descriptor, or src/index.ts beside src/server.ts) loads no node module, no driver and not the server half',
+  check(files) {
+    const out: Violation[] = []
+    const code = files.filter(
+      (f) => /^packages\/engine-[^/]+\/src\//.test(f.path) && isCode(f.path) && !isTest(f.path),
+    )
+    const byPath = new Map(code.map((f) => [f.path, f]))
+    const packages = new Map<string, Set<string>>()
+    for (const f of code) {
+      const root = (f.path.match(/^packages\/engine-[^/]+\//) as RegExpMatchArray)[0]
+      const set = packages.get(root) ?? new Set<string>()
+      set.add(f.path)
+      packages.set(root, set)
+    }
+    // engine packages whose bare name is the server half: `@bettermyadmin/engine-mysql`
+    const serverNames = new Set<string>()
+    for (const [root, paths] of packages)
+      if (engineHalves(root, paths).bareIsServer) serverNames.add(`@bettermyadmin/${root.split('/')[1]}`)
+    const serverSpec = (spec: string) =>
+      serverNames.has(spec) ||
+      /^@bettermyadmin\/engine-[^/]+\/server(\/|$)/.test(spec) ||
+      [...serverNames].some((n) => spec.startsWith(`${n}/server`))
+
+    for (const [root, paths] of packages) {
+      const { roots, isServer } = engineHalves(root, paths)
+      const seen = new Set<string>()
+      const queue = [...roots]
+      while (queue.length > 0) {
+        const path = queue.pop() as string
+        if (seen.has(path)) continue
+        seen.add(path)
+        const f = byPath.get(path)
+        if (f === undefined) continue
+        const sf = parse(f)
+        walk(sf, (n) => {
+          const spec = importSpecifier(n)
+          // a type-only import is erased: it cannot pull anything into the bundle
+          if (spec === null || isTypeOnly(n)) return
+          const flag = (what: string) =>
+            out.push({
+              rule: this.id,
+              file: f.path,
+              line: lineOf(sf, n),
+              symbol: spec,
+              message: `the browser half of ${root.slice(0, -1)} imports ${what} (${spec}): move this into the server half`,
+            })
+          if (isNodeBuiltin(spec)) return void flag('a node module')
+          if (DRIVERS.some((d) => spec === d.module || spec.startsWith(`${d.module}/`)))
+            return void flag('a database driver')
+          if (serverSpec(spec)) return void flag("an engine's server half")
+          const target = resolveRelative(f.path, spec)
+          if (target === null) return
+          if (isServer(target)) return void flag('the server half')
+          queue.push(target)
+        })
+      }
     }
     return out
   },
@@ -806,6 +1097,8 @@ export const RULES: Rule[] = [
   webNoServer,
   serverNoSql,
   driverImport,
+  foreignSqlPackages,
+  descriptorBrowserSafe,
   serverTr,
   serverValidate,
   serverCsrf,

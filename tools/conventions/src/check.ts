@@ -88,7 +88,7 @@ export function format(r: Result): string {
   for (const v of r.violations) byRule.set(v.rule, [...(byRule.get(v.rule) ?? []), v])
   for (const [id, vs] of byRule) {
     const rule = RULES.find((x) => x.id === id)
-    lines.push(`\n✗ ${id}: ${rule?.summary ?? ''}  (${docLink(rule?.doc ?? '')})`)
+    lines.push(`\n✗ ${id}: ${rule?.summary ?? ''}  (${docLink(rule?.doc ?? '', rule?.docFile)})`)
     for (const v of vs) lines.push(`    ${v.file}:${v.line}  ${v.message}`)
   }
   for (const e of r.stale)
