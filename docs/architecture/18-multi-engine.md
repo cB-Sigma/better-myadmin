@@ -40,10 +40,12 @@ Engines are workspace packages, not a new top-level directory. `pnpm-workspace.y
 
 | Package | Contents | May import |
 |---|---|---|
-| `packages/engine-api` | The interfaces of this document, the capability vocabulary, `ObjectRef` helpers, the filter and change-set types, the conformance suite (`@bettermyadmin/engine-api/conformance`). Types and pure functions only. | `contracts` |
+| `packages/engine-api` | The interfaces of this document, the capability vocabulary, `ObjectRef` helpers, the cell, filter and change-set types with their validators, `defineEngine`, and later the conformance suite (`@bettermyadmin/engine-api/conformance`). Types and pure functions only. | nothing |
 | `packages/engine-mysql` | The MySQL-family engine. `src/descriptor/` (browser-safe) and `src/server/` (connector, catalogue, data port, feature ports). | `engine-api`, `mysql2`, `sql-gen`, `sql-lexer`, `mysql-types`, `kbs` |
 | `packages/engine-postgresql` | The PostgreSQL engine, same two halves; catalogue queries in `src/server/sql/<area>/<min version>/` | `engine-api`, `pg` and its companions |
 | `apps/server/src/engines/registry.ts` | `engineOf(server)`: the map from `Servers[i].engine` to an engine object. The one selection point. | the engine packages |
+
+`engine-api` itself has two entry points: `@bettermyadmin/engine-api` is what the web app may bundle (the descriptor, capabilities, `ObjectRef`, cells, filters, change sets and the data model of the ports), and `@bettermyadmin/engine-api/server` adds `Engine`, the ports, the sign-on types, `defineEngine` and `createEngineRegistry`. It has no dependency, not even on `contracts`: the contracts will import its types, not the other way round.
 
 Each engine package has two entry points. `@bettermyadmin/engine-<id>/descriptor` is safe to bundle into the web app (identity, connection form, query languages, static capabilities, identifier quoting for previews). `@bettermyadmin/engine-<id>` is the server half. The split follows what `apps/web` needs today from `sql-gen` (`backquote`) and `mysql-types` (`typeGroupLabel`).
 
@@ -387,6 +389,8 @@ interface TypeInfo {
 type CapabilityKey = (typeof CAPABILITIES)[number]
 interface CapabilitySet {
   has(key: CapabilityKey): boolean                // an unknown key throws
+  all(...keys: CapabilityKey[]): boolean
+  any(...keys: CapabilityKey[]): boolean
   toJSON(): CapabilityKey[]                       // what the client receives
 }
 ```

@@ -1,0 +1,58 @@
+import type { Cell, CellMap } from './cell.ts'
+import type { EngineError } from './errors.ts'
+import type { ObjectRef } from './ref.ts'
+
+/** A statement in one of the engine's query languages (docs/architecture/18-multi-engine.md#queries-and-results). */
+export interface NativeQuery {
+  /** A `QueryLanguage` id of the engine. */
+  language: string
+  text: string
+  /** Positional parameters, as text. */
+  params?: readonly (string | null)[]
+}
+
+/** How the app treats a value: its editor, alignment and formatting. `opaque` always works and edits as text. */
+export const REPRESENTATIONS = [
+  'integer',
+  'decimal',
+  'float',
+  'boolean',
+  'text',
+  'bytes',
+  'date',
+  'time',
+  'timestamp',
+  'interval',
+  'json',
+  'array',
+  'record',
+  'enum',
+  'geometry',
+  'opaque',
+] as const
+export type Representation = (typeof REPRESENTATIONS)[number]
+
+export interface ColumnMeta {
+  name: string
+  /** The type as the engine prints it: 'int unsigned', 'numeric(10,2)', 'timestamptz'. */
+  nativeType: string
+  rep: Representation
+  nullable: boolean | null
+  /** Where the value comes from, when the engine knows: decides whether the result is editable. */
+  source: { container: ObjectRef; field: string } | null
+  /** Engine-private metadata, read only by that engine's own code. */
+  native?: unknown
+}
+
+/** What a session yields while it executes a query, in order. */
+export type ResultItem =
+  /** Starts a tabular result. */
+  | { kind: 'columns'; columns: ColumnMeta[] }
+  /** A batch of rows of the current tabular result; may repeat. */
+  | { kind: 'rows'; rows: Cell[][] }
+  /** Records without fixed columns; may repeat. */
+  | { kind: 'documents'; documents: CellMap[] }
+  /** Ends one result (or one statement that returned none). */
+  | { kind: 'done'; affected: number | null; insertId: string | null; message: string | null; ms: number }
+  | { kind: 'notice'; level: 'info' | 'warning'; message: string; code?: string }
+  | { kind: 'error'; error: EngineError }

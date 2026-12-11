@@ -1,0 +1,162 @@
+/**
+ * The capability vocabulary (docs/architecture/18-multi-engine.md#capabilities).
+ *
+ * Closed and positive: a key that an engine does not declare is off, and asking for a key that is
+ * not in this list throws. A key names a product feature, not a piece of syntax. A dotted key
+ * implies every prefix of it that is itself a key (`query.explain.visual` implies `query.explain`,
+ * `accounts.roles` implies `accounts`).
+ */
+export const CAPABILITIES = [
+  // structure
+  'schemas',
+  'structure.create',
+  'structure.alter',
+  'structure.rename',
+  'structure.comments',
+  'ddl.transactional',
+  'ddl.preview',
+  // queries
+  'query.sql',
+  'query.multi',
+  'query.cancel',
+  'query.explain',
+  'query.explain.visual',
+  'query.profiling',
+  'query.format',
+  'query.lint',
+  'query.session',
+  // records
+  'edit.rows',
+  'edit.keyless',
+  'edit.unset',
+  'edit.replace',
+  'filter.raw',
+  'count.exact',
+  'count.estimate',
+  'paging.offset',
+  'paging.cursor',
+  'transactions',
+  // object kinds
+  'objects.view',
+  'objects.matview',
+  'objects.routine',
+  'objects.trigger',
+  'objects.event',
+  'objects.sequence',
+  'objects.type',
+  'objects.extension',
+  'objects.partition',
+  'objects.policy',
+  'objects.index',
+  'objects.foreignKey',
+  // accounts
+  'accounts',
+  'accounts.hosts',
+  'accounts.roles',
+  'accounts.memberships',
+  'accounts.provisionLogin',
+  'accounts.changeOwnPassword',
+  // server
+  'activity',
+  'activity.cancel',
+  'activity.terminate',
+  'settings',
+  'settings.write',
+  'status',
+  'status.advisor',
+  'replication',
+  'binlog',
+  'storageEngines',
+  'charsets',
+  'plugins',
+  'maintenance',
+  // transfer
+  'export.nativeDump',
+  'import.nativeDump',
+  'import.bulk',
+  // stored metadata
+  'metadata.pmadb',
+  'metadata.tracking',
+  'metadata.centralColumns',
+  'metadata.designer',
+] as const
+
+export type CapabilityKey = (typeof CAPABILITIES)[number]
+
+const KNOWN: ReadonlySet<string> = new Set(CAPABILITIES)
+
+export function isCapabilityKey(key: unknown): key is CapabilityKey {
+  return typeof key === 'string' && KNOWN.has(key)
+}
+
+/** Thrown for a key that is not in the vocabulary: a typo must not read as "off". */
+export class UnknownCapabilityError extends Error {
+  constructor(readonly key: string) {
+    super(`Unknown capability "${key}"`)
+    this.name = 'UnknownCapabilityError'
+  }
+}
+
+function known(key: string): CapabilityKey {
+  if (!KNOWN.has(key)) throw new UnknownCapabilityError(key)
+  return key as CapabilityKey
+}
+
+/** The keys a key implies: its dotted prefixes that are keys themselves, nearest first. */
+export function impliedCapabilities(key: CapabilityKey): CapabilityKey[] {
+  known(key)
+  const out: CapabilityKey[] = []
+  let at = key.lastIndexOf('.')
+  while (at > 0) {
+    const parent = key.slice(0, at)
+    if (KNOWN.has(parent)) out.push(parent as CapabilityKey)
+    at = parent.lastIndexOf('.')
+  }
+  return out
+}
+
+export interface CapabilitySet {
+  /** An unknown key throws. */
+  has(key: CapabilityKey): boolean
+  /** True when every key is on. */
+  all(...keys: CapabilityKey[]): boolean
+  /** True when at least one key is on. */
+  any(...keys: CapabilityKey[]): boolean
+  /** What the client receives: the keys that are on, in vocabulary order. */
+  toJSON(): CapabilityKey[]
+}
+
+/** A set of the given keys and everything they imply. An unknown key throws. */
+export function capabilitySet(keys: Iterable<CapabilityKey>): CapabilitySet {
+  const on = new Set<CapabilityKey>()
+  for (const key of keys) {
+    on.add(known(key))
+    for (const parent of impliedCapabilities(key)) on.add(parent)
+  }
+  const has = (key: CapabilityKey) => on.has(known(key))
+  return Object.freeze({
+    has,
+    all: (...ks: CapabilityKey[]) => ks.every(has),
+    any: (...ks: CapabilityKey[]) => ks.some(has),
+    toJSON: () => CAPABILITIES.filter((k) => on.has(k)),
+  })
+}
+
+export const NO_CAPABILITIES: CapabilitySet = capabilitySet([])
+
+/**
+ * A capability set from its wire form (`toJSON()`).
+ *
+ * `unknown: 'throw'` (the default) is for a server and client of one build. `'ignore'` drops keys
+ * this build does not know, for an engine that runs in another process and may be newer.
+ */
+export function parseCapabilities(wire: unknown, opts: { unknown?: 'throw' | 'ignore' } = {}): CapabilitySet {
+  if (!Array.isArray(wire)) throw new TypeError('A capability list must be an array of keys')
+  const keys: CapabilityKey[] = []
+  for (const item of wire) {
+    if (typeof item !== 'string') throw new TypeError('A capability key must be a string')
+    if (isCapabilityKey(item)) keys.push(item)
+    else if (opts.unknown !== 'ignore') throw new UnknownCapabilityError(item)
+  }
+  return capabilitySet(keys)
+}

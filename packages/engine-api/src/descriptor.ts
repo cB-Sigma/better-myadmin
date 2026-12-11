@@ -1,0 +1,82 @@
+import { type CapabilityKey, isCapabilityKey } from './capabilities.ts'
+import type { EngineId } from './errors.ts'
+import { NAMESPACE_KINDS, type NamespaceKind } from './ref.ts'
+
+/**
+ * The browser-safe half of an engine (docs/architecture/18-multi-engine.md#the-engine-boundary):
+ * what the web app may bundle. No driver, no Node APIs.
+ */
+export interface EngineDescriptor {
+  readonly id: EngineId
+  /** Shown as the server's badge. */
+  readonly label: string
+  /** Namespace levels between the server and a record container, outermost first. */
+  readonly namespaces: readonly NamespaceKind[]
+  /** The record container kinds: what Browse opens. */
+  readonly containers: readonly string[]
+  readonly defaultPort: number
+  /** Extra per-server settings the engine reads from `Servers[i]`. */
+  readonly connectionSettings: readonly SettingSpec[]
+  /** Query languages of the editor; the first is the default. */
+  readonly languages: readonly QueryLanguage[]
+  /** Engine scope: true before any connection exists (login form, server list). */
+  readonly staticCapabilities: readonly CapabilityKey[]
+  /** Identifier quoting for previews shown in the editor only; executed statements come from the server. */
+  quoteIdentifier(name: string): string
+}
+
+export const EDITOR_LANGUAGES = ['sql-mysql', 'sql-postgresql', 'json', 'javascript'] as const
+export interface QueryLanguage {
+  /** 'sql:mysql', 'sql:postgresql', … Unique within the engine. */
+  readonly id: string
+  readonly label: string
+  /** The editor language pack the web app loads for it. */
+  readonly editor: (typeof EDITOR_LANGUAGES)[number]
+}
+
+/** A per-server setting an engine declares, as data the config schema and the setup form read. */
+export type SettingSpec =
+  | { readonly name: string; readonly type: 'string'; readonly default: string; readonly doc: string }
+  | { readonly name: string; readonly type: 'boolean'; readonly default: boolean; readonly doc: string }
+  | { readonly name: string; readonly type: 'integer'; readonly default: number; readonly doc: string }
+  | {
+      readonly name: string
+      readonly type: 'enum'
+      readonly values: readonly string[]
+      /** '' when the engine derives the value from other settings. */
+      readonly default: string
+      readonly doc: string
+    }
+
+/** What is wrong with a descriptor; empty when it can be registered. */
+export function descriptorIssues(d: EngineDescriptor): string[] {
+  const out: string[] = []
+  if (!/^[a-z][a-z0-9-]*$/.test(d.id)) out.push(`id "${d.id}" must be lower-case letters, digits and dashes`)
+  if (d.label === '') out.push('label is empty')
+  const ns = d.namespaces
+  if (new Set(ns).size !== ns.length || ns.some((k) => !NAMESPACE_KINDS.includes(k))) {
+    out.push('namespaces must be distinct namespace kinds')
+  } else if (ns.includes('schema') && ns[0] !== 'database') {
+    out.push('a schema level needs a database level above it')
+  }
+  if (d.containers.length === 0) out.push('containers is empty')
+  if (d.containers.some((k) => (NAMESPACE_KINDS as readonly string[]).includes(k))) {
+    out.push('a namespace kind cannot be a record container')
+  }
+  if (!Number.isInteger(d.defaultPort) || d.defaultPort < 0 || d.defaultPort > 65535)
+    out.push('defaultPort is not a port')
+  if (d.languages.length === 0) out.push('languages is empty')
+  if (new Set(d.languages.map((l) => l.id)).size !== d.languages.length) out.push('language ids repeat')
+  if (new Set(d.connectionSettings.map((s) => s.name)).size !== d.connectionSettings.length) {
+    out.push('connection setting names repeat')
+  }
+  for (const s of d.connectionSettings) {
+    if (s.type === 'enum' && s.default !== '' && !s.values.includes(s.default)) {
+      out.push(`setting ${s.name}: the default is not one of its values`)
+    }
+  }
+  for (const key of d.staticCapabilities) {
+    if (!isCapabilityKey(key)) out.push(`unknown capability "${String(key)}"`)
+  }
+  return out
+}

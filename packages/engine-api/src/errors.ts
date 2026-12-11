@@ -1,0 +1,59 @@
+/** A database error in a form the app can act on without knowing the engine (docs/architecture/18-multi-engine.md#errors). */
+export const ERROR_KINDS = [
+  'auth',
+  'permission',
+  'not-found',
+  'conflict',
+  'syntax',
+  'constraint',
+  'cancelled',
+  'connection',
+  'timeout',
+  'other',
+] as const
+export type EngineErrorKind = (typeof ERROR_KINDS)[number]
+
+/** 'mysql', 'postgresql', … One per engine package; flavours (MariaDB) are not engines. */
+export type EngineId = string
+
+export interface EngineError {
+  engine: EngineId
+  kind: EngineErrorKind
+  /** The server's message. */
+  message: string
+  /** The engine's own code, as text (an error number, a five-character state). */
+  code: string | null
+  sqlState: string | null
+  /** Character offset of the error in the statement, when the server reports one. */
+  position: number | null
+  statement: string | null
+  docUrl: string | null
+}
+
+/** An EngineError with the optional parts defaulted to null. */
+export function engineError(
+  e: Pick<EngineError, 'engine' | 'kind' | 'message'> &
+    Partial<Omit<EngineError, 'engine' | 'kind' | 'message'>>,
+): EngineError {
+  return {
+    engine: e.engine,
+    kind: e.kind,
+    message: e.message,
+    code: e.code ?? null,
+    sqlState: e.sqlState ?? null,
+    position: e.position ?? null,
+    statement: e.statement ?? null,
+    docUrl: e.docUrl ?? null,
+  }
+}
+
+export function isEngineError(value: unknown): value is EngineError {
+  if (value === null || typeof value !== 'object') return false
+  const e = value as Partial<EngineError>
+  return (
+    typeof e.engine === 'string' &&
+    typeof e.message === 'string' &&
+    typeof e.kind === 'string' &&
+    (ERROR_KINDS as readonly string[]).includes(e.kind)
+  )
+}
