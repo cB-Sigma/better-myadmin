@@ -7,6 +7,7 @@ import {
   EngineChangesRequest,
   type EngineChangesResponse,
   EngineCloseRequest,
+  type EngineContainerResolved,
   EngineCountRequest,
   EngineDefinitionQuery,
   type EngineDefinitionResponse,
@@ -119,7 +120,7 @@ engineRoutes.get(
           currentUser: [user, ''],
         },
         // the server-level pages the neutral API covers
-        tabs: [{ key: 'databases' }, ...(ctx.caps.has('query.sql') ? [{ key: 'sql' as const }] : [])],
+        tabs: [{ key: 'databases' }, ...(ctx.caps.has('query.native') ? [{ key: 'sql' as const }] : [])],
         appVersion: APP_VERSION,
         neutral: {
           label: ctx.engine.descriptor.label,
@@ -282,7 +283,19 @@ engineRoutes.post(
 
 // ── a record container ─────────────────────────────────────────────────────────────────────────
 
-const CONTAINER = '/databases/:db/schemas/:schema/:kinds/:name'
+/** Below the innermost namespace of the engine, whichever depth that is. */
+const CONTAINERS = ['/databases/:db/:kinds/:name', '/databases/:db/schemas/:schema/:kinds/:name']
+
+/**
+ * A handler of a container route. A path that is not a container of the server's engine (another
+ * depth, a word that is not one of its kinds) goes on to the routes it may belong to.
+ */
+const atContainer =
+  (handler: (c: Ctx) => Promise<Response>): MiddlewareHandler<ServerEnv> =>
+  (c, next) => {
+    if (c.get('deps').engines.neutral(c.get('serverIndex')) === null) return next()
+    return containerOf(c, neutralEngine(c).engine) === null ? next() : handler(c)
+  }
 
 /** The container of the path, or 404 when the path is not a container of this engine. */
 function container(c: Ctx): { scope: Scope; ref: ObjectRef } {
@@ -298,141 +311,176 @@ const tokens = (c: Ctx, ref: ObjectRef, record: RecordData): EngineRecord => ({
   id: recordToken(c, ref, record.id),
 })
 
-/** GET …/<kind>s/:name: fields, keys, indexes, relations and checks */
-engineRoutes.get(
-  CONTAINER,
-  neutral(async (c) => {
-    const { scope, ref } = container(c)
-    return c.json(await withEngine(c, scope, (ctx) => ctx.engine.catalog.describe(ctx.session, ref)))
-  }),
-)
+for (const CONTAINER of CONTAINERS) {
+  /** GET …/<kind>s/:name: fields, keys, indexes, relations and checks */
+  engineRoutes.get(
+    CONTAINER,
+    atContainer(async (c) => {
+      const { scope, ref } = container(c)
+      return c.json(await withEngine(c, scope, (ctx) => ctx.engine.catalog.describe(ctx.session, ref)))
+    }),
+  )
 
-/** POST …/browse: a page of records */
-engineRoutes.post(
-  `${CONTAINER}/browse`,
-  neutral(async (c) => {
-    const { scope, ref } = container(c)
-    const req = parse(EngineBrowseRequest, await c.req.json().catch(() => ({})))
-    const body: EngineBrowseResponse = await withEngine(c, scope, async (ctx) => {
-      if (filterHasRaw(req.filter)) ctx.need('filter.raw')
-      ctx.need('offset' in req.page ? 'paging.offset' : 'paging.cursor')
-      const page = await ctx.engine.data.browse(ctx.session, {
-        container: ref,
-        filter: req.filter,
-        sort: req.sort,
-        page: req.page,
-        ...(req.projection !== undefined ? { projection: req.projection } : {}),
-        ...(req.truncate !== undefined ? { truncate: req.truncate } : {}),
-      })
-      let count = page.count
-      if (count === null && req.count !== 'none') {
-        count = await ctx.engine.data
-          .count(ctx.session, { container: ref, filter: req.filter, mode: req.count })
-          // a count the account may not take (or that timed out) does not cost the page
-          .catch(() => null)
-      }
-      return { ...page, records: page.records.map((r) => tokens(c, ref, r)), count }
-    })
-    return c.json(body)
-  }),
-)
-
-/** POST …/count */
-engineRoutes.post(
-  `${CONTAINER}/count`,
-  neutral(async (c) => {
-    const { scope, ref } = container(c)
-    const req = parse(EngineCountRequest, await c.req.json().catch(() => ({})))
-    return c.json(
-      await withEngine(c, scope, async (ctx) => {
+  /** POST …/browse: a page of records */
+  engineRoutes.post(
+    `${CONTAINER}/browse`,
+    atContainer(async (c) => {
+      const { scope, ref } = container(c)
+      const req = parse(EngineBrowseRequest, await c.req.json().catch(() => ({})))
+      const body: EngineBrowseResponse = await withEngine(c, scope, async (ctx) => {
         if (filterHasRaw(req.filter)) ctx.need('filter.raw')
-        return ctx.engine.data.count(ctx.session, { container: ref, filter: req.filter, mode: req.mode })
-      }),
-    )
-  }),
-)
+        ctx.need('offset' in req.page ? 'paging.offset' : 'paging.cursor')
+        const page = await ctx.engine.data.browse(ctx.session, {
+          container: ref,
+          filter: req.filter,
+          sort: req.sort,
+          page: req.page,
+          ...(req.projection !== undefined ? { projection: req.projection } : {}),
+          ...(req.truncate !== undefined ? { truncate: req.truncate } : {}),
+        })
+        let count = page.count
+        if (count === null && req.count !== 'none') {
+          count = await ctx.engine.data
+            .count(ctx.session, { container: ref, filter: req.filter, mode: req.count })
+            // a count the account may not take (or that timed out) does not cost the page
+            .catch(() => null)
+        }
+        return { ...page, records: page.records.map((r) => tokens(c, ref, r)), count }
+      })
+      return c.json(body)
+    }),
+  )
 
-/** POST …/record: one record, whole */
-engineRoutes.post(
-  `${CONTAINER}/record`,
-  neutral(async (c) => {
-    const { scope, ref } = container(c)
-    const req = await parseJson(c, EngineRecordRequest)
-    const id = recordId(c, ref, req.id)
-    const body: EngineRecordResponse = await withEngine(c, scope, async (ctx) => {
-      const record = await ctx.engine.data.get(ctx.session, ref, id)
-      return { record: record === null ? null : tokens(c, ref, record) }
-    })
-    return c.json(body)
-  }),
-)
+  /** POST …/count */
+  engineRoutes.post(
+    `${CONTAINER}/count`,
+    atContainer(async (c) => {
+      const { scope, ref } = container(c)
+      const req = parse(EngineCountRequest, await c.req.json().catch(() => ({})))
+      return c.json(
+        await withEngine(c, scope, async (ctx) => {
+          if (filterHasRaw(req.filter)) ctx.need('filter.raw')
+          return ctx.engine.data.count(ctx.session, { container: ref, filter: req.filter, mode: req.mode })
+        }),
+      )
+    }),
+  )
 
-/** GET …/insert-form */
-engineRoutes.get(
-  `${CONTAINER}/insert-form`,
-  neutral(async (c) => {
-    const { scope, ref } = container(c)
-    return c.json(await withEngine(c, scope, (ctx) => ctx.engine.data.insertForm(ctx.session, ref)))
-  }),
-)
+  /** POST …/record: one record, whole */
+  engineRoutes.post(
+    `${CONTAINER}/record`,
+    atContainer(async (c) => {
+      const { scope, ref } = container(c)
+      const req = await parseJson(c, EngineRecordRequest)
+      const id = recordId(c, ref, req.id)
+      const body: EngineRecordResponse = await withEngine(c, scope, async (ctx) => {
+        const record = await ctx.engine.data.get(ctx.session, ref, id)
+        return { record: record === null ? null : tokens(c, ref, record) }
+      })
+      return c.json(body)
+    }),
+  )
 
-/** The change set of a request: the container of the path, each identity checked and unwrapped. */
-async function changeSet(c: Ctx, ref: ObjectRef): Promise<{ change: ChangeSet; returning: boolean }> {
-  const req = parse(EngineChangesRequest, await c.req.json().catch(() => null))
-  const changes = req.changes.map((ch) => ('id' in ch ? { ...ch, id: recordId(c, ref, ch.id) } : ch))
-  return { change: { container: ref, changes }, returning: req.returning }
+  /** GET …/insert-form */
+  engineRoutes.get(
+    `${CONTAINER}/insert-form`,
+    atContainer(async (c) => {
+      const { scope, ref } = container(c)
+      return c.json(await withEngine(c, scope, (ctx) => ctx.engine.data.insertForm(ctx.session, ref)))
+    }),
+  )
+
+  /** The change set of a request: the container of the path, each identity checked and unwrapped. */
+  async function changeSet(c: Ctx, ref: ObjectRef): Promise<{ change: ChangeSet; returning: boolean }> {
+    const req = parse(EngineChangesRequest, await c.req.json().catch(() => null))
+    const changes = req.changes.map((ch) => ('id' in ch ? { ...ch, id: recordId(c, ref, ch.id) } : ch))
+    return { change: { container: ref, changes }, returning: req.returning }
+  }
+
+  /** POST …/changes/preview: the statements a change set would run */
+  engineRoutes.post(
+    `${CONTAINER}/changes/preview`,
+    atContainer(async (c) => {
+      const { scope, ref } = container(c)
+      const { change } = await changeSet(c, ref)
+      const body: EngineChangesPreview = await withEngine(c, scope, async (ctx) => {
+        for (const key of changeSetRequires(change)) ctx.need(key)
+        const statements = await ctx.engine.data.preview(ctx.session, change)
+        return { statements: statements.map((q) => ({ ...q, params: q.params ? [...q.params] : undefined })) }
+      })
+      return c.json(body)
+    }),
+  )
+
+  /** POST …/changes: applies a change set */
+  engineRoutes.post(
+    `${CONTAINER}/changes`,
+    atContainer(async (c) => {
+      const { scope, ref } = container(c)
+      const { change, returning } = await changeSet(c, ref)
+      const body: EngineChangesResponse = await withEngine(c, scope, async (ctx) => {
+        for (const key of changeSetRequires(change)) ctx.need(key)
+        const r = await ctx.engine.data.apply(ctx.session, change, {
+          returning: returning && ctx.caps.has('edit.returning'),
+        })
+        return {
+          atomicity: r.atomicity,
+          ok: r.results.every((x) => x.error === undefined),
+          results: r.results.map((x) => ({
+            affected: x.affected,
+            id: recordToken(c, ref, x.id),
+            ...(x.record !== undefined ? { record: tokens(c, ref, x.record) } : {}),
+            ...(x.error !== undefined ? { error: x.error } : {}),
+          })),
+          executed: r.executed.map((q) => ({ ...q, params: q.params ? [...q.params] : undefined })),
+        }
+      })
+      return c.json(body)
+    }),
+  )
+
+  /** GET …/<kind>s/:name/definition: the statements that recreate the relation */
+  engineRoutes.get(
+    `${CONTAINER}/definition`,
+    atContainer(async (c) => {
+      const { scope, ref } = container(c)
+      return c.json(await definitionOf(c, scope, ref))
+    }),
+  )
 }
 
-/** POST …/changes/preview: the statements a change set would run */
-engineRoutes.post(
-  `${CONTAINER}/changes/preview`,
-  neutral(async (c) => {
-    const { scope, ref } = container(c)
-    const { change } = await changeSet(c, ref)
-    const body: EngineChangesPreview = await withEngine(c, scope, async (ctx) => {
-      for (const key of changeSetRequires(change)) ctx.need(key)
-      const statements = await ctx.engine.data.preview(ctx.session, change)
-      return { statements: statements.map((q) => ({ ...q, params: q.params ? [...q.params] : undefined })) }
-    })
-    return c.json(body)
-  }),
-)
-
-/** POST …/changes: applies a change set */
-engineRoutes.post(
-  `${CONTAINER}/changes`,
-  neutral(async (c) => {
-    const { scope, ref } = container(c)
-    const { change, returning } = await changeSet(c, ref)
-    const body: EngineChangesResponse = await withEngine(c, scope, async (ctx) => {
-      for (const key of changeSetRequires(change)) ctx.need(key)
-      const r = await ctx.engine.data.apply(ctx.session, change, {
-        returning: returning && ctx.caps.has('edit.returning'),
+/** GET :ns/containers/:name: the container of a name in the innermost namespace, whatever its kind */
+for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
+  engineRoutes.get(
+    `${ns}/containers/:name`,
+    neutral(async (c) => {
+      const { scope, ref } = namespaceOf(c)
+      const name = c.req.param('name') ?? ''
+      const body = await withEngine(c, scope, async (ctx): Promise<EngineContainerResolved | null> => {
+        const { catalog, descriptor } = ctx.engine
+        if (ref.path.length !== descriptor.namespaces.length) return null
+        let found: ObjectRef | null = null
+        if (catalog.resolveContainer !== undefined) {
+          found = await catalog.resolveContainer(ctx.session, ref, name)
+        } else {
+          for (const kind of descriptor.containers) {
+            const candidate: ObjectRef = { server: ref.server, path: [...ref.path, { kind, name }] }
+            if (await catalog.exists(ctx.session, candidate)) {
+              found = candidate
+              break
+            }
+          }
+        }
+        const last = found?.path.at(-1)
+        if (found === null || last === undefined) return null
+        return { ref: { server: found.server, path: found.path.map((p) => ({ ...p })) }, kind: last.kind }
       })
-      return {
-        atomicity: r.atomicity,
-        ok: r.results.every((x) => x.error === undefined),
-        results: r.results.map((x) => ({
-          affected: x.affected,
-          id: recordToken(c, ref, x.id),
-          ...(x.record !== undefined ? { record: tokens(c, ref, x.record) } : {}),
-          ...(x.error !== undefined ? { error: x.error } : {}),
-        })),
-        executed: r.executed.map((q) => ({ ...q, params: q.params ? [...q.params] : undefined })),
-      }
-    })
-    return c.json(body)
-  }),
-)
-
-/** GET …/<kind>s/:name/definition: the statements that recreate the relation */
-engineRoutes.get(
-  `${CONTAINER}/definition`,
-  neutral(async (c) => {
-    const { scope, ref } = container(c)
-    return c.json(await definitionOf(c, scope, ref))
-  }),
-)
+      // i18n-new: API error (phpMyAdmin has no JSON API)
+      if (body === null) throw new NotFoundError(c.get('tr').gettext('Not found.'))
+      return c.json(body)
+    }),
+  )
+}
 
 registerAdminRoutes(engineRoutes, neutral, refOf)
 registerTransferRoutes(engineRoutes, neutral, refOf)

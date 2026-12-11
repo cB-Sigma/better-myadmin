@@ -46,7 +46,8 @@ async function runStatement(
   index: number,
 ): Promise<EngineStatementResult> {
   const { session, engine } = ctx
-  const lang = engine.feature('sqlLanguage')
+  const lang = engine.feature('queryLanguage')
+  const sql = engine.feature('sqlLanguage')
   const info = lang === null ? UNKNOWN : lang.classify(part.text, session)
   let text = part.text
   let paged = false
@@ -69,6 +70,7 @@ async function runStatement(
   const execute = async (sent: string, contained: boolean) => {
     let columns: ColumnMeta[] | null = null
     let rows: Cell[][] = []
+    let documents: Record<string, Cell>[] | null = null
     let affected: number | null = null
     let message: string | null = null
     let ms = 0
@@ -88,8 +90,12 @@ async function runStatement(
         // a statement with several results (a rule that adds commands): the last one is shown
         columns = item.columns
         rows = []
+        documents = null
       } else if (item.kind === 'rows') {
         for (const row of item.rows) if (rows.length <= req.limit) rows.push(row)
+      } else if (item.kind === 'documents') {
+        documents ??= []
+        for (const doc of item.documents) if (documents.length <= req.limit) documents.push(doc)
       } else if (item.kind === 'done') {
         affected = item.affected
         message = item.message
@@ -101,7 +107,7 @@ async function runStatement(
       }
     }
     if (error !== null) ms = performance.now() - started
-    return { columns, rows, affected, message, ms, error: error as EngineError | null, notices }
+    return { columns, rows, documents, affected, message, ms, error: error as EngineError | null, notices }
   }
   // Inside an open transaction the limited attempt is contained: its failure must not be what
   // aborts the transaction, or the statement could not be sent again as it was written.
@@ -116,20 +122,24 @@ async function runStatement(
   }
   const { columns, affected, message, ms, error, notices } = ran
   let rows = ran.rows
-  const hasMore = rows.length > req.limit
-  if (hasMore) rows = rows.slice(0, req.limit)
+  let documents = ran.documents
+  const hasMore = rows.length > req.limit || (documents !== null && documents.length > req.limit)
+  if (hasMore) {
+    rows = rows.slice(0, req.limit)
+    if (documents !== null) documents = documents.slice(0, req.limit)
+  }
 
   let editable: EngineStatementResult['editable'] = null
   if (
     error === null &&
     columns !== null &&
-    lang !== null &&
+    sql !== null &&
     session.transaction !== 'failed' &&
     engine.data.identify !== undefined &&
     ctx.caps.has('edit.rows')
   ) {
     try {
-      const source = await lang.editableSource(part.text, columns, session, engine.catalog)
+      const source = await sql.editableSource(part.text, columns, session, engine.catalog)
       if (source !== null) {
         const ids = await engine.data.identify(session, source, columns, rows)
         if (rows.length === 0 || ids.some((id) => id !== null)) {
@@ -170,6 +180,7 @@ async function runStatement(
     paged,
     columns,
     rows,
+    documents,
     hasMore,
     editable,
     affected,
@@ -223,7 +234,7 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
   let broken = false
   try {
     const ctx = await engineCtxOf(c, session, request)
-    const lang = engine.feature('sqlLanguage')
+    const lang = engine.feature('queryLanguage')
     const text = req.query.text
     const parts =
       lang !== null

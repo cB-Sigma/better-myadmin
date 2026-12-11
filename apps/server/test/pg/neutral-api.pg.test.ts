@@ -177,6 +177,26 @@ describe('describe', () => {
     expect(quoted.status).toBe(200)
     expect((quoted.json.fields as Json[]).map((f) => f.path[0])).toContain('Column With Space')
   })
+
+  it('resolves a container by its name alone, whatever its kind', async () => {
+    for (const [name, kind] of [
+      ['orders', 'table'],
+      ['customer_totals', 'view'],
+      ['daily_sales', 'matview'],
+      ['remote_customers', 'foreign-table'],
+    ] as const) {
+      const r = await t.get(`${base}/containers/${name}`)
+      expect([name, r.status, r.json.kind]).toEqual([name, 200, kind])
+      expect(r.json.ref.path.at(-1)).toEqual({ kind, name })
+      expect(r.json.ref.path).toHaveLength(3)
+    }
+    // an index or a sequence is not a record container; neither is a name that is not there
+    expect((await t.get(`${base}/containers/nothing_here`)).status).toBe(404)
+    // a container is below a schema in this engine: one level up there is none, and no route
+    expect((await t.get(`${dbPath}/containers/orders`)).status).toBe(404)
+    expect((await t.get(`${dbPath}/tables/orders`)).status).toBe(404)
+    expect((await t.post(`${dbPath}/tables/orders/browse`, {})).status).toBe(404)
+  })
 })
 
 describe('browse', () => {
@@ -290,6 +310,7 @@ describe('browse', () => {
     expect(value.status).toBe(400)
     expect(errorOf(value)).toMatchObject({ code: 'ENGINE_ERROR', engine: 'postgresql' })
     expect(errorOf(value).sqlstate).toBe('22P02')
+    expect(errorOf(value).kind).toBe('invalid-value')
   })
 
   it('a raw filter runs in the language of the engine', async () => {
@@ -794,6 +815,11 @@ describe('the query console', () => {
     // without a database in the path the run uses the maintenance database
     const top = await run(t, 'select current_database()', {}, '/api/servers/1/execute')
     expect(top.json.statements[0].rows).toEqual([['postgres']])
+  })
+
+  it('a result of rows has no documents', async () => {
+    const r = await run(t, 'select 1')
+    expect(r.json.statements[0]).toMatchObject({ documents: null, rows: [['1']] })
   })
 
   it(`reports the server it runs on (PostgreSQL ${PG.major})`, async () => {

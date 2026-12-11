@@ -442,38 +442,42 @@ export function registerTransferRoutes(
   )
 
   /** POST …/<kind>s/:name/import: the body is a file of a bulk format */
-  routes.post(
-    '/databases/:db/schemas/:schema/:kinds/:name/import',
-    neutral(async (c) => {
-      const q = parse(EngineBulkImportQuery, c.req.query())
-      const limits = uploadLimits(c)
-      if (Number(c.req.header('content-length') ?? '0') > limits.maxSize) throw tooLarge(c)
-      const at = containerOf(c, neutralEngine(c).engine)
-      // i18n-new: API error (phpMyAdmin has no JSON API)
-      if (at === null) throw new NotFoundError(c.get('tr').gettext('Not found.'))
-      const run = await dedicated(c, at.scope)
-      let broken = false
-      try {
-        const ctx = await engineCtxOf(c, run.session, run.request)
-        ctx.need('import.bulk')
-        const port = ctx.port('nativeDump')
-        const bulkImport = port.bulkImport?.bind(port)
-        if (bulkImport === undefined) throw unsupported(c, 'import.bulk')
-        const records = await bulkImport(run.session, uploadBody(c.req.raw.body, limits), {
-          container: at.ref,
-          format: q.format,
-          ...(q.fields !== undefined ? { fields: q.fields } : {}),
-          ...(q.options !== undefined ? { options: q.options } : {}),
-          signal: run.signal,
-        })
-        return c.json({ records } satisfies EngineBulkImportResponse)
-      } catch (e) {
-        broken = true
-        if (e instanceof UploadLimitError) throw tooLarge(c)
-        throw rethrow(run.engine.connector, e)
-      } finally {
-        run.end(broken)
-      }
-    }),
-  )
+  const bulkImport = neutral(async (c) => {
+    const q = parse(EngineBulkImportQuery, c.req.query())
+    const limits = uploadLimits(c)
+    if (Number(c.req.header('content-length') ?? '0') > limits.maxSize) throw tooLarge(c)
+    const at = containerOf(c, neutralEngine(c).engine)
+    // i18n-new: API error (phpMyAdmin has no JSON API)
+    if (at === null) throw new NotFoundError(c.get('tr').gettext('Not found.'))
+    const run = await dedicated(c, at.scope)
+    let broken = false
+    try {
+      const ctx = await engineCtxOf(c, run.session, run.request)
+      ctx.need('import.bulk')
+      const port = ctx.port('nativeDump')
+      const bulkImport = port.bulkImport?.bind(port)
+      if (bulkImport === undefined) throw unsupported(c, 'import.bulk')
+      const records = await bulkImport(run.session, uploadBody(c.req.raw.body, limits), {
+        container: at.ref,
+        format: q.format,
+        ...(q.fields !== undefined ? { fields: q.fields } : {}),
+        ...(q.options !== undefined ? { options: q.options } : {}),
+        signal: run.signal,
+      })
+      return c.json({ records } satisfies EngineBulkImportResponse)
+    } catch (e) {
+      broken = true
+      if (e instanceof UploadLimitError) throw tooLarge(c)
+      throw rethrow(run.engine.connector, e)
+    } finally {
+      run.end(broken)
+    }
+  })
+  // a path that is not a container of the engine (another depth, another word) is another route's
+  for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
+    routes.post(`${ns}/:kinds/:name/import`, (c, next) => {
+      const neutralServer = c.get('deps').engines.neutral(c.get('serverIndex')) !== null
+      return neutralServer && containerOf(c, neutralEngine(c).engine) === null ? next() : bulkImport(c, next)
+    })
+  }
 }

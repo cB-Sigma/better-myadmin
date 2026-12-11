@@ -50,7 +50,13 @@ phpMyAdmin source files ranked by what we lack: uncovered routes (weight 5, by c
 Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 
 - ``
+- `%1$d byte`
+- `%1$d of %2$d shown`
+- `%1$d row`
+- `%1$d row in total`
+- `%1$d statement was not run because of the error.`
 - `%1$d tables and views, %2$d relations.`
+- `%1$d unsaved row`
 - `%s (draft, may change)`
 - `%s (released)`
 - `%s: one of %s`
@@ -69,6 +75,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Add CREATE TRIGGER`
 - `Add CREATE VIEW`
 - `Add DROP TABLE / VIEW / PROCEDURE / FUNCTION / EVENT / TRIGGER`
+- `Add condition`
+- `Add row`
 - `Allow the interruption of an import when it gets close to the time limit (ExecTimeLimit).`
 - `An object reference is needed.`
 - `Average time`
@@ -83,19 +91,26 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `CodeGen`
 - `Collation \| WITH `
 - `Command palette`
+- `Commit`
 - `Config`
 - `Configuration saved to file %s`
 - `Content`
+- `Continue after an error`
+- `Copied to clipboard`
 - `Could not be saved: %d (relations of several columns, or no configuration storage).`
+- `Count exactly`
 - `Create JS code`
 - `Create foreign key`
 - `Critical`
 - `DB2`
 - `DESC`
+- `DROP statements`
 - `Dashboard`
 - `Diagram`
+- `Discard`
 - `Displays a TIME, TIMESTAMP, DATETIME or numeric unix timestamp column as formatted date. The first option is the offset (in hours) which will be added to the timestamp (Default: 0). Use second option to specify a different date/time format string. Third option determines whether you want to see local date or UTC one (use "local" or "utc" strings) for that. The format string uses strftime-style specifiers (for example %Y-%m-%d %H:%M:%S) for both.`
 - `Displays the contents of the column as-is, without HTML-escaping it. That is, the column is assumed to contain valid HTML.`
+- `Do you really want to delete %1$d row?`
 - `Down`
 - `Drag to move, scroll or pinch to zoom, click a table to open its structure.`
 - `EXECUTE`
@@ -113,10 +128,13 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `FK`
 - `File format`
 - `First seen`
+- `Foreign table`
+- `Foreign tables`
 - `GRANT`
 - `Hexadecimal`
 - `High confidence`
 - `High-confidence suggestions are written into every export (KnowledgeGraphAutoRelations).`
+- `Hint:`
 - `However on last run no data has been parsed, this usually means BetterMyAdmin won't be able to finish this import unless you increase the time limit (ExecTimeLimit).`
 - `INSERT`
 - `InnoDB buffer pool hit rate`
@@ -140,6 +158,9 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `MSSQL`
 - `MYSQL323`
 - `MYSQL40`
+- `Match`
+- `Materialized view`
+- `Materialized views`
 - `Maximum time`
 - `Medium confidence`
 - `Missing username.`
@@ -155,21 +176,27 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `No foreign key: the column types differ.`
 - `No foreign key: the storage engine does not support them.`
 - `No matches`
+- `No matches found`
 - `No matching table`
 - `No relations to suggest.`
+- `No rows.`
 - `No statements recorded yet.`
+- `No transaction`
 - `Normalized statement`
 - `Not a relation`
 - `Not checked yet.`
 - `Not every candidate was checked against the values: the check ran out of time.`
 - `Not found.`
 - `Nothing here`
+- `Nothing is running.`
 - `OR REPLACE view`
 - `ORACLE`
+- `One value per line, or separated by commas`
 - `Only a single SELECT, INSERT, UPDATE, DELETE, REPLACE or TABLE statement can be explained.`
 - `Only a single statement can be sorted.`
 - `Open in the SQL tab`
 - `OpenDocument`
+- `Owner`
 - `PK`
 - `Paused`
 - `Paused while the page is hidden`
@@ -178,28 +205,42 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Property graphs`
 - `Queries per second`
 - `Query %s`
+- `Query language:`
 - `Query tabs`
 - `RDF and ontologies`
 - `REPLACE`
+- `Referenced by`
 - `Relations`
 - `Relations that are not declared as foreign keys, found by fixed rules: the joins of recorded statements, the names and types of the columns, and a check of the values.`
+- `Remove this condition`
+- `Remove this new row`
 - `Replication lag`
 - `Reset statistics`
 - `Reset the statement statistics of the whole server? This truncates performance_schema.events_statements_summary_by_digest for every user.`
+- `Rollback`
 - `Rows examined`
 - `Rows sent`
+- `Running…`
 - `SMART`
 - `Save as internal relation`
 - `Saved as internal relations: %d.`
+- `Saved. Run the query again to see the stored rows.`
+- `Schema`
 - `Schema and data (knowledge graph)`
 - `Schema only (ontology)`
 - `Schema:`
+- `Schemas`
 - `Search databases, tables and commands`
+- `Search objects`
+- `Search results`
 - `Select at least one table.`
+- `Select row`
 - `Semantic models`
+- `Sequence`
+- `Sequences`
 - `Serialization`
 - `Show more`
-- `Showing %1$d of %2$d. Use the navigation tree to reach the others.`
+- `Show the whole value`
 - `Showing %1$s of %2$s statements.`
 - `Showing as JS code`
 - `Slow queries`
@@ -208,10 +249,12 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Specification version`
 - `Statement details`
 - `Statement digests (performance_schema)`
+- `Stop`
 - `Suggested relations`
 - `Suggested relations used in this export, marked as inferred: %d.`
 - `TRADITIONAL`
 - `Table locks waited`
+- `Table not found`
 - `Tables become datasets, columns fields, and foreign keys relationships. A database holds no metrics, so the file has none: add them yourself.`
 - `Temporary tables on disk`
 - `The Designer works best on a larger screen. Drag to scroll, pinch to zoom.`
@@ -235,22 +278,31 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `This console is still running a query.`
 - `This format describes the schema only.`
 - `This is not available for this server's database engine.`
+- `This page is not available for this kind of database server.`
+- `This row cannot be addressed, so it cannot be edited.`
+- `This row has changed or was deleted. Reload the page.`
 - `This server, or your account on it, does not support this operation.`
 - `This statement cannot be sorted.`
+- `This table has no unique key. A row is addressed by where it is stored and by its content: an edit is refused when the row has changed in the meantime.`
 - `Threads running`
 - `Toggle console`
 - `Too many failed login attempts. Please try again in %s seconds.`
 - `Total time`
+- `Transaction failed`
+- `Transaction open`
 - `Treat TINYINT(1) as a boolean`
 - `Two tables fit equally well: choose one.`
+- `Types`
 - `UPDATE`
 - `UQ`
 - `Unknown table:`
 - `Up`
 - `Uptime:`
+- `Use default`
 - `Use selected`
 - `Used for this export only: %d (relations of several columns, or no configuration storage).`
 - `WITH `
+- `What this connection offers`
 - `Windows`
 - `Without JS code`
 - `Write junction tables as edges`
@@ -262,20 +314,25 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Zoom in`
 - `Zoom out`
 - `Zoom to fit`
+- `about %1$d row (estimated)`
 - `all`
 - `all checked values match (%d)`
+- `all conditions`
 - `allow,deny`
+- `any condition`
 - `asc`
 - `auto`
 - `blob`
 - `checked values that match: %1$d of %2$d`
 - `codegen`
 - `collapse`
+- `computed by the server`
 - `config`
 - `config.inc.php`
 - `cookie`
 - `count`
 - `csv`
+- `default`
 - `deny,allow`
 - `desc`
 - `different integer sizes`
@@ -301,11 +358,13 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `log_output does not include TABLE, so the slow query log is not written to mysql.slow_log: SET GLOBAL log_output = 'FILE,TABLE';`
 - `main`
 - `mb`
+- `more rows exist; narrow the query or add a LIMIT to see others`
 - `new`
 - `no primary key`
 - `no values to check`
 - `noblob`
 - `none`
+- `numbered by the server`
 - `ods`
 - `odt`
 - `pdf`
@@ -337,4 +396,4 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 312 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 2820 tests.
+Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 312 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 2878 tests.

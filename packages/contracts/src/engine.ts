@@ -152,6 +152,12 @@ export type EngineBrowseRequest = z.input<typeof EngineBrowseRequest>
 
 /** A record of a page: `id` is a RecordToken, null when the record cannot be addressed. */
 export type EngineRecord = Omit<RecordData, 'id'> & { id: RecordToken | null }
+/** GET :ns/containers/:name: the container of a name, whatever its kind. */
+export interface EngineContainerResolved {
+  ref: { server: number; path: RefPath }
+  kind: string
+}
+
 export interface EngineBrowseResponse extends Omit<BrowsePage, 'records' | 'count'> {
   records: EngineRecord[]
   count: Count | null
@@ -271,16 +277,18 @@ export interface EngineStatementResult {
   text: string
   start: number
   end: number
-  /** The first keyword, upper case ('SELECT', 'CREATE'); '' when the engine has no SQL language port. */
+  /** The command as the engine spells it (SQL: the first keyword, upper case); '' when the engine has no language port. */
   type: string
   effect: 'read' | 'data' | 'structure' | 'session' | 'other'
   /** The object tree may have changed. */
   reloads: boolean
   /** The statement was run with the request's limit and offset. */
   paged: boolean
-  /** null when the statement returned no rows. */
+  /** null when the statement returned no rows, and for a result of documents. */
   columns: ColumnMeta[] | null
   rows: EngineCell[][]
+  /** The result as documents (an engine without fixed columns), under the same limit; null for a result of rows. */
+  documents: Record<string, EngineCell>[] | null
   /** More rows exist beyond `rows` (the limit, or the server's own cap). */
   hasMore: boolean
   /**
