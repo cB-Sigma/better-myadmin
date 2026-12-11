@@ -229,4 +229,20 @@ describe('phpMyAdmin docker image variables', () => {
     expect(config.Servers[1]).toMatchObject({ host: 'from-file', port: '3307' })
     expect(config.MaxRows).toBe(100)
   })
+
+  it('BMA_ENGINE / BMA_ENGINES set Servers[i].engine (BetterMyAdmin only)', () => {
+    const one = parseDockerEnv({ BMA_HOST: 'pg', BMA_ENGINE: 'postgresql' }).value as {
+      Servers: Record<string, { engine?: string; host?: string }>
+    }
+    expect(one.Servers['1']).toMatchObject({ host: 'pg', engine: 'postgresql' })
+    const many = parseDockerEnv({ BMA_HOSTS: 'my,pg,maria', BMA_ENGINES: 'mysql,postgresql' }).value as {
+      Servers: Record<string, { engine?: string }>
+    }
+    expect(many.Servers['1']?.engine).toBe('mysql')
+    expect(many.Servers['2']?.engine).toBe('postgresql')
+    expect(many.Servers['3']?.engine).toBeUndefined()
+    // without the variables nothing is set: the default applies
+    const none = parseDockerEnv({ PMA_HOST: 'db' }).value as { Servers: Record<string, { engine?: string }> }
+    expect(none.Servers['1']?.engine).toBeUndefined()
+  })
 })

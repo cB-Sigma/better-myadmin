@@ -4,6 +4,7 @@
  * written for `phpmyadmin` runs BetterMyAdmin unchanged:
  *
  *   PMA_HOST / PMA_HOSTS, PMA_VERBOSE(S), PMA_PORT(S), PMA_SOCKET(S)   -> Servers[i]
+ *   BMA_ENGINE / BMA_ENGINES (BetterMyAdmin only)                      -> Servers[i].engine
  *   PMA_USER, PMA_PASSWORD                     -> auth_type config + user / password (else cookie)
  *   PMA_SSL(S), PMA_SSL_VERIFY / _VERIFIES, PMA_SSL_CA(S) / _KEY(S) / _CERT(S) [_BASE64], PMA_SSL_DIR
  *   PMA_PMADB, PMA_CONTROLHOST, PMA_CONTROLPORT, PMA_CONTROLUSER, PMA_CONTROLPASS
@@ -293,6 +294,12 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
     certs = list(env.PMA_SSL_CERTS)
     hostVar = 'PMA_HOSTS'
   }
+  // BetterMyAdmin's own (the phpMyAdmin image has one engine): BMA_ENGINE for the one server of
+  // BMA_HOST, BMA_ENGINES per server of BMA_HOSTS
+  const engineVar = !empty(env.BMA_ENGINES) ? 'BMA_ENGINES' : 'BMA_ENGINE'
+  const engines: Array<string | undefined> = !empty(env.BMA_ENGINES)
+    ? list(env.BMA_ENGINES)
+    : hosts.map(() => env.BMA_ENGINE)
   let sockets: string[] = []
   if (!empty(env.PMA_SOCKET)) sockets = [env.PMA_SOCKET as string]
   else if (!empty(env.PMA_SOCKETS)) sockets = (env.PMA_SOCKETS as string).split(',')
@@ -327,6 +334,9 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
     if (env.PMA_CONTROLPASS !== undefined) s('controlpass', env.PMA_CONTROLPASS, 'PMA_CONTROLPASS')
     s('compress', false, hostVar)
     s('AllowNoPassword', true, hostVar)
+    // BetterMyAdmin only: the engine of each server; a value the schema does not know is its error
+    const engine = engines[n]?.trim()
+    if (engine !== undefined && engine !== '') s('engine', engine, engineVar)
   })
   sockets.forEach((socket, n) => {
     set(['Servers', String(n + 1), 'socket'], socket, 'PMA_SOCKET')

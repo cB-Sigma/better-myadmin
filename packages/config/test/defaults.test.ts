@@ -106,7 +106,7 @@ describe('directive metadata', () => {
       2 /* MysqlMinVersion leaves */
     const bma = directives.filter((d) => d.node.flags.bma).length
     expect(directiveCount).toBe(pmaLeafCount + bma)
-    expect(bma).toBe(25)
+    expect(bma).toBe(29)
   })
 
   it('userPref flags match phpMyAdmin UserFormList::getFields() + custom-handled keys', () => {

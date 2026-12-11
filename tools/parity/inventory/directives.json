@@ -3,7 +3,7 @@
     "generated": "by `pnpm parity:inventory` from the phpMyAdmin reference checkout; do not edit",
     "referenceCommit": "88c93628a4fbd5704539c585b7b53cdd41ac8340",
     "source": "packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php)",
-    "count": 474
+    "count": 478
   },
   "items": [
     {
@@ -2775,6 +2775,14 @@
       "inPma": true
     },
     {
+      "key": "Servers/*/application_name",
+      "source": "schema",
+      "type": "string",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
       "key": "Servers/*/auth_http_realm",
       "source": "schema",
       "type": "string",
@@ -3015,6 +3023,14 @@
       "inPma": true
     },
     {
+      "key": "Servers/*/maintenance_db",
+      "source": "schema",
+      "type": "string",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
       "key": "Servers/*/max_connections",
       "source": "schema",
       "type": "integer",
@@ -3109,6 +3125,14 @@
       "bma": false,
       "userPref": false,
       "inPma": true
+    },
+    {
+      "key": "Servers/*/show_system_schemas",
+      "source": "schema",
+      "type": "boolean",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
     },
     {
       "key": "Servers/*/SignonCookieParams/domain",
@@ -3245,6 +3269,14 @@
       "bma": false,
       "userPref": false,
       "inPma": true
+    },
+    {
+      "key": "Servers/*/ssl_mode",
+      "source": "schema",
+      "type": "enum",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
     },
     {
       "key": "Servers/*/ssl_verify",

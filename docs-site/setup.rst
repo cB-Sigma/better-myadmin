@@ -177,6 +177,9 @@ Each also has a BetterMyAdmin name, which is the one to use in new setups (the
    * - ``BMA_LISTEN_PORT``
      - ``APACHE_PORT``
      - the port BetterMyAdmin listens on in the container (default 80)
+   * - ``BMA_ENGINE``, ``BMA_ENGINES``
+     - (none)
+     - the database engine of the server of ``BMA_HOST``, or of each server of ``BMA_HOSTS``, comma-separated: ``mysql`` (the default) or ``postgresql`` (experimental)
    * - ``BMA_USER_FILE``, ``BMA_PASSWORD_FILE``, ``BMA_HOST_FILE``, ``BMA_HOSTS_FILE``, ``BMA_CONTROL_HOST_FILE``, ``BMA_CONTROL_USER_FILE``, ``BMA_CONTROL_PASSWORD_FILE``
      - ``PMA_USER_FILE``, ``PMA_PASSWORD_FILE``, …
      - the same values read from files (Docker secrets)
