@@ -22,7 +22,7 @@ import { ServerHomePage } from './ServerHomePage.tsx'
 import { SqlConsolePage } from './SqlConsolePage.tsx'
 import { TableSearchPage } from './TableSearchPage.tsx'
 import { LevelActions, adminPage } from './admin/pages.tsx'
-import { adminTabKeys } from './admin/tabs.ts'
+import { levelTabKeys, useEngineScope } from './admin/tabs.ts'
 import { EngineErrorBox, NotAvailable, isNotFound, useContainer } from './common.tsx'
 
 // The Definition tab: the statements that recreate an object. Only the neutral pages have it.
@@ -177,14 +177,12 @@ function NamespaceLevel({
   /** The object of an `o/<kind>/<name>` address: its page shows below the namespace's tabs. */
   object?: ObjectRef
 }) {
-  const scope = useServerScope(ns.server).data
-  const keys = [
+  const keys = levelTabKeys(useEngineScope(ns).data, [
     'structure',
     'sql',
     'search',
     ...(definitions ? ['definition'] : []),
-    ...adminTabKeys(level, capsOf(scope), scope?.neutral?.ports ?? []),
-  ]
+  ])
   let page: ReactNode
   if (object !== undefined) page = <ObjectPage key={pathname} target={object} />
   else if (rest === '' || rest === 'structure')
@@ -230,19 +228,18 @@ function ContainerLevel({
 }) {
   const q = useContainer(pageRef, kinds)
   useTableVisit(pageRef, q.isSuccess ? 'found' : q.isError && isNotFound(q.error) ? 'missing' : 'pending')
-  const scope = useServerScope(pageRef.server).data
   const d = q.data
   const features = d?.features ?? []
   const browsable = d === undefined || features.includes('browse')
-  const keys = [
+  // the scope is asked for once the container is known by its kind (`q.data.ref`)
+  const keys = levelTabKeys(useEngineScope(d?.ref ?? pageRef, d !== undefined).data, [
     ...(browsable ? ['browse'] : []),
     'structure',
     'sql',
     ...(browsable ? ['search'] : []),
     ...(features.includes('insert') ? ['insert'] : []),
     ...(definitions ? ['definition'] : []),
-    ...adminTabKeys('table', capsOf(scope), scope?.neutral?.ports ?? []),
-  ]
+  ])
   const page = rest === '' ? (browsable ? 'browse' : 'structure') : rest
   const ns: ObjectRef = { server: pageRef.server, path: pageRef.path.slice(0, -1) }
   let body: ReactNode

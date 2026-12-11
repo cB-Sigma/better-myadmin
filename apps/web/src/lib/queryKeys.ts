@@ -41,6 +41,8 @@ export const qk = {
   /** the catalog's description of a record container (the neutral Structure page) */
   engineDescription: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'description', refKey(ref)] as const,
   /** the object search of the generic tree */
+  /** the page scope of a database, a schema or a container of a neutral server (tabs, features, facts) */
+  engineScope: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'scope', refKey(ref)] as const,
   engineSearch: (scope: ObjectRef, text: string, q: object = {}) =>
     ['srv', scope.server, 'nav', 'engine-search', refKey(scope), text, q] as const,
   /** everything the neutral pages hold of one record container (records, counts, forms) */

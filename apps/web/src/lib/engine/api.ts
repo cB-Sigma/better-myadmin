@@ -11,6 +11,7 @@ import type {
   EngineExecuteResponse,
   EngineKeepAliveResponse,
   EngineRecordResponse,
+  EngineScope,
   EngineTreeResponse,
   EngineTypesResponse,
 } from '@bettermyadmin/contracts'
@@ -111,6 +112,14 @@ const definitionQuery = (o: DefinitionOptions, extra: Record<string, string> = {
   })
 
 export const engineApi = {
+  /** GET scope?ref=: a database, a schema or a record container as a page scope (tabs, features, facts). */
+  scope: (ref: ObjectRef, signal?: AbortSignal) =>
+    call<EngineScope>(
+      'GET',
+      `/servers/${ref.server}/scope${query({ ref: refParam(ref) })}`,
+      undefined,
+      signal,
+    ),
   /** GET tree: the children of a node; of the server when `parent` has no path. */
   async treeChildren(parent: ObjectRef, q: TreeChildrenQuery = {}): Promise<TreeChildrenPage> {
     const r = await call<EngineTreeResponse>('GET', treeChildrenPath(parent, q))
