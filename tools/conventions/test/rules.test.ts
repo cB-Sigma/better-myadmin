@@ -113,6 +113,152 @@ const label = 'Select all'`
     ).toEqual([])
   })
 
+  it('keeps the PostgreSQL driver in its engine packages', () => {
+    const imp = "import pg from 'pg'"
+    expect(rulesOf([{ path: 'packages/engine-postgresql/src/server/connector.ts', text: imp }])).toEqual([])
+    expect(rulesOf([{ path: 'packages/pg-ddl/src/snapshot.ts', text: imp }])).toEqual([])
+    expect(rulesOf([{ path: 'packages/engine-postgresql/test/int/browse.test.ts', text: imp }])).toEqual([])
+    expect(rulesOf([{ path: 'apps/server/src/browse/service.ts', text: imp }])).toEqual([
+      'server/driver-import',
+    ])
+    expect(
+      rulesOf([{ path: 'apps/server/src/db/connection.ts', text: "import Cursor from 'pg-cursor'" }]),
+    ).toEqual(['server/driver-import'])
+    expect(
+      rulesOf([{ path: 'packages/export/src/x.ts', text: "import { to } from 'pg-copy-streams'" }]),
+    ).toEqual(['server/driver-import'])
+    // a workspace package whose name starts with pg- is not the driver
+    expect(
+      rulesOf([
+        { path: 'packages/pg-ddl/src/x.ts', text: "import { quoteIdent } from '@bettermyadmin/pg-sql'" },
+      ]),
+    ).toEqual([])
+  })
+
+  it("keeps one engine's SQL packages to that engine's code", () => {
+    const rulesOf = (files: Source[]) =>
+      run(files)
+        .violations.map((v) => v.rule)
+        .filter((r) => r === 'engine/no-foreign-sql-packages')
+    const mysql = "import { backquote } from '@bettermyadmin/sql-gen'"
+    // the engine, a MySQL page service, and a listed single file
+    for (const path of [
+      'packages/engine-mysql/src/server/language.ts',
+      'apps/server/src/table/read.ts',
+      'apps/server/src/routes/sql.ts',
+      'apps/web/src/features/sql/SqlPage.tsx',
+      'packages/sql-lexer/src/x.ts',
+    ])
+      expect(rulesOf([{ path, text: mysql }]), path).toEqual([])
+    // engine-neutral code, another engine, an unlisted file of a mixed directory
+    for (const path of [
+      'apps/server/src/engines/registry.ts',
+      'packages/engine-api/src/ports.ts',
+      'packages/engine-postgresql/src/server/catalog.ts',
+      'apps/server/src/routes/browse.ts',
+      'apps/web/src/features/browse/Grid.tsx',
+      'packages/contracts/src/query.ts',
+    ])
+      expect(rulesOf([{ path, text: mysql }]), path).toEqual(['engine/no-foreign-sql-packages'])
+    for (const pkg of ['sql-lexer', 'mysql-types', 'kbs', 'kbs/data'])
+      expect(
+        rulesOf([{ path: 'apps/server/src/auth/login.ts', text: `import x from '@bettermyadmin/${pkg}'` }]),
+        pkg,
+      ).toEqual(['engine/no-foreign-sql-packages'])
+    // type-only imports count: the dependency is on the engine's model either way
+    expect(
+      rulesOf([
+        {
+          path: 'apps/server/src/session/store.ts',
+          text: "import type { Context } from '@bettermyadmin/sql-lexer'",
+        },
+      ]),
+    ).toEqual(['engine/no-foreign-sql-packages'])
+    const pg = "import { quoteIdent } from '@bettermyadmin/pg-sql'"
+    expect(rulesOf([{ path: 'packages/engine-postgresql/src/server/data.ts', text: pg }])).toEqual([])
+    expect(rulesOf([{ path: 'packages/pg-ddl/src/script.ts', text: pg }])).toEqual([])
+    for (const path of ['packages/engine-mysql/src/server/x.ts', 'apps/server/src/table/read.ts'])
+      expect(rulesOf([{ path, text: pg }]), path).toEqual(['engine/no-foreign-sql-packages'])
+    expect(
+      rulesOf([
+        { path: 'apps/server/src/query/pipeline.ts', text: "import { script } from '@bettermyadmin/pg-ddl'" },
+      ]),
+    ).toEqual(['engine/no-foreign-sql-packages'])
+    // tests and another package with a similar name are not concerned
+    expect(rulesOf([{ path: 'apps/server/test/unit/x.test.ts', text: mysql }])).toEqual([])
+    expect(
+      rulesOf([{ path: 'apps/server/src/auth/x.ts', text: "import x from '@bettermyadmin/sql-gen-extras'" }]),
+    ).toEqual([])
+    const r = run([{ path: 'apps/server/src/auth/x.ts', text: mysql }])
+    expect(r.violations.find((v) => v.rule === 'engine/no-foreign-sql-packages')?.symbol).toBe(
+      '@bettermyadmin/sql-gen',
+    )
+  })
+
+  it('keeps the browser half of an engine package free of node, drivers and the server half', () => {
+    const engine = (descriptor: string, extra: Source[] = []): Source[] => [
+      { path: 'packages/engine-x/src/descriptor/index.ts', text: descriptor },
+      {
+        path: 'packages/engine-x/src/server/index.ts',
+        text: "import pg from 'pg'\nimport fs from 'node:fs'",
+      },
+      ...extra,
+    ]
+    const only = (files: Source[]) => rulesOf(files).filter((r) => r === 'engine/descriptor-is-browser-safe')
+    expect(only(engine("import { ref } from '@bettermyadmin/engine-api'\nexport const id = 'x'"))).toEqual([])
+    expect(only(engine("import { readFileSync } from 'node:fs'"))).toHaveLength(1)
+    expect(only(engine("import { join } from 'path'"))).toHaveLength(1)
+    expect(only(engine("import { readFile } from 'fs/promises'"))).toHaveLength(1)
+    expect(only(engine("import pg from 'pg'"))).toHaveLength(1)
+    expect(only(engine("import mysql from 'mysql2/promise'"))).toHaveLength(1)
+    expect(only(engine("import { caps } from '../server/capabilities.ts'"))).toHaveLength(1)
+    expect(only(engine("export * from '../server/index.ts'"))).toHaveLength(1)
+    expect(only(engine("const m = await import('../server/index.ts')"))).toHaveLength(1)
+    // its own or another engine's server entry point, by package name
+    expect(only(engine("import { x } from '@bettermyadmin/engine-x'"))).toHaveLength(1)
+    expect(only(engine("import { defineEngine } from '@bettermyadmin/engine-api/server'"))).toHaveLength(1)
+    // a type is erased: it loads nothing
+    expect(only(engine("import type { Session } from '@bettermyadmin/engine-api/server'"))).toEqual([])
+    expect(only(engine("import type { Caps } from '../server/capabilities.ts'"))).toEqual([])
+    // reached through a sibling file
+    expect(
+      only(
+        engine("export * from './form.ts'", [
+          { path: 'packages/engine-x/src/descriptor/form.ts', text: "import { helper } from '../shared.ts'" },
+          { path: 'packages/engine-x/src/shared.ts', text: "import os from 'node:os'" },
+        ]),
+      ),
+    ).toHaveLength(1)
+    // the server half may import the descriptor and anything else
+    expect(
+      only([
+        { path: 'packages/engine-x/src/descriptor/index.ts', text: 'export const id = 1' },
+        {
+          path: 'packages/engine-x/src/server/index.ts',
+          text: "export * from '../descriptor/index.ts'\nimport net from 'node:net'",
+        },
+      ]),
+    ).toEqual([])
+
+    // the other layout: src/index.ts is the browser half, src/server.ts the server half
+    const api = (index: string, extra: Source[] = []): Source[] => [
+      { path: 'packages/engine-api/src/index.ts', text: index },
+      {
+        path: 'packages/engine-api/src/server.ts',
+        text: "export * from './index.ts'\nexport * from './ports.ts'",
+      },
+      { path: 'packages/engine-api/src/ports.ts', text: "import { EventEmitter } from 'node:events'" },
+      ...extra,
+    ]
+    expect(
+      only(api("export * from './ref.ts'", [{ path: 'packages/engine-api/src/ref.ts', text: '' }])),
+    ).toEqual([])
+    expect(only(api("export * from './ports.ts'"))).toHaveLength(1)
+    expect(only(api("export * from './server.ts'"))).toHaveLength(1)
+    // a package with one entry point has no browser half to check
+    expect(only([{ path: 'packages/engine-y/src/index.ts', text: "import fs from 'node:fs'" }])).toEqual([])
+  })
+
   it('asserts the CSRF middleware precedes every mounted route', () => {
     const ok = `app.use('/api/*', async (c, next) => { if (bad) throw new CsrfError(); await next() })
 app.route('/api/auth', authRoutes)`
@@ -168,5 +314,7 @@ app.post('/other', h)`
 
   it('every rule links a golden-path section', () => {
     for (const r of RULES) expect(r.doc).toMatch(/^[a-z-]+$/)
+    for (const r of RULES)
+      expect(r.docFile ?? 'docs/architecture/16-golden-path.md').toMatch(/^docs\/architecture\/[\w-]+\.md$/)
   })
 })
