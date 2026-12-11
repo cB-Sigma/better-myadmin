@@ -55,7 +55,26 @@ describe('page scopes', () => {
       label: db,
       ref: { server: 1, path: dbRef() },
     })
-    expect(tabs(r.json)).toEqual(['structure', 'sql', 'search', 'export', 'import', 'definition'])
+    expect(tabs(r.json)).toEqual([
+      'structure',
+      'sql',
+      'search',
+      'export',
+      'import',
+      'definition',
+      'operation',
+      'privileges',
+      'engine-extensions',
+    ])
+    // the server level: what the connection may administer
+    expect((await t.get('/api/servers/1')).json.neutral.adminTabs).toEqual([
+      'status',
+      'engine-activity',
+      'rights',
+      'engine-settings',
+      'replication',
+    ])
+    expect((await plain.get('/api/servers/1')).json.neutral.adminTabs).toContain('status')
     expect(r.json.features).toEqual(expect.arrayContaining(['open', 'alter', 'drop', 'create-child:schema']))
     expect(r.json.facts.encoding).toBe('UTF8')
     expect(typeof r.json.facts.collation).toBe('string')
@@ -91,6 +110,8 @@ describe('page scopes', () => {
       'export',
       'import',
       'definition',
+      'privileges',
+      'operation',
     ])
     expect(table.json.facts).toMatchObject({ comment: 'People who buy things' })
     expect(table.json.facts.owner).toBeTruthy()
@@ -284,6 +305,7 @@ describe('properties of sequences, routines and types', () => {
       'function',
       'procedure',
       'type',
+      'table',
     ])
     for (const kind of ['function', 'procedure', 'type']) {
       const spec = kinds.find((k) => k.kind === kind) as Json
@@ -909,5 +931,84 @@ describe('the limit of an exact count', () => {
     } finally {
       await low.close()
     }
+  })
+})
+
+describe('a comment after the last word of a statement', () => {
+  it('is sent with it, limited or not, and the place of an error is still the statement’s', async () => {
+    const mark = `bma-mark-${process.pid}`
+    const seen = async (text: string) => {
+      const running = run(t, text)
+      let query: string | null = null
+      for (let i = 0; i < 60 && query === null; i++) {
+        const rows = await admin(
+          "SELECT query FROM pg_stat_activity WHERE state = 'active' AND query LIKE $1 AND pid <> pg_backend_pid()",
+          [`%${mark}%`],
+        )
+        query = rows[0]?.[0] ?? null
+        if (query === null) await new Promise((r) => setTimeout(r, 50))
+      }
+      const r = await running
+      expect(r.json.statements[0].error).toBeNull()
+      return { query, statement: r.json.statements[0] as Json }
+    }
+    // a query that is limited
+    const paged = await seen(`select pg_sleep(0.8) as s /* ${mark} */`)
+    expect(paged.statement.paged).toBe(true)
+    expect(paged.query).toContain(`/* ${mark} */`)
+    expect(paged.statement.text).toBe(`select pg_sleep(0.8) as s /* ${mark} */`)
+    // a statement that is sent as it is, with its terminator after the comment
+    const plainly = await seen(`do $$ begin perform pg_sleep(0.8); end $$ /* ${mark} */;`)
+    expect(plainly.query).toContain(`/* ${mark} */`)
+    // the comment does not move the place of an error
+    const bad = await run(t, `select nope_${process.pid} /* ${mark} */`)
+    expect(bad.json.statements[0].error).toMatchObject({ sqlState: '42703', position: 7, scriptPosition: 7 })
+    // two statements: each keeps its own
+    const two = await run(t, 'select 1 /* one */; select 2 -- two')
+    expect(two.json.statements.map((s: Json) => s.text)).toEqual(['select 1 /* one */', 'select 2 -- two'])
+    expect(two.json.statements.map((s: Json) => s.rows)).toEqual([[['1']], [['2']]])
+  })
+})
+
+describe('what can be done with a node, and what a table is', () => {
+  it('tree nodes carry the actions of their kind', async () => {
+    const grouped = await t.get(`/api/servers/1/tree${q({ parent: schemaRef(), grouped: '1' })}`)
+    const heading = (kind: string) =>
+      (grouped.json.nodes as Json[]).find((n) => (n.group?.kinds as string[] | undefined)?.includes(kind))
+    expect(heading('sequence')?.actions).toEqual(['create'])
+    // a kind that is only read has none
+    expect(heading('function')?.actions).toBeUndefined()
+    const seqs = await t.get(`/api/servers/1/tree${q({ parent: schemaRef(), kinds: 'sequence' })}`)
+    expect(seqs.json.nodes[0].actions).toEqual(expect.arrayContaining(['alter', 'drop']))
+    expect(seqs.json.nodes[0].actions).not.toContain('create')
+    const dbs = await t.get('/api/servers/1/tree')
+    expect((dbs.json.nodes as Json[]).find((n) => n.label === db)?.actions).toEqual(
+      expect.arrayContaining(['alter', 'drop']),
+    )
+  })
+
+  it('a table is described as a kind that is read: owner, storage, partitioning, size', async () => {
+    const kinds = (await t.get(`${dbPath}/objects/kinds`)).json.kinds as Json[]
+    const kind = kinds.find((k) => k.kind === 'table') as Json
+    expect(kind).toMatchObject({ label: 'Table', parentKinds: ['schema'] })
+    expect((kind.properties as Json[]).map((p) => p.name)).toEqual(
+      expect.arrayContaining(['owner', 'comment', 'persistence', 'tablespace', 'options', 'rowSecurity']),
+    )
+    const r = await t.post(`${dbPath}/objects/properties`, { ref: obj('table', 'customers') })
+    expect(r.status, JSON.stringify(r.json)).toBe(200)
+    expect(r.json.kind).toBe('table')
+    expect(r.json.values).toMatchObject({
+      name: 'customers',
+      schema: 'app',
+      comment: 'People who buy things',
+      persistence: 'permanent',
+      accessMethod: 'heap',
+      partitioned: 'false',
+      partitionOf: null,
+    })
+    expect(r.json.values.owner).toBeTruthy()
+    expect(Number(r.json.values.bytes)).toBeGreaterThan(0)
+    const missing = await t.post(`${dbPath}/objects/properties`, { ref: obj('table', 'no_such_table') })
+    expect(missing.status).toBe(404)
   })
 })

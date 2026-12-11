@@ -83,11 +83,18 @@ export function createSqlLanguagePort(): SqlLanguagePort {
 
     // the delimiter is always the semicolon: the option is for engines whose scripts change it
     split: (text, s) =>
-      split(text, lexing(s)).map((st) => ({
-        text: text.slice(st.start, st.end),
-        start: st.start,
-        end: st.end,
-      })),
+      split(text, lexing(s)).map((st) => {
+        // A comment between the statement's last word and its terminator belongs to it: sent with
+        // the statement, it is what the server shows as the running query (a marker a client adds
+        // to find its statement in the activity list).
+        let end = st.end
+        if (st.terminator !== 'psql') {
+          const stop = st.terminator === ';' ? st.terminatorEnd - 1 : st.terminatorEnd
+          const tail = text.slice(st.end, stop).trimEnd()
+          if (tail.trim() !== '') end = st.end + tail.length
+        }
+        return { text: text.slice(st.start, end), start: st.start, end }
+      }),
 
     classify(statement, s): StatementInfo {
       const options = lexing(s)
@@ -128,8 +135,14 @@ export function createSqlLanguagePort(): SqlLanguagePort {
         const items = order.map((o) => `${quoteIdentAlways(o.column)} ${o.dir === 'desc' ? 'DESC' : 'ASC'}`)
         text = `SELECT * FROM (\n${text}\n) AS bma_sort\nORDER BY ${items.join(', ')}`
       }
-      if (opts.limit === undefined) return text
-      return withLimit(text, opts.limit, opts.offset ?? 0, options)
+      // a comment after the statement's last word stays its last: the server shows it with the query
+      const only = split(statement, options)[0]
+      const after = only === undefined ? '' : statement.slice(only.end).replace(/;\s*$/, '').trim()
+      const tail = /^(?:\/\*|--)/.test(after) ? after : ''
+      const keep = (rewritten: string | null) =>
+        rewritten === null || tail === '' ? rewritten : `${rewritten}\n${tail}`
+      if (opts.limit === undefined) return keep(text)
+      return keep(withLimit(text, opts.limit, opts.offset ?? 0, options))
     },
 
     redact(statement, s) {

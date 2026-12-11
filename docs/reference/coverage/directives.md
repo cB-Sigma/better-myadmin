@@ -65,8 +65,8 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `NavigationTreePointerEnable` | apps/server/src/navigation/service.ts:61<br>apps/web/src/features/navigation/NavTree.tsx:104 |  |
 | ✅ | `NavigationTreeTableSeparator` | apps/server/src/database/structure.ts:113<br>apps/server/src/database/structure.ts:144<br>apps/server/src/navigation/nodes.ts:579 |  |
 | ✅ | `NavigationWidth` | apps/server/src/routes/metadata.ts:697<br>apps/server/src/navigation/service.ts:59<br>apps/web/src/features/navigation/NavigationPanel.tsx:159 |  |
-| ✅ | `NumFavoriteTables` | apps/server/src/database/structure.ts:201<br>apps/server/src/metadata/service.ts:318<br>apps/server/src/navigation/service.ts:72<br>apps/server/src/routes/engine-marks.ts:79<br>apps/server/src/routes/metadata.ts:413 |  |
-| ✅ | `NumRecentTables` | apps/server/src/metadata/hooks.ts:94<br>apps/server/src/metadata/service.ts:317<br>apps/server/src/navigation/service.ts:71<br>apps/server/src/routes/engine-marks.ts:79<br>apps/server/src/routes/metadata.ts:412 |  |
+| ✅ | `NumFavoriteTables` | apps/server/src/database/structure.ts:201<br>apps/server/src/metadata/service.ts:318<br>apps/server/src/navigation/service.ts:72<br>apps/server/src/routes/engine-marks.ts:82<br>apps/server/src/routes/metadata.ts:413 |  |
+| ✅ | `NumRecentTables` | apps/server/src/metadata/hooks.ts:94<br>apps/server/src/metadata/service.ts:317<br>apps/server/src/navigation/service.ts:71<br>apps/server/src/routes/engine-marks.ts:82<br>apps/server/src/routes/metadata.ts:412 |  |
 | ✅ | `PmaAbsoluteUri` | apps/server/src/preferences/service.ts:171 |  |
 | ✅ | `ProxyPass` | apps/server/src/util/http-request.ts:35 |  |
 | ✅ | `ProxyUrl` | apps/server/src/util/http-request.ts:71<br>apps/server/src/util/http-request.ts:75 |  |
@@ -254,7 +254,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `AvailableCharsets` | apps/server/src/preferences/form-display.ts:94<br>apps/server/src/export/page.ts:233<br>apps/server/src/export/service.ts:121<br>apps/server/src/import/page.ts:137<br>apps/server/src/import/service.ts:228 |  |
 | ✅ | `BZipDump` | apps/server/src/setup/checks.ts:245<br>apps/server/src/setup/checks.ts:248<br>apps/server/src/setup/checks.ts:249<br>apps/server/src/import/page.ts:95<br>apps/server/src/import/page.ts:128 |  |
 | ✅ | `CompressOnFly` | apps/server/src/export/service.ts:117<br>packages/export/src/export.ts:276<br>packages/export/src/export.ts:340 |  |
-| ✅ | `ExecTimeLimit` | apps/server/src/export/page.ts:251<br>apps/server/src/import/service.ts:108<br>apps/server/src/import/service.ts:140<br>apps/server/src/routes/engine-transfer.ts:119 | X9 |
+| ✅ | `ExecTimeLimit` | apps/server/src/engines/execute.ts:276<br>apps/server/src/export/page.ts:251<br>apps/server/src/import/service.ts:108<br>apps/server/src/import/service.ts:140<br>apps/server/src/routes/engine-transfer.ts:131 | X9 |
 | ✅ | `Export/as_separate_files` | apps/server/src/export/page.ts:196<br>apps/server/src/export/page.ts:241 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/asfile` | apps/server/src/export/page.ts:229 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/charset` | packages/export/src/plugins/htmlword.ts:61<br>packages/export/src/plugins/sql.ts:551<br>packages/export/src/plugins/xml.ts:89<br>apps/server/src/export/page.ts:235 | read under a computed name — option or page-setting name (Plugins::getDefault) |
@@ -405,9 +405,9 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `DBG/simple2fa` | apps/server/src/preferences/service.ts:168 |  |
 | ✅ | `DefaultTransformations/TextImageLink` | packages/mysql-types/src/transformations.ts:701 | read under a computed name — defaults.<Plugin> (TransformationsPlugin::getOptions) |
 | ✅ | `Export/codegen_format` | packages/export/src/plugins/codegen.ts:108<br>packages/export/src/plugins/codegen.ts:204<br>packages/export/src/plugins/codegen.ts:208 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/file_template_database` | apps/server/src/routes/engine-transfer.ts:255<br>apps/server/src/routes/engine-transfer.ts:320 |  |
+| ✅ | `Export/file_template_database` | apps/server/src/routes/engine-transfer.ts:268<br>apps/server/src/routes/engine-transfer.ts:333 |  |
 | ✅ | `Export/file_template_server` | apps/server/src/export/page.ts:193 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/file_template_table` | apps/server/src/routes/engine-transfer.ts:256<br>apps/server/src/routes/engine-transfer.ts:320 |  |
+| ✅ | `Export/file_template_table` | apps/server/src/routes/engine-transfer.ts:269<br>apps/server/src/routes/engine-transfer.ts:333 |  |
 | ✅ | `Export/sql_include_comments` | packages/export/src/plugins/sql.ts:169<br>packages/export/src/plugins/sql.ts:175<br>packages/export/src/plugins/sql.ts:1562 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/sql_max_query_size` | packages/export/src/plugins/sql.ts:331<br>packages/export/src/plugins/sql.ts:1590 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `ForeignKeyMaxLimit` | apps/server/src/browse/actions.ts:195<br>apps/server/src/browse/actions.ts:199<br>apps/server/src/browse/actions.ts:235<br>apps/server/src/insert-edit/context.ts:143<br>apps/server/src/insert-edit/form.ts:188 |  |

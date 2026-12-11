@@ -136,6 +136,13 @@ export const ServerScope = z.object({
       definitions: z.boolean(),
       /** The role or user the connection runs as. */
       user: z.string(),
+      /**
+       * The keys of the administration tabs of the server level, in their order, as the
+       * connection's capabilities and the engine's ports give them: `status`, `engine-activity`,
+       * `rights`, `engine-settings`, `replication`. The tabs of a database, a schema or a table
+       * are in their scope (`EngineScope.tabs`).
+       */
+      adminTabs: z.array(z.string()).optional(),
       /** ExactCountLimit: up to how many expected records a count that chooses by itself is exact. */
       exactCountLimit: z.number().int().optional(),
       /**

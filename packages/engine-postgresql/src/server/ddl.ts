@@ -598,7 +598,11 @@ export function createDdlPort(): DdlPort {
 
   return {
     // the kinds with a form, then the kinds that are only read (no action)
-    kinds: (s) => [...kindSpecs(pg(s)), ...READ_KIND_SPECS],
+    // a kind that has a form of its own is that one: the read-only description stands in until then
+    kinds: (s) => {
+      const own = kindSpecs(pg(s))
+      return [...own, ...READ_KIND_SPECS.filter((r) => !own.some((k) => k.kind === r.kind))]
+    },
 
     async list(session, parent, kind): Promise<ObjectSummary[]> {
       const s = pg(session)
@@ -675,7 +679,9 @@ export function createDdlPort(): DdlPort {
     async properties(session, ref): Promise<ObjectProperties> {
       const s = pg(session)
       const read_ = readAddress(s, ref)
-      if (read_ !== null) return { kind: read_.kind, values: await readFacts(s, read_) }
+      if (read_ !== null && !kindSpecs(s).some((k) => k.kind === read_.kind)) {
+        return { kind: read_.kind, values: await readFacts(s, read_) }
+      }
       const a = addressOf(s, ref)
       return { kind: a.kind, values: await read(s, a) }
     },

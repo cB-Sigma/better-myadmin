@@ -25,10 +25,12 @@ import {
   type ServerScope,
 } from '@bettermyadmin/contracts'
 import {
+  type CapabilityKey,
   type ChangeSet,
   type Count,
   type ObjectRef,
   type RecordData,
+  type TreeNode,
   changeSetRequires,
   filterHasRaw,
   refShapeError,
@@ -37,6 +39,7 @@ import { FEATURE_KEYS, type Scope } from '@bettermyadmin/engine-api/server'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { cancelRun, closeConsoleTab, executeScript, keepConsoleTab } from '../engines/execute.ts'
 import {
+  type EngineCtx,
   EngineHttpError,
   containerOf,
   namespaceOf,
@@ -134,6 +137,7 @@ engineRoutes.get(
           ports: FEATURE_KEYS.filter((k) => ctx.engine.feature(k) !== null),
           definitions: ctx.caps.has('structure.definitions'),
           user,
+          adminTabs: adminTabs(ctx, 'server'),
           exactCountLimit: cfg.ExactCountLimit,
           console: ctx.caps.has('query.session') ? engines.consoles.limits : null,
         },
@@ -146,6 +150,19 @@ engineRoutes.get(
 
 // ── tree, search, completion, types ────────────────────────────────────────────────────────────
 
+/** Each node with the actions the engine's object kinds have a form for (`TreeNode.actions`). */
+function withActions(ctx: EngineCtx, nodes: readonly TreeNode[]): TreeNode[] {
+  const ddl = ctx.engine.feature('ddl')
+  if (ddl === null) return [...nodes]
+  const byKind = new Map(ddl.kinds(ctx.session).map((k) => [k.kind, k.actions as readonly string[]]))
+  return nodes.map((node) => {
+    const heading = node.group !== undefined
+    const all = byKind.get(heading ? (node.group?.kinds[0] ?? '') : node.kind) ?? []
+    const actions = all.filter((a) => (a === 'create') === heading)
+    return actions.length > 0 ? { ...node, actions } : node
+  })
+}
+
 /** GET /api/servers/:s/tree: the children of a node of the object tree. */
 engineRoutes.get(
   '/tree',
@@ -155,14 +172,17 @@ engineRoutes.get(
     const { engine } = neutralEngine(c)
     const scope: Scope = parent === null ? { level: 'server' } : scopeOfRef(engine, parent)
     const body: EngineTreeResponse = await withEngine(c, scope, async (ctx) => ({
-      nodes: await ctx.engine.catalog.children(ctx.session, parent, {
-        ...(q.kinds !== undefined ? { kinds: q.kinds } : {}),
-        ...(q.search !== undefined && q.search !== '' ? { search: q.search } : {}),
-        pos: q.pos,
-        limit: q.limit,
-        ...(q.grouped === true ? { grouped: true } : {}),
-        ...(q.facts === true ? { facts: true } : {}),
-      }),
+      nodes: withActions(
+        ctx,
+        await ctx.engine.catalog.children(ctx.session, parent, {
+          ...(q.kinds !== undefined ? { kinds: q.kinds } : {}),
+          ...(q.search !== undefined && q.search !== '' ? { search: q.search } : {}),
+          pos: q.pos,
+          limit: q.limit,
+          ...(q.grouped === true ? { grouped: true } : {}),
+          ...(q.facts === true ? { facts: true } : {}),
+        }),
+      ),
     }))
     return c.json(body)
   }),
@@ -185,7 +205,7 @@ engineRoutes.get(
         ...(q.parts === true ? { parts: true } : {}),
         ...(q.comments === true ? { comments: true } : {}),
       })
-      return { nodes: nodes.slice(0, q.limit), more: nodes.length > q.limit }
+      return { nodes: withActions(ctx, nodes.slice(0, q.limit)), more: nodes.length > q.limit }
     })
     return c.json(body)
   }),
@@ -241,6 +261,7 @@ async function scopeOf(c: Ctx, ref: ObjectRef): Promise<EngineScope> {
       if (exported) tabs.push('export')
       if (imported) tabs.push('import')
       if (definition) tabs.push('definition')
+      tabs.push(...adminTabs(ctx, ref.path.length === 1 ? 'database' : 'schema'))
     } else if (container) {
       if (can('browse')) tabs.push('browse')
       tabs.push('structure')
@@ -250,6 +271,7 @@ async function scopeOf(c: Ctx, ref: ObjectRef): Promise<EngineScope> {
       if (exported && can('browse')) tabs.push('export')
       if (has('import.bulk') && can('insert')) tabs.push('import')
       if (definition) tabs.push('definition')
+      tabs.push(...adminTabs(ctx, 'container'))
     } else {
       tabs.push('properties')
       if (can('execute') && sql) tabs.push('execute')
@@ -412,6 +434,37 @@ engineRoutes.post(
     return c.json({ ok: true })
   }),
 )
+
+/**
+ * The administration tabs of a level beyond the ones every engine's pages have: each needs the
+ * engine's port and the connection's capability.
+ */
+function adminTabs(ctx: EngineCtx, level: 'server' | 'database' | 'schema' | 'container'): string[] {
+  const port = (key: (typeof FEATURE_KEYS)[number]) => ctx.engine.feature(key) !== null
+  const has = (key: CapabilityKey) => ctx.caps.has(key)
+  const privileges = has('accounts') && port('accounts') ? ['privileges'] : []
+  const operations = port('ddl') || (has('maintenance') && port('maintenance')) ? ['operation'] : []
+  switch (level) {
+    case 'server':
+      return [
+        ...(has('status') && port('status') ? ['status'] : []),
+        ...(has('activity') && port('activity') ? ['engine-activity'] : []),
+        ...(has('accounts') && port('accounts') ? ['rights'] : []),
+        ...(has('settings') && port('settings') ? ['engine-settings'] : []),
+        ...(has('replication') && port('replication') ? ['replication'] : []),
+      ]
+    case 'database':
+      return [
+        ...operations,
+        ...privileges,
+        ...(has('objects.extension') && port('ddl') ? ['engine-extensions'] : []),
+      ]
+    case 'schema':
+      return [...operations, ...privileges]
+    case 'container':
+      return [...privileges, ...operations]
+  }
+}
 
 /** A count that chose between exact and estimated says up to where it is exact (ExactCountLimit). */
 const counted = (c: Ctx, count: Count, mode: string): Count =>

@@ -58,13 +58,23 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `%1$d statement was not run because of the error.`
 - `%1$d tables and views, %2$d relations.`
 - `%1$d unsaved row`
+- `%d errors`
+- `%d rows`
+- `%d rows were imported.`
+- `%d statements`
+- `%d waiting for a restart`
 - `%s (draft, may change)`
 - `%s (released)`
 - `%s not found. It may have been dropped or renamed.`
+- `%s was changed.`
+- `%s was created.`
+- `%s was dropped.`
 - `%s: one of %s`
 - `(all kinds)`
 - `(the first %d values)`
 - `<br><br>`
+- `@SERVER@, @DATABASE@ and @TABLE@ are replaced by the names; %Y-%m-%d and the like by the date.`
+- `A column of the table can take only one column of the file.`
 - `A type name is needed.`
 - `A3`
 - `A4`
@@ -72,6 +82,10 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `ALTER ROUTINE`
 - `ANSI`
 - `ASC`
+- `Account`
+- `Account (empty: all)`
+- `Activity`
+- `Actual rows`
 - `Add CREATE DATABASE / USE`
 - `Add CREATE PROCEDURE / FUNCTION / EVENT`
 - `Add CREATE TABLE`
@@ -80,10 +94,18 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Add DROP TABLE / VIEW / PROCEDURE / FUNCTION / EVENT / TRIGGER`
 - `Add condition`
 - `Add row`
+- `Admin`
+- `All categories`
+- `All settings`
 - `Allow the interruption of an import when it gets close to the time limit (ExecTimeLimit).`
 - `Among:`
 - `An object reference is needed.`
+- `Apply to`
+- `At character %d of the statement`
+- `At most %s.`
+- `Available`
 - `Average time`
+- `Back to the query page`
 - `Base IRI`
 - `Base type`
 - `Base64`
@@ -93,9 +115,14 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `CSV — all rows (runs the query again)`
 - `CSV — this page`
 - `Cache`
+- `Cancel query`
+- `Cancel the statement session %s is running?`
+- `Category`
+- `Changed from the default`
 - `Check constraints`
 - `Check now`
 - `Checking in the background…`
+- `Choose a column of the table for every column of the file.`
 - `Clear history`
 - `Close %s`
 - `CodeGen`
@@ -105,24 +132,33 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Commit`
 - `Conditions: %d`
 - `Config`
+- `Configuration`
 - `Configuration saved to file %s`
+- `Connection limit`
 - `Content`
 - `Continue after an error`
 - `Copied to clipboard`
 - `Copied to clipboard.`
 - `Copy column names`
 - `Copy rows`
+- `Cost`
 - `Could not be saved: %d (relations of several columns, or no configuration storage).`
 - `Count exactly`
 - `Count rows`
 - `Create JS code`
 - `Create foreign key`
+- `Create: %s`
 - `Critical`
+- `Current database`
 - `Cycles`
 - `DB2`
 - `DESC`
 - `DROP statements`
 - `Dashboard`
+- `Database (empty: all)`
+- `Default privileges`
+- `Dependencies`
+- `Dependencies of %s`
 - `Diagram`
 - `Discard`
 - `Displays a TIME, TIMESTAMP, DATETIME or numeric unix timestamp column as formatted date. The first option is the offset (in hours) which will be added to the timestamp (Default: 0). Use second option to specify a different date/time format string. Third option determines whether you want to see local date or UTC one (use "local" or "utc" strings) for that. The format string uses strftime-style specifiers (for example %Y-%m-%d %H:%M:%S) for both.`
@@ -130,26 +166,44 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Do you really want to delete %1$d row?`
 - `Down`
 - `Drag to move, scroll or pinch to zoom, click a table to open its structure.`
+- `Drop %s`
+- `Drop account %s`
+- `Drop owned objects`
 - `EXECUTE`
+- `Edit in the query page`
 - `Enable advanced features in the configuration file (<code>bettermyadmin.config.json</code>), for example by using the setup script.`
+- `End session %s? Its open transaction is rolled back.`
 - `Entity-relationship diagram of the database %s`
 - `Errors / warnings`
+- `Estimated rows`
 - `Every name in the file starts with it. It must end with a slash.`
+- `Everyone (PUBLIC)`
+- `Everything %s owns in the current database is dropped, and its privileges there are revoked.`
 - `Example statement`
 - `Excel 2003 / Macintosh`
 - `Excel 2008 / Macintosh`
+- `Execution`
 - `Expand all`
 - `Export as PNG`
 - `Export as SVG`
 - `Export this database as an ontology or a knowledge graph: tables become classes or node labels, rows become nodes, and foreign keys become links between them.`
+- `Exporting tables from "%s" schema`
+- `Exporting… %s`
 - `FK`
 - `File format`
+- `File to import`
 - `Fill in the columns to search by; the others are not part of the search.`
 - `Filter columns:`
 - `First seen`
 - `Foreign table`
 - `Foreign tables`
 - `GRANT`
+- `Grant membership`
+- `Grant to an account`
+- `Granted`
+- `Granted by`
+- `Grantee`
+- `Group role`
 - `Hexadecimal`
 - `High confidence`
 - `High-confidence suggestions are written into every export (KnowledgeGraphAutoRelations).`
@@ -157,12 +211,19 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `How the argument is given`
 - `However on last run no data has been parsed, this usually means BetterMyAdmin won't be able to finish this import unless you increase the time limit (ExecTimeLimit).`
 - `INSERT`
+- `Import has finished: %1$d statements, %2$d rows, %3$d errors.`
+- `Import into column`
+- `Importing into the schema "%s"`
 - `In`
+- `In every database`
 - `Increment`
+- `Inherit`
 - `Inheritance`
 - `Inherited by:`
 - `Inherits from:`
 - `InnoDB buffer pool hit rate`
+- `Install`
+- `Installed`
 - `Invalid column.`
 - `Invalid page settings group.`
 - `Invalid request.`
@@ -178,7 +239,10 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Last seen`
 - `Last update: %s`
 - `Last value`
+- `Line`
 - `List view`
+- `Locks`
+- `Loops`
 - `Low confidence`
 - `Low confidence (%d): not selected`
 - `MAX CONNECTIONS PER HOUR`
@@ -189,6 +253,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `MSSQL`
 - `MYSQL323`
 - `MYSQL40`
+- `Maintenance`
+- `Manage: %s`
 - `Match`
 - `Matches: %d`
 - `Materialized view`
@@ -196,6 +262,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Maximum`
 - `Maximum time`
 - `Medium confidence`
+- `Member of`
+- `Members`
 - `Minimum`
 - `Missing username.`
 - `Multirange type`
@@ -211,13 +279,17 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `No foreign key: some values have no matching row.`
 - `No foreign key: the column types differ.`
 - `No foreign key: the storage engine does not support them.`
+- `No limit`
+- `No maintenance operation applies to this object.`
 - `No matches`
 - `No matches found`
 - `No matching table`
 - `No relations to suggest.`
 - `No rows.`
+- `No setting is stored for a database or an account.`
 - `No statements recorded yet.`
 - `No transaction`
+- `None.`
 - `Normalized statement`
 - `Not a relation`
 - `Not checked yet.`
@@ -227,23 +299,47 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Nothing here`
 - `Nothing is run from here: the statement is put in the editor for you to send.`
 - `Nothing is running.`
+- `Nothing to show.`
+- `Nothing was granted explicitly: these are the defaults of the server.`
+- `Nothing was granted to this account in this database.`
 - `OR REPLACE view`
 - `ORACLE`
+- `Objects`
+- `Objects created by`
+- `Objects in it`
+- `Objects it depends on`
+- `Objects that depend on it`
+- `Objects this account owns`
+- `Off`
+- `On`
 - `One value per line, or separated by commas`
 - `Only a single SELECT, INSERT, UPDATE, DELETE, REPLACE or TABLE statement can be explained.`
 - `Only a single statement can be sorted.`
+- `Only what is selected`
 - `Open in the SQL tab`
 - `Open in the query page`
 - `OpenDocument`
+- `Operation`
 - `Operator class`
+- `Own time`
 - `Owned by`
 - `Owner`
+- `Owner:`
 - `PK`
 - `Parallel`
+- `Password valid until`
+- `Paste text`
 - `Paused`
 - `Paused while the page is hidden`
+- `Per database and account`
+- `Plan`
+- `Planning`
+- `Predefined`
 - `Preview`
+- `Preview and columns`
 - `Preview of %s`
+- `Privilege`
+- `Privileges granted to this account`
 - `Properties`
 - `Property graphs`
 - `Queries per second`
@@ -252,23 +348,34 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Query tabs`
 - `RDF and ontologies`
 - `REPLACE`
+- `Raw output`
 - `Reading this page does not take a value from the sequence.`
+- `Reassign owned objects`
 - `Referenced by`
 - `Refresh…`
 - `Relations`
 - `Relations that are not declared as foreign keys, found by fixed rules: the joins of recorded statements, the names and types of the columns, and a check of the values.`
+- `Reload configuration`
 - `Remove this condition`
 - `Remove this new row`
 - `Replication lag`
+- `Reset %s`
 - `Reset statistics`
 - `Reset the statement statistics of the whole server? This truncates performance_schema.events_statements_summary_by_digest for every user.`
+- `Result of a query as a file`
+- `Revoke all from %s`
+- `Revoke default privileges`
+- `Revoke membership`
 - `Rollback`
 - `Rows %1$d – %2$d`
+- `Rows as a file`
 - `Rows examined`
 - `Rows must match`
 - `Rows sent`
+- `Run the statement and measure it (ANALYZE)`
 - `Running…`
 - `SMART`
+- `SQL script`
 - `Save as internal relation`
 - `Save as…`
 - `Save result as`
@@ -279,6 +386,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Schema only (ontology)`
 - `Schema:`
 - `Schemas`
+- `Script to run`
 - `Search databases, tables and commands`
 - `Search objects`
 - `Search results`
@@ -288,20 +396,30 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Sequence`
 - `Sequences`
 - `Serialization`
+- `Sessions`
+- `Set %s`
+- `Set role`
+- `Settings stored for this account`
 - `Show more`
+- `Show predefined roles`
 - `Show the whole value`
 - `Showing %1$s of %2$s statements.`
 - `Showing as JS code`
 - `Signature`
 - `Slow queries`
 - `Slow query log (mysql.slow_log)`
+- `Sort by:`
 - `Source`
 - `Source:`
 - `Specification version`
 - `Start`
+- `Started`
 - `Statement details`
 - `Statement digests (performance_schema)`
+- `Statements that failed`
 - `Stop`
+- `Stop at the first error`
+- `Stored for a database or an account`
 - `Strict`
 - `Subtype`
 - `Suggested relations`
@@ -310,42 +428,63 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Table locks waited`
 - `Table not found`
 - `Tables become datasets, columns fields, and foreign keys relationships. A database holds no metrics, so the file has none: add them yourself.`
+- `Tables: sizes and last maintenance`
+- `Takes effect after a server restart`
 - `Temporary tables on disk`
 - `The Designer works best on a larger screen. Drag to scroll, pinch to zoom.`
+- `The account %s is removed from the server. This cannot be undone.`
 - `The browser did not allow copying to the clipboard.`
+- `The change was made.`
 - `The database server rejected the connection. You should check the host, username and password in your configuration and make sure that they correspond to the information given by the administrator of the database server.`
 - `The diagram is too large for a PNG on this device. Use Export as SVG instead.`
+- `The download of %s has started.`
+- `The estimate was far from what happened`
 - `The export of %s has started.`
 - `The file holds the first %1$d row; the result has more.`
 - `The first %d matches are shown; type more of the name to narrow them.`
 - `The import ran longer than ExecTimeLimit allows.`
 - `The import was cancelled.`
+- `The output is long: only its beginning is shown. Save it to a file to get all of it.`
 - `The page you requested was not found.`
 - `The preview shows the start of the file, from at most 20 rows per table.`
 - `The record identity is not valid. Reload the page.`
 - `The replication lag is not shown: reading the replica status needs the REPLICATION CLIENT privilege (REPLICA MONITOR or SLAVE MONITOR on MariaDB).`
 - `The result has more than one column of this name.`
+- `The server configuration`
 - `The server does not record statements (performance_schema is off): names and values only.`
+- `The server read its configuration again.`
 - `The session of this console was ended because it was idle, and its open transaction was rolled back. Nothing of that transaction was saved.`
+- `The session was asked to cancel its statement.`
+- `The session was ended.`
+- `The setting was changed.`
 - `The slow query log is off: SET GLOBAL slow_query_log = ON; (long_query_time decides which statements are logged).`
 - `The statement is no longer recorded.`
+- `The statement is really run. What it changes is rolled back where the server can do that.`
 - `The statement statistics have been reset.`
 - `The statements_digest consumer is disabled, so new statements are not summarized: UPDATE performance_schema.setup_consumers SET ENABLED = 'YES' WHERE NAME = 'statements_digest';`
 - `The tables have changed since: check again for an up-to-date list.`
 - `The uploaded file exceeds the maximum upload size (MaxUploadSize).`
+- `The whole database`
+- `The whole schema`
+- `There is no account named %s.`
 - `These fields were found by sampling records; others may exist.`
 - `This console is still running a query.`
+- `This destroys the object and cannot be undone:`
 - `This format describes the schema only.`
 - `This is not available for this server's database engine.`
 - `This page is not available for this kind of database server.`
 - `This row cannot be addressed, so it cannot be edited.`
 - `This row has changed or was deleted. Reload the page.`
+- `This server does not collect statement statistics.`
 - `This server, or your account on it, does not support this operation.`
 - `This statement cannot be sorted.`
 - `This table has no unique key. A row is addressed by where it is stored and by its content: an edit is refused when the row has changed in the meantime.`
 - `Threads running`
 - `Toggle console`
+- `Too many consoles of this login are running a query. Wait for one to finish.`
+- `Too many exports and imports are running. Wait for one to finish.`
 - `Too many failed login attempts. Please try again in %s seconds.`
+- `Top statements`
 - `Total time`
 - `Transaction failed`
 - `Transaction open`
@@ -355,6 +494,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Types`
 - `UPDATE`
 - `UQ`
+- `Unchanged`
+- `Uncheck all`
 - `Unknown table:`
 - `Up`
 - `Uptime:`
@@ -363,11 +504,17 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Used for this export only: %d (relations of several columns, or no configuration storage).`
 - `Volatility`
 - `WITH `
+- `Waiting for a restart`
+- `What a role grants automatically on the objects it creates from now on. Objects that exist already are not changed.`
 - `What this connection offers`
+- `When a change takes effect`
+- `Where the value comes from`
 - `Windows`
+- `With grant option`
 - `Without JS code`
 - `Write junction tables as edges`
 - `You can set more settings by modifying bettermyadmin.config.json, eg. by using %sSetup script%s.`
+- `You probably tried to upload a file that is too large.`
 - `Your account cannot read mysql.slow_log: it needs the SELECT privilege on that table.`
 - `Your account cannot read performance_schema.events_statements_summary_by_digest: it needs the SELECT privilege on performance_schema.`
 - `Your account cannot read the recorded statements (performance_schema): names and values only.`
@@ -400,6 +547,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `different lengths`
 - `docsql`
 - `error`
+- `every one`
 - `excel`
 - `exec`
 - `explicit`
@@ -435,6 +583,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `pdf`
 - `performance_schema is off on this server, so no statement statistics are collected. Set performance_schema = ON in the server configuration (my.cnf) and restart the server. MariaDB has it off by default.`
 - `performance_schema keeps no example of this statement with its values. Open it in the SQL tab, replace the ? placeholders with values and explain it there.`
+- `restart pending`
 - `show`
 - `signed and unsigned`
 - `signon`
@@ -447,9 +596,11 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `view`
 - `xml`
 - `yaml`
+- `you`
 - `zip`
 - `~%s rows`
 - `“%s” has changes that were not run. Close the tab anyway?`
+- `✓ held · ★ may be granted on to others. The owner and superusers can always do everything.`
 
 ## Inventories
 
@@ -461,4 +612,4 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 314 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 2945 tests.
+Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 314 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 2994 tests.

@@ -10,7 +10,7 @@ import { run } from './admin/run.ts'
 import { PgEngineError } from './errors.ts'
 import type { PgSession } from './session.ts'
 
-export const PG_READ_KINDS = ['function', 'procedure', 'type'] as const
+export const PG_READ_KINDS = ['function', 'procedure', 'type', 'table'] as const
 export type PgReadKind = (typeof PG_READ_KINDS)[number]
 
 const yes = (v: string | null | undefined): Cell => (v === 't' ? 'true' : 'false')
@@ -74,11 +74,34 @@ const TYPE: PropertySpec[] = [
   field('subtypeDiff', 'Subtype difference function'),
 ]
 
+/** What a table is beyond its columns: what an Operations page shows before anything can be changed. */
+const TABLE: PropertySpec[] = [
+  field('name', 'Name'),
+  field('schema', 'Schema'),
+  field('owner', 'Owner'),
+  field('comment', 'Comment', 'textarea'),
+  field('persistence', 'Persistence'),
+  field('accessMethod', 'Access method'),
+  field('tablespace', 'Tablespace'),
+  field('partitioned', 'Partitioned', 'boolean'),
+  field('partitionOf', 'Partition of'),
+  field('rowSecurity', 'Row security', 'boolean'),
+  field('forceRowSecurity', 'Row security for the owner', 'boolean'),
+  field('replicaIdentity', 'Replica identity'),
+  list('options', 'Storage parameters', [field('name', 'Name'), field('value', 'Value')]),
+  field('rows', 'Rows (estimate)'),
+  field('bytes', 'Size in bytes'),
+  field('lastVacuum', 'Last vacuum'),
+  field('lastAnalyze', 'Last analyze'),
+]
+
 /** The kinds that are read and not changed here: listed with no action, so a page can label what it reads. */
 export const READ_KIND_SPECS: ObjectKindSpec[] = [
   { kind: 'function', label: 'Function', parentKinds: ['schema'], actions: [], properties: ROUTINE },
   { kind: 'procedure', label: 'Procedure', parentKinds: ['schema'], actions: [], properties: ROUTINE },
   { kind: 'type', label: 'Type', parentKinds: ['schema'], actions: [], properties: TYPE },
+  // changing a table is planned elsewhere; its properties are read here
+  { kind: 'table', label: 'Table', parentKinds: ['schema'], actions: [], properties: TABLE },
 ]
 
 /** The schema, kind and name of a reference to a routine or a type on this connection; null for any other. */
@@ -243,9 +266,69 @@ async function type(s: PgSession, schema: string, name: string): Promise<Record<
   }
 }
 
+const PERSISTENCE: Record<string, string> = { p: 'permanent', u: 'unlogged', t: 'temporary' }
+const REPLICA_IDENTITY: Record<string, string> = { d: 'default', n: 'nothing', f: 'full', i: 'index' }
+
+async function table(s: PgSession, schema: string, name: string): Promise<Record<string, Cell>> {
+  const r = (
+    await run(
+      s,
+      `SELECT c.relname, n.nspname, pg_catalog.pg_get_userbyid(c.relowner),
+              pg_catalog.obj_description(c.oid, 'pg_class'), c.relpersistence,
+              (SELECT a.amname FROM pg_catalog.pg_am a WHERE a.oid = c.relam),
+              (SELECT t.spcname FROM pg_catalog.pg_tablespace t WHERE t.oid = c.reltablespace),
+              c.relkind = 'p',
+              (SELECT pg_catalog.quote_ident(pn.nspname) || '.' || pg_catalog.quote_ident(pc.relname)
+                 FROM pg_catalog.pg_inherits i
+                 JOIN pg_catalog.pg_class pc ON pc.oid = i.inhparent
+                 JOIN pg_catalog.pg_namespace pn ON pn.oid = pc.relnamespace
+                WHERE i.inhrelid = c.oid AND c.relispartition),
+              c.relrowsecurity, c.relforcerowsecurity, c.relreplident,
+              (SELECT pg_catalog.json_agg(pg_catalog.json_build_object(
+                        'name', pg_catalog.split_part(o, '=', 1),
+                        'value', pg_catalog.substr(o, pg_catalog.strpos(o, '=') + 1)))
+                 FROM pg_catalog.unnest(c.reloptions) AS o),
+              CASE WHEN c.reltuples >= 0 THEN c.reltuples::pg_catalog.int8 END,
+              CASE WHEN c.relkind <> 'p' AND pg_catalog.has_table_privilege(c.oid, 'SELECT')
+                   THEN pg_catalog.pg_total_relation_size(c.oid) END,
+              GREATEST(st.last_vacuum, st.last_autovacuum), GREATEST(st.last_analyze, st.last_autoanalyze)
+         FROM pg_catalog.pg_class c
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+         LEFT JOIN pg_catalog.pg_stat_all_tables st ON st.relid = c.oid
+        WHERE n.nspname = $1::pg_catalog.name AND c.relname = $2::pg_catalog.name AND c.relkind IN ('r', 'p')`,
+      [schema, name],
+      'table',
+    )
+  ).rows[0]
+  if (r === undefined) {
+    throw new PgEngineError('not-found', `There is no table "${schema}"."${name}"`, { sqlState: '42P01' })
+  }
+  return {
+    name: r[0] ?? null,
+    schema: r[1] ?? null,
+    owner: r[2] ?? null,
+    comment: r[3] ?? null,
+    persistence: PERSISTENCE[r[4] ?? ''] ?? r[4] ?? null,
+    accessMethod: r[5] ?? null,
+    // null: the default tablespace of the database
+    tablespace: r[6] ?? null,
+    partitioned: yes(r[7]),
+    partitionOf: r[8] ?? null,
+    rowSecurity: yes(r[9]),
+    forceRowSecurity: yes(r[10]),
+    replicaIdentity: REPLICA_IDENTITY[r[11] ?? ''] ?? r[11] ?? null,
+    options: maps(json<Record<string, string | null>[]>(r[12], [])),
+    rows: r[13] ?? null,
+    bytes: r[14] ?? null,
+    lastVacuum: r[15] ?? null,
+    lastAnalyze: r[16] ?? null,
+  }
+}
+
 export function readFacts(
   s: PgSession,
   a: { kind: PgReadKind; schema: string; name: string },
 ): Promise<Record<string, Cell>> {
+  if (a.kind === 'table') return table(s, a.schema, a.name)
   return a.kind === 'type' ? type(s, a.schema, a.name) : routine(s, a.kind, a.schema, a.name)
 }

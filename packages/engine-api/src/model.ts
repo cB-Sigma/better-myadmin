@@ -73,6 +73,13 @@ export interface TreeNode {
   facts?: NodeFacts
   /** In a search result: what matched, when it was not the name. */
   match?: 'name' | 'comment'
+  /**
+   * What the engine has a form for (`ObjectKindSpec.actions`): of an object 'alter' and 'drop' as
+   * its kind has them, of a heading 'create' when the kind under it can be created. Set by the
+   * application from the engine's object kinds; whether the login may is in `features` and, in
+   * the end, the server's answer.
+   */
+  actions?: readonly string[]
 }
 
 export interface ChildrenRequest {

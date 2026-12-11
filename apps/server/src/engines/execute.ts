@@ -210,8 +210,16 @@ async function runStatement(
     let position = error.position
     if (position !== null && paged) {
       // the statement ran inside the limiting query: the server's offset is in that text
-      const at = text.indexOf(part.text)
-      position = at >= 0 && position >= at && position <= at + part.text.length ? position - at : null
+      // with a comment after its last word the statement is there without it (the comment was moved)
+      let body = part.text
+      let at = text.indexOf(body)
+      while (at < 0) {
+        const shorter = body.replace(/\s*(?:\/\*(?:[^*]|\*(?!\/))*\*\/|--[^\n]*)\s*$/, '')
+        if (shorter === body) break
+        body = shorter
+        at = text.indexOf(body)
+      }
+      position = at >= 0 && position >= at && position <= at + body.length ? position - at : null
     }
     shown = {
       ...error,
