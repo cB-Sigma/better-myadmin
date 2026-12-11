@@ -39,6 +39,9 @@ import { identityArguments, routineKey } from './parts/routine.ts'
 
 const KINDS: readonly Kind[] = [...BASE_KINDS, ...MORE_KINDS]
 const kindOf = (kind: string): Kind | undefined => KINDS.find((k) => k.spec.kind === kind)
+/** The kind an object addressed under a tree kind is changed by: its own, or one that covers it (function for procedure). */
+const kindAt = (kind: string): Kind | undefined =>
+  kindOf(kind) ?? KINDS.find((k) => k.spec.covers?.includes(kind) === true)
 /** A kind that lives in a database outside every schema. */
 const atDatabase = (k: Kind): boolean => k.spec.parentKinds.includes('database')
 
@@ -69,7 +72,7 @@ interface Target {
 
 function targetOf(s: PgSession, ref: ObjectRef): Target | null {
   const last = ref.path[ref.path.length - 1]
-  const kind = last ? kindOf(last.kind) : undefined
+  const kind = last ? kindAt(last.kind) : undefined
   if (!kind || !last) return null
   if (ref.server !== s.serverIndex) refuse('The reference belongs to another server')
   const [db, second, third, fourth, ...rest] = ref.path
@@ -411,14 +414,15 @@ function failure(report: ApplyReport): never {
 export function withObjectKinds(base: DdlPort): DdlPort {
   const mine = (ref: ObjectRef): boolean => {
     const last = ref.path[ref.path.length - 1]
-    return last !== undefined && kindOf(last.kind) !== undefined
+    return last !== undefined && kindAt(last.kind) !== undefined
   }
   return {
     // what is read of an object is the base port's, whatever form this port has for its kind
     ...(base.facts !== undefined ? { facts: base.facts.bind(base) } : {}),
     ...(base.statement !== undefined ? { statement: base.statement.bind(base) } : {}),
-    // a kind of this port replaces the base port's description of it (one that is only read)
-    kinds: (s) => [...base.kinds(s).filter((k) => kindOf(k.kind) === undefined), ...KINDS.map((k) => k.spec)],
+    // a kind of this port replaces the base port's description of it (one that is only read), and
+    // so does one that covers it: a procedure has the function's form
+    kinds: (s) => [...base.kinds(s).filter((k) => kindAt(k.kind) === undefined), ...KINDS.map((k) => k.spec)],
 
     async list(session, parent, kind): Promise<ObjectSummary[]> {
       const k = kindOf(kind)
