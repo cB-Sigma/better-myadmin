@@ -9,6 +9,7 @@ import { PlanView } from '../designer/PlanView.tsx'
 import { RecordList } from '../designer/RecordList.tsx'
 import { TYPE_LIST_ID, useFormMode, useTypeNames } from '../designer/context.tsx'
 import { type ChangePlan, isDestructive } from '../designer/plan.ts'
+import { sizeText } from '../structureFacts.ts'
 
 /**
  * Forms and tables the administration, transfer and object pages share. A form is drawn from the
@@ -301,12 +302,59 @@ export function cellDisplay(cell: Cell | undefined): { text: string; isNull: boo
   return { text: JSON.stringify(cell), isNull: false }
 }
 
-/** A value the server answered with, short: long text is cut and kept in the title. */
-export function CellText({ cell, max = 160 }: { cell: Cell | undefined; max?: number }) {
+/**
+ * Whether a printed cell is a list with nothing in it (`{}` of an array, `[]`): the tables of the
+ * administration pages leave such a cell empty, as they do for "nobody" and "nothing".
+ */
+export const isEmptyList = (text: string): boolean => text === '{}' || text === '[]'
+
+/**
+ * A value the server answered with, short: long text is cut and kept in the title. A list without
+ * members prints as nothing; `oneLine` folds line breaks and runs of blanks into one blank.
+ */
+export function CellText({
+  cell,
+  max = 160,
+  oneLine = false,
+}: { cell: Cell | undefined; max?: number; oneLine?: boolean }) {
   const d = cellDisplay(cell)
   if (d.isNull) return <i className="text-fg-muted">NULL</i>
+  if (isEmptyList(d.text)) return null
+  if (oneLine) {
+    const folded = d.text.replace(/\s+/g, ' ').trim()
+    if (folded.length <= max) return <>{folded}</>
+    return <span title={d.text.slice(0, 4000)}>{folded.slice(0, max)}…</span>
+  }
   if (d.text.length <= max) return <>{d.text}</>
   return <span title={d.text.slice(0, 4000)}>{d.text.slice(0, max)}…</span>
+}
+
+/** Whether a property's name says its number is a count of bytes (`size`, `total_bytes`, `tableBytes`). */
+export const isSizeName = (name: string): boolean => /(^|[_ ])size$|bytes$/i.test(name)
+
+/**
+ * What a property of an object reads as: a switch as Yes or No, a count of bytes as a size (the
+ * exact number stays in the title), anything else as the server printed it.
+ */
+export function propertyText(name: string, cell: Cell | undefined): { text: string; title?: string } | null {
+  const d = cellDisplay(cell)
+  if (d.isNull) return null
+  if (d.text === 'true') return { text: t('Yes') }
+  if (d.text === 'false') return { text: t('No') }
+  if (isSizeName(name) && /^\d+$/.test(d.text))
+    return { text: sizeText(Number(d.text)), title: `${Number(d.text).toLocaleString('en-US')} B` }
+  return null
+}
+
+/** A property's value in the tables of the object pages. */
+export function PropertyValue({
+  name,
+  cell,
+  max = 160,
+}: { name: string; cell: Cell | undefined; max?: number }) {
+  const p = propertyText(name, cell)
+  if (p === null) return <CellText cell={cell} max={max} />
+  return <span title={p.title}>{p.text}</span>
 }
 
 /** What the server answered as a table. */

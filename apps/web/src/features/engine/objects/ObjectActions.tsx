@@ -15,11 +15,11 @@ import { PlanView } from '../designer/PlanView.tsx'
 import { FormContextProvider } from '../designer/context.tsx'
 import { parsePlan, rowsIncomplete, rowsOf } from '../designer/plan.ts'
 import {
-  CellText,
   ChangeDialog,
   Mark,
   Pills,
   PropertyForm,
+  PropertyValue,
   type Values,
   cleanValues,
   defaultValues,
@@ -590,7 +590,7 @@ export function ObjectsPage({
                         {o.summary[c.key] === null || o.summary[c.key] === undefined ? (
                           ''
                         ) : (
-                          <CellText cell={o.summary[c.key]} />
+                          <PropertyValue name={c.key} cell={o.summary[c.key]} />
                         )}
                       </td>
                     ))}

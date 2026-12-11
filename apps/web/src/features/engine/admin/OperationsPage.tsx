@@ -23,8 +23,8 @@ import { EngineCode, EngineErrorBox } from '../common.tsx'
 import { DropDialog, ObjectEditor, useObjectKinds } from '../objects/ObjectActions.tsx'
 import {
   CellTable,
-  CellText,
   PropertyForm,
+  PropertyValue,
   Section,
   type Values,
   cleanValues,
@@ -102,7 +102,7 @@ export default function OperationsPage({ target, actual }: { target: ObjectRef; 
                         {spec.properties.find((p) => p.name === name)?.label ?? humanize(name)}
                       </th>
                       <td>
-                        <CellText cell={value} max={400} />
+                        <PropertyValue name={name} cell={value} max={400} />
                       </td>
                     </tr>
                   ))}
