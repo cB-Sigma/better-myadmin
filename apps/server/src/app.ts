@@ -71,6 +71,8 @@ export interface AppEnv {
     language: Language
     tr: Translator
     languageWarning: boolean
+    /** What the engine-neutral API refused before the request went on to the MySQL page services. */
+    neutralRefusal?: BmaError
   }
 }
 
@@ -196,7 +198,12 @@ export function createApp(deps: AppDeps) {
   app.route('/api/telemetry', telemetryRoutes)
   app.route('/api/setup', setupRoutes)
 
-  app.all('/api/*', (c) => c.json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }, 404))
+  app.all('/api/*', (c) => {
+    // a path the engine-neutral API has and refused, which no page service has either
+    const refused = c.get('neutralRefusal')
+    if (refused !== undefined) throw refused
+    return c.json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }, 404)
+  })
 
   return app
 }

@@ -38,7 +38,14 @@ import type {
   SettingScope,
 } from '@bettermyadmin/engine-api/server'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
-import { type EngineCtx, namespaceOf, notOneOf, unsupported, withEngine } from '../engines/http.ts'
+import {
+  type EngineCtx,
+  namespaceOf,
+  neutralEngine,
+  notOneOf,
+  unsupported,
+  withEngine,
+} from '../engines/http.ts'
 import { ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
 import type { ServerEnv } from './server.ts'
@@ -179,6 +186,9 @@ export function registerAdminRoutes(
     routes.post(
       `${ns}/privileges`,
       neutral(async (c) => {
+        // an engine without the port has nothing to say of the body: the MySQL page service of
+        // the same address reads another one
+        if (neutralEngine(c).engine.feature('accounts') === null) throw unsupported(c, 'accounts')
         const req = await parseJson(c, EnginePrivilegesRequest)
         return guarded('accounts', async (c, ctx) => {
           const port = ctx.port('accounts')

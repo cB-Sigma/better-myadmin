@@ -11,6 +11,8 @@ export const ServerListEntry = z.object({
    * server, whose pages are the ports of phpMyAdmin's.
    */
   engine: z.object({ id: z.string(), label: z.string() }).optional(),
+  /** The server has the page services ported from phpMyAdmin: every MySQL-family server. */
+  mysqlPages: z.boolean().optional(),
 })
 export type ServerListEntry = z.infer<typeof ServerListEntry>
 

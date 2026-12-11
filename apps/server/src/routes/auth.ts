@@ -81,6 +81,7 @@ authRoutes.get('/state', async (c) => {
           index,
           label: serverLabel(s),
           authType: s.auth_type as AuthState['servers'][number]['authType'],
+          mysqlPages: engines.mysqlPages(index),
           ...(neutral !== null ? { engine: { id: neutral.id, label: neutral.descriptor.label } } : {}),
         }
       }),

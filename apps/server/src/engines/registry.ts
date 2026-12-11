@@ -228,10 +228,13 @@ export class ServerEngines {
     creds: Credentials,
     scope: Scope,
     log: StatementLog = { record: () => {} },
+    locale?: string,
   ): OpenRequest {
     const key = loginKey(sessionId, serverIndex)
     this.#logins.set(key, { sessionId, serverIndex })
     return {
+      // the language of the request: the MySQL connection layer names a login's link by it
+      ...(locale !== undefined && this.#entry(serverIndex).mysqlPages ? { locale } : {}),
       loginKey: key,
       server: this.server(serverIndex, creds),
       // the MySQL connection layer reads the login's own settings (its collation, the server it

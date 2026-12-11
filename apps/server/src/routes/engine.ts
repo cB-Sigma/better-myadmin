@@ -44,6 +44,7 @@ import {
   containerOf,
   namespaceOf,
   neutralEngine,
+  orMysqlPages,
   recordId,
   recordToken,
   scopeOfRef,
@@ -52,11 +53,12 @@ import {
 } from '../engines/http.ts'
 import { NotFoundError, ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
-import { APP_VERSION, breadcrumbServerName } from '../shell/scope.ts'
+import { APP_VERSION, breadcrumbServerName, serverScope } from '../shell/scope.ts'
 import { registerAdminRoutes } from './engine-admin.ts'
 import { registerMarkRoutes } from './engine-marks.ts'
 import { registerTransferRoutes } from './engine-transfer.ts'
 import type { ServerEnv } from './server.ts'
+import { withShell } from './shell.ts'
 
 /**
  * The engine-neutral API (packages/contracts/src/engine.ts, docs/architecture/18-multi-engine.md):
@@ -74,7 +76,7 @@ type Ctx = Context<ServerEnv>
 const neutral =
   (handler: (c: Ctx) => Promise<Response>): MiddlewareHandler<ServerEnv> =>
   (c, next) =>
-    c.get('deps').engines.neutral(c.get('serverIndex')) === null ? next() : handler(c)
+    c.get('deps').engines.neutral(c.get('serverIndex')) === null ? next() : orMysqlPages(c, next, handler)
 
 const query = (c: Ctx): Record<string, string> => c.req.query()
 
@@ -96,6 +98,9 @@ engineRoutes.get(
     const { cfg, engines } = c.get('deps')
     const s = c.get('serverIndex')
     const server = engines.configured(s)
+    // a MySQL-family server keeps its page services: what they say of the flavour, of the account
+    // and of the configuration storage is true here too
+    const pages = engines.mysqlPages(s) ? await withShell(c, serverScope) : null
     const body: ServerScope = await withEngine(c, { level: 'server' }, async (ctx) => {
       const { identity } = ctx.session
       const account = await ctx.session.account?.()
@@ -110,13 +115,14 @@ engineRoutes.get(
         version: identity.version,
         versionInt: identity.versionInt,
         versionComment: identity.comment,
-        isMariaDb: false,
+        isMariaDb: pages?.isMariaDb ?? false,
         engine: ctx.engine.id,
         flavor: identity.flavor,
         caps: ctx.caps.toJSON(),
         namespaceLevels: [...ctx.engine.descriptor.namespaces],
-        // the MySQL pages' privilege flags: only the first has a meaning here
-        capabilities: {
+        // the MySQL pages' privilege flags: theirs where the server has those pages; for another
+        // engine only the first has a meaning
+        capabilities: pages?.capabilities ?? {
           isSuperUser: privileged,
           isGrantUser: false,
           isCreateUser: false,
@@ -130,6 +136,7 @@ engineRoutes.get(
         // the server-level pages the neutral API covers
         tabs: [{ key: 'databases' }, ...(ctx.caps.has('query.native') ? [{ key: 'sql' as const }] : [])],
         appVersion: APP_VERSION,
+        mysqlPages: pages !== null,
         neutral: {
           label: ctx.engine.descriptor.label,
           containers: [...ctx.engine.descriptor.containers],
@@ -485,7 +492,7 @@ const atContainer =
   (handler: (c: Ctx) => Promise<Response>): MiddlewareHandler<ServerEnv> =>
   (c, next) => {
     if (c.get('deps').engines.neutral(c.get('serverIndex')) === null) return next()
-    return containerOf(c, neutralEngine(c).engine) === null ? next() : handler(c)
+    return containerOf(c, neutralEngine(c).engine) === null ? next() : orMysqlPages(c, next, handler)
   }
 
 /** The container of the path, or 404 when the path is not a container of this engine. */
