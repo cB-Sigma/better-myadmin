@@ -61,12 +61,15 @@ test('status: the server snapshot, one row per database, and the top statements'
   expect(bad).toEqual([])
 })
 
-test('replication is shown read-only', async ({ page }) => {
+test('replication: the state of the server, its tables, and what can be created (gaps.pgspec.ts)', async ({
+  page,
+}) => {
   await login(page)
   await page.locator('#topmenu [data-tab="replication"]').click()
   await expect(page.getByTestId('replication-state')).toContainText('walLevel')
   await expect(page.getByTestId('replication-slots')).toBeVisible()
-  await expect(page.getByTestId('engine-replication').getByRole('button')).toHaveCount(0)
+  await expect(page.getByTestId('replication-create-publication')).toBeVisible()
+  await expect(page.getByTestId('replication-create-slot')).toBeVisible()
 })
 
 test('activity: a running statement is cancelled and a session ended, each after a confirmation', async ({

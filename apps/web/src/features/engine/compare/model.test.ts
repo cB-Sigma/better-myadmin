@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupsOf, keptDestroys, scriptOf } from './model.ts'
+import { compareGroups, keptDestroys, scriptOf } from './model.ts'
 
 const st = (object: string, text: string, safety: string[], note = '') => ({
   query: { language: 'sql:postgresql', text },
@@ -24,7 +24,7 @@ const result = {
 
 describe('a comparison as the page shows it', () => {
   it('groups the statements by object, in the order the first of each runs', () => {
-    const groups = groupsOf(result)
+    const groups = compareGroups(result)
     expect(groups.map((g) => [g.object, g.change, g.plan.steps.length])).toEqual([
       ['app.orders', 'alter', 2],
       ['app.v', 'create', 1],
@@ -43,7 +43,10 @@ describe('a comparison as the page shows it', () => {
   })
 
   it('names a group about something that is not a listed difference without a change', () => {
-    const groups = groupsOf({ differences: [], statements: [st('app.seq', 'ALTER SEQUENCE app.seq', [])] })
+    const groups = compareGroups({
+      differences: [],
+      statements: [st('app.seq', 'ALTER SEQUENCE app.seq', [])],
+    })
     expect(groups).toEqual([
       {
         object: 'app.seq',

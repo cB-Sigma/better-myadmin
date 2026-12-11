@@ -27,14 +27,14 @@ import { EngineErrorBox } from '../common.tsx'
 import { ClassMarks, PlanView } from '../designer/PlanView.tsx'
 import { classSummary } from '../designer/plan.ts'
 import { Mark, PropertyForm, type Values, cleanValues, defaultValues } from '../objects/forms.tsx'
-import { groupsOf, keptDestroys, scriptOf } from './model.ts'
+import { compareGroups, keptDestroys, scriptOf } from './model.ts'
 
 const nameOf = (ref: ObjectRef, kind: string): string => ref.path.find((p) => p.kind === kind)?.name ?? ''
 
 /** The names of the children of one kind below a parent (the databases of a server, the schemas of a database). */
 function useNames(parent: ObjectRef | null, kind: string) {
   return useQuery({
-    queryKey: ['engine-compare-names', parent === null ? '' : refKey(parent), kind],
+    queryKey: adminKey(parent?.server ?? 0, 'compare-names', parent === null ? '' : refKey(parent), kind),
     queryFn: async () =>
       (await engineApi.treeChildren(parent as ObjectRef, { kinds: [kind], limit: 500 })).nodes
         .filter((n) => n.kind === kind)
@@ -132,7 +132,7 @@ export default function ComparePage({ target }: { target: ObjectRef }) {
       // a statement that loses data is left out until a person ticks its object
       setKept(
         new Set(
-          groupsOf(got)
+          compareGroups(got)
             .filter(
               (g) => g.plan.steps.length > 0 && !g.plan.steps.some((s) => s.classes.includes('destructive')),
             )
@@ -146,7 +146,7 @@ export default function ComparePage({ target }: { target: ObjectRef }) {
     }
   }
 
-  const groups = useMemo(() => (result === null ? [] : groupsOf(result)), [result])
+  const groups = useMemo(() => (result === null ? [] : compareGroups(result)), [result])
   const script = result === null ? '' : scriptOf(result, kept)
   const destroys = result !== null && keptDestroys(result, kept)
   const [understood, setUnderstood] = useState(false)
@@ -228,6 +228,7 @@ export default function ComparePage({ target }: { target: ObjectRef }) {
         {schemaLevel && (
           // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
           <label className="flex flex-col gap-1">
+            {/* i18n-new: schema comparison: the schema to compare with */}
             {t('Schema')}
             <NativeSelect
               value={schema}
@@ -250,6 +251,7 @@ export default function ComparePage({ target }: { target: ObjectRef }) {
           onClick={() => void run()}
           data-testid="compare-go"
         >
+          {/* i18n-new: schema comparison: the button that compares the two sides */}
           {t('Compare')}
         </Button>
       </div>
@@ -271,8 +273,8 @@ export default function ComparePage({ target }: { target: ObjectRef }) {
       {result !== null && (
         <div className="space-y-3" data-testid="compare-result">
           {groups.length === 0 && result.refused.length === 0 ? (
-            // i18n-new: schema comparison: the two sides hold the same objects
             <p className="text-[13px]" data-testid="compare-same">
+              {/* i18n-new: schema comparison: the two sides hold the same objects */}
               {t('No difference was found.')}
             </p>
           ) : (
@@ -339,6 +341,7 @@ export default function ComparePage({ target }: { target: ObjectRef }) {
                     onChange={(e) => setUnderstood(e.target.checked)}
                     data-testid="compare-understood"
                   />
+                  {/* i18n-new: the tick a script that loses data waits for before it leaves the page */}
                   {t('I understand that this destroys data and cannot be undone.')}
                 </label>
               )}
@@ -353,6 +356,7 @@ export default function ComparePage({ target }: { target: ObjectRef }) {
                   disabled={blocked}
                   onClick={() => {
                     void navigator.clipboard?.writeText(script)
+                    // i18n-new: toast after a value or a definition was copied
                     showMessage(t('Copied to clipboard'), null, 'success')
                   }}
                   data-testid="compare-copy"

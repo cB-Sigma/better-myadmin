@@ -106,6 +106,7 @@ export default function GlobalsExportPage({ server }: { server: number }) {
             <Button
               onClick={() => {
                 void navigator.clipboard?.writeText(got.script)
+                // i18n-new: toast after a value or a definition was copied
                 showMessage(t('Copied to clipboard'), null, 'success')
               }}
             >

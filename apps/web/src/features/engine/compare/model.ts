@@ -14,7 +14,9 @@ export interface CompareGroup {
 }
 
 /** The groups in the order their first statement runs; a difference without a statement has an empty plan. */
-export function groupsOf(result: Pick<EngineCompareResponse, 'differences' | 'statements'>): CompareGroup[] {
+export function compareGroups(
+  result: Pick<EngineCompareResponse, 'differences' | 'statements'>,
+): CompareGroup[] {
   const changes = new Map(result.differences.map((d) => [d.object, d.change]))
   const groups = new Map<string, CompareGroup>()
   for (const st of result.statements) {

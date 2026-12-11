@@ -31,12 +31,22 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     signed-in role can use. `AllowRoot: false` refuses `postgres` and every superuser.
   - Nothing changes for MySQL and MariaDB servers. The documentation has a page:
     "PostgreSQL (experimental)".
-  - Server side, without pages yet: comparing two databases or schemas (also on two servers) into
-    a script with a safety class per statement; foreign data wrappers, servers, user mappings and
-    foreign tables created, changed and dropped, with secrets in options masked; publications,
-    subscriptions and replication slots created, changed and dropped; collations, casts,
-    languages, operators, aggregates, text search objects and extended statistics listed, scripted
-    and dropped; roles and tablespaces as a script (what `pg_dumpall --globals-only` writes).
+  - Compare: a tab of a database and of a schema compares it with another one, on the same or
+    another PostgreSQL server, and writes the script that makes it alike, with what each statement
+    costs. Statements that lose data are left out until ticked. The script is copied, downloaded
+    or opened on the query page; the page runs nothing.
+  - Replication page: publications, subscriptions and replication slots are created, changed and
+    dropped there, each after its statements are shown. A subscription's connection string is
+    never shown.
+  - The tree lists the kinds few databases have under "More objects", only where there are any:
+    foreign data wrappers, foreign servers, user mappings, casts, languages, access methods,
+    transforms, publications and event triggers of a database; collations, operators, operator
+    classes and families, text search objects, extended statistics and conversions of a schema.
+    Each opens a list with the definition, dependencies and Drop.
+  - Export at server level: "Roles and tablespaces" writes what `pg_dumpall --globals-only`
+    writes, plus the settings a role has in one database. A role that may not read password
+    hashes gets the script without them and is told so.
+  - Listing a schema, searching and completion are faster on databases with many objects.
 - **The engine-neutral API on MySQL and MariaDB (experimental, off by default).** The new server
   directive `neutral_api` makes the API that serves PostgreSQL servers answer for a MySQL or MariaDB
   server too: the tree, table descriptions, rows with filters, editing rows, SQL scripts with
