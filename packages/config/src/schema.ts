@@ -192,6 +192,9 @@ export const serverNode = group({
   hide_connection_errors: bool(false),
   // BetterMyAdmin: mysql2 pool connectionLimit per (session, server)
   max_connections: int(4, { min: 1, bma: true }),
+  // BetterMyAdmin: the database engine behind this server (docs/architecture/18-multi-engine.md). MySQL and
+  // MariaDB are one engine; other values are added with the engines that implement them.
+  engine: oneOf(['mysql'], 'mysql', { bma: true }),
 })
 
 // ---------------------------------------------------------------------------

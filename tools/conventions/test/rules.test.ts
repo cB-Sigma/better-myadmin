@@ -95,6 +95,24 @@ const label = 'Select all'`
     expect(rulesOf([{ path: 'apps/server/src/x/service.ts', text: "q('SELECT 1')" }])).toEqual([])
   })
 
+  it('keeps database drivers inside the connection layer', () => {
+    const imp = "import mysql from 'mysql2/promise'"
+    expect(rulesOf([{ path: 'apps/server/src/db/pool-manager.ts', text: imp }])).toEqual([])
+    expect(rulesOf([{ path: 'apps/server/test/int/x.test.ts', text: imp }])).toEqual([])
+    expect(rulesOf([{ path: 'tests/e2e/global-setup.ts', text: imp }])).toEqual([])
+    expect(rulesOf([{ path: 'apps/server/src/table/read.ts', text: imp }])).toEqual(['server/driver-import'])
+    expect(
+      rulesOf([{ path: 'packages/export/src/dbi.ts', text: "import type { Pool } from 'mysql2'" }]),
+    ).toEqual(['server/driver-import'])
+    expect(
+      rulesOf([{ path: 'apps/server/src/x/service.ts', text: "const m = await import('mysql2/promise')" }]),
+    ).toEqual(['server/driver-import'])
+    // another package whose name merely starts with the driver's
+    expect(
+      rulesOf([{ path: 'apps/server/src/x/service.ts', text: "import x from 'mysql2-extras'" }]),
+    ).toEqual([])
+  })
+
   it('asserts the CSRF middleware precedes every mounted route', () => {
     const ok = `app.use('/api/*', async (c, next) => { if (bad) throw new CsrfError(); await next() })
 app.route('/api/auth', authRoutes)`

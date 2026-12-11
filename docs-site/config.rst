@@ -290,6 +290,7 @@ These directives are BetterMyAdmin's own; phpMyAdmin has no equivalent, as
 they concern what PHP and the web server do for it. Besides those below,
 BetterMyAdmin adds :config:option:`$cfg['Servers'][$i]['SignonPage']`,
 :config:option:`$cfg['Servers'][$i]['max_connections']`,
+:config:option:`$cfg['Servers'][$i]['engine']`,
 :config:option:`$cfg['Export']['csv_escape_formulas']`,
 :config:option:`$cfg['Export']['jsmodule_structure_or_data']` and
 :config:option:`$cfg['Import']['MaxDecompressedSize']`, and it honours
@@ -1987,6 +1988,15 @@ Server connection settings
     one session on this server. phpMyAdmin opens a new connection for every
     request; BetterMyAdmin keeps connections in a pool and reuses them (see
     :config:option:`$cfg['ConnectionPool']`).
+
+.. config:option:: $cfg['Servers'][$i]['engine']
+
+    :type: string
+    :default: ``'mysql'``
+
+    BetterMyAdmin only. The database engine of this server. ``'mysql'``, for
+    MySQL and MariaDB servers, is the only value so far, so there is no need
+    to set it. A configuration imported from phpMyAdmin gets the default.
 
 Generic settings
 ----------------

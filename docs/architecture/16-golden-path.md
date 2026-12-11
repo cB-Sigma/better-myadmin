@@ -27,7 +27,7 @@ Page layout: `<PageHeader icon title docUrl />` first, then each phpMyAdmin sect
 |---|---|---|
 | 1. Contract | Zod request/response schemas + inferred types in `packages/contracts/src/<area>.ts`, exported from its index; request field names keep phpMyAdmin's form names (`new_db`, `db_collation`). | [contracts/src/server-admin.ts](../../packages/contracts/src/server-admin.ts) |
 | 2. Route | A Hono sub-app in `apps/server/src/routes/<area>.ts`, mounted under `/api` by app.ts (behind the global CSRF middleware: every non-GET is checked). Handler = `parse(Schema, …)` from [http/validate.ts](../../apps/server/src/http/validate.ts) → service call → `c.json(result)`. No SQL text, no `safeParse`, no business logic; a `/** pma: /route */` comment per handler. Add the route to `tools/parity/map/routes.yaml` in the same change. | [routes/server-admin.ts](../../apps/server/src/routes/server-admin.ts) |
-| 3. Service | `apps/server/src/<area>/*.ts`: functions taking a context (`AdminCtx` via `withAdmin(c, fn)`: conn, cfg, tr, version) and returning the contract type; every statement through `conn.query(sql, label)` with a stable label. | [server-admin/databases.ts](../../apps/server/src/server-admin/databases.ts) |
+| 3. Service | `apps/server/src/<area>/*.ts`: functions taking a context (`AdminCtx` via `withAdmin(c, fn)`: conn, cfg, tr, version) and returning the contract type; every statement through `conn.query(sql, label)` with a stable label. A service never imports a database driver (`mysql2`): only `apps/server/src/db` does ([multi-engine design](18-multi-engine.md)). | [server-admin/databases.ts](../../apps/server/src/server-admin/databases.ts) |
 | 4. SQL builder | Pure functions in `packages/sql-gen` (quoting with `backquote` / `quoteString`, never string-pasted identifiers); unit-tested against phpMyAdmin's output. | [sql-gen/src/indexes.ts](../../packages/sql-gen/src/indexes.ts) |
 | 5. Errors | Throw `BmaError` subclasses ([http/errors.ts](../../apps/server/src/http/errors.ts)); `app.onError` maps them to the `{ error: { code, message, … } }` envelope; MySQL errors keep `errno` and `sql`. The client sees `ApiError` and renders `errorMessage(e)`. | [http/errors.ts](../../apps/server/src/http/errors.ts) |
 | 6. Translator | User-facing strings (errors, `message`/`text` fields) are `tr.gettext(msgid)` with the request's translator. | [server-admin/databases.ts](../../apps/server/src/server-admin/databases.ts) |
@@ -96,7 +96,7 @@ Form builders for recurring forms are plain functions next to it (`sqlBoxForm()`
 | `no-dangerous-html` | [HTML](#html) |
 | `web/no-local-primitives`, `web/no-hand-made-ui`, `web/no-raw-colors` | [UI](#ui) |
 | `web/route-size`, `web/no-server-import` | [Adding a page](#adding-a-page) |
-| `server/no-sql-in-routes`, `server/validate`, `server/csrf-global` | [Adding an endpoint](#adding-an-endpoint) |
+| `server/no-sql-in-routes`, `server/driver-import`, `server/validate`, `server/csrf-global` | [Adding an endpoint](#adding-an-endpoint) |
 | `server/strings-through-tr` | [Strings](#strings) |
 | `no-duplicate-exports` | [Shared code and duplicates](#duplicates) |
 | `parity/one-client` | [The parity client](#parity-client) |

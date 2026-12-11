@@ -71,3 +71,18 @@ allow:
       ErrorCard is Generator::mysqlDie (heading, static analysis list,
       highlighted SQL with Copy and documentation links) composed inside
       SqlMessage; MessageBox carries only text + plain SQL
+  - rule: server/driver-import
+    file: apps/server/src/server-admin/context.ts
+    symbol: mysql2
+    reason: >-
+      a one-connection pool of its own for requests that must not share the session's connections (mysql.createPool); follow-up: the MySQL engine's connector opens it (docs/architecture/18-multi-engine.md, phase 1)
+  - rule: server/driver-import
+    file: apps/server/src/server-admin/replication.ts
+    symbol: mysql2
+    reason: >-
+      a pool to the primary named in the change-primary form (mysql.createPool); follow-up: the MySQL engine's connector opens it (docs/architecture/18-multi-engine.md, phase 1)
+  - rule: server/driver-import
+    file: apps/server/src/setup/service.ts
+    symbol: mysql2
+    reason: >-
+      the setup page's connection test (mysql.createConnection); follow-up: the engine's Connector.probe (docs/architecture/18-multi-engine.md, phase 1)

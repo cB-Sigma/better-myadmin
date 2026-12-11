@@ -226,6 +226,14 @@ describe('validation errors are readable', () => {
     ).toContain('server index must be a positive integer (Servers are 1-based)')
   })
 
+  it("Servers[i].engine is 'mysql' by default and accepts no other engine yet", () => {
+    expect(resolveConfig({ Servers: [{ host: 'db' }] }).Servers[1]?.engine).toBe('mysql')
+    expect(resolveConfig({ Servers: [{ host: 'db', engine: 'mysql' }] }).Servers[1]?.engine).toBe('mysql')
+    const r = validateConfig({ Servers: [{ host: 'db', engine: 'postgresql' }] } as unknown as ConfigInput)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.issues.map((i) => i.path)).toEqual(['Servers.1.engine'])
+  })
+
   it('validateConfig returns issues instead of throwing', () => {
     const r = validateConfig({ MaxRows: 0 })
     expect(r.ok).toBe(false)

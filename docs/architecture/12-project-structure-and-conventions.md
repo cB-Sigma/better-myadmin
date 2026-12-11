@@ -36,7 +36,7 @@ bettermyadmin/
 
 - **Package manager**: pnpm 9, workspace protocol for internal deps.
 - **Task runner**: Turborepo (`build`, `dev`, `test`, `lint`, `typecheck`) with remote cache.
-- **Lint/format**: Biome (replaces ESLint+Prettier), plus `pnpm conventions:check` (tools/conventions, TypeScript AST, no build) for the rules Biome cannot express: no `fetch` outside `lib/api`, query keys only from `lib/queryKeys`, no `dangerouslySetInnerHTML` outside `SafeHtml`, no local UI primitives, no raw colours, route files ≤ 60 lines, no SQL in route handlers, one parity client — see [golden path](16-golden-path.md#the-checker).
+- **Lint/format**: Biome (replaces ESLint+Prettier), plus `pnpm conventions:check` (tools/conventions, TypeScript AST, no build) for the rules Biome cannot express: no `fetch` outside `lib/api`, query keys only from `lib/queryKeys`, no `dangerouslySetInnerHTML` outside `SafeHtml`, no local UI primitives, no raw colours, route files ≤ 60 lines, no SQL in route handlers, no database driver import outside the connection layer, one parity client — see [golden path](16-golden-path.md#the-checker).
 - **TypeScript**: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; project references per package.
 - **Commits**: Conventional Commits; `feat(browse): ...`, scopes are feature folder names or package names. Each PR references the checklist items it completes (`Parity: browse#L120-L131`).
 - **Releases**: Changesets; semver; `release.yml` builds the npm package, Docker image (multi-arch) and Bun binaries.

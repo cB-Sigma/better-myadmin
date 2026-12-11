@@ -476,6 +476,50 @@ const serverNoSql: Rule = {
   },
 }
 
+/** Database drivers and the one directory whose sources may import each (docs/architecture/18-multi-engine.md). */
+export const DRIVERS: ReadonlyArray<{ module: string; home: string }> = [
+  { module: 'mysql2', home: 'apps/server/src/db/' },
+]
+
+const driverImport: Rule = {
+  id: 'server/driver-import',
+  doc: 'adding-an-endpoint',
+  summary:
+    'a database driver (mysql2) is imported only by the connection layer (apps/server/src/db), never by services',
+  check(files) {
+    const out: Violation[] = []
+    for (const f of files) {
+      if (!/^(apps|packages)\/[^/]+\/src\//.test(f.path) || !isCode(f.path) || isTest(f.path)) continue
+      const sf = parse(f)
+      walk(sf, (n) => {
+        const spec =
+          (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) &&
+          n.moduleSpecifier !== undefined &&
+          ts.isStringLiteral(n.moduleSpecifier)
+            ? n.moduleSpecifier.text
+            : ts.isCallExpression(n) &&
+                (n.expression.kind === ts.SyntaxKind.ImportKeyword ||
+                  (ts.isIdentifier(n.expression) && n.expression.text === 'require')) &&
+                n.arguments[0] !== undefined &&
+                ts.isStringLiteral(n.arguments[0])
+              ? n.arguments[0].text
+              : null
+        if (spec === null) return
+        const driver = DRIVERS.find((d) => spec === d.module || spec.startsWith(`${d.module}/`))
+        if (driver === undefined || f.path.startsWith(driver.home)) return
+        out.push({
+          rule: this.id,
+          file: f.path,
+          line: lineOf(sf, n),
+          symbol: driver.module,
+          message: `only ${driver.home} imports ${driver.module}: ask the connection layer for a connection instead`,
+        })
+      })
+    }
+    return out
+  },
+}
+
 const serverTr: Rule = {
   id: 'server/strings-through-tr',
   doc: 'strings',
@@ -761,6 +805,7 @@ export const RULES: Rule[] = [
   webRouteSize,
   webNoServer,
   serverNoSql,
+  driverImport,
   serverTr,
   serverValidate,
   serverCsrf,
