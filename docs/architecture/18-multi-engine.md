@@ -962,7 +962,7 @@ Where grants come from is the gate's business. It may be a few lines in the modu
 
 ## PostgreSQL engine notes
 
-These are the decisions the design above depends on. The feature list and page designs belong to feature documents written with phases 3 to 5.
+These are the decisions the design above depends on. The feature list and page designs belong to feature documents written with phases 3 to 5. What pgAdmin offers per object and tool, and which phase owns each item, is in [PostgreSQL coverage against pgAdmin](19-postgresql-coverage.md).
 
 - **Driver**: `pg` (node-postgres, MIT) with `pg-cursor` / `pg-query-stream` for unbuffered reads and `pg-copy-streams` for COPY. Every query runs with an identity type parser and `rowMode: 'array'`, so values are the server's text and duplicate column names survive. `fields[].tableID` / `columnID` / `dataTypeID` / `dataTypeModifier` give `ColumnMeta.source` and the native type.
 - **Supported versions**: PostgreSQL 15 to 19 (the majors in support in December 2026). 13 and 14 are tested best-effort and not promised.
