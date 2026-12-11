@@ -92,6 +92,8 @@ export const CAPABILITIES = [
   'maintenance',
   // transfer
   'export.nativeDump',
+  /** What belongs to the server and not to one namespace (accounts, storage locations) can be exported as a script. */
+  'export.globals',
   'import.nativeDump',
   'import.bulk',
   'export.bulk',

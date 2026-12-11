@@ -42,6 +42,7 @@ export const CAPABILITY_PORT: Readonly<Partial<Record<CapabilityKey, FeatureKey>
   replication: 'replication',
   maintenance: 'maintenance',
   'export.nativeDump': 'nativeDump',
+  'export.globals': 'nativeDump',
   'import.nativeDump': 'nativeDump',
   'import.bulk': 'nativeDump',
   'export.bulk': 'nativeDump',

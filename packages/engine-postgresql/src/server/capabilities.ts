@@ -124,6 +124,8 @@ export function deriveCapabilities(facts: ConnectionFacts, ports: ReadonlySet<Fe
   // COPY in both directions belongs to the dump port
   if (ports.has('nativeDump')) {
     keys.add('export.nativeDump').add('import.nativeDump').add('import.bulk').add('export.bulk')
+    // the roles and tablespaces of the server: any role reads them, a superuser also the password hashes
+    keys.add('export.globals')
   }
   // version differences inside the supported range (15 to 19) change data, not the vocabulary
   return [...keys]

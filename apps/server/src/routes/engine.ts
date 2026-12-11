@@ -48,6 +48,7 @@ import { parse, parseJson } from '../http/validate.ts'
 import { APP_VERSION, breadcrumbServerName } from '../shell/scope.ts'
 import { registerAdminRoutes } from './engine-admin.ts'
 import { registerCompareRoutes } from './engine-compare.ts'
+import { registerGlobalsRoutes } from './engine-globals.ts'
 import { registerTransferRoutes } from './engine-transfer.ts'
 import type { ServerEnv } from './server.ts'
 
@@ -486,3 +487,4 @@ for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
 registerAdminRoutes(engineRoutes, neutral, refOf)
 registerTransferRoutes(engineRoutes, neutral, refOf)
 registerCompareRoutes(engineRoutes, neutral)
+registerGlobalsRoutes(engineRoutes, neutral)
