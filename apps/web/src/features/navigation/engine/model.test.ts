@@ -52,14 +52,22 @@ function state(
 }
 
 describe('engine tree rows', () => {
-  it('links namespaces and record containers, not groups or objects without a page', () => {
+  it('links namespaces, record containers and objects of a namespace, not groups', () => {
     expect(nodeHref(n(shop))).toBe('/s/1/db/shop/')
     expect(nodeHref(n(pub))).toBe('/s/1/db/shop/schema/public/')
     expect(nodeHref(n(orders))).toBe('/s/1/db/shop/schema/public/t/orders/')
     expect(nodeHref(n(ordersView, { features: ['browse'] }))).toBe('/s/1/db/shop/schema/public/t/orders/')
-    expect(nodeHref(n(ordersView))).toBeNull()
-    expect(nodeHref(n(tablesGroup))).toBeNull()
-    expect(nodeHref(n(seq))).toBeNull()
+    // a view the role may not read has no table address: it gets the object page, which shows what it can
+    expect(nodeHref(n(ordersView, { hasChildren: false }))).toBe('/s/1/db/shop/schema/public/o/view/orders')
+    expect(nodeHref(n(tablesGroup, { hasChildren: true }))).toBeNull()
+    expect(nodeHref(n(seq, { hasChildren: false }))).toBe(
+      '/s/1/db/shop/schema/public/o/sequence/orders_id_seq',
+    )
+    expect(nodeHref(n(below(pub, 'function', 'add(a integer, b/c integer)'), { hasChildren: false }))).toBe(
+      '/s/1/db/shop/schema/public/o/function/add(a%20integer%2C%20b%2Fc%20integer)',
+    )
+    // an index or a column of a table has no page
+    expect(nodeHref(n(below(orders, 'index', 'orders_pkey'), { hasChildren: false }))).toBeNull()
     // a column of a table opens nothing even if it says so: there is no route below a table
     expect(nodeAddress(n(below(orders, 'column', 'id'), { features: ['open'] }))).toBeNull()
     expect(nodeHref(n(scopeRef(1, 'a/b', 'c d', 'e?')))).toBe('/s/1/db/a%2Fb/schema/c%20d/t/e%3F/')

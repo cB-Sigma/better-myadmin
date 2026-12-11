@@ -158,7 +158,11 @@ function NodeRow({ node }: { node: TreeNode }) {
         )}
         {href !== null && !browsable && (
           <Link to={href} className="inline-flex items-center gap-1">
-            <PmaIcon name="b_props" /> {t('Structure')}
+            <PmaIcon name="b_props" />{' '}
+            {href.includes('/o/')
+              ? // i18n-new: link from a list of objects to the page of a sequence, function or type
+                t('Properties')
+              : t('Structure')}
           </Link>
         )}
       </td>

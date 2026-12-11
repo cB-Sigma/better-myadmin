@@ -121,3 +121,38 @@ export function refNames(ref: ObjectRef): { server: number; db: string; schema: 
     table: refName(ref, 'table') ?? '',
   }
 }
+
+/**
+ * The page of an object that is no record container (a sequence, a function, a type): below its
+ * namespace, `o/<kind>/<name>`. The name is whatever the catalog calls it — a function's carries
+ * its argument list — so it is one encoded segment.
+ *
+ *   /s/1/db/shop/schema/public/o/sequence/orders_id_seq
+ */
+export function objectHref(ref: ObjectRef): string | null {
+  const leaf = ref.path.at(-1)
+  if (leaf === undefined || leaf.kind === 'database' || leaf.kind === 'schema' || leaf.kind === 'table')
+    return null
+  const ns: ObjectRef = { server: ref.server, path: ref.path.slice(0, -1) }
+  // only an object directly in a database or a schema has a page (not a column or an index of a table)
+  if (ns.path.length === 0 || ns.path.some((s) => s.kind !== 'database' && s.kind !== 'schema')) return null
+  try {
+    return `${refHref(ns)}/o/${enc(leaf.kind)}/${enc(leaf.name)}`
+  } catch (e) {
+    if (e instanceof UnaddressableRefError) return null
+    throw e
+  }
+}
+
+/**
+ * The object an `o/<kind>/<name>[/page]` rest names, below `ns`; null when the rest is something
+ * else. `rest` is the undecoded remainder of the address, as `refFromPathname` returns it.
+ */
+export function objectFromRest(ns: ObjectRef, rest: string): { ref: ObjectRef; page: string } | null {
+  const m = rest.match(/^o\/([^/]+)\/([^/]+)(?:\/(.*))?$/)
+  if (m === null || ns.path.length === 0) return null
+  return {
+    ref: { server: ns.server, path: [...ns.path, { kind: dec(m[1] as string), name: dec(m[2] as string) }] },
+    page: dec(m[3] ?? '').replace(/\/+$/, ''),
+  }
+}
