@@ -5,7 +5,7 @@ import { refHref, refNames, scopeRef } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
 import type { DesignerBackend, DesignerHandle } from '../../database/designer/backend'
 import { saveFile } from '../../database/diagram/exportImage.ts'
-import { autoLayout } from './layout'
+import { LAYOUT, autoLayout } from './layout'
 import { type DiagramTheme, PLAIN_THEME, snapshotBounds, snapshotSvg } from './svg'
 
 const unsupported = (): Promise<never> => Promise.reject(new Error('unsupported'))
@@ -66,6 +66,16 @@ const themeOf = (): DiagramTheme => {
   }
 }
 
+/**
+ * The room across the canvas a person sees, in canvas units, less the side menu over its left edge;
+ * a guess of a common window where the canvas is not in the page.
+ */
+function visibleWidth(zoom: number): number {
+  const outer = document.getElementById('canvas_outer')
+  const seen = outer === null || outer.clientWidth === 0 ? 1200 : outer.clientWidth
+  return Math.floor(seen / (zoom > 0 ? zoom : 1)) - LAYOUT.left - 40
+}
+
 const fileName = (handle: DesignerHandle, schema: string): string =>
   [handle.r.db, schema, handle.pageName.trim()].filter((x) => x !== '').join('-') || 'diagram'
 
@@ -80,6 +90,8 @@ export function engineDesigner(o: {
   confirm(ask: RelationAsk): Promise<DesignerActionResponse>
   go(href: string): void
   onError(e: unknown): void
+  /** Each answer of the canvas's load, for what the page shows beside the canvas. */
+  onLoaded?(got: EngineDesignerResponse): void
 }): DesignerBackend {
   const { server, db, schema } = refNames(o.ns)
   const scoped = schema === '' ? {} : { schema }
@@ -97,6 +109,7 @@ export function engineDesigner(o: {
           ...scoped,
         })
         o.loaded.current = got
+        o.onLoaded?.(got)
         return got
       },
       designerPages: () => designerApi.pages(server, db),
@@ -137,7 +150,7 @@ export function engineDesigner(o: {
         text: t('Arrange tables'),
         onClick: () => {
           const s = handle.snapshot()
-          handle.arrange(autoLayout(s.tables, s.relations))
+          handle.arrange(autoLayout(s.tables, s.relations, visibleWidth(handle.zoom)))
         },
       },
       {

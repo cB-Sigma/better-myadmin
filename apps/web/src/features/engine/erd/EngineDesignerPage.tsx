@@ -1,6 +1,6 @@
 import type { DesignerActionResponse, EngineDesignerResponse } from '@bettermyadmin/contracts'
 import type { ObjectRef } from '@bettermyadmin/engine-api'
-import { Button, Modal, showMessage } from '@bettermyadmin/ui'
+import { Alert, Button, Modal, showMessage } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
@@ -24,6 +24,9 @@ interface Pending {
   done(answer: DesignerActionResponse): void
 }
 
+/** The most tables of one schema the server reads for the canvas (`TABLE_LIMIT` of its route). */
+const TABLE_LIMIT = 300
+
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -43,6 +46,7 @@ export function EngineDesignerPage({ ns }: { ns: ObjectRef }) {
   const navigate = useNavigate()
   const loaded = useRef<EngineDesignerResponse | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
+  const [shown, setShown] = useState<{ truncated: boolean; count: number } | null>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: the ref is the server, the database and the schema
   const backend = useMemo(
     () =>
@@ -52,11 +56,23 @@ export function EngineDesignerPage({ ns }: { ns: ObjectRef }) {
         confirm: (ask) => new Promise<DesignerActionResponse>((done) => setPending({ ask, done })),
         go: (href) => void navigate({ to: href }),
         onError: (e) => showMessage(errorMessage(e).text, false),
+        onLoaded: (got) => setShown({ truncated: got.truncated, count: got.tables.length }),
       }),
     [server, db, schema, navigate],
   )
   return (
     <DesignerBackendProvider value={backend}>
+      {shown?.truncated === true && (
+        <Alert variant="warning" className="mb-2" data-testid="erd-truncated">
+          {
+            /* i18n-new: Designer of a schema with very many tables: %1$s is the number of tables read, %2$s the most read of one schema */ t(
+              'Only %1$s tables were read: at most %2$s of each schema. The others are not on the canvas.',
+            )
+              .replace('%1$s', String(shown.count))
+              .replace('%2$s', String(TABLE_LIMIT))
+          }
+        </Alert>
+      )}
       <DesignerPage
         key={`${db}\u0000${schema}`}
         server={server}
