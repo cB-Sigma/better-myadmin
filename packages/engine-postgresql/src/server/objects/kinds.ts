@@ -31,7 +31,8 @@ const refuse = (message: string): never => {
   throw new PgEngineError('other', message)
 }
 const qi = quoteIdent
-const qn = (schema: string | null, name: string) => (schema === null ? qi(name) : quoteQualified(schema, name))
+const qn = (schema: string | null, name: string) =>
+  schema === null ? qi(name) : quoteQualified(schema, name)
 
 // ── form values ────────────────────────────────────────────────────────────────────────────────
 
@@ -40,14 +41,17 @@ const text = (v: Values, name: string): string | null => {
   const c = v[name]
   return typeof c === 'string' && c !== '' ? c : null
 }
-const need = (v: Values, name: string, label: string): string => text(v, name) ?? refuse(`${label} is required`)
+const need = (v: Values, name: string, label: string): string =>
+  text(v, name) ?? refuse(`${label} is required`)
 const yes = (v: Values, name: string): boolean => v[name] === 'true'
 const flag = (b: boolean): Cell => (b ? 'true' : 'false')
 const items = (v: Values, name: string): Values[] => {
   const c = v[name]
   if (c === null || c === undefined) return []
   if (typeof c !== 'object' || !('list' in c)) return refuse(`"${name}" is a list`)
-  return c.list.map((i) => (i !== null && typeof i === 'object' && 'map' in i ? i.map : refuse(`"${name}" is a list of records`)))
+  return c.list.map((i) =>
+    i !== null && typeof i === 'object' && 'map' in i ? i.map : refuse(`"${name}" is a list of records`),
+  )
 }
 const listOf = (rows: Array<Record<string, Cell>>): Cell => ({ list: rows.map((map) => ({ map })) })
 const lines = (s: string | null): string[] =>
@@ -59,11 +63,19 @@ const lines = (s: string | null): string[] =>
 // ── property specs ─────────────────────────────────────────────────────────────────────────────
 
 type Extra = Partial<PropertySpec>
-const p = (type: PropertySpec['type'], name: string, label: string, extra: Extra = {}): PropertySpec => ({ name, label, type, ...extra })
+const p = (type: PropertySpec['type'], name: string, label: string, extra: Extra = {}): PropertySpec => ({
+  name,
+  label,
+  type,
+  ...extra,
+})
 const choices = (...values: Array<[string, string]>) => values.map(([value, label]) => ({ value, label }))
 const CREATE = { on: ['create'] as const }
 const NAME = p('text', 'name', 'Name', { required: true })
-const SCHEMA = p('text', 'schema', 'Schema', { on: ['alter'], help: 'Another schema moves the object (ALTER … SET SCHEMA).' })
+const SCHEMA = p('text', 'schema', 'Schema', {
+  on: ['alter'],
+  help: 'Another schema moves the object (ALTER … SET SCHEMA).',
+})
 const OWNER = p('text', 'owner', 'Owner')
 const COMMENT = p('textarea', 'comment', 'Comment')
 const FIRES = p('select', 'enabled', 'Fires', {
@@ -112,7 +124,9 @@ export interface Kind {
 // ── what every kind shares ─────────────────────────────────────────────────────────────────────
 
 const own = (o: DbObject): CommentEntry | undefined =>
-  o.comments.find((c) => !c.type.endsWith(' column') && !c.type.endsWith(' constraint') || o.kind === 'constraint')
+  o.comments.find(
+    (c) => (!c.type.endsWith(' column') && !c.type.endsWith(' constraint')) || o.kind === 'constraint',
+  )
 
 function withComment(o: DbObject, type: string, identity: string, value: string | null): CommentEntry[] {
   const mine = own(o)
@@ -120,7 +134,11 @@ function withComment(o: DbObject, type: string, identity: string, value: string 
   return value === null ? rest : [{ type: mine?.type ?? type, identity, text: value }, ...rest]
 }
 
-const fresh = (a: Address, kind: string) => ({ key: `new:${kind}:${a.schema ?? ''}.${a.table ?? ''}.${a.name}`, comments: [], deps: [] as string[] })
+const fresh = (a: Address, kind: string) => ({
+  key: `new:${kind}:${a.schema ?? ''}.${a.table ?? ''}.${a.name}`,
+  comments: [],
+  deps: [] as string[],
+})
 const common = (o: DbObject): Record<string, Cell> => ({
   name: o.name,
   schema: o.schema,
@@ -129,23 +147,49 @@ const common = (o: DbObject): Record<string, Cell> => ({
 })
 const optionsText = (options: string[]): Cell => (options.length > 0 ? options.join('\n') : null)
 const wanted = (object: DbObject): Wanted => ({ object, columnRenames: [], using: {} })
-const onTable = (o: { tableSchema: string; tableName: string }, a: Address) => o.tableSchema === a.schema && o.tableName === a.table
+const onTable = (o: { tableSchema: string; tableName: string }, a: Address) =>
+  o.tableSchema === a.schema && o.tableName === a.table
 
 // ── tables ─────────────────────────────────────────────────────────────────────────────────────
 
 const COLUMN: PropertySpec[] = [
   NAME,
-  p('text', 'was', 'Current name', { on: ['alter'], help: 'Left as it is, a changed name renames the column and keeps its data.' }),
+  p('text', 'was', 'Current name', {
+    on: ['alter'],
+    help: 'Left as it is, a changed name renames the column and keeps its data.',
+  }),
   p('type', 'type', 'Type', { required: true }),
   p('text', 'collation', 'Collation'),
   p('boolean', 'notNull', 'Not null', { default: 'false' }),
   p('expression', 'default', 'Default'),
-  p('select', 'generated', 'Generated', { options: choices(['', 'No'], ['s', 'Stored'], ['v', 'Virtual (18+)']), default: '', help: 'The default is then the expression the column is computed from.' }),
-  p('select', 'identity', 'Identity', { options: choices(['', 'No'], ['a', 'Always'], ['d', 'By default']), default: '' }),
-  p('select', 'storage', 'Storage', { options: choices(['', 'Default'], ['PLAIN', 'Plain'], ['EXTERNAL', 'External'], ['EXTENDED', 'Extended'], ['MAIN', 'Main']), default: '' }),
-  p('select', 'compression', 'Compression', { options: choices(['', 'Default'], ['pglz', 'pglz'], ['lz4', 'lz4']), default: '' }),
+  p('select', 'generated', 'Generated', {
+    options: choices(['', 'No'], ['s', 'Stored'], ['v', 'Virtual (18+)']),
+    default: '',
+    help: 'The default is then the expression the column is computed from.',
+  }),
+  p('select', 'identity', 'Identity', {
+    options: choices(['', 'No'], ['a', 'Always'], ['d', 'By default']),
+    default: '',
+  }),
+  p('select', 'storage', 'Storage', {
+    options: choices(
+      ['', 'Default'],
+      ['PLAIN', 'Plain'],
+      ['EXTERNAL', 'External'],
+      ['EXTENDED', 'Extended'],
+      ['MAIN', 'Main'],
+    ),
+    default: '',
+  }),
+  p('select', 'compression', 'Compression', {
+    options: choices(['', 'Default'], ['pglz', 'pglz'], ['lz4', 'lz4']),
+    default: '',
+  }),
   p('integer', 'statistics', 'Statistics target'),
-  p('expression', 'using', 'Convert with (USING)', { on: ['alter'], help: 'The expression existing values are converted with when the type changes.' }),
+  p('expression', 'using', 'Convert with (USING)', {
+    on: ['alter'],
+    help: 'The expression existing values are converted with when the type changes.',
+  }),
   COMMENT,
 ]
 
@@ -162,7 +206,10 @@ const columnValues = (t: TableObject, c: Column): Record<string, Cell> => ({
   compression: c.compression ?? '',
   statistics: c.statistics === null ? null : String(c.statistics),
   using: null,
-  comment: t.comments.find((x) => x.type.endsWith(' column') && x.identity === `${qn(t.schema, t.name)}.${qi(c.name)}`)?.text ?? null,
+  comment:
+    t.comments.find(
+      (x) => x.type.endsWith(' column') && x.identity === `${qn(t.schema, t.name)}.${qi(c.name)}`,
+    )?.text ?? null,
 })
 
 const blankTable = (a: Address): TableObject => ({
@@ -202,17 +249,33 @@ const table: Kind = {
       NAME,
       SCHEMA,
       OWNER,
-      p('list', 'columns', 'Columns', { item: COLUMN, help: 'New columns come last: PostgreSQL cannot move a column.' }),
-      p('boolean', 'unlogged', 'Unlogged', { default: 'false', help: 'Not written to the write-ahead log: faster, emptied after a crash, not replicated.' }),
-      p('text', 'partitionBy', 'Partition by', { ...CREATE, help: 'RANGE (column), LIST (column) or HASH (column). The key cannot be changed later.' }),
-      p('text', 'partitionOf', 'Partition of', { help: 'The partitioned table (schema.name) this table is a partition of. Changing it attaches or detaches.' }),
-      p('text', 'partitionBound', 'Partition bound', { help: "FOR VALUES FROM ('2025-01-01') TO ('2026-01-01'), FOR VALUES IN (…), FOR VALUES WITH (MODULUS 4, REMAINDER 0) or DEFAULT." }),
+      p('list', 'columns', 'Columns', {
+        item: COLUMN,
+        help: 'New columns come last: PostgreSQL cannot move a column.',
+      }),
+      p('boolean', 'unlogged', 'Unlogged', {
+        default: 'false',
+        help: 'Not written to the write-ahead log: faster, emptied after a crash, not replicated.',
+      }),
+      p('text', 'partitionBy', 'Partition by', {
+        ...CREATE,
+        help: 'RANGE (column), LIST (column) or HASH (column). The key cannot be changed later.',
+      }),
+      p('text', 'partitionOf', 'Partition of', {
+        help: 'The partitioned table (schema.name) this table is a partition of. Changing it attaches or detaches.',
+      }),
+      p('text', 'partitionBound', 'Partition bound', {
+        help: "FOR VALUES FROM ('2025-01-01') TO ('2026-01-01'), FOR VALUES IN (…), FOR VALUES WITH (MODULUS 4, REMAINDER 0) or DEFAULT.",
+      }),
       p('textarea', 'inherits', 'Inherits', { help: 'Parent tables (schema.name), one per line.' }),
       p('text', 'accessMethod', 'Access method', { help: 'Another access method writes the table again.' }),
       p('textarea', 'options', 'Storage parameters', { help: 'One per line, e.g. fillfactor=70.' }),
       p('boolean', 'rowSecurity', 'Row-level security', { default: 'false' }),
       p('boolean', 'forceRowSecurity', 'Row-level security for the owner too', { default: 'false' }),
-      p('select', 'replicaIdentity', 'Replica identity', { options: choices(['d', 'Default'], ['n', 'Nothing'], ['f', 'Full'], ['i', 'An index']), default: 'd' }),
+      p('select', 'replicaIdentity', 'Replica identity', {
+        options: choices(['d', 'Default'], ['n', 'Nothing'], ['f', 'Full'], ['i', 'An index']),
+        default: 'd',
+      }),
       COMMENT,
       ...HOW,
     ],
@@ -230,7 +293,10 @@ const table: Kind = {
       partitionBy: t.partitionKey,
       partitionOf: t.isPartition && parent ? `${parent.schema}.${parent.name}` : null,
       partitionBound: t.partitionBound,
-      inherits: t.isPartition || t.parents.length === 0 ? null : t.parents.map((x) => `${x.schema}.${x.name}`).join('\n'),
+      inherits:
+        t.isPartition || t.parents.length === 0
+          ? null
+          : t.parents.map((x) => `${x.schema}.${x.name}`).join('\n'),
       accessMethod: t.accessMethod,
       options: optionsText(t.options),
       rowSecurity: flag(t.rowSecurity),
@@ -269,20 +335,30 @@ const table: Kind = {
       const type = need(cv, 'type', `The type of column "${name}"`)
       const notNull = yes(cv, 'notNull') || generation !== null
       const comment = text(cv, 'comment')
-      if (comment !== null) columnComments.push({ type: 'table column', identity: `${q}.${qi(name)}`, text: comment })
+      if (comment !== null)
+        columnComments.push({ type: 'table column', identity: `${q}.${qi(name)}`, text: comment })
       const sequenceType = /^(smallint|integer|bigint)$/.test(type) ? type : 'bigint'
-      const max = { smallint: '32767', integer: '2147483647', bigint: '9223372036854775807' }[sequenceType] as string
+      const max = { smallint: '32767', integer: '2147483647', bigint: '9223372036854775807' }[
+        sequenceType
+      ] as string
       return {
-        ...(before ?? { local: true, inherited: false, options: [], fdwOptions: [], acl: null, notNullConstraint: null }),
+        ...(before ?? {
+          local: true,
+          inherited: false,
+          options: [],
+          fdwOptions: [],
+          acl: null,
+          notNullConstraint: null,
+        }),
         name,
         type,
         collation: text(cv, 'collation'),
         notNull,
         notNullConstraint:
           notNull && versionNum >= 180000
-            ? (before?.notNullConstraint && was === name
-                ? before.notNullConstraint
-                : { name: `${t.name}_${name}_not_null`, noInherit: false, local: true })
+            ? before?.notNullConstraint && was === name
+              ? before.notNullConstraint
+              : { name: `${t.name}_${name}_not_null`, noInherit: false, local: true }
             : null,
         defaultExpr: generation !== null ? null : text(cv, 'default'),
         generated: (text(cv, 'generated') ?? '') as Column['generated'],
@@ -311,18 +387,30 @@ const table: Kind = {
     })
     const mine = q
     t.comments = [
-      ...withComment({ ...t, comments: t.comments.filter((c) => !c.type.endsWith(' column')) } as DbObject, 'table', mine, text(v, 'comment')),
+      ...withComment(
+        { ...t, comments: t.comments.filter((c) => !c.type.endsWith(' column')) } as DbObject,
+        'table',
+        mine,
+        text(v, 'comment'),
+      ),
       ...columnComments,
     ]
     // parents are found by the planner's caller: the names are resolved to keys there
-    const parents = (name: string | null) => lines(name).map((n) => {
-      const at = n.indexOf('.')
-      return { schema: at < 0 ? (t.schema ?? 'public') : n.slice(0, at), name: at < 0 ? n : n.slice(at + 1), key: '' }
-    })
+    const parents = (name: string | null) =>
+      lines(name).map((n) => {
+        const at = n.indexOf('.')
+        return {
+          schema: at < 0 ? (t.schema ?? 'public') : n.slice(0, at),
+          name: at < 0 ? n : n.slice(at + 1),
+          key: '',
+        }
+      })
     const partitionOf = text(v, 'partitionOf')
     t.isPartition = partitionOf !== null
     t.partitionBound = partitionOf !== null ? (text(v, 'partitionBound') ?? 'DEFAULT') : null
-    t.parents = parents(partitionOf ?? text(v, 'inherits')).map((x) => cur?.parents.find((c) => c.schema === x.schema && c.name === x.name) ?? x)
+    t.parents = parents(partitionOf ?? text(v, 'inherits')).map(
+      (x) => cur?.parents.find((c) => c.schema === x.schema && c.name === x.name) ?? x,
+    )
     return { object: t, columnRenames, using }
   },
 }
@@ -352,11 +440,30 @@ const constraint: Kind = {
   write(base, v, a) {
     const def = need(v, 'definition', 'The definition').trim()
     const word = /^(PRIMARY KEY|UNIQUE|EXCLUDE|FOREIGN KEY|CHECK|NOT NULL)/i.exec(def)?.[1]?.toUpperCase()
-    const variety = ({ 'PRIMARY KEY': 'p', UNIQUE: 'u', EXCLUDE: 'x', 'FOREIGN KEY': 'f', CHECK: 'c', 'NOT NULL': 'n' } as const)[word ?? ''] ?? refuse('The definition starts with PRIMARY KEY, UNIQUE, CHECK, FOREIGN KEY, EXCLUDE or NOT NULL')
+    const variety =
+      (
+        {
+          'PRIMARY KEY': 'p',
+          UNIQUE: 'u',
+          EXCLUDE: 'x',
+          'FOREIGN KEY': 'f',
+          CHECK: 'c',
+          'NOT NULL': 'n',
+        } as const
+      )[word ?? ''] ??
+      refuse('The definition starts with PRIMARY KEY, UNIQUE, CHECK, FOREIGN KEY, EXCLUDE or NOT NULL')
     const name = need(v, 'name', 'The name')
     const cur = base as ConstraintObject | null
     const o: ConstraintObject = {
-      ...(cur ?? { ...fresh(a, 'constraint'), kind: 'constraint', tableKey: '', tableIsPartitioned: false, parentIndex: null, clustered: false, replicaIdentity: false }),
+      ...(cur ?? {
+        ...fresh(a, 'constraint'),
+        kind: 'constraint',
+        tableKey: '',
+        tableIsPartitioned: false,
+        parentIndex: null,
+        clustered: false,
+        replicaIdentity: false,
+      }),
       schema: a.schema,
       name,
       variety,
@@ -365,13 +472,26 @@ const constraint: Kind = {
       def,
       indexName: variety === 'p' || variety === 'u' || variety === 'x' ? name : null,
     }
-    o.comments = withComment(o, 'table constraint', `${qi(name)} on ${qn(a.schema, a.table ?? '')}`, text(v, 'comment'))
+    o.comments = withComment(
+      o,
+      'table constraint',
+      `${qi(name)} on ${qn(a.schema, a.table ?? '')}`,
+      text(v, 'comment'),
+    )
     return wanted(o)
   },
 }
 
 /** The parts of what pg_get_indexdef prints, for the form. */
-export function indexParts(def: string): { unique: boolean; method: string; columns: string; include: string | null; nullsNotDistinct: boolean; options: string[]; where: string | null } {
+export function indexParts(def: string): {
+  unique: boolean
+  method: string
+  columns: string
+  include: string | null
+  nullsNotDistinct: boolean
+  options: string[]
+  where: string | null
+} {
   const head = / USING (\w+) \(/.exec(def)
   const start = head ? head.index + head[0].length : 0
   let depth = 1
@@ -395,13 +515,27 @@ export function indexParts(def: string): { unique: boolean; method: string; colu
     columns: def.slice(start, i - 1),
     include: / INCLUDE \(([^()]*)\)/.exec(tail)?.[1] ?? null,
     nullsNotDistinct: / NULLS NOT DISTINCT/.test(tail),
-    options: options ? (options[1] as string).split(', ').map((o) => o.replace(/^([\w.]+)='(.*)'$/, '$1=$2')) : [],
+    options: options
+      ? (options[1] as string).split(', ').map((o) => o.replace(/^([\w.]+)='(.*)'$/, '$1=$2'))
+      : [],
     where: where ? (where[1] as string).replace(/^\((.*)\)$/s, '$1') : null,
   }
 }
 
 const withList = (options: string[]) =>
-  options.length === 0 ? '' : ` WITH (${options.map((o) => { const at = o.indexOf('='); return at < 0 ? qi(o) : `${qi(o.slice(0, at).trim())}='${o.slice(at + 1).trim().replace(/'/g, "''")}'` }).join(', ')})`
+  options.length === 0
+    ? ''
+    : ` WITH (${options
+        .map((o) => {
+          const at = o.indexOf('=')
+          return at < 0
+            ? qi(o)
+            : `${qi(o.slice(0, at).trim())}='${o
+                .slice(at + 1)
+                .trim()
+                .replace(/'/g, "''")}'`
+        })
+        .join(', ')})`
 
 const index: Kind = {
   spec: {
@@ -412,16 +546,34 @@ const index: Kind = {
     properties: [
       NAME,
       p('boolean', 'unique', 'Unique', { default: 'false' }),
-      p('select', 'method', 'Method', { options: choices(['btree', 'B-tree'], ['hash', 'Hash'], ['gin', 'GIN'], ['gist', 'GiST'], ['spgist', 'SP-GiST'], ['brin', 'BRIN']), default: 'btree' }),
-      p('expression', 'columns', 'Columns', { required: true, help: 'Columns or expressions in parentheses, each with an optional collation, operator class, ASC / DESC and NULLS FIRST / LAST: name, lower(email) text_pattern_ops DESC.' }),
+      p('select', 'method', 'Method', {
+        options: choices(
+          ['btree', 'B-tree'],
+          ['hash', 'Hash'],
+          ['gin', 'GIN'],
+          ['gist', 'GiST'],
+          ['spgist', 'SP-GiST'],
+          ['brin', 'BRIN'],
+        ),
+        default: 'btree',
+      }),
+      p('expression', 'columns', 'Columns', {
+        required: true,
+        help: 'Columns or expressions in parentheses, each with an optional collation, operator class, ASC / DESC and NULLS FIRST / LAST: name, lower(email) text_pattern_ops DESC.',
+      }),
       p('text', 'include', 'Include', { help: 'Columns stored in the index without being part of its key.' }),
       p('boolean', 'nullsNotDistinct', 'NULLs are equal (NULLS NOT DISTINCT)', { default: 'false' }),
       p('expression', 'where', 'Only rows where', { help: 'A partial index.' }),
-      p('textarea', 'options', 'Storage parameters', { help: 'One per line, e.g. fillfactor=70. These alone change without building the index again.' }),
+      p('textarea', 'options', 'Storage parameters', {
+        help: 'One per line, e.g. fillfactor=70. These alone change without building the index again.',
+      }),
       COMMENT,
       ...HOW,
     ],
-    dropOptions: [...CASCADE, p('boolean', 'concurrently', 'Without blocking the table (CONCURRENTLY)', { default: 'false' })],
+    dropOptions: [
+      ...CASCADE,
+      p('boolean', 'concurrently', 'Without blocking the table (CONCURRENTLY)', { default: 'false' }),
+    ],
   },
   is: (o) => o.kind === 'index',
   refName: (o) => o.name,
@@ -443,7 +595,8 @@ const index: Kind = {
     const cur = base as IndexObject | null
     const name = need(v, 'name', 'The name')
     const now = cur ? index.read(cur, []) : null
-    const same = (...names: string[]) => now !== null && names.every((n) => (now[n] ?? null) === (v[n] === '' ? null : (v[n] ?? null)))
+    const same = (...names: string[]) =>
+      now !== null && names.every((n) => (now[n] ?? null) === (v[n] === '' ? null : (v[n] ?? null)))
     const include = text(v, 'include')
     const where = text(v, 'where')
     const built =
@@ -461,7 +614,14 @@ const index: Kind = {
       }
     }
     const o: IndexObject = {
-      ...(cur ?? { ...fresh(a, 'index'), kind: 'index', tableKey: '', parentIndex: null, clustered: false, replicaIdentity: false }),
+      ...(cur ?? {
+        ...fresh(a, 'index'),
+        kind: 'index',
+        tableKey: '',
+        parentIndex: null,
+        clustered: false,
+        replicaIdentity: false,
+      }),
       schema: a.schema,
       name,
       tableSchema: a.schema ?? '',
@@ -474,7 +634,10 @@ const index: Kind = {
 }
 
 const DEFINED = (kind: string, statement: string) =>
-  p('textarea', 'definition', 'Definition', { required: true, help: `The ${statement} statement, as the server prints it. Changing it replaces the ${kind}.` })
+  p('textarea', 'definition', 'Definition', {
+    required: true,
+    help: `The ${statement} statement, as the server prints it. Changing it replaces the ${kind}.`,
+  })
 
 const trigger: Kind = {
   spec: {
@@ -487,12 +650,18 @@ const trigger: Kind = {
   },
   is: (o) => o.kind === 'trigger' && o.def !== null,
   refName: (o) => o.name,
-  read: (o) => ({ name: o.name, definition: (o as TriggerObject).def, enabled: (o as TriggerObject).enabled, comment: own(o)?.text ?? null }),
+  read: (o) => ({
+    name: o.name,
+    definition: (o as TriggerObject).def,
+    enabled: (o as TriggerObject).enabled,
+    comment: own(o)?.text ?? null,
+  }),
   write(base, v, a) {
     const cur = base as TriggerObject | null
     const name = need(v, 'name', 'The name')
     let def = need(v, 'definition', 'The definition').trim().replace(/;$/, '')
-    if (cur && cur.name !== name && def === cur.def) def = def.replace(` TRIGGER ${qi(cur.name)} `, ` TRIGGER ${qi(name)} `)
+    if (cur && cur.name !== name && def === cur.def)
+      def = def.replace(` TRIGGER ${qi(cur.name)} `, ` TRIGGER ${qi(name)} `)
     const o: TriggerObject = {
       ...(cur ?? { ...fresh(a, 'trigger'), kind: 'trigger', parentKey: null }),
       schema: a.schema,
@@ -502,7 +671,12 @@ const trigger: Kind = {
       def,
       enabled: text(v, 'enabled') ?? 'O',
     }
-    o.comments = withComment(o, 'trigger', `${qi(name)} on ${qn(a.schema, a.table ?? '')}`, text(v, 'comment'))
+    o.comments = withComment(
+      o,
+      'trigger',
+      `${qi(name)} on ${qn(a.schema, a.table ?? '')}`,
+      text(v, 'comment'),
+    )
     return wanted(o)
   },
 }
@@ -518,12 +692,18 @@ const rule: Kind = {
   },
   is: (o) => o.kind === 'rule',
   refName: (o) => o.name,
-  read: (o) => ({ name: o.name, definition: (o as RuleObject).def, enabled: (o as RuleObject).enabled, comment: own(o)?.text ?? null }),
+  read: (o) => ({
+    name: o.name,
+    definition: (o as RuleObject).def,
+    enabled: (o as RuleObject).enabled,
+    comment: own(o)?.text ?? null,
+  }),
   write(base, v, a) {
     const cur = base as RuleObject | null
     const name = need(v, 'name', 'The name')
     let def = need(v, 'definition', 'The definition').trim()
-    if (cur && cur.name !== name && def === cur.def) def = def.replace(` RULE ${qi(cur.name)} `, ` RULE ${qi(name)} `)
+    if (cur && cur.name !== name && def === cur.def)
+      def = def.replace(` RULE ${qi(cur.name)} `, ` RULE ${qi(name)} `)
     const o: RuleObject = {
       ...(cur ?? { ...fresh(a, 'rule'), kind: 'rule' }),
       schema: a.schema,
@@ -546,8 +726,21 @@ const policy: Kind = {
     actions: ['create', 'alter', 'rename', 'drop', 'comment'],
     properties: [
       NAME,
-      p('select', 'command', 'For', { options: choices(['*', 'All commands'], ['r', 'SELECT'], ['a', 'INSERT'], ['w', 'UPDATE'], ['d', 'DELETE']), default: '*', help: 'Another command drops the policy and creates it again.' }),
-      p('boolean', 'permissive', 'Permissive', { default: 'true', help: 'Permissive policies are combined with OR, restrictive ones with AND.' }),
+      p('select', 'command', 'For', {
+        options: choices(
+          ['*', 'All commands'],
+          ['r', 'SELECT'],
+          ['a', 'INSERT'],
+          ['w', 'UPDATE'],
+          ['d', 'DELETE'],
+        ),
+        default: '*',
+        help: 'Another command drops the policy and creates it again.',
+      }),
+      p('boolean', 'permissive', 'Permissive', {
+        default: 'true',
+        help: 'Permissive policies are combined with OR, restrictive ones with AND.',
+      }),
       p('text', 'roles', 'Roles', { help: 'Separated by commas; empty for PUBLIC.' }),
       p('expression', 'using', 'Rows visible (USING)'),
       p('expression', 'withCheck', 'Rows that may be written (WITH CHECK)'),
@@ -558,7 +751,15 @@ const policy: Kind = {
   refName: (o) => o.name,
   read(o) {
     const x = o as PolicyObject
-    return { name: x.name, command: x.command, permissive: flag(x.permissive), roles: x.roles.length > 0 ? x.roles.join(', ') : null, using: x.using, withCheck: x.withCheck, comment: own(o)?.text ?? null }
+    return {
+      name: x.name,
+      command: x.command,
+      permissive: flag(x.permissive),
+      roles: x.roles.length > 0 ? x.roles.join(', ') : null,
+      using: x.using,
+      withCheck: x.withCheck,
+      comment: own(o)?.text ?? null,
+    }
   },
   write(base, v, a) {
     const name = need(v, 'name', 'The name')
@@ -581,11 +782,18 @@ const policy: Kind = {
 
 // ── views ──────────────────────────────────────────────────────────────────────────────────────
 
-const optionValue = (options: string[], name: string): string | null => options.find((o) => o.startsWith(`${name}=`))?.slice(name.length + 1) ?? null
+const optionValue = (options: string[], name: string): string | null =>
+  options.find((o) => o.startsWith(`${name}=`))?.slice(name.length + 1) ?? null
 
 function viewKind(kind: 'view' | 'matview'): Kind {
   const model = kind === 'view' ? 'view' : 'materializedView'
-  const query = p('textarea', 'definition', 'Query', { required: true, help: kind === 'view' ? 'The SELECT. A query with the same columns (or more at the end) replaces the view in place; otherwise the view is dropped and created again, with the views on it.' : 'The SELECT. Changing it drops the materialized view and creates it again, with its indexes.' })
+  const query = p('textarea', 'definition', 'Query', {
+    required: true,
+    help:
+      kind === 'view'
+        ? 'The SELECT. A query with the same columns (or more at the end) replaces the view in place; otherwise the view is dropped and created again, with the views on it.'
+        : 'The SELECT. Changing it drops the materialized view and creates it again, with its indexes.',
+  })
   const properties: PropertySpec[] =
     kind === 'view'
       ? [
@@ -593,20 +801,51 @@ function viewKind(kind: 'view' | 'matview'): Kind {
           SCHEMA,
           OWNER,
           query,
-          p('boolean', 'securityBarrier', 'Security barrier', { default: 'false', help: 'Conditions of the view are applied before those of the query that uses it.' }),
+          p('boolean', 'securityBarrier', 'Security barrier', {
+            default: 'false',
+            help: 'Conditions of the view are applied before those of the query that uses it.',
+          }),
           p('boolean', 'securityInvoker', 'Run as the caller (security invoker)', { default: 'false' }),
-          p('select', 'checkOption', 'Check option', { options: choices(['', 'None'], ['local', 'Local'], ['cascaded', 'Cascaded']), default: '', help: 'Rows written through the view must be visible through it.' }),
+          p('select', 'checkOption', 'Check option', {
+            options: choices(['', 'None'], ['local', 'Local'], ['cascaded', 'Cascaded']),
+            default: '',
+            help: 'Rows written through the view must be visible through it.',
+          }),
           COMMENT,
         ]
-      : [NAME, SCHEMA, OWNER, query, p('boolean', 'populated', 'With data', { default: 'true', help: 'Turning it on refreshes the view; turning it off throws its contents away.' }), p('textarea', 'options', 'Storage parameters', { help: 'One per line.' }), COMMENT]
+      : [
+          NAME,
+          SCHEMA,
+          OWNER,
+          query,
+          p('boolean', 'populated', 'With data', {
+            default: 'true',
+            help: 'Turning it on refreshes the view; turning it off throws its contents away.',
+          }),
+          p('textarea', 'options', 'Storage parameters', { help: 'One per line.' }),
+          COMMENT,
+        ]
   return {
-    spec: { kind, label: kind === 'view' ? 'View' : 'Materialized view', parentKinds: ['schema'], actions: ['create', 'alter', 'rename', 'drop', 'comment'], properties, dropOptions: CASCADE },
+    spec: {
+      kind,
+      label: kind === 'view' ? 'View' : 'Materialized view',
+      parentKinds: ['schema'],
+      actions: ['create', 'alter', 'rename', 'drop', 'comment'],
+      properties,
+      dropOptions: CASCADE,
+    },
     is: (o) => o.kind === model,
     refName: (o) => o.name,
     read(o) {
       const x = o as ViewObject
       return kind === 'view'
-        ? { ...common(x), definition: x.def, securityBarrier: flag(optionValue(x.options, 'security_barrier') === 'true'), securityInvoker: flag(optionValue(x.options, 'security_invoker') === 'true'), checkOption: optionValue(x.options, 'check_option') ?? '' }
+        ? {
+            ...common(x),
+            definition: x.def,
+            securityBarrier: flag(optionValue(x.options, 'security_barrier') === 'true'),
+            securityInvoker: flag(optionValue(x.options, 'security_invoker') === 'true'),
+            checkOption: optionValue(x.options, 'check_option') ?? '',
+          }
         : { ...common(x), definition: x.def, populated: flag(x.populated), options: optionsText(x.options) }
     },
     write(base, v, a) {
@@ -627,11 +866,21 @@ function viewKind(kind: 'view' | 'matview'): Kind {
         owner: text(v, 'owner') ?? cur?.owner ?? null,
         def,
         // the columns of a changed query are not known here: the planner then takes the safe way
-        columns: cur && cur.def === def ? cur.columns : cur ? [...cur.columns.map((c) => ({ ...c, type: '?' }))] : [],
+        columns:
+          cur && cur.def === def
+            ? cur.columns
+            : cur
+              ? [...cur.columns.map((c) => ({ ...c, type: '?' }))]
+              : [],
         options,
         populated: kind === 'view' ? false : v.populated !== 'false',
       }
-      o.comments = withComment(o, kind === 'view' ? 'view' : 'materialized view', qn(o.schema, o.name), text(v, 'comment'))
+      o.comments = withComment(
+        o,
+        kind === 'view' ? 'view' : 'materialized view',
+        qn(o.schema, o.name),
+        text(v, 'comment'),
+      )
       return wanted(o)
     },
   }
@@ -649,7 +898,10 @@ const routine: Kind = {
       p('text', 'name', 'Name', { required: true, help: 'Without the arguments.' }),
       SCHEMA,
       OWNER,
-      p('textarea', 'definition', 'Definition', { required: true, help: 'CREATE OR REPLACE FUNCTION or PROCEDURE …, as the server prints it: arguments, result, language, volatility, STRICT, SECURITY DEFINER, PARALLEL, COST, ROWS, SET and the body. A change of the result type or of argument names drops the routine and creates it again.' }),
+      p('textarea', 'definition', 'Definition', {
+        required: true,
+        help: 'CREATE OR REPLACE FUNCTION or PROCEDURE …, as the server prints it: arguments, result, language, volatility, STRICT, SECURITY DEFINER, PARALLEL, COST, ROWS, SET and the body. A change of the result type or of argument names drops the routine and creates it again.',
+      }),
       COMMENT,
     ],
     dropOptions: CASCADE,
@@ -662,7 +914,8 @@ const routine: Kind = {
     const name = need(v, 'name', 'The name')
     const schema = text(v, 'schema') ?? a.schema
     let def = need(v, 'definition', 'The definition').trim().replace(/;$/, '')
-    if (!/^CREATE (OR REPLACE )?(FUNCTION|PROCEDURE) /i.test(def)) refuse('The definition is a CREATE FUNCTION or CREATE PROCEDURE statement')
+    if (!/^CREATE (OR REPLACE )?(FUNCTION|PROCEDURE) /i.test(def))
+      refuse('The definition is a CREATE FUNCTION or CREATE PROCEDURE statement')
     if (cur && def === (cur.def ?? '').trim() && (cur.name !== name || cur.schema !== schema))
       def = def.replace(` ${qn(cur.schema, cur.name)}(`, ` ${qn(schema, name)}(`)
     const args = /\((.*)\)$/s.exec(a.name)?.[1] ?? ''
@@ -675,7 +928,12 @@ const routine: Kind = {
       def: `${def.replace(/^CREATE (OR REPLACE )?/i, 'CREATE OR REPLACE ')}\n`,
     }
     if (cur && `${def}\n` === cur.def) o.def = cur.def
-    o.comments = withComment(o, o.variety === 'p' ? 'procedure' : 'function', `${qn(schema, name)}(${o.identityArguments})`, text(v, 'comment'))
+    o.comments = withComment(
+      o,
+      o.variety === 'p' ? 'procedure' : 'function',
+      `${qn(schema, name)}(${o.identityArguments})`,
+      text(v, 'comment'),
+    )
     return wanted(o)
   },
 }
@@ -715,13 +973,37 @@ const type: Kind = {
       NAME,
       SCHEMA,
       OWNER,
-      p('select', 'variety', 'Kind', { ...CREATE, options: choices(['e', 'Enum'], ['d', 'Domain'], ['c', 'Composite'], ['r', 'Range']), default: 'e' }),
-      p('textarea', 'labels', 'Labels', { group: 'Enum', help: 'One per line, in sort order. Labels can be added anywhere and renamed in place; PostgreSQL cannot remove or reorder them.' }),
+      p('select', 'variety', 'Kind', {
+        ...CREATE,
+        options: choices(['e', 'Enum'], ['d', 'Domain'], ['c', 'Composite'], ['r', 'Range']),
+        default: 'e',
+      }),
+      p('textarea', 'labels', 'Labels', {
+        group: 'Enum',
+        help: 'One per line, in sort order. Labels can be added anywhere and renamed in place; PostgreSQL cannot remove or reorder them.',
+      }),
       p('type', 'baseType', 'Base type', { ...CREATE, group: 'Domain' }),
       p('expression', 'default', 'Default', { group: 'Domain' }),
       p('boolean', 'notNull', 'Not null', { group: 'Domain', default: 'false' }),
-      p('list', 'constraints', 'Checks', { group: 'Domain', item: [NAME, p('expression', 'definition', 'Definition', { required: true, help: 'CHECK (VALUE > 0); end with NOT VALID to check new values only.' })] }),
-      p('list', 'attributes', 'Attributes', { group: 'Composite', item: [NAME, p('text', 'was', 'Current name', { on: ['alter'] }), p('type', 'type', 'Type', { required: true }), p('text', 'collation', 'Collation')] }),
+      p('list', 'constraints', 'Checks', {
+        group: 'Domain',
+        item: [
+          NAME,
+          p('expression', 'definition', 'Definition', {
+            required: true,
+            help: 'CHECK (VALUE > 0); end with NOT VALID to check new values only.',
+          }),
+        ],
+      }),
+      p('list', 'attributes', 'Attributes', {
+        group: 'Composite',
+        item: [
+          NAME,
+          p('text', 'was', 'Current name', { on: ['alter'] }),
+          p('type', 'type', 'Type', { required: true }),
+          p('text', 'collation', 'Collation'),
+        ],
+      }),
       p('type', 'subtype', 'Subtype', { ...CREATE, group: 'Range' }),
       COMMENT,
       ...HOW.slice(0, 1),
@@ -740,7 +1022,14 @@ const type: Kind = {
       default: t.defaultExpr,
       notNull: flag(t.notNull),
       constraints: listOf(t.constraints.map((k) => ({ name: k.name, definition: k.def }))),
-      attributes: listOf(t.attributes.map((x) => ({ name: x.name, was: x.name, type: x.type, collation: x.collation ?? null }))),
+      attributes: listOf(
+        t.attributes.map((x) => ({
+          name: x.name,
+          was: x.name,
+          type: x.type,
+          collation: x.collation ?? null,
+        })),
+      ),
       subtype: t.subtype,
     }
   },
@@ -752,7 +1041,11 @@ const type: Kind = {
     t.owner = text(v, 'owner') ?? t.owner ?? null
     if (!cur) t.variety = (text(v, 'variety') ?? 'e') as TypeObject['variety']
     const columnRenames: Wanted['columnRenames'] = []
-    if (t.variety === 'e') t.labels = (text(v, 'labels') ?? '').split('\n').map((l) => l.trim()).filter((l) => l !== '')
+    if (t.variety === 'e')
+      t.labels = (text(v, 'labels') ?? '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l !== '')
     if (t.variety === 'd') {
       if (!cur) t.baseType = need(v, 'baseType', 'The base type')
       t.defaultExpr = text(v, 'default')
@@ -768,7 +1061,12 @@ const type: Kind = {
         const was = text(x, 'was') ?? name
         const before = cur?.attributes.find((c) => c.name === was)
         if (before && was !== name) columnRenames.push({ from: was, to: name })
-        return { ...(before ?? {}), name, type: need(x, 'type', `The type of attribute "${name}"`), collation: text(x, 'collation') } as TypeObject['attributes'][number]
+        return {
+          ...(before ?? {}),
+          name,
+          type: need(x, 'type', `The type of attribute "${name}"`),
+          collation: text(x, 'collation'),
+        } as TypeObject['attributes'][number]
       })
     if (t.variety === 'r' && !cur) t.subtype = need(v, 'subtype', 'The subtype')
     t.comments = withComment(t, 'type', qn(t.schema, t.name), text(v, 'comment'))
@@ -785,9 +1083,23 @@ const eventTrigger: Kind = {
     properties: [
       NAME,
       OWNER,
-      p('select', 'event', 'Event', { options: choices(['ddl_command_start', 'A DDL command starts'], ['ddl_command_end', 'A DDL command ends'], ['sql_drop', 'Objects are dropped'], ['table_rewrite', 'A table is rewritten'], ['login', 'A session logs in (17+)']), default: 'ddl_command_end' }),
-      p('textarea', 'tags', 'Only for these commands', { help: 'Command tags such as CREATE TABLE, one per line; empty for all.' }),
-      p('text', 'function', 'Function', { required: true, help: 'schema.name of a function that returns event_trigger.' }),
+      p('select', 'event', 'Event', {
+        options: choices(
+          ['ddl_command_start', 'A DDL command starts'],
+          ['ddl_command_end', 'A DDL command ends'],
+          ['sql_drop', 'Objects are dropped'],
+          ['table_rewrite', 'A table is rewritten'],
+          ['login', 'A session logs in (17+)'],
+        ),
+        default: 'ddl_command_end',
+      }),
+      p('textarea', 'tags', 'Only for these commands', {
+        help: 'Command tags such as CREATE TABLE, one per line; empty for all.',
+      }),
+      p('text', 'function', 'Function', {
+        required: true,
+        help: 'schema.name of a function that returns event_trigger.',
+      }),
       FIRES,
       COMMENT,
     ],
@@ -796,7 +1108,15 @@ const eventTrigger: Kind = {
   refName: (o) => o.name,
   read(o) {
     const e = o as EventTriggerObject
-    return { name: e.name, owner: e.owner ?? null, event: e.event, tags: e.tags.length > 0 ? e.tags.join('\n') : null, function: e.func, enabled: e.enabled, comment: own(o)?.text ?? null }
+    return {
+      name: e.name,
+      owner: e.owner ?? null,
+      event: e.event,
+      tags: e.tags.length > 0 ? e.tags.join('\n') : null,
+      function: e.func,
+      enabled: e.enabled,
+      comment: own(o)?.text ?? null,
+    }
   },
   write(base, v, a) {
     const cur = base as EventTriggerObject | null
@@ -808,7 +1128,10 @@ const eventTrigger: Kind = {
       name,
       owner: text(v, 'owner') ?? cur?.owner ?? null,
       event: text(v, 'event') ?? 'ddl_command_end',
-      tags: (text(v, 'tags') ?? '').split('\n').map((l) => l.trim()).filter((l) => l !== ''),
+      tags: (text(v, 'tags') ?? '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l !== ''),
       func: cur && func === cur.func ? cur.func : func.replace(/\(\)$/, ''),
       enabled: text(v, 'enabled') ?? 'O',
     }
@@ -817,6 +1140,18 @@ const eventTrigger: Kind = {
   },
 }
 
-export const KINDS: readonly Kind[] = [table, constraint, index, trigger, rule, policy, viewKind('view'), viewKind('matview'), routine, type, eventTrigger]
+export const KINDS: readonly Kind[] = [
+  table,
+  constraint,
+  index,
+  trigger,
+  rule,
+  policy,
+  viewKind('view'),
+  viewKind('matview'),
+  routine,
+  type,
+  eventTrigger,
+]
 export const kindOf = (kind: string): Kind | undefined => KINDS.find((k) => k.spec.kind === kind)
 export { onTable }

@@ -9,7 +9,13 @@
  * statements that cannot be in a transaction alone, with a report of how far it got when one fails.
  */
 import type { NativeQuery, ObjectRef } from '@bettermyadmin/engine-api'
-import type { DdlChange, DdlPort, ObjectProperties, ObjectSummary, Session } from '@bettermyadmin/engine-api/server'
+import type {
+  DdlChange,
+  DdlPort,
+  ObjectProperties,
+  ObjectSummary,
+  Session,
+} from '@bettermyadmin/engine-api/server'
 import {
   type ApplyReport,
   type Plan,
@@ -55,18 +61,22 @@ function targetOf(s: PgSession, ref: ObjectRef): Target | null {
   if (!kind || !last) return null
   if (ref.server !== s.serverIndex) refuse('The reference belongs to another server')
   const [db, second, third, fourth, ...rest] = ref.path
-  if (db === undefined || db.kind !== 'database' || rest.length > 0) return refuse('A PostgreSQL object is addressed as database, schema, object')
-  if (db.name !== s.database) refuse(`This connection is to the database "${s.database}"; "${db.name}" needs a connection of its own`)
+  if (db === undefined || db.kind !== 'database' || rest.length > 0)
+    return refuse('A PostgreSQL object is addressed as database, schema, object')
+  if (db.name !== s.database)
+    refuse(`This connection is to the database "${s.database}"; "${db.name}" needs a connection of its own`)
   if (kind.spec.kind === 'event-trigger') {
     if (third !== undefined) refuse('An event trigger is addressed below its database')
     return { kind, address: { database: db.name, schema: null, table: null, name: last.name } }
   }
   if (second?.kind !== 'schema') return refuse('The object is addressed below a schema')
   if (ON_TABLE.has(kind.spec.kind)) {
-    if (third === undefined || fourth === undefined) return refuse(`A ${kind.spec.kind} is addressed below its table`)
+    if (third === undefined || fourth === undefined)
+      return refuse(`A ${kind.spec.kind} is addressed below its table`)
     return { kind, address: { database: db.name, schema: second.name, table: third.name, name: fourth.name } }
   }
-  if (third === undefined || fourth !== undefined) return refuse(`A ${kind.spec.kind} is addressed below its schema`)
+  if (third === undefined || fourth !== undefined)
+    return refuse(`A ${kind.spec.kind} is addressed below its schema`)
   return { kind, address: { database: db.name, schema: second.name, table: null, name: third.name } }
 }
 
@@ -109,7 +119,8 @@ function withChecks(objects: DbObject[]): DbObject[] {
 /** The desired state with a constraint of the form put where the model keeps it. */
 function placeConstraint(objects: DbObject[], cur: DbObject | undefined, next: DbObject | null): DbObject[] {
   const one = (next ?? cur) as Extract<DbObject, { kind: 'constraint' }>
-  const valid = next !== null && next.kind === 'constraint' && next.variety === 'c' && !/ NOT VALID$/i.test(next.def)
+  const valid =
+    next !== null && next.kind === 'constraint' && next.variety === 'c' && !/ NOT VALID$/i.test(next.def)
   const inTable = cur?.key.startsWith(CHECK) ?? false
   return objects
     .filter((o) => !(cur && !inTable && o.key === cur.key && (valid || next === null)))
@@ -120,7 +131,9 @@ function placeConstraint(objects: DbObject[], cur: DbObject | undefined, next: D
       const t = { ...o, checks: [...o.checks], comments: [...o.comments] }
       if (inTable && cur) {
         t.checks = t.checks.filter((k) => k.name !== cur.name)
-        t.comments = t.comments.filter((c) => !(c.type === 'table constraint' && c.identity === identity(cur.name)))
+        t.comments = t.comments.filter(
+          (c) => !(c.type === 'table constraint' && c.identity === identity(cur.name)),
+        )
       }
       if (valid && next?.kind === 'constraint') {
         t.checks.push({ name: next.name, def: next.def, local: true })
@@ -148,19 +161,31 @@ function refOf(s: PgSession, objects: DbObject[], o: DbObject): ObjectRef | null
   const db = { kind: 'database', name: s.database }
   if (!kind) {
     if (o.kind === 'sequence' && o.schema !== null)
-      return { server: s.serverIndex, path: [db, { kind: 'schema', name: o.schema }, { kind: 'sequence', name: o.name }] }
+      return {
+        server: s.serverIndex,
+        path: [db, { kind: 'schema', name: o.schema }, { kind: 'sequence', name: o.name }],
+      }
     return null
   }
   const self = { kind: kind.spec.kind, name: kind.refName(o) }
   if (o.kind === 'eventTrigger') return { server: s.serverIndex, path: [db, self] }
   if ('tableSchema' in o) {
-    const table = objects.find((t) => t.kind in RELATION_KIND && t.schema === o.tableSchema && t.name === o.tableName)
+    const table = objects.find(
+      (t) => t.kind in RELATION_KIND && t.schema === o.tableSchema && t.name === o.tableName,
+    )
     return {
       server: s.serverIndex,
-      path: [db, { kind: 'schema', name: o.tableSchema }, { kind: RELATION_KIND[table?.kind ?? 'table'] ?? 'table', name: o.tableName }, self],
+      path: [
+        db,
+        { kind: 'schema', name: o.tableSchema },
+        { kind: RELATION_KIND[table?.kind ?? 'table'] ?? 'table', name: o.tableName },
+        self,
+      ],
     }
   }
-  return o.schema === null ? null : { server: s.serverIndex, path: [db, { kind: 'schema', name: o.schema }, self] }
+  return o.schema === null
+    ? null
+    : { server: s.serverIndex, path: [db, { kind: 'schema', name: o.schema }, self] }
 }
 
 const comment = (text: string): string =>
@@ -190,15 +215,22 @@ function resolveParents(objects: DbObject[], o: DbObject): void {
   o.parents = o.parents.map((p) => {
     if (p.key !== '') return p
     const parent = objects.find((x) => x.kind === 'table' && x.schema === p.schema && x.name === p.name)
-    return parent ? { schema: p.schema, name: p.name, key: parent.key } : refuse(`There is no table ${p.schema}.${p.name}`, '42P01')
+    return parent
+      ? { schema: p.schema, name: p.name, key: parent.key }
+      : refuse(`There is no table ${p.schema}.${p.name}`, '42P01')
   })
 }
 
 /** The table an index, constraint, trigger, rule or policy of the form is on. */
 function resolveTable(objects: DbObject[], o: DbObject, t: Target): void {
   if (!('tableSchema' in o)) return
-  const table = objects.find((x) => x.kind in RELATION_KIND && x.schema === t.address.schema && x.name === t.address.table)
-  if (!table) return refuse(`There is no table ${t.address.schema}.${t.address.table}`, '42P01')
+  const table = objects.find(
+    (x) => x.kind in RELATION_KIND && x.schema === t.address.schema && x.name === t.address.table,
+  )
+  if (!table) {
+    refuse(`There is no table ${t.address.schema}.${t.address.table}`, '42P01')
+    return
+  }
   if ('tableKey' in o && o.tableKey === '') o.tableKey = table.key
   if (o.kind === 'constraint') o.tableIsPartitioned = table.kind === 'table' && table.relkind === 'p'
   if (!o.deps.includes(table.key)) o.deps = [...o.deps, table.key]
@@ -213,7 +245,13 @@ async function replaceable(s: PgSession, name: string, query: string): Promise<b
     return true
   } catch (e) {
     // 42P16: the columns do not line up. Anything else is wrong with the query itself.
-    if ((e as { code?: string; sqlState?: string }).code === '42P16' || /cannot (drop columns from|change (name|data type|collation) of) view/.test(String((e as Error).message))) return false
+    if (
+      (e as { code?: string; sqlState?: string }).code === '42P16' ||
+      /cannot (drop columns from|change (name|data type|collation) of) view/.test(
+        String((e as Error).message),
+      )
+    )
+      return false
     rethrowNeutral(e, query)
   } finally {
     await s.rows('ROLLBACK', [], 'ddl').catch(() => {})
@@ -225,15 +263,21 @@ export async function planChange(session: Session, change: DdlChange): Promise<P
   const s = pg(session)
   const t = targetOf(s, change.ref) ?? refuse('The reference names no object kind that has a form')
   for (const side of [change.before, change.after])
-    if (side !== null && side.kind !== t.kind.spec.kind) refuse(`The properties are not those of a ${t.kind.spec.kind}`)
+    if (side !== null && side.kind !== t.kind.spec.kind)
+      refuse(`The properties are not those of a ${t.kind.spec.kind}`)
   const before = await read(s)
   const cur = find(withChecks(before.objects), t)
 
   if (change.after === null) {
     if (change.before === null) refuse('A change creates, alters or drops')
-    if (!cur) throw new PgEngineError('not-found', `There is no ${t.kind.spec.kind} "${t.address.name}"`, { sqlState: '42704' })
+    if (!cur)
+      throw new PgEngineError('not-found', `There is no ${t.kind.spec.kind} "${t.address.name}"`, {
+        sqlState: '42704',
+      })
     if (cur.key.startsWith(CHECK))
-      return checked(plan(before.objects, placeConstraint(before.objects, cur, null), { versionNum: before.versionNum }))
+      return checked(
+        plan(before.objects, placeConstraint(before.objects, cur, null), { versionNum: before.versionNum }),
+      )
     return checked(
       planDrop(before.objects, cur.key, {
         cascade: change.options?.cascade === 'true',
@@ -244,10 +288,22 @@ export async function planChange(session: Session, change: DdlChange): Promise<P
 
   const values: Values = change.after.values
   const known = new Set(t.kind.spec.properties.map((p) => p.name))
-  for (const name of Object.keys(values)) if (!known.has(name)) refuse(`A ${t.kind.spec.kind} has no property "${name}"`)
-  if (change.before === null && cur) refuse(`The ${t.kind.spec.kind} "${t.address.name}" exists already`, '42710')
-  if (change.before !== null && !cur) throw new PgEngineError('not-found', `There is no ${t.kind.spec.kind} "${t.address.name}"`, { sqlState: '42704' })
-  if (change.before === null && typeof values.name === 'string' && t.kind.refName({ name: values.name, identityArguments: /\((.*)\)$/s.exec(t.address.name)?.[1] ?? '' } as DbObject) !== t.address.name)
+  for (const name of Object.keys(values))
+    if (!known.has(name)) refuse(`A ${t.kind.spec.kind} has no property "${name}"`)
+  if (change.before === null && cur)
+    refuse(`The ${t.kind.spec.kind} "${t.address.name}" exists already`, '42710')
+  if (change.before !== null && !cur)
+    throw new PgEngineError('not-found', `There is no ${t.kind.spec.kind} "${t.address.name}"`, {
+      sqlState: '42704',
+    })
+  if (
+    change.before === null &&
+    typeof values.name === 'string' &&
+    t.kind.refName({
+      name: values.name,
+      identityArguments: /\((.*)\)$/s.exec(t.address.name)?.[1] ?? '',
+    } as DbObject) !== t.address.name
+  )
     refuse('The name of a new object is the name of its reference')
 
   const w = t.kind.write(cur ?? null, values, t.address, before.versionNum)
@@ -256,7 +312,13 @@ export async function planChange(session: Session, change: DdlChange): Promise<P
   resolveTable(before.objects, object, t)
   if (object.kind === 'view' && cur?.kind === 'view' && cur.def !== object.def) {
     // the planner replaces a view in place when its columns are still there: ask the server
-    if (await replaceable(s, `"${cur.schema?.replace(/"/g, '""')}"."${cur.name.replace(/"/g, '""')}"`, object.def))
+    if (
+      await replaceable(
+        s,
+        `"${cur.schema?.replace(/"/g, '""')}"."${cur.name.replace(/"/g, '""')}"`,
+        object.def,
+      )
+    )
       object.columns = cur.columns
   }
   const desired =
@@ -274,7 +336,9 @@ export async function planChange(session: Session, change: DdlChange): Promise<P
     using,
   }
   // a rename changes how the server prints what names the object: it is tried, and taken back
-  const renaming = cur !== undefined && (cur.name !== object.name || cur.schema !== object.schema || options.columnRenames.length > 0)
+  const renaming =
+    cur !== undefined &&
+    (cur.name !== object.name || cur.schema !== object.schema || options.columnRenames.length > 0)
   const planned =
     renaming && s.txStatus === 'I'
       ? await planOnServer(connection(s), desired, { ...options, before })
@@ -284,7 +348,10 @@ export async function planChange(session: Session, change: DdlChange): Promise<P
 
 function failure(report: ApplyReport): never {
   const f = report.failed
-  throw new PgEngineError('other', `${f?.message ?? 'The change failed'} (statement ${(f?.index ?? 0) + 1}: ${f?.sql.split('\n')[0]}). ${report.advice ?? ''}`.trim())
+  throw new PgEngineError(
+    'other',
+    `${f?.message ?? 'The change failed'} (statement ${(f?.index ?? 0) + 1}: ${f?.sql.split('\n')[0]}). ${report.advice ?? ''}`.trim(),
+  )
 }
 
 /** The kinds of ./kinds.ts on top of a port for the others. */
@@ -301,13 +368,22 @@ export function withObjectKinds(base: DdlPort): DdlPort {
       if (!k) return base.list(session, parent, kind)
       const s = pg(session)
       const [db, schema, rel] = parent.path
-      if (db?.kind !== 'database' || db.name !== s.database) return refuse(`This connection is to the database "${s.database}"`)
-      const below = k.spec.kind === 'event-trigger' ? null : (schema?.name ?? refuse(`A ${kind} is listed below a schema`))
+      if (db?.kind !== 'database' || db.name !== s.database)
+        return refuse(`This connection is to the database "${s.database}"`)
+      const below =
+        k.spec.kind === 'event-trigger'
+          ? null
+          : (schema?.name ?? refuse(`A ${kind} is listed below a schema`))
       const snap = await read(s, below === null ? undefined : [below])
       const out: ObjectSummary[] = []
       for (const o of withChecks(snap.objects)) {
         if (!k.is(o)) continue
-        if ('tableSchema' in o ? o.tableSchema !== below || (rel !== undefined && o.tableName !== rel.name) : o.schema !== below) continue
+        if (
+          'tableSchema' in o
+            ? o.tableSchema !== below || (rel !== undefined && o.tableName !== rel.name)
+            : o.schema !== below
+        )
+          continue
         const ref = refOf(s, snap.objects, o)
         if (ref) out.push({ ref, kind, label: k.refName(o), summary: k.read(o, snap.objects), features: [] })
       }
@@ -320,7 +396,10 @@ export function withObjectKinds(base: DdlPort): DdlPort {
       if (!t) return base.properties(session, ref)
       const snap = await read(s, t.address.schema === null ? undefined : [t.address.schema])
       const o = find(withChecks(snap.objects), t)
-      if (!o) throw new PgEngineError('not-found', `There is no ${t.kind.spec.kind} "${t.address.name}"`, { sqlState: '42704' })
+      if (!o)
+        throw new PgEngineError('not-found', `There is no ${t.kind.spec.kind} "${t.address.name}"`, {
+          sqlState: '42704',
+        })
       return { kind: t.kind.spec.kind, values: t.kind.read(o, snap.objects) }
     },
 
@@ -330,8 +409,14 @@ export function withObjectKinds(base: DdlPort): DdlPort {
       if (!t) return base.definition(session, ref)
       const snap = await read(s, t.address.schema === null ? undefined : [t.address.schema])
       const o = find(withChecks(snap.objects), t)
-      if (!o) throw new PgEngineError('not-found', `There is no ${t.kind.spec.kind} "${t.address.name}"`, { sqlState: '42704' })
-      return planCreate([o], { versionNum: snap.versionNum }).statements.map((st) => ({ language: PG_SQL, text: `${st.sql};` }))
+      if (!o)
+        throw new PgEngineError('not-found', `There is no ${t.kind.spec.kind} "${t.address.name}"`, {
+          sqlState: '42704',
+        })
+      return planCreate([o], { versionNum: snap.versionNum }).statements.map((st) => ({
+        language: PG_SQL,
+        text: `${st.sql};`,
+      }))
     },
 
     async script(session, change) {
@@ -346,7 +431,8 @@ export function withObjectKinds(base: DdlPort): DdlPort {
       const alone = planned.statements.find((st) => st.safety.includes('non-transactional'))
       if (s.txStatus !== 'I') {
         // inside the caller's transaction the statements are simply run: the caller ends it
-        if (alone) refuse(`${alone.sql.split(' ', 3).join(' ')} cannot run inside a transaction block`, '25001')
+        if (alone)
+          refuse(`${alone.sql.split(' ', 3).join(' ')} cannot run inside a transaction block`, '25001')
         for (const st of planned.statements) {
           try {
             await s.rows(st.sql, [], 'ddl')
@@ -368,8 +454,12 @@ export function withObjectKinds(base: DdlPort): DdlPort {
       if (!t) return base.dependencies ? base.dependencies(session, ref) : { dependsOn: [], dependents: [] }
       const snap = await read(s)
       const o = find(withChecks(snap.objects), t)
-      if (!o) throw new PgEngineError('not-found', `There is no ${t.kind.spec.kind} "${t.address.name}"`, { sqlState: '42704' })
-      const refs = (list: DbObject[]) => list.map((d) => refOf(s, snap.objects, d)).filter((r): r is ObjectRef => r !== null)
+      if (!o)
+        throw new PgEngineError('not-found', `There is no ${t.kind.spec.kind} "${t.address.name}"`, {
+          sqlState: '42704',
+        })
+      const refs = (list: DbObject[]) =>
+        list.map((d) => refOf(s, snap.objects, d)).filter((r): r is ObjectRef => r !== null)
       const needs = [...o.deps, ...(o.kind === 'table' ? [...o.defaultDeps, ...o.checkDeps] : [])]
       return {
         dependsOn: refs(snap.objects.filter((d) => needs.includes(d.key) && d.kind !== 'schema')),
