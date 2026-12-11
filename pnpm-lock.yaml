@@ -280,9 +280,15 @@ importers:
       '@bettermyadmin/engine-api':
         specifier: workspace:*
         version: link:../engine-api
+      '@bettermyadmin/mysql-types':
+        specifier: workspace:*
+        version: link:../mysql-types
       '@bettermyadmin/sql-gen':
         specifier: workspace:*
         version: link:../sql-gen
+      '@bettermyadmin/sql-lexer':
+        specifier: workspace:*
+        version: link:../sql-lexer
 
   packages/export:
     dependencies:
