@@ -13,7 +13,7 @@ export type * from './model.ts'
 export { aclStatements, type AclOptions } from './acl.ts'
 export { topoSort, type OrderNode, type CycleBreaker } from './order.ts'
 export { script, scriptWithReport, type ScriptOptions, type ScriptResult } from './script.ts'
-export { snapshot, type SnapshotScope, type RelationRef } from './snapshot.ts'
+export { snapshot, type SnapshotOptions, type SnapshotScope, type RelationRef } from './snapshot.ts'
 
 /** The statements that recreate one relation with its indexes, constraints, triggers, comments and grants. */
 export async function objectScript(

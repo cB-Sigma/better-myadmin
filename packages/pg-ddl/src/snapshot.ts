@@ -147,10 +147,28 @@ interface ConRow {
 
 const STORAGE: Record<string, string> = { p: 'PLAIN', e: 'EXTERNAL', m: 'MAIN', x: 'EXTENDED' }
 
+export interface SnapshotOptions {
+  /**
+   * `false`: read inside the transaction the caller has open (a dump reads the schema and the rows
+   * in one), which is left open and whose `search_path` is emptied for its remainder. Default: a
+   * read-only transaction of the snapshot's own.
+   */
+  transaction?: boolean
+}
+
 /**
- * Takes the snapshot. The connection must be idle (no open transaction); it is returned as it was.
+ * Takes the snapshot. Unless `options.transaction` is false the connection must be idle (no open
+ * transaction); it is returned as it was.
  */
-export async function snapshot(conn: DdlConnection, scope: SnapshotScope = {}): Promise<Snapshot> {
+export async function snapshot(
+  conn: DdlConnection,
+  scope: SnapshotScope = {},
+  options: SnapshotOptions = {},
+): Promise<Snapshot> {
+  if (options.transaction === false) {
+    await conn.query("SELECT pg_catalog.set_config('search_path', '', true)")
+    return read(conn, scope)
+  }
   await conn.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
   try {
     await conn.query("SELECT pg_catalog.set_config('search_path', '', true)")

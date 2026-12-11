@@ -165,17 +165,6 @@ function selectTables(model: Snapshot, names: RelationName[]): Snapshot {
   return { ...model, objects, skipped: [] }
 }
 
-/** pg-ddl's snapshot opens a transaction of its own: inside ours, those statements are left out. */
-function withinTransaction(conn: DumpConnection): DumpConnection {
-  return {
-    ...conn,
-    query: (text, values) =>
-      /^\s*(BEGIN|START\s+TRANSACTION|COMMIT|ROLLBACK)\b/i.test(text)
-        ? Promise.resolve([])
-        : conn.query(text, values),
-  }
-}
-
 /** Populated materialized views, each after the ones it reads. */
 function refreshOrder(model: Snapshot): ViewObject[] {
   const byKey = new Map<string, DbObject>()
@@ -259,7 +248,7 @@ export async function* dump(
         "pg_catalog.set_config('client_encoding', 'UTF8', true)",
     )
     const scope: SnapshotScope = options.schemas ? { schemas: options.schemas } : {}
-    let model = await snapshot(withinTransaction(conn), scope)
+    let model = await snapshot(conn, scope, { transaction: false })
     if (options.tables) model = selectTables(model, options.tables)
     check()
 

@@ -50,6 +50,8 @@ export interface LoadOptions {
   /** keep at most this many errors (default 1000); the count in the result stays exact */
   maxErrors?: number
   onProgress?: (progress: LoadProgress) => void
+  /** every error as it happens, also beyond `maxErrors` */
+  onIssue?: (issue: LoadIssue) => void
   /** stops the load between statements or inside a COPY: `load` rejects with the signal's reason */
   signal?: AbortSignal
 }
@@ -187,6 +189,7 @@ export async function load(
     const issue: LoadIssue = { ...errorFields(e), line: at, statement: excerpt(statement) }
     progress.errors++
     if (issues.length < maxErrors) issues.push(issue)
+    options.onIssue?.(issue)
     report()
     if (stopOnError) throw new LoadError(issue, { ...progress })
   }
@@ -280,6 +283,7 @@ export async function load(
       }
       progress.errors++
       issues.push(issue)
+      options.onIssue?.(issue)
       throw new LoadError(issue, { ...progress })
     }
     if (item.name === 'set' && /^ON_ERROR_STOP\b/.test(item.args)) return
