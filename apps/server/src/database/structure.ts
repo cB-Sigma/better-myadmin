@@ -4,6 +4,7 @@ import type {
   DbStructureTable,
   RealRowCountResponse,
 } from '@bettermyadmin/contracts'
+import { mysqlDialectFact } from '@bettermyadmin/engine-mysql'
 import { formatByteDown, formatNumber, localisedDate } from '@bettermyadmin/i18n'
 import { trackedTables } from '@bettermyadmin/metadata'
 import { backquote, escapeMysqlWildcards } from '@bettermyadmin/sql-gen'
@@ -418,7 +419,7 @@ export async function structurePage(
   let defaultEngine = ''
   if (isShowDbDetails) {
     const v = await ctx.dbi.fetchValue(
-      `SELECT ${(ctx.conn.serverInfo?.versionInt ?? 0) >= 50503 ? '@@default_storage_engine' : '@@storage_engine'};`,
+      `SELECT ${mysqlDialectFact(ctx.conn.serverInfo, 'defaultStorageEngineVariable') ? '@@default_storage_engine' : '@@storage_engine'};`,
     )
     defaultEngine = typeof v === 'string' ? v : ''
   }

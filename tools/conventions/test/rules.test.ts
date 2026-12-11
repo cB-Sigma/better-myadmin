@@ -332,4 +332,25 @@ app.post('/other', h)`
     for (const r of RULES)
       expect(r.docFile ?? 'docs/architecture/16-golden-path.md').toMatch(/^docs\/architecture\/[\w-]+\.md$/)
   })
+
+  it('flags flavour and version decisions in the server, not values passed on', () => {
+    const only = (files: Source[]) => rulesOf(files).filter((r) => r === 'engine/no-flavour-checks')
+    const at = (text: string, path = 'apps/server/src/table/x.ts') => only([{ path, text }]).length
+    expect(at('if (ctx.isMariaDb) a()')).toBe(1)
+    expect(at('const x = info?.isMariaDb ? 1 : 2')).toBe(1)
+    expect(at('const x = !isMariaDb && v >= 50708')).toBe(2)
+    expect(at('const x = this.#isMySql && this.#v >= 50706')).toBe(2)
+    expect(at("if (s.vendor === 'mariadb') a()")).toBe(1)
+    expect(at('if (reader.server.version < 80000) a()')).toBe(1)
+    expect(at('const x = info.versionInt >= 100200')).toBe(1)
+    // values passed on, defaults, and numbers that are no versions
+    expect(at('f({ isMariaDb: ctx.isMariaDb, versionInt: ctx.versionInt })')).toBe(0)
+    expect(at('const isMariaDb = si?.isMariaDb ?? false')).toBe(0)
+    expect(at('if (rows.length > 65535 || size >= 100000) a()')).toBe(0)
+    expect(at("if (mysqlCapabilitiesOf(ctx).has('accounts.locking')) a()")).toBe(0)
+    // the engine layer, the engine package and tests are outside the rule
+    expect(at('if (ctx.isMariaDb) a()', 'apps/server/src/engines/registry.ts')).toBe(0)
+    expect(at('if (ctx.isMariaDb) a()', 'packages/engine-mysql/src/server/x.ts')).toBe(0)
+    expect(at('if (ctx.isMariaDb) a()', 'apps/server/test/unit/x.test.ts')).toBe(0)
+  })
 })

@@ -7,6 +7,7 @@
  */
 
 import type { StructureResponse } from '@bettermyadmin/contracts'
+import { mysqlDialectFact } from '@bettermyadmin/engine-mysql'
 import { type Translator, formatByteDown, formatNumber, localisedDate, sprintf } from '@bettermyadmin/i18n'
 import { convertBitDefaultValue, extractColumnSpec, php } from '@bettermyadmin/mysql-types'
 import {
@@ -103,7 +104,6 @@ export async function buildStructurePage(
   const primary = indexes.find((i) => i.name === 'PRIMARY') ?? null
   const columnsWithIndex = getColumnsWithIndex(indexes, ['UNIQUE', 'INDEX', 'SPATIAL', 'FULLTEXT'])
   const fields = await reader.getColumns(db, table)
-  const version = reader.server.version
   const showPropertyComments = cfg.ShowPropertyComments
 
   const columns: StructureResponse['columns'] = []
@@ -150,13 +150,17 @@ export async function buildStructurePage(
         primary: !(textBlob || inPrimary),
         unique: !textBlob,
         index: !textBlob,
-        spatial: !(textBlob || (!SPATIAL_TYPES.includes(type) && (engine === 'MYISAM' || version >= 50705))),
+        spatial: !(
+          textBlob ||
+          (!SPATIAL_TYPES.includes(type) &&
+            (engine === 'MYISAM' || mysqlDialectFact(reader.server, 'spatialIndexAnyEngine')))
+        ),
         fulltext:
           engine !== '' &&
           (engine === 'MYISAM' ||
             engine === 'ARIA' ||
             engine === 'MARIA' ||
-            (engine === 'INNODB' && version >= 50604)) &&
+            (engine === 'INNODB' && mysqlDialectFact(reader.server, 'innodbFulltext'))) &&
           (type.includes('text') || type.includes('char')),
       },
       distinctSql: getDistinctValuesQuery(table, field.Field, tr.gettext('Rows')),
@@ -362,7 +366,7 @@ export async function buildStructurePage(
     stats,
     links: {
       proposeTableStructure:
-        !isView && !systemSchema && (version < 80000 || reader.server.vendor === 'mariadb')
+        !isView && !systemSchema && mysqlDialectFact(reader.server, 'procedureAnalyse')
           ? getProcedureAnalyseQuery(table)
           : null,
       trackTable: features.tracking,

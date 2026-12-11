@@ -97,7 +97,7 @@ Form builders for recurring forms are plain functions next to it (`sqlBoxForm()`
 | `web/no-local-primitives`, `web/no-hand-made-ui`, `web/no-raw-colors` | [UI](#ui) |
 | `web/route-size`, `web/no-server-import` | [Adding a page](#adding-a-page) |
 | `server/no-sql-in-routes`, `server/driver-import`, `server/validate`, `server/csrf-global` | [Adding an endpoint](#adding-an-endpoint) |
-| `engine/no-foreign-sql-packages`, `engine/descriptor-is-browser-safe` (and what `server/driver-import` allows each engine's driver) | [Multi-engine design: convention rules](18-multi-engine.md#convention-rules) |
+| `engine/no-foreign-sql-packages`, `engine/descriptor-is-browser-safe`, `engine/no-flavour-checks` (and what `server/driver-import` allows each engine's driver) | [Multi-engine design: convention rules](18-multi-engine.md#convention-rules) |
 | `server/strings-through-tr` | [Strings](#strings) |
 | `no-duplicate-exports` | [Shared code and duplicates](#duplicates) |
 | `parity/one-client` | [The parity client](#parity-client) |

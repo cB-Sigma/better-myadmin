@@ -10,6 +10,7 @@ import type {
   SpecificRights,
   UserOverviewRow,
 } from '@bettermyadmin/contracts'
+import { mysqlCapabilitiesOf } from '@bettermyadmin/engine-mysql'
 import { N_, sprintf } from '@bettermyadmin/i18n'
 import {
   type MenusFeature,
@@ -127,6 +128,9 @@ export class Privileges {
 
   get #f() {
     return { versionInt: this.ctx.versionInt, isMariaDb: this.ctx.isMariaDb }
+  }
+  get #caps() {
+    return mysqlCapabilitiesOf(this.ctx)
   }
   get #isMySql() {
     return !this.ctx.isMariaDb
@@ -390,7 +394,7 @@ export class Privileges {
       user !== null && host !== null
         ? await this.currentAuthPlugin(user, host)
         : await this.#defaultAuthPlugin()
-    const isNew = (this.#isMySql && this.#v >= 50507) || (this.ctx.isMariaDb && this.#v >= 50200)
+    const isNew = this.#caps.has('accounts.authPlugins')
     const authPlugins = isNew
       ? await this.#authPlugins()
       : [{ name: 'mysql_native_password', description: this.#t('Native MySQL authentication') }]
@@ -412,7 +416,7 @@ export class Privileges {
   /** pma: Privileges::getFormForChangePassword (inside the user editor: editOthers) */
   async changePasswordFields(user: string, host: string): Promise<ChangePasswordFields> {
     const origAuthPlugin = await this.currentAuthPlugin(user, host)
-    const isNew = (this.#isMySql && this.#v >= 50507) || (this.ctx.isMariaDb && this.#v >= 50200)
+    const isNew = this.#caps.has('accounts.authPlugins')
     const hasMore = (this.#isMySql && this.#v >= 50706) || (await this.isSuperUser())
     const authPlugins =
       isNew && hasMore
@@ -475,7 +479,7 @@ export class Privileges {
 
   /** Compatibility::hasAccountLocking */
   get hasAccountLocking(): boolean {
-    return this.ctx.isMariaDb ? this.#v >= 100402 : this.#v >= 50706
+    return this.#caps.has('accounts.locking')
   }
 
   /** pma: Privileges::getUserPrivileges — the mysql.user row (prepared), MariaDB's lock from global_priv. */

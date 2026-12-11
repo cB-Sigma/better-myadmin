@@ -1,6 +1,6 @@
 import { lstatSync } from 'node:fs'
 import type { ImportProgress, ImportResult, StatementResult } from '@bettermyadmin/contracts'
-import { setCharset } from '@bettermyadmin/engine-mysql'
+import { mysqlDialectFact, setCharset } from '@bettermyadmin/engine-mysql'
 import { Params, convertToUtf8, listEncodings, recoding, recodingSupported } from '@bettermyadmin/export'
 import { convertBBCode, sprintf } from '@bettermyadmin/i18n'
 import {
@@ -287,7 +287,7 @@ export async function runFileImport(
       const info = conn.serverInfo
       await setCharset(
         conn,
-        (info?.versionInt ?? 0) > 50503 ? 'utf8mb4' : 'utf8',
+        mysqlDialectFact(info, 'utf8mb4Preferred') ? 'utf8mb4' : 'utf8',
         'import.reset-charset',
         mysqlHost,
       )

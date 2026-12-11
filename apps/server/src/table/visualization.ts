@@ -16,7 +16,7 @@ import type {
   RowsFieldset,
   VisualizationPageRequest,
 } from '@bettermyadmin/contracts'
-import type { ResultSet } from '@bettermyadmin/engine-mysql'
+import { type ResultSet, mysqlDialectFact } from '@bettermyadmin/engine-mysql'
 import { backquote } from '@bettermyadmin/sql-gen'
 import { Limit, Parser, SelectStatement } from '@bettermyadmin/sql-lexer'
 import type { z } from 'zod'
@@ -137,12 +137,12 @@ function modifySqlQuery(
   let asText = 'ASTEXT'
   let srid = 'SRID'
   let axisOrder = ''
-  if (server.versionInt >= 50600) {
+  if (mysqlDialectFact(server, 'spatialStPrefix')) {
     asText = 'ST_ASTEXT'
     srid = 'ST_SRID'
   }
   // If MYSQL version >= 8.0.1 override default axis order
-  if (server.versionInt >= 80001 && !server.isMariaDb) axisOrder = ", 'axis-order=long-lat'"
+  if (mysqlDialectFact(server, 'spatialAxisOrder')) axisOrder = ", 'axis-order=long-lat'"
   if (o.labelColumn !== '') q += `${backquote(o.labelColumn)}, `
   q += `${asText}(${backquote(o.spatialColumn)}${axisOrder}) AS ${backquote(o.spatialColumn)}, `
   q += `${srid}(${backquote(o.spatialColumn)}) AS ${backquote('srid')} `

@@ -1,4 +1,5 @@
 import type { EngineResponse, EnginesResponse, InnodbBufferPool } from '@bettermyadmin/contracts'
+import { mysqlCapabilitiesOf } from '@bettermyadmin/engine-mysql'
 import { formatByteDown, formatNumber, sprintf } from '@bettermyadmin/i18n'
 import { engineData } from '@bettermyadmin/kbs'
 import { type AdminCtx, mysqlDocuUrl } from './context.ts'
@@ -27,7 +28,7 @@ export async function storageEngines(ctx: AdminCtx): Promise<Map<string, EngineR
       Support: r.Support ?? '',
     })
   }
-  if (!ctx.isMariaDb && ctx.versionInt >= 50708) {
+  if (mysqlCapabilitiesOf(ctx).has('storageEngines.disabled')) {
     let disabled = ctx.dbi.cache.disabled_storage_engines
     if (typeof disabled !== 'string') {
       disabled = String((await ctx.dbi.fetchValue('SELECT @@disabled_storage_engines')) || '')

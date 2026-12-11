@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import type { HomeResponse, HomeWarning } from '@bettermyadmin/contracts'
+import { mysqlDialectFact } from '@bettermyadmin/engine-mysql'
 import { languageStats, sprintf } from '@bettermyadmin/i18n'
 import { collationDescription } from '@bettermyadmin/mysql-types'
 import { serverIndexes } from '../config.ts'
@@ -168,7 +169,6 @@ function hostInfo(ctx: ShellCtx): string {
 export async function homeData(ctx: ShellCtx, env: HomeEnv): Promise<HomeResponse> {
   const { cfg, server, conn } = ctx
   const si = conn.serverInfo
-  const versionInt = si?.versionInt ?? 0
   const isMariaDb = si?.isMariaDb ?? false
   const disableIs = server.DisableIS
 
@@ -179,12 +179,11 @@ export async function homeData(ctx: ShellCtx, env: HomeEnv): Promise<HomeRespons
       : 'SELECT `CHARACTER_SET_NAME` AS `Charset`, `DEFAULT_COLLATE_NAME` AS `Default collation`, `DESCRIPTION` AS `Description`, `MAXLEN` AS `Maxlen` FROM `information_schema`.`CHARACTER_SETS`',
     'home.charsets',
   )
-  const collationSql =
-    isMariaDb && versionInt >= 101000
-      ? 'SELECT `FULL_COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATION_CHARACTER_SET_APPLICABILITY`'
-      : disableIs
-        ? 'SHOW COLLATION'
-        : 'SELECT `COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATIONS`'
+  const collationSql = mysqlDialectFact(si, 'fullCollationNames')
+    ? 'SELECT `FULL_COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATION_CHARACTER_SET_APPLICABILITY`'
+    : disableIs
+      ? 'SHOW COLLATION'
+      : 'SELECT `COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATIONS`'
   const collationRows = await conn.rows(collationSql, 'home.collations')
   const byteSort = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
   const charsetDesc = new Map(charsetRows.map((r) => [r.Charset ?? '', r.Description ?? '']))
@@ -195,7 +194,8 @@ export async function homeData(ctx: ShellCtx, env: HomeEnv): Promise<HomeRespons
   }
   // the collation the connection has (DatabaseInterface::getCollationConnection)
   const collationConnection =
-    si?.collationConnection ?? (versionInt > 50503 ? 'utf8mb4_general_ci' : 'utf8_general_ci')
+    si?.collationConnection ??
+    (mysqlDialectFact(si, 'utf8mb4Preferred') ? 'utf8mb4_general_ci' : 'utf8_general_ci')
   const charsets = [...charsetDesc.keys()].sort(byteSort).map((name) => ({
     name,
     description: charsetDesc.get(name) ?? '',

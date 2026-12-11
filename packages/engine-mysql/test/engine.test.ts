@@ -72,10 +72,11 @@ describe('capabilities', () => {
     expect(ancient.has('query.sql')).toBe(true)
   })
 
-  it('is the same for MariaDB of a current version', () => {
-    expect(mysqlCapabilities({ flavor: 'mariadb', versionInt: 101106 }).toJSON()).toEqual(
-      mysqlCapabilities({ flavor: 'mysql', versionInt: 80402 }).toJSON(),
-    )
+  it('differs for MariaDB of a current version only in what one flavour alone has', () => {
+    const mariadb = mysqlCapabilities({ flavor: 'mariadb', versionInt: 101106 }).toJSON()
+    const mysql = mysqlCapabilities({ flavor: 'mysql', versionInt: 80402 }).toJSON()
+    expect(mariadb.filter((k) => !mysql.includes(k))).toEqual(['activity.progress'])
+    expect(mysql.filter((k) => !mariadb.includes(k))).toEqual(['storageEngines.disabled'])
   })
 })
 

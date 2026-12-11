@@ -5,6 +5,7 @@
 export * from '../descriptor/index.ts'
 export * from './version.ts'
 export * from './capabilities.ts'
+export * from './dialect-facts.ts'
 export * from './errors.ts'
 export * from './columns.ts'
 export * from './engine.ts'

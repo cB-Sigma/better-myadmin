@@ -61,12 +61,20 @@ export const CAPABILITIES = [
   'accounts.roles',
   'accounts.memberships',
   'accounts.changeOwnPassword',
+  /** An account can be locked and unlocked. */
+  'accounts.locking',
+  /** The authentication plugin of an account can be chosen. */
+  'accounts.authPlugins',
+  /** Privileges held through the session's active roles count for the current user. */
+  'accounts.activeRoles',
   // sign-on
   'signon.provision',
   // server
   'activity',
   'activity.cancel',
   'activity.terminate',
+  /** The session list reports the progress of a running statement. */
+  'activity.progress',
   'settings',
   'settings.write',
   'status',
@@ -75,6 +83,8 @@ export const CAPABILITIES = [
   'replication',
   'binlog',
   'storageEngines',
+  /** The server keeps a list of storage engines that may not be used for new tables. */
+  'storageEngines.disabled',
   'charsets',
   'plugins',
   'maintenance',

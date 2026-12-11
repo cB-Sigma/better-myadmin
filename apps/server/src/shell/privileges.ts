@@ -1,4 +1,4 @@
-import type { Conn } from '@bettermyadmin/engine-mysql'
+import { type Conn, mysqlCapabilitiesOf } from '@bettermyadmin/engine-mysql'
 import { quoteString } from '@bettermyadmin/sql-gen'
 import type { ServerConfig } from '../config.ts'
 
@@ -68,7 +68,7 @@ export class PrivilegeProbe {
 
   /** getCurrentRoles: MySQL 8.0+ / MariaDB 10.5+; 'NONE' and failures give no roles and are not cached. */
   async currentRoles(versionInt: number, isMariaDb: boolean): Promise<string[]> {
-    if ((isMariaDb && versionInt < 100500) || versionInt < 80000) return []
+    if (!mysqlCapabilitiesOf({ isMariaDb, versionInt }).has('accounts.activeRoles')) return []
     const cached = this.#cache.mysql_cur_role
     if (Array.isArray(cached)) return cached as string[]
     const role = await this.#fetchValue('SELECT CURRENT_ROLE();', 'priv.currentRole')

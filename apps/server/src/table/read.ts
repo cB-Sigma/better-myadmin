@@ -7,7 +7,12 @@
  *      src/Table/Table.php, src/Partitioning/Partition.php, src/Charsets.php, src/StorageEngine.php
  */
 
-import type { Conn } from '@bettermyadmin/engine-mysql'
+import {
+  type Conn,
+  mysqlCapabilitiesOf,
+  mysqlDialectFact,
+  mysqlIdentityOf,
+} from '@bettermyadmin/engine-mysql'
 import {
   type ColumnMeta,
   type ServerInfo,
@@ -45,11 +50,8 @@ export class TableReader {
   }
 
   get server(): ServerInfo {
-    const i = this.conn.serverInfo
-    return {
-      vendor: i?.isMariaDb ? 'mariadb' : i?.isPercona ? 'percona' : 'mysql',
-      version: i?.versionInt ?? 0,
-    }
+    const identity = mysqlIdentityOf(this.conn.serverInfo)
+    return { vendor: identity.flavor, version: identity.versionInt }
   }
 
   /** Forget cached index/status data after a DDL statement (phpMyAdmin re-reads on the next request). */
@@ -195,9 +197,10 @@ export class TableReader {
 
   /** pma: Partition::havePartitioning */
   async havePartitioning(): Promise<boolean> {
-    const v = this.server.version
-    if (v >= 80000) return true
-    if (v < 50600) return php_truthy(await this.dbi.fetchValue('SELECT @@have_partitioning;'))
+    const s = this.server
+    if (mysqlDialectFact(s, 'partitioningBuiltIn')) return true
+    if (!mysqlDialectFact(s, 'partitioningPlugin'))
+      return php_truthy(await this.dbi.fetchValue('SELECT @@have_partitioning;'))
     const plugins = await this.dbi.fetchResultSimple('SHOW PLUGINS')
     return plugins.some((p) => p.Name === 'partition')
   }
@@ -215,10 +218,9 @@ export class TableReader {
   async getCollations(): Promise<Map<string, Map<string, { name: string; description: string }>>> {
     if (this.#collations !== null) return this.#collations
     const s = this.server
-    const sql =
-      s.vendor === 'mariadb' && s.version >= 101000
-        ? 'SELECT `FULL_COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATION_CHARACTER_SET_APPLICABILITY`'
-        : 'SELECT `COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATIONS`'
+    const sql = mysqlDialectFact(s, 'fullCollationNames')
+      ? 'SELECT `FULL_COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATION_CHARACTER_SET_APPLICABILITY`'
+      : 'SELECT `COLLATION_NAME` AS `Collation`, `CHARACTER_SET_NAME` AS `Charset`, `IS_DEFAULT` AS `Default` FROM `information_schema`.`COLLATIONS`'
     const rows = await this.dbi.fetchResultSimple(sql)
     const out = new Map<string, Map<string, { name: string; description: string }>>()
     for (const r of rows) {
@@ -265,7 +267,7 @@ export class TableReader {
       Comment: r.Comment ?? '',
     }))
     const s = this.server
-    if (s.vendor !== 'mariadb' && s.version >= 50708) {
+    if (mysqlCapabilitiesOf(s).has('storageEngines.disabled')) {
       let disabled = this.dbi.cache.disabled_storage_engines
       if (typeof disabled !== 'string') {
         disabled = String((await this.dbi.fetchValue('SELECT @@disabled_storage_engines')) || '')

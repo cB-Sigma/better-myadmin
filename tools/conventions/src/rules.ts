@@ -1091,6 +1091,111 @@ const testNaming: Rule = {
   },
 }
 
+/**
+ * Flavour and version comparisons belong to the engine
+ * (docs/architecture/18-multi-engine.md#capabilities): application code asks for a capability, or
+ * for a dialect fact of `@bettermyadmin/engine-mysql`. What is flagged is a decision, not a value
+ * passed on: a flavour flag used as a condition, a flavour name compared, a version compared with
+ * a version number.
+ */
+const FLAVOUR_FLAGS = new Set([
+  'isMariaDb',
+  'isMariaDB',
+  'isPercona',
+  'isMySql',
+  'isMySqlOrPercona',
+  'mysqlLike',
+])
+const FLAVOUR_NAMES = new Set(['mariadb', 'percona'])
+const FLAVOUR_HOMES = ['apps/server/src/engines/']
+const RELATIONAL = new Set([
+  ts.SyntaxKind.LessThanToken,
+  ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanToken,
+  ts.SyntaxKind.GreaterThanEqualsToken,
+])
+const EQUALITY = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+])
+const LOGICAL = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken])
+
+/** `isMariaDb`, `x.isMariaDb`, `x?.isMariaDb`, `this.#isMySql` */
+function flavourFlag(n: ts.Node): string | null {
+  const name = ts.isIdentifier(n)
+    ? n.text
+    : ts.isPropertyAccessExpression(n)
+      ? n.name.text.replace(/^#/, '')
+      : null
+  return name !== null && FLAVOUR_FLAGS.has(name) ? name : null
+}
+
+/** True when the node's value decides a branch: a test, or an operand of `!`, `&&`, `||`, `===`. */
+function decides(n: ts.Node): boolean {
+  let at: ts.Node = n
+  while (ts.isParenthesizedExpression(at.parent) || ts.isNonNullExpression(at.parent)) at = at.parent
+  const p = at.parent
+  if (ts.isPrefixUnaryExpression(p)) return p.operator === ts.SyntaxKind.ExclamationToken
+  if (ts.isConditionalExpression(p)) return p.condition === at
+  if (ts.isIfStatement(p) || ts.isWhileStatement(p)) return p.expression === at
+  if (ts.isBinaryExpression(p)) return LOGICAL.has(p.operatorToken.kind) || EQUALITY.has(p.operatorToken.kind)
+  return false
+}
+
+/** A number that reads as a version: 5.0.37 (50037) … 20.x */
+const versionNumber = (n: ts.Node): boolean =>
+  ts.isNumericLiteral(n) && /^\d{5,6}$/.test(n.text) && Number(n.text) >= 30000 && Number(n.text) < 250000
+const VERSION_OPERAND = /version|(^|[.#?])v$/i
+
+const noFlavourChecks: Rule = {
+  id: 'engine/no-flavour-checks',
+  doc: 'capabilities',
+  docFile: ENGINE_DOC,
+  summary:
+    'the server asks the engine for a capability or a dialect fact; it compares no flavour and no version itself',
+  check(files) {
+    const out: Violation[] = []
+    for (const f of files) {
+      if (!f.path.startsWith('apps/server/src/') || !isCode(f.path) || isTest(f.path)) continue
+      if (FLAVOUR_HOMES.some((h) => f.path.startsWith(h))) continue
+      const sf = parse(f)
+      const hit = (n: ts.Node, what: string) =>
+        out.push({
+          rule: this.id,
+          file: f.path,
+          line: lineOf(sf, n),
+          symbol: what,
+          message: `${what}: ask mysqlCapabilitiesOf(…).has(key) or mysqlDialectFact(…, fact) of @bettermyadmin/engine-mysql`,
+        })
+      walk(sf, (n) => {
+        const flag = flavourFlag(n)
+        if (flag !== null && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n)) {
+          if (decides(n)) hit(n, `flavour flag ${flag} as a condition`)
+          return
+        }
+        if (!ts.isBinaryExpression(n)) return
+        const op = n.operatorToken.kind
+        if (EQUALITY.has(op)) {
+          const lit = [n.left, n.right].find((e) => ts.isStringLiteral(e) && FLAVOUR_NAMES.has(e.text))
+          if (lit !== undefined) hit(n, `comparison with '${(lit as ts.StringLiteral).text}'`)
+          return
+        }
+        if (!RELATIONAL.has(op)) return
+        const [num, other] = versionNumber(n.right)
+          ? [n.right, n.left]
+          : versionNumber(n.left)
+            ? [n.left, n.right]
+            : []
+        if (num !== undefined && other !== undefined && VERSION_OPERAND.test(other.getText(sf)))
+          hit(n, `version compared with ${num.getText(sf)}`)
+      })
+    }
+    return out
+  },
+}
+
 export const RULES: Rule[] = [
   webFetch,
   webApiCall,
@@ -1105,6 +1210,7 @@ export const RULES: Rule[] = [
   driverImport,
   foreignSqlPackages,
   descriptorBrowserSafe,
+  noFlavourChecks,
   serverTr,
   serverValidate,
   serverCsrf,

@@ -3,7 +3,7 @@ import type {
   KnowledgeGraphPreviewResponse,
   KnowledgeGraphRequest,
 } from '@bettermyadmin/contracts'
-import { streamRows } from '@bettermyadmin/engine-mysql'
+import { mysqlDialectFact, streamRows } from '@bettermyadmin/engine-mysql'
 import {
   type Cell,
   type ExportOptions,
@@ -214,7 +214,7 @@ export async function loadGraphSchema(ctx: DbCtx): Promise<LoadedSchema> {
     'knowledgeGraph.foreignKeys',
   )
   // MariaDB has no JSON type: JSON is LONGTEXT with a json_valid() check named after the column
-  const checks = ctx.conn.serverInfo?.isMariaDb
+  const checks = mysqlDialectFact(ctx.conn.serverInfo, 'jsonAsCheckedText')
     ? await ctx.conn
         .rows(
           `SELECT \`TABLE_NAME\`, \`CONSTRAINT_NAME\`, \`CHECK_CLAUSE\` FROM \`information_schema\`.\`CHECK_CONSTRAINTS\` WHERE \`CONSTRAINT_SCHEMA\` ${collate} = ${ctx.dbi.quoteString(db)} AND \`LEVEL\` = 'Column'`,
@@ -281,8 +281,7 @@ export class SqlRowSource implements RowSource {
     this.#limit = limit
     const info = ctx.conn.serverInfo
     // ROW_NUMBER(): MySQL 8.0, MariaDB 10.2
-    this.#windows =
-      info === null ? true : info.isMariaDb ? info.versionInt >= 100200 : info.versionInt >= 80000
+    this.#windows = info === null ? true : mysqlDialectFact(info, 'windowFunctions')
   }
 
   #table(name: string): GTable {
@@ -445,8 +444,7 @@ export async function prepareGraph(ctx: DbCtx, req: KnowledgeGraphRequest): Prom
     }
     schema.relations = kept
     const info = ctx.conn.serverInfo
-    const windows =
-      info === null ? true : info.isMariaDb ? info.versionInt >= 100200 : info.versionInt >= 80000
+    const windows = info === null ? true : mysqlDialectFact(info, 'windowFunctions')
     if (
       !windows &&
       schema.tables.some((t) => t.primaryKey.length === 0 && schema.relations.some((r) => r.table === t.name))

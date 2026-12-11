@@ -9,6 +9,7 @@ import type {
   StatusVariable,
   StatusVariables,
 } from '@bettermyadmin/contracts'
+import { mysqlCapabilitiesOf } from '@bettermyadmin/engine-mysql'
 import {
   type Translator,
   formatByteDown,
@@ -179,7 +180,7 @@ export async function processList(
     [tr.gettext('Time'), 'Time'],
     [tr.gettext('Status'), 'State'],
   ]
-  if (ctx.isMariaDb) sortable.push([tr.gettext('Progress'), 'Progress'])
+  if (mysqlCapabilitiesOf(ctx).has('activity.progress')) sortable.push([tr.gettext('Progress'), 'Progress'])
   sortable.push([tr.gettext('SQL query'), 'Info'])
   const columns = sortable.map(([name, field], i) => {
     const isSorted = sorted && q.orderByField === field

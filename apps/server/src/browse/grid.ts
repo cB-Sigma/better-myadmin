@@ -15,7 +15,13 @@ import type {
   GridRow,
   GridView,
 } from '@bettermyadmin/contracts'
-import { type Conn, type RawRow, type ResultSet, isRawBytes } from '@bettermyadmin/engine-mysql'
+import {
+  type Conn,
+  type RawRow,
+  type ResultSet,
+  isRawBytes,
+  mysqlDialectFact,
+} from '@bettermyadmin/engine-mysql'
 import { type Translator, formatByteDown, formatNumber, sprintf } from '@bettermyadmin/i18n'
 import {
   type MetaConn,
@@ -1112,9 +1118,7 @@ async function cellOf(env: GridEnv, c: CellArgs): Promise<GridCell> {
       return valueDisplay(cls, nonPrintableLabel(tr, 'GEOMETRY', c.raw), { dl: download() })
     }
     if (view.geoOption === 'WKT') {
-      const version = env.conn.serverInfo?.versionInt ?? 80000
-      const axis =
-        version >= 80001 && env.conn.serverInfo?.isMariaDb !== true ? ", 'axis-order=long-lat'" : ''
+      const axis = mysqlDialectFact(env.conn.serverInfo, 'spatialAxisOrder') ? ", 'axis-order=long-lat'" : ''
       const wkt =
         (await env.conn
           .value(`SELECT ST_ASTEXT(x'${c.raw.toString('hex')}'${axis})`, 'grid.wkt')
