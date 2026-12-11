@@ -10,6 +10,7 @@ import {
   buildEngineRows,
   groupKey,
   kindsOf,
+  listedKind,
   mergeLevel,
   nodeAddress,
   nodeHref,
@@ -71,6 +72,19 @@ describe('engine tree rows', () => {
     // a column of a table opens nothing even if it says so: there is no route below a table
     expect(nodeAddress(n(below(orders, 'column', 'id'), { features: ['open'] }))).toBeNull()
     expect(nodeHref(n(scopeRef(1, 'a/b', 'c d', 'e?')))).toBe('/s/1/db/a%2Fb/schema/c%20d/t/e%3F/')
+  })
+
+  it('opens the list of a kind for a row that stands for all of that kind', () => {
+    const group = (parent: ObjectRef, kind: string) =>
+      n(below(parent, 'object-group', kind), {
+        kind: 'object-group',
+        hasChildren: false,
+        features: [`list:${kind}`],
+      })
+    expect(listedKind(group(shop, 'foreign-server'))).toBe('foreign-server')
+    expect(listedKind(n(orders))).toBeNull()
+    expect(nodeHref(group(shop, 'foreign-server'))).toBe('/s/1/db/shop/objects/foreign-server')
+    expect(nodeHref(group(pub, 'collation'))).toBe('/s/1/db/shop/schema/public/objects/collation')
   })
 
   it('flattens the expanded levels with depth, the schema level included', () => {

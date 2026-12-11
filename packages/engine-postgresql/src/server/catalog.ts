@@ -15,6 +15,7 @@ import {
 import type { Catalog, Session } from '@bettermyadmin/engine-api/server'
 import { PG_CONTAINER_KINDS } from '../descriptor/index.ts'
 import { likeEscape } from '../like.ts'
+import { databaseGroups, schemaGroups } from './catalog-more.ts'
 import { serverSettings } from './connector.ts'
 import { PgEngineError } from './errors.ts'
 import { type PgSession, RELKIND_KIND, pg } from './session.ts'
@@ -259,7 +260,7 @@ async function databases(s: PgSession, req: ChildrenRequest): Promise<TreeNode[]
   })
 }
 
-async function schemas(s: PgSession, req: ChildrenRequest): Promise<TreeNode[]> {
+async function schemas(s: PgSession, parent: ObjectRef, req: ChildrenRequest): Promise<TreeNode[]> {
   const system = serverSettings(s.server).showSystemSchemas || req.kinds?.includes('system-schema') === true
   const rows = await s.rows(
     `SELECT n.nspname, pg_catalog.pg_has_role(n.nspowner, 'USAGE'),
@@ -273,7 +274,14 @@ async function schemas(s: PgSession, req: ChildrenRequest): Promise<TreeNode[]> 
     [system ? 't' : 'f', like(req.search), String(req.limit), String(req.pos), every(s)],
     'schemas',
   )
-  return rows.map((r) => ({
+  // what lies in the database beside its schemas (foreign servers, publications, casts of its own,
+  // …) follows the last schema, one node per kind that has any (./catalog-more.ts). A page that
+  // ends the schemas carries them; the total counts them from the first page on.
+  const groups = await databaseGroups(s, parent, req)
+  const schemaTotal = rows.length > 0 ? Number(rows[0]?.[5]) : req.pos
+  const last = req.pos + rows.length >= schemaTotal
+  const total = schemaTotal + groups.length
+  const nodes: TreeNode[] = rows.map((r) => ({
     ref: ref(s.serverIndex, ['database', s.database], ['schema', r[0] as string]),
     kind: 'schema',
     label: r[0] as string,
@@ -292,11 +300,17 @@ async function schemas(s: PgSession, req: ChildrenRequest): Promise<TreeNode[]> 
         : []),
     ],
     ...(t(r[4]) ? { badges: [{ text: 'system' }] } : {}),
-    page: { pos: req.pos, total: Number(r[5]) },
+    page: { pos: req.pos, total },
   }))
+  return last ? [...nodes, ...groups.map((g) => ({ ...g, page: { pos: req.pos, total } }))] : nodes
 }
 
-async function schemaObjects(s: PgSession, schema: string, req: ChildrenRequest): Promise<TreeNode[]> {
+async function schemaObjects(
+  s: PgSession,
+  parent: ObjectRef,
+  schema: string,
+  req: ChildrenRequest,
+): Promise<TreeNode[]> {
   const rows = await s.rows(
     `${SCHEMA_OBJECTS}
       WHERE o.schema = $1::pg_catalog.text
@@ -307,9 +321,15 @@ async function schemaObjects(s: PgSession, schema: string, req: ChildrenRequest)
     [schema, kindsParam(req.kinds), like(req.search), every(s)],
     'schema objects',
   )
+  // the kinds few schemas have come last, one node per kind that has any (./catalog-more.ts)
+  const groups = await schemaGroups(s, parent, schema, req)
   // paged here: the total is needed and a schema's object list is small next to its data
-  const total = rows.length
-  return rows.slice(req.pos, req.pos + req.limit).map((r) => objNode(s, objRow(r), { pos: req.pos, total }))
+  const total = rows.length + groups.length
+  const page = { pos: req.pos, total }
+  return [...rows.map((r) => objNode(s, objRow(r), page)), ...groups.map((g) => ({ ...g, page }))].slice(
+    req.pos,
+    req.pos + req.limit,
+  )
 }
 
 async function relationChildren(s: PgSession, parent: ObjectRef, req: ChildrenRequest): Promise<TreeNode[]> {
@@ -738,7 +758,9 @@ async function search(
   const nodes: TreeNode[] = []
   const wantSchemas = a.schema === null && (req.kinds === undefined || req.kinds.includes('schema'))
   if (wantSchemas) {
-    nodes.push(...(await schemas(s, { search: req.text, pos: 0, limit: req.limit })))
+    nodes.push(
+      ...(await schemas(s, scope, { search: req.text, pos: 0, limit: req.limit, kinds: ['schema'] })),
+    )
   }
   const rows = await s.rows(
     `${SCHEMA_OBJECTS} JOIN pg_catalog.pg_namespace n ON n.nspname = o.schema
@@ -851,8 +873,8 @@ export function createCatalog(): Catalog {
       const s = pg(session)
       if (parent === null || parent.path.length === 0) return databases(s, req)
       const a = address(s, parent)
-      if (a.schema === null) return schemas(s, req)
-      if (a.kind === null) return schemaObjects(s, a.schema, req)
+      if (a.schema === null) return schemas(s, parent, req)
+      if (a.kind === null) return schemaObjects(s, parent, a.schema, req)
       if (a.subKind !== null) return []
       if (a.kind === 'table' || a.kind === 'view' || a.kind === 'matview' || a.kind === 'foreign-table') {
         return relationChildren(s, parent, req)

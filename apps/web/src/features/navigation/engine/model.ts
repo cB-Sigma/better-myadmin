@@ -66,11 +66,27 @@ export interface EngineTreeState {
  * nothing.
  */
 export function nodeHref(node: TreeNode): string | null {
+  const listed = listedKind(node)
+  if (listed !== null) {
+    // a node that stands for every object of one kind opens the list of the kind at its level
+    try {
+      return `${refHref({ server: node.ref.server, path: node.ref.path.slice(0, -1) })}/objects/${encodeURIComponent(listed)}`
+    } catch (e) {
+      if (e instanceof UnaddressableRefError) return null
+      throw e
+    }
+  }
   const address = nodeAddress(node)
   // the scope's index route shows its default page (the trailing slash, as the MySQL tree links)
   if (address !== null) return `${refHref(address)}/`
   // a node that only groups others (it has children and no page) links nowhere
   return node.hasChildren ? null : objectHref(node.ref)
+}
+
+/** The kind a node lists (feature `list:<kind>`): one node for all the objects of a kind few places have. */
+export function listedKind(node: Pick<TreeNode, 'features'>): string | null {
+  const f = node.features.find((x) => x.startsWith('list:'))
+  return f === undefined ? null : f.slice(5)
 }
 
 const isNamespace = (kind: string) => kind === 'database' || kind === 'schema'
