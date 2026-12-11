@@ -6,10 +6,10 @@ import {
   SimulateRequest,
   type SimulateResponse,
 } from '@bettermyadmin/contracts'
+import { type Conn, USER_STATEMENT } from '@bettermyadmin/engine-mysql'
 import { Hono } from 'hono'
 import { gridHook, gridMeta } from '../browse/service.ts'
 import { resolveViewState } from '../browse/view-state.ts'
-import { type Conn, USER_STATEMENT } from '../db/connection.ts'
 import { ValidationError } from '../http/errors.ts'
 import { parseJson } from '../http/validate.ts'
 import { afterSqlBox } from '../metadata/hooks.ts'

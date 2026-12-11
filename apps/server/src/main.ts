@@ -6,12 +6,13 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { ConfigError, loadConfig } from '@bettermyadmin/config'
+import { PoolManager } from '@bettermyadmin/engine-mysql'
 import { type Translator, htmlspecialchars } from '@bettermyadmin/i18n'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { createApp } from './app.ts'
 import type { AppConfig } from './config.ts'
-import { PoolManager } from './db/pool-manager.ts'
+import { mysqlHost } from './engines/mysql-host.ts'
 import { ServerEngines } from './engines/registry.ts'
 import { SecretBox } from './session/crypto.ts'
 import { type SessionStore, SqliteSessionStore, connectRedisStore } from './session/store.ts'
@@ -66,7 +67,7 @@ async function main() {
     console.warn(`blowfish_secret is not set; using the generated secret in ${join(dataDir, 'secret')}`)
   cfg.blowfish_secret = secret
 
-  const pools = new PoolManager(cfg)
+  const pools = new PoolManager(cfg, mysqlHost)
   // a session lives as long as its login can (the sweep below uses the same idle limit)
   const sessionTtl = Math.max(cfg.LoginCookieValidity, cfg.LoginCookieStore) * 2
   let store: SessionStore

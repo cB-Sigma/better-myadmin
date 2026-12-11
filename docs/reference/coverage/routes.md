@@ -12,7 +12,7 @@ Every phpMyAdmin route (FastRoute collector executed, plus the setup script) and
 |---|---|---|---|---|
 | ✅ | `GET, POST [/]` | `HomeController` | UI /s/:server (apps/web/src/routes/s/$server/index.tsx) |  |
 | ✅ | `GET /changelog` | `ChangeLogController` | API GET /api/servers/:s/about/changelog (apps/server/src/routes/about.ts:25)<br>UI /s/:server/changelog (apps/web/src/routes/s/$server/changelog.tsx) | the project's CHANGELOG.md with phpMyAdmin's rewrites |
-| ✅ | `POST /collation-connection` | `CollationConnectionController` | API POST /api/servers/:s/session/collation (apps/server/src/routes/shell.ts:106) |  |
+| ✅ | `POST /collation-connection` | `CollationConnectionController` | API POST /api/servers/:s/session/collation (apps/server/src/routes/shell.ts:107) |  |
 | ✅ | `POST /console/bookmark/add` | `Console/Bookmark/AddController` | API POST /api/servers/:s/console/bookmarks (apps/server/src/routes/metadata.ts:361) | the console's "Add bookmark" card |
 | ✅ | `GET /console/bookmark/refresh` | `Console/Bookmark/RefreshController` | API GET /api/servers/:s/console/bookmarks (apps/server/src/routes/metadata.ts:334) | the console's Bookmarks card (Console::getBookmarkContent as data) |
 | ✅ | `POST /console/update-config` | `Console/UpdateConfigController` | API GET /api/servers/:s/console/config (apps/server/src/routes/console.ts:59)<br>API POST /api/servers/:s/console/config (apps/server/src/routes/console.ts:83) | the console options (UpdateConfigController::parseValueParam); GET …/console/config reads them |
@@ -27,7 +27,7 @@ Every phpMyAdmin route (FastRoute collector executed, plus the setup script) and
 | ✅ | `POST /sync-favorite-tables` | `SyncFavoriteTablesController` | API POST /api/servers/:s/favorites (apps/server/src/routes/metadata.ts:468) | sync |
 | ✅ | `GET, POST /table/recent-favorite` | `Table/RecentFavoriteController` | API GET /api/servers/:s/recent-favorite (apps/server/src/routes/metadata.ts:400)<br>API POST /api/servers/:s/recent-favorite/open (apps/server/src/routes/metadata.ts:426)<br>UI /s/:server/db/:db/t/:table/browse (apps/web/src/routes/s/$server/db/$db/t/$table/browse.tsx) | the navigation's Recent / Favorites entries (forget a dropped table, then Browse) |
 | ✅ | `GET /themes` | `ThemesController` | UI /s/:server/themes (apps/web/src/routes/s/$server/themes.tsx) | the theme gallery (themes.twig): this page and the home page's #themesModal; the themes ship with the client (X16) |
-| 🔀 | `POST /themes/set` | `ThemeSetController` | API POST /api/servers/:s/themes/set (apps/server/src/routes/shell.ts:142) | X31 — client-side theme store; ThemeDefault is saved in the user preferences through the API |
+| 🔀 | `POST /themes/set` | `ThemeSetController` | API POST /api/servers/:s/themes/set (apps/server/src/routes/shell.ts:143) | X31 — client-side theme store; ThemeDefault is saved in the user preferences through the API |
 | 🔀 | `GET, POST /version-check` | `VersionCheckController` | API GET /api/meta/version-check (apps/server/src/routes/meta.ts:60) | X20 |
 | 🔀 | `GET, POST /` | `Setup/MainController` | API GET /api/setup (apps/server/src/routes/setup.ts:52)<br>API GET /api/setup/form/:formset (apps/server/src/routes/setup.ts:57)<br>API POST /api/setup/form/:formset (apps/server/src/routes/setup.ts:64)<br>API POST /api/setup/form/:formset/revert (apps/server/src/routes/setup.ts:72)<br>API GET /api/setup/servers/:id (apps/server/src/routes/setup.ts:78)<br>API POST /api/setup/servers/:id (apps/server/src/routes/setup.ts:83)<br>API POST /api/setup/servers/:id/revert (apps/server/src/routes/setup.ts:89)<br>API POST /api/setup/servers/:id/delete (apps/server/src/routes/setup.ts:95)<br>API GET /api/setup/config (apps/server/src/routes/setup.ts:107)<br>UI /setup (apps/web/src/routes/setup/index.tsx)<br>UI /setup/form/:formset (apps/web/src/routes/setup/form/$formset.tsx)<br>UI /setup/servers/:id (apps/web/src/routes/setup/servers/$id.tsx)<br>UI /setup/config (apps/web/src/routes/setup/config.tsx) | X44 — MainController: page=form\|config\|servers (mode=add\|edit\|revert\|remove) map to their SPA routes |
 | 🔀 | `GET, POST /setup` | `Setup/MainController` | API GET /api/setup (apps/server/src/routes/setup.ts:52)<br>UI /setup (apps/web/src/routes/setup/index.tsx) | X44 |
@@ -200,7 +200,7 @@ Every phpMyAdmin route (FastRoute collector executed, plus the setup script) and
 | ✅ | `GET /server/variables` | `Server/VariablesController` | API GET /api/servers/:s/variables (apps/server/src/routes/server-admin.ts:222)<br>UI /s/:server/variables (apps/web/src/routes/s/$server/variables.tsx) |  |
 | ✅ | `GET /server/variables/get/{name}` | `Server/Variables/GetVariableController` | API GET /api/servers/:s/variables/:name (apps/server/src/routes/server-admin.ts:225) |  |
 | ✅ | `POST /server/variables/set/{name}` | `Server/Variables/SetVariableController` | API POST /api/servers/:s/variables/:name (apps/server/src/routes/server-admin.ts:231) |  |
-| ✅ | `GET, POST /user-password` | `UserPasswordController` | API POST /api/servers/:s/account/password (apps/server/src/routes/shell.ts:124) |  |
+| ✅ | `GET, POST /user-password` | `UserPasswordController` | API POST /api/servers/:s/account/password (apps/server/src/routes/shell.ts:125) |  |
 
 ## 07 export import — 16/16 (100.0%) covered, 12/16 implemented
 

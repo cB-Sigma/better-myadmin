@@ -1,3 +1,4 @@
+import { type Conn, setQueryHook } from '@bettermyadmin/engine-mysql'
 import {
   type RelationParameters,
   anyTrackingInProgress,
@@ -12,8 +13,6 @@ import {
 import { backquote } from '@bettermyadmin/sql-gen'
 import type { Context } from 'hono'
 import { getServer } from '../config.ts'
-import type { Conn } from '../db/connection.ts'
-import { setQueryHook } from '../db/query-hook.ts'
 import { MetaRequest } from '../metadata/service.ts'
 import type { ServerEnv } from '../routes/server.ts'
 import { TableReader } from './read.ts'

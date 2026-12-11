@@ -7,11 +7,11 @@
  */
 
 import type { BrowseRequest, StatementResult } from '@bettermyadmin/contracts'
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import { sprintf } from '@bettermyadmin/i18n'
 import { backquote } from '@bettermyadmin/sql-gen'
 import { type StatementInfo, getAll, getClause, parseAnalyze, replaceClause } from '@bettermyadmin/sql-lexer'
 import type { AppConfig } from '../config.ts'
-import type { Conn } from '../db/connection.ts'
 import { ValidationError } from '../http/errors.ts'
 import type { MetaRequest } from '../metadata/service.ts'
 import { tableInfo } from '../metadata/table-info.ts'

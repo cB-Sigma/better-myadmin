@@ -1,7 +1,8 @@
 import { type ConfigInput, type ServerInput, resolveConfig } from '@bettermyadmin/config'
+import { PoolManager } from '@bettermyadmin/engine-mysql'
 import { type AppDeps, createApp } from '../../src/app.ts'
 import type { AppConfig } from '../../src/config.ts'
-import { PoolManager } from '../../src/db/pool-manager.ts'
+import { mysqlHost } from '../../src/engines/mysql-host.ts'
 import { ServerEngines } from '../../src/engines/registry.ts'
 import { SecretBox } from '../../src/session/crypto.ts'
 import { MemorySessionStore, type SessionStore } from '../../src/session/store.ts'
@@ -31,7 +32,7 @@ export function testConfig(o: ConfigInput = {}, server: ServerInput = {}): AppCo
 
 /** In-process app + a tiny cookie-jar client. */
 export function testApp(cfg = testConfig(), store: SessionStore = new MemorySessionStore()) {
-  const pools = new PoolManager(cfg)
+  const pools = new PoolManager(cfg, mysqlHost)
   const deps: AppDeps = {
     cfg,
     store,

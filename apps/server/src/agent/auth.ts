@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import type { Translator } from '@bettermyadmin/i18n'
 import type { Context } from 'hono'
 import type { AppDeps } from '../app.ts'
@@ -8,7 +9,6 @@ import { loginRateLimiter } from '../auth/rate-limit.ts'
 import { serverHelper } from '../auth/signon-context.ts'
 import { loadAgentCredentials, signonPageFile } from '../auth/signon-page.ts'
 import { getServer } from '../config.ts'
-import type { Conn } from '../db/connection.ts'
 import { AuthRequiredError, BmaError, NotFoundError, isMysqlError } from '../http/errors.ts'
 import type { AgentCtx } from './service.ts'
 

@@ -1,3 +1,4 @@
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import { type Translator, englishTranslator, sprintf } from '@bettermyadmin/i18n'
 import { unQuote } from '@bettermyadmin/mysql-types'
 import { backquote, quoteString } from '@bettermyadmin/sql-gen'
@@ -11,7 +12,6 @@ import {
   UpdateStatement,
   getTables,
 } from '@bettermyadmin/sql-lexer'
-import type { Conn } from '../db/connection.ts'
 import { MysqlError } from '../http/errors.ts'
 import { mbLongerThan, mbStrlen } from '../util/mb.ts'
 import { expandPregReplacement, isNumeric, pregQuote } from '../util/php.ts'

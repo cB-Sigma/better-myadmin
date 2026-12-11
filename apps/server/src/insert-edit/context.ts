@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Field } from '@bettermyadmin/contracts'
+import type { Conn, RawRow } from '@bettermyadmin/engine-mysql'
 import type { Translator } from '@bettermyadmin/i18n'
 import {
   type ForeignColumn,
@@ -15,7 +16,6 @@ import {
 import { type ColumnMeta, type ServerInfo, getTypeClass } from '@bettermyadmin/mysql-types'
 import { type UniqueFieldMeta, backquote } from '@bettermyadmin/sql-gen'
 import type { AppConfig } from '../config.ts'
-import type { Conn, RawRow } from '../db/connection.ts'
 import type { MetaRequest } from '../metadata/service.ts'
 import { signSql } from '../query/signature.ts'
 import type { TableReader } from '../table/read.ts'

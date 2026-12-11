@@ -4,6 +4,7 @@ import type {
   ReplicationPage,
   ReplicationView,
 } from '@bettermyadmin/contracts'
+import { openStandalone } from '@bettermyadmin/engine-mysql'
 import { sprintf } from '@bettermyadmin/i18n'
 import {
   changePrimarySql,
@@ -15,7 +16,7 @@ import {
   skipCounterSql,
 } from '@bettermyadmin/sql-gen'
 import { sanitizeMySQLHost } from '../auth/cookie.ts'
-import { openStandalone } from '../db/standalone.ts'
+import { mysqlHost } from '../engines/mysql-host.ts'
 import { MysqlError } from '../http/errors.ts'
 import { NavDbi } from '../navigation/dbi.ts'
 import { TableReader } from '../table/read.ts'
@@ -326,6 +327,7 @@ async function primaryPosition(
     server,
     { user: o.username, password: o.password, port: o.port },
     ctx.conn.log,
+    mysqlHost,
   ).catch(() => null)
   if (link === null) return null
   try {

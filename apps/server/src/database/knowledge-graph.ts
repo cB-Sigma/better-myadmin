@@ -3,6 +3,7 @@ import type {
   KnowledgeGraphPreviewResponse,
   KnowledgeGraphRequest,
 } from '@bettermyadmin/contracts'
+import { streamRows } from '@bettermyadmin/engine-mysql'
 import {
   type Cell,
   type ExportOptions,
@@ -25,7 +26,6 @@ import {
 } from '@bettermyadmin/graph-export'
 import { getDbInternalRelations } from '@bettermyadmin/metadata'
 import { backquote } from '@bettermyadmin/sql-gen'
-import { streamRows } from '../db/stream.ts'
 import { MysqlError, ValidationError } from '../http/errors.ts'
 import { strnatcasecmp } from '../navigation/php.ts'
 import type { DbCtx } from './context.ts'

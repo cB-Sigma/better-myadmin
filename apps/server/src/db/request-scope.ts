@@ -1,12 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { UserError } from '@bettermyadmin/contracts'
-
-/** One connection handed to several holders of the same request. */
-export interface SharedLink<T> {
-  conn: T
-  /** holders that have not released it yet */
-  refs: number
-}
+import type { SharedLink } from '@bettermyadmin/engine-mysql'
 
 /**
  * The connections of one HTTP request: phpMyAdmin's request has one user link and one control

@@ -1,10 +1,15 @@
 import type { Executed } from '@bettermyadmin/contracts'
 import type { ResultItem } from '@bettermyadmin/engine-api'
 import { ref } from '@bettermyadmin/engine-api'
+import {
+  ExecutedLog,
+  type MysqlOpenRequest,
+  PoolManager,
+  connOf,
+  loginKey,
+} from '@bettermyadmin/engine-mysql'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { type MysqlOpenRequest, loginKey } from '../../src/db/connector.ts'
-import { PoolManager } from '../../src/db/pool-manager.ts'
-import { ExecutedLog, connOf } from '../../src/db/session.ts'
+import { mysqlHost } from '../../src/engines/mysql-host.ts'
 import { ServerEngines } from '../../src/engines/registry.ts'
 import { MYSQL, testConfig } from '../support/app.ts'
 import { isMariaDb } from '../support/vendor.ts'
@@ -36,7 +41,7 @@ async function collect(items: AsyncIterable<ResultItem>): Promise<ResultItem[]> 
 }
 
 beforeAll(() => {
-  pools = new PoolManager(cfg)
+  pools = new PoolManager(cfg, mysqlHost)
   engines = new ServerEngines(cfg, pools)
 })
 afterAll(async () => {

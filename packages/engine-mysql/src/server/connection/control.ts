@@ -1,13 +1,11 @@
+import type { ResolvedConfig, ServerConfig } from '@bettermyadmin/config'
 import type { Executed } from '@bettermyadmin/contracts'
 import type { MetaConn, QueryOutcome } from '@bettermyadmin/metadata'
 import mysql, { type FieldPacket, type PoolConnection, type ResultSetHeader } from 'mysql2/promise'
-import { connectionErrorMessage } from '../auth/failure.ts'
-import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
-import { isMysqlError } from '../http/errors.ts'
 import { type BudgetedPool, type ConnectionBudget, isIdle } from './budget.ts'
+import { type MysqlHost, type SharedLink, configuredServer, isDriverError } from './host.ts'
 import { type Credentials, UNLIMITED, connectionOptions, idleOptions } from './pool-manager.ts'
 import { afterQuery } from './query-hook.ts'
-import { type SharedLink, requestScope } from './request-scope.ts'
 
 /**
  * Connection parameters of the control link: control user/password, `controlhost` (else the
@@ -81,7 +79,7 @@ export class ControlConn implements MetaConn {
       if (hook) await afterQuery(this.log, sql, null)
       return out
     } catch (e) {
-      if (isMysqlError(e)) {
+      if (isDriverError(e)) {
         this.lastError = e.sqlMessage ?? e.message
         this.lastErrno = e.errno ?? 0
       } else {
@@ -177,14 +175,16 @@ export interface AcquiredControl {
  * pma: src/Http/Middleware/Authentication.php::connectToDatabaseServer
  */
 export class ControlConnections {
-  readonly #cfg: AppConfig
+  readonly #cfg: ResolvedConfig
   readonly #budget: ConnectionBudget
+  readonly #host: MysqlHost
   readonly #shared = new Map<number, ControlPool>()
   readonly #perSession = new Map<string, ControlPool>()
 
-  constructor(cfg: AppConfig, budget: ConnectionBudget) {
+  constructor(cfg: ResolvedConfig, budget: ConnectionBudget, host: MysqlHost) {
     this.#cfg = cfg
     this.#budget = budget
+    this.#host = host
   }
 
   #pool(server: ServerConfig, creds: Credentials): ControlPool {
@@ -221,7 +221,7 @@ export class ControlConnections {
     user: Credentials,
     log: Executed[],
   ): Promise<AcquiredControl> {
-    const scope = requestScope()
+    const scope = this.#host.requestScope()
     if (scope === undefined) return this.#acquire(sessionId, serverIndex, user, log, false)
     const linkKey = `control\u0000${sessionId}\u0000${serverIndex}\u0000${user.user}`
     const shared = scope.links.get(linkKey) as SharedLink<Promise<AcquiredControl>> | undefined
@@ -260,7 +260,7 @@ export class ControlConnections {
     log: Executed[],
     holdsAny: boolean,
   ): Promise<AcquiredControl> {
-    const s = getServer(this.#cfg, serverIndex)
+    const s = configuredServer(this.#cfg, serverIndex)
     if (s === undefined) throw new Error(`Unknown server ${serverIndex}`)
     let error: string | null = null
     if (s.controluser !== '') {
@@ -280,9 +280,9 @@ export class ControlConnections {
       } catch (e) {
         // pma: src/Dbal/DbiMysqli.php::connect (1045 hidden by the control link's hide_connection_errors)
         error =
-          isMysqlError(e) && e.errno === 1045 && server.hide_connection_errors
-            ? connectionErrorMessage(e, true)
-            : isMysqlError(e)
+          isDriverError(e) && e.errno === 1045 && server.hide_connection_errors
+            ? this.#host.connectionErrorMessage(e, true)
+            : isDriverError(e)
               ? (e.sqlMessage ?? e.message)
               : e instanceof Error
                 ? e.message

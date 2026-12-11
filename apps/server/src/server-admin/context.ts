@@ -1,10 +1,9 @@
+import { type Conn, openStandalone, postConnect } from '@bettermyadmin/engine-mysql'
 import type { Translator } from '@bettermyadmin/i18n'
 import { KB_MARIADB, KB_MYSQL, getDocLinkByName } from '@bettermyadmin/kbs'
 import type { Context } from 'hono'
 import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
-import type { Conn } from '../db/connection.ts'
-import { postConnect } from '../db/pool-manager.ts'
-import { openStandalone } from '../db/standalone.ts'
+import { mysqlHost } from '../engines/mysql-host.ts'
 import { ValidationError } from '../http/errors.ts'
 import { NavDbi } from '../navigation/dbi.ts'
 import type { ServerEnv } from '../routes/server.ts'
@@ -51,7 +50,7 @@ export async function withAdmin<T>(
   let conn: Conn
   let end: () => Promise<void>
   if (fresh) {
-    const link = await openStandalone(server, creds, c.get('executed'))
+    const link = await openStandalone(server, creds, c.get('executed'), mysqlHost)
     conn = link.conn
     end = link.end
     conn.serverInfo = await postConnect(

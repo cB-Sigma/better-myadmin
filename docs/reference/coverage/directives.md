@@ -10,11 +10,11 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
-| ✅ | `AllowArbitraryServer` | apps/server/src/setup/checks.ts:175<br>apps/server/src/setup/checks.ts:178<br>apps/server/src/setup/checks.ts:179<br>apps/server/src/auth/cookie.ts:47<br>apps/server/src/routes/auth.ts:78 |  |
-| ✅ | `ArbitraryServerRegexp` | apps/server/src/auth/cookie.ts:48<br>apps/server/src/auth/cookie.ts:51 |  |
+| ✅ | `AllowArbitraryServer` | apps/server/src/setup/checks.ts:175<br>apps/server/src/setup/checks.ts:178<br>apps/server/src/setup/checks.ts:179<br>apps/server/src/auth/cookie.ts:48<br>apps/server/src/routes/auth.ts:78 |  |
+| ✅ | `ArbitraryServerRegexp` | apps/server/src/auth/cookie.ts:49<br>apps/server/src/auth/cookie.ts:52 |  |
 | ✅ | `AuthLog` | apps/server/src/auth/auth-log.ts:31<br>apps/server/src/auth/auth-log.ts:42 |  |
 | ✅ | `AuthLogSuccess` | apps/server/src/auth/auth-log.ts:31<br>apps/server/src/auth/auth-log.ts:41 |  |
-| ✅ | `blowfish_secret` | apps/server/src/setup/checks.ts:85<br>apps/server/src/setup/checks.ts:105<br>apps/server/src/setup/checks.ts:166<br>apps/server/src/setup/config-generator.ts:69<br>apps/server/src/auth/signon-page.ts:134 |  |
+| ✅ | `blowfish_secret` | apps/server/src/setup/checks.ts:85<br>apps/server/src/setup/checks.ts:105<br>apps/server/src/setup/checks.ts:166<br>apps/server/src/setup/config-generator.ts:69<br>apps/server/src/auth/signon-page.ts:146 |  |
 | ✅ | `CaptchaApi` | apps/server/src/auth/captcha.ts:22<br>apps/server/src/auth/captcha.ts:33 |  |
 | ✅ | `CaptchaCsp` | apps/server/src/auth/captcha.ts:43 |  |
 | ✅ | `CaptchaLoginPrivateKey` | apps/server/src/auth/captcha.ts:25<br>apps/server/src/auth/captcha.ts:106 |  |
@@ -25,15 +25,15 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `CaptchaSiteVerifyURL` | apps/server/src/auth/captcha.ts:105 |  |
 | ✅ | `CheckConfigurationPermissions` | apps/server/src/http/config-permissions.ts:23 |  |
 | ✅ | `CodemirrorEnable` | apps/server/src/database/designer.ts:232<br>apps/server/src/database/events.ts:91<br>apps/server/src/database/multi-table.ts:26<br>apps/server/src/database/routines.ts:104<br>apps/server/src/database/triggers.ts:34 |  |
-| ✅ | `Confirm` | apps/web/src/features/database/CentralColumnsPage.tsx:619<br>apps/web/src/features/database/TrackingPage.tsx:109<br>apps/web/src/features/server/DatabasesPage.tsx:414<br>packages/ui/src/components/confirm-dialog.tsx:96<br>apps/server/src/browse/grid.ts:868 |  |
+| ✅ | `Confirm` | apps/web/src/features/database/CentralColumnsPage.tsx:619<br>apps/web/src/features/database/TrackingPage.tsx:109<br>apps/web/src/features/server/DatabasesPage.tsx:414<br>packages/ui/src/components/confirm-dialog.tsx:96<br>apps/server/src/browse/grid.ts:867 |  |
 | ✅ | `Console/EnterExecutes` | apps/server/src/routes/console.ts:19<br>apps/web/src/features/console/Console.tsx:384<br>apps/web/src/features/console/Console.tsx:530<br>apps/web/src/features/console/Console.tsx:718<br>apps/web/src/features/console/Console.tsx:766 | read under a computed name — settings.Console, read by key in the console (Console.setConfig) |
 | ✅ | `Console/Mode` | apps/server/src/routes/console.ts:23<br>apps/server/src/routes/console.ts:41<br>apps/web/src/features/console/Console.tsx:105<br>apps/web/src/features/console/Console.tsx:247<br>apps/web/src/features/console/Console.tsx:254 | read under a computed name — settings.Console, read by key in the console (Console.setConfig) |
 | ✅ | `Console/StartHistory` | apps/server/src/routes/console.ts:16<br>apps/web/src/features/console/Console.tsx:185<br>apps/web/src/features/console/Console.tsx:196<br>apps/web/src/features/console/Console.tsx:718<br>apps/web/src/features/console/Console.tsx:763 | read under a computed name — settings.Console, read by key in the console (Console.setConfig) |
 | ➖ | `ConsoleEnterExecutes` |  | n/a: Header.php passes it to the page but no script reads it (Console/EnterExecutes is the setting) |
-| ✅ | `CookieSameSite` | apps/server/src/app.ts:257<br>apps/server/src/i18n.ts:37 |  |
+| ✅ | `CookieSameSite` | apps/server/src/app.ts:259<br>apps/server/src/i18n.ts:37 |  |
 | ✅ | `CSPAllow` | apps/server/src/http/headers.ts:16 |  |
 | ✅ | `DBG/demo` | apps/server/src/routes/meta.ts:20<br>apps/server/src/setup/service.ts:55<br>apps/server/src/setup/service.ts:119<br>apps/web/src/features/shell/DemoBanner.tsx:15<br>apps/web/src/features/shell/session/DemoNotice.tsx:7 |  |
-| ✅ | `DefaultConnectionCollation` | apps/server/src/db/pool-manager.ts:238<br>apps/server/src/db/pool-manager.ts:284<br>apps/server/src/routes/shell.ts:81<br>apps/server/src/server-admin/context.ts:60 |  |
+| ✅ | `DefaultConnectionCollation` | apps/server/src/routes/shell.ts:82<br>apps/server/src/server-admin/context.ts:59<br>packages/engine-mysql/src/server/connection/pool-manager.ts:238<br>packages/engine-mysql/src/server/connection/pool-manager.ts:285 |  |
 | ✅ | `DefaultLang` | apps/server/src/setup/service.ts:79<br>apps/web/src/features/setup/OverviewPage.tsx:193<br>apps/web/src/features/setup/OverviewPage.tsx:195<br>apps/web/src/features/setup/OverviewPage.tsx:196<br>apps/server/src/i18n.ts:13 |  |
 | ✅ | `DefaultTabServer` | apps/server/src/navigation/service.ts:70<br>apps/web/src/features/shell/Breadcrumb.tsx:35 |  |
 | ✅ | `DefaultTabTable` | apps/server/src/browse/special-links.ts:144<br>apps/server/src/navigation/nodes.ts:707<br>apps/server/src/privileges/service.ts:226<br>apps/web/src/features/shell/Breadcrumb.tsx:46<br>apps/web/src/routes/s/$server/db/$db/t/$table/index.tsx:13 |  |
@@ -46,7 +46,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Lang` | apps/server/src/i18n.ts:12<br>apps/server/src/routes/i18n.ts:22<br>packages/i18n/src/languages.ts:168 |  |
 | ✅ | `LoginCookieDeleteAll` | apps/server/src/routes/auth.ts:263 |  |
 | ✅ | `LoginCookieRecall` | apps/server/src/routes/auth.ts:60<br>apps/server/src/routes/auth.ts:173 |  |
-| ✅ | `LoginCookieStore` | apps/server/src/setup/checks.ts:214<br>apps/server/src/app.ts:263<br>apps/server/src/main.ts:70<br>apps/server/src/shell/home.ts:60 |  |
+| ✅ | `LoginCookieStore` | apps/server/src/setup/checks.ts:214<br>apps/server/src/app.ts:265<br>apps/server/src/main.ts:72<br>apps/server/src/shell/home.ts:60 |  |
 | ✅ | `LoginCookieValidity` | apps/server/src/setup/checks.ts:197<br>apps/server/src/setup/checks.ts:201<br>apps/server/src/setup/checks.ts:202<br>apps/server/src/setup/checks.ts:218<br>apps/server/src/setup/checks.ts:219 |  |
 | ✅ | `MaxNavigationItems` | apps/server/src/navigation/nodes.ts:513<br>apps/server/src/navigation/nodes.ts:780<br>apps/server/src/navigation/nodes.ts:827<br>apps/server/src/navigation/nodes.ts:832<br>apps/server/src/navigation/tree.ts:685 |  |
 | ✅ | `MysqlSslWarningSafeHosts` | apps/server/src/shell/home.ts:150 |  |
@@ -65,44 +65,44 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `NavigationTreePointerEnable` | apps/server/src/navigation/service.ts:61<br>apps/web/src/features/navigation/NavTree.tsx:104 |  |
 | ✅ | `NavigationTreeTableSeparator` | apps/server/src/database/structure.ts:112<br>apps/server/src/database/structure.ts:143<br>apps/server/src/navigation/nodes.ts:579 |  |
 | ✅ | `NavigationWidth` | apps/server/src/routes/metadata.ts:697<br>apps/server/src/navigation/service.ts:59<br>apps/web/src/features/navigation/NavigationPanel.tsx:145 |  |
-| ✅ | `NumFavoriteTables` | apps/server/src/database/structure.ts:200<br>apps/server/src/metadata/service.ts:319<br>apps/server/src/navigation/service.ts:72<br>apps/server/src/routes/metadata.ts:413<br>apps/server/src/routes/metadata.ts:503 |  |
-| ✅ | `NumRecentTables` | apps/server/src/metadata/hooks.ts:94<br>apps/server/src/metadata/service.ts:318<br>apps/server/src/navigation/service.ts:71<br>apps/server/src/routes/metadata.ts:412<br>apps/server/src/routes/metadata.ts:450 |  |
+| ✅ | `NumFavoriteTables` | apps/server/src/database/structure.ts:200<br>apps/server/src/metadata/service.ts:318<br>apps/server/src/navigation/service.ts:72<br>apps/server/src/routes/metadata.ts:413<br>apps/server/src/routes/metadata.ts:503 |  |
+| ✅ | `NumRecentTables` | apps/server/src/metadata/hooks.ts:94<br>apps/server/src/metadata/service.ts:317<br>apps/server/src/navigation/service.ts:71<br>apps/server/src/routes/metadata.ts:412<br>apps/server/src/routes/metadata.ts:450 |  |
 | ✅ | `PmaAbsoluteUri` | apps/server/src/preferences/service.ts:171 |  |
 | ✅ | `ProxyPass` | apps/server/src/util/http-request.ts:35 |  |
 | ✅ | `ProxyUrl` | apps/server/src/util/http-request.ts:71<br>apps/server/src/util/http-request.ts:75 |  |
 | ✅ | `ProxyUser` | apps/server/src/util/http-request.ts:33<br>apps/server/src/util/http-request.ts:35 |  |
-| ✅ | `QueryHistoryDB` | apps/server/src/metadata/service.ts:315<br>apps/server/src/routes/metadata.ts:390<br>packages/metadata/src/history.ts:39<br>packages/metadata/src/history.ts:50 |  |
+| ✅ | `QueryHistoryDB` | apps/server/src/metadata/service.ts:314<br>apps/server/src/routes/metadata.ts:390<br>packages/metadata/src/history.ts:39<br>packages/metadata/src/history.ts:50 |  |
 | ✅ | `SendErrorReports` | apps/server/src/routes/telemetry.ts:60<br>apps/web/src/features/shell/layout/ShellLayout.tsx:176 | X19 |
-| ✅ | `ServerDefault` | apps/server/src/setup/service.ts:80<br>apps/web/src/features/setup/OverviewPage.tsx:207<br>apps/web/src/features/setup/OverviewPage.tsx:209<br>apps/web/src/features/setup/OverviewPage.tsx:210<br>apps/server/src/app.ts:217 |  |
-| ✅ | `Servers/*/AllowDeny/order` | apps/server/src/auth/login.ts:24<br>apps/server/src/auth/login.ts:25 |  |
-| ✅ | `Servers/*/AllowDeny/rules` | apps/server/src/auth/login.ts:28 |  |
-| ✅ | `Servers/*/AllowNoPassword` | apps/server/src/setup/checks.ts:158<br>apps/server/src/auth/login.ts:35<br>apps/server/src/privileges/privileges.ts:428<br>apps/server/src/shell/password.ts:87 |  |
-| ✅ | `Servers/*/AllowRoot` | apps/server/src/auth/login.ts:33 |  |
+| ✅ | `ServerDefault` | apps/server/src/setup/service.ts:80<br>apps/web/src/features/setup/OverviewPage.tsx:207<br>apps/web/src/features/setup/OverviewPage.tsx:209<br>apps/web/src/features/setup/OverviewPage.tsx:210<br>apps/server/src/app.ts:219 |  |
+| ✅ | `Servers/*/AllowDeny/order` | apps/server/src/auth/login.ts:25<br>apps/server/src/auth/login.ts:26 |  |
+| ✅ | `Servers/*/AllowDeny/rules` | apps/server/src/auth/login.ts:29 |  |
+| ✅ | `Servers/*/AllowNoPassword` | apps/server/src/setup/checks.ts:158<br>apps/server/src/auth/login.ts:36<br>apps/server/src/privileges/privileges.ts:428<br>apps/server/src/shell/password.ts:87 |  |
+| ✅ | `Servers/*/AllowRoot` | apps/server/src/auth/login.ts:34 |  |
 | ✅ | `Servers/*/auth_http_realm` | apps/server/src/auth/http.ts:40<br>apps/server/src/auth/http.ts:42 |  |
-| ✅ | `Servers/*/auth_type` | apps/server/src/preferences/validator.ts:189<br>apps/server/src/preferences/validator.ts:192<br>apps/server/src/setup/checks.ts:137<br>apps/server/src/setup/service.ts:87<br>apps/server/src/agent/auth.ts:83 |  |
-| ✅ | `Servers/*/compress` | apps/server/src/db/control.ts:27<br>apps/server/src/db/pool-manager.ts:43 |  |
-| ✅ | `Servers/*/controlhost` | apps/server/src/db/control.ts:20 |  |
-| ✅ | `Servers/*/controlport` | apps/server/src/db/control.ts:37 |  |
-| ✅ | `Servers/*/controluser` | apps/server/src/preferences/validator.ts:233<br>apps/server/src/preferences/validator.ts:236<br>apps/server/src/preferences/validator.ts:237<br>apps/server/src/preferences/validator.ts:253<br>apps/server/src/db/control.ts:49 |  |
-| ✅ | `Servers/*/DisableIS` | apps/server/src/database/events.ts:46<br>apps/server/src/database/tables.ts:122<br>apps/server/src/export/service.ts:104<br>apps/server/src/metadata/service.ts:321<br>apps/server/src/metadata/service.ts:364 |  |
-| ✅ | `Servers/*/hide_connection_errors` | apps/server/src/auth/login.ts:54<br>apps/server/src/db/control.ts:35<br>apps/server/src/db/control.ts:283 |  |
-| ✅ | `Servers/*/host` | apps/server/src/preferences/validator.ts:215<br>apps/server/src/preferences/validator.ts:250<br>apps/server/src/setup/service.ts:84<br>apps/server/src/auth/cookie.ts:59<br>apps/server/src/auth/http.ts:41 |  |
+| ✅ | `Servers/*/auth_type` | apps/server/src/preferences/validator.ts:189<br>apps/server/src/preferences/validator.ts:192<br>apps/server/src/setup/checks.ts:137<br>apps/server/src/setup/service.ts:87<br>apps/server/src/agent/auth.ts:84 |  |
+| ✅ | `Servers/*/compress` | packages/engine-mysql/src/server/connection/control.ts:25<br>packages/engine-mysql/src/server/connection/pool-manager.ts:43 |  |
+| ✅ | `Servers/*/controlhost` | packages/engine-mysql/src/server/connection/control.ts:18 |  |
+| ✅ | `Servers/*/controlport` | packages/engine-mysql/src/server/connection/control.ts:35 |  |
+| ✅ | `Servers/*/controluser` | apps/server/src/preferences/validator.ts:233<br>apps/server/src/preferences/validator.ts:236<br>apps/server/src/preferences/validator.ts:237<br>apps/server/src/preferences/validator.ts:253<br>apps/server/src/shell/home.ts:68 |  |
+| ✅ | `Servers/*/DisableIS` | apps/server/src/database/events.ts:46<br>apps/server/src/database/tables.ts:122<br>apps/server/src/export/service.ts:104<br>apps/server/src/metadata/service.ts:320<br>apps/server/src/metadata/service.ts:363 |  |
+| ✅ | `Servers/*/hide_connection_errors` | apps/server/src/auth/login.ts:55<br>packages/engine-mysql/src/server/connection/control.ts:33<br>packages/engine-mysql/src/server/connection/control.ts:283 |  |
+| ✅ | `Servers/*/host` | apps/server/src/preferences/validator.ts:215<br>apps/server/src/preferences/validator.ts:250<br>apps/server/src/setup/service.ts:84<br>apps/server/src/auth/cookie.ts:60<br>apps/server/src/auth/http.ts:41 |  |
 | ✅ | `Servers/*/LogoutURL` | apps/server/src/routes/auth.ts:252 |  |
-| ✅ | `Servers/*/password` | apps/server/src/preferences/validator.ts:219<br>apps/server/src/setup/service.ts:89<br>apps/server/src/agent/auth.ts:85 |  |
-| ✅ | `Servers/*/SessionTimeZone` | apps/server/src/db/pool-manager.ts:125<br>apps/server/src/db/pool-manager.ts:127<br>apps/server/src/db/pool-manager.ts:351 |  |
-| ✅ | `Servers/*/SignonCookieParams/httponly` | apps/server/src/auth/signon.ts:73 |  |
-| ✅ | `Servers/*/SignonCookieParams/samesite` | apps/server/src/auth/signon.ts:68 |  |
-| ✅ | `Servers/*/SignonCookieParams/secure` | apps/server/src/auth/signon.ts:72 |  |
-| ✅ | `Servers/*/SignonScript` | apps/server/src/auth/signon.ts:120<br>apps/server/src/auth/signon.ts:122<br>apps/server/src/auth/signon.ts:124 |  |
-| ✅ | `Servers/*/SignonSession` | apps/server/src/preferences/validator.ts:185<br>apps/server/src/preferences/validator.ts:201<br>apps/server/src/preferences/validator.ts:202<br>apps/server/src/auth/signon-page.ts:130<br>apps/server/src/auth/signon-page.ts:138 |  |
-| ✅ | `Servers/*/SignonURL` | apps/server/src/preferences/validator.ts:186<br>apps/server/src/preferences/validator.ts:207<br>apps/server/src/preferences/validator.ts:208<br>apps/server/src/auth/signon-page.ts:115<br>apps/server/src/auth/signon.ts:117 |  |
-| ✅ | `Servers/*/socket` | apps/server/src/preferences/validator.ts:217<br>apps/server/src/preferences/validator.ts:252<br>apps/server/src/setup/service.ts:86<br>apps/server/src/db/control.ts:26<br>apps/server/src/db/pool-manager.ts:47 |  |
-| ✅ | `Servers/*/tracking_add_drop_database` | apps/server/src/table/tracker.ts:159 |  |
+| ✅ | `Servers/*/password` | apps/server/src/preferences/validator.ts:219<br>apps/server/src/setup/service.ts:89<br>apps/server/src/agent/auth.ts:86 |  |
+| ✅ | `Servers/*/SessionTimeZone` | packages/engine-mysql/src/server/connection/pool-manager.ts:122<br>packages/engine-mysql/src/server/connection/pool-manager.ts:124<br>packages/engine-mysql/src/server/connection/pool-manager.ts:354 |  |
+| ✅ | `Servers/*/SignonCookieParams/httponly` | apps/server/src/auth/signon.ts:83 |  |
+| ✅ | `Servers/*/SignonCookieParams/samesite` | apps/server/src/auth/signon.ts:78 |  |
+| ✅ | `Servers/*/SignonCookieParams/secure` | apps/server/src/auth/signon.ts:82 |  |
+| ✅ | `Servers/*/SignonScript` | apps/server/src/auth/signon.ts:142<br>apps/server/src/auth/signon.ts:144<br>apps/server/src/auth/signon.ts:146 |  |
+| ✅ | `Servers/*/SignonSession` | apps/server/src/preferences/validator.ts:185<br>apps/server/src/preferences/validator.ts:201<br>apps/server/src/preferences/validator.ts:202<br>apps/server/src/auth/signon-page.ts:142<br>apps/server/src/auth/signon-page.ts:150 |  |
+| ✅ | `Servers/*/SignonURL` | apps/server/src/preferences/validator.ts:186<br>apps/server/src/preferences/validator.ts:207<br>apps/server/src/preferences/validator.ts:208<br>apps/server/src/auth/signon-context.ts:63<br>apps/server/src/auth/signon-page.ts:125 |  |
+| ✅ | `Servers/*/socket` | apps/server/src/preferences/validator.ts:217<br>apps/server/src/preferences/validator.ts:252<br>apps/server/src/setup/service.ts:86<br>packages/engine-mysql/src/server/connection/control.ts:24<br>packages/engine-mysql/src/server/connection/pool-manager.ts:47 |  |
+| ✅ | `Servers/*/tracking_add_drop_database` | apps/server/src/table/tracker.ts:158 |  |
 | ✅ | `Servers/*/tracking_add_drop_table` | apps/server/src/table/tracking.ts:199 |  |
 | ✅ | `Servers/*/tracking_add_drop_view` | apps/server/src/table/tracking.ts:202 |  |
-| ✅ | `Servers/*/tracking_version_auto_create` | apps/server/src/table/tracker.ts:139 |  |
+| ✅ | `Servers/*/tracking_version_auto_create` | apps/server/src/table/tracker.ts:138 |  |
 | ✅ | `Servers/*/user` | apps/server/src/preferences/validator.ts:184<br>apps/server/src/preferences/validator.ts:195<br>apps/server/src/preferences/validator.ts:196<br>apps/server/src/preferences/validator.ts:218<br>apps/server/src/setup/service.ts:88 |  |
-| ✅ | `Servers/*/verbose` | apps/server/src/setup/service.ts:83<br>apps/server/src/auth/http.ts:41<br>apps/server/src/export/service.ts:128<br>apps/server/src/routes/sql.ts:135<br>apps/server/src/shell/home.ts:211 |  |
+| ✅ | `Servers/*/verbose` | apps/server/src/setup/service.ts:83<br>apps/server/src/auth/http.ts:41<br>apps/server/src/auth/signon-context.ts:71<br>apps/server/src/auth/signon-provisioning.ts:258<br>apps/server/src/export/service.ts:128 |  |
 | ➖ | `SessionSavePath` |  | n/a: PHP session.save_path; sessions live in our SessionStore (DataDir / RedisUrl) |
 | ✅ | `ShowCreateDb` | apps/server/src/navigation/nodes.ts:452<br>apps/server/src/server-admin/databases.ts:243<br>apps/server/src/server-admin/databases.ts:263 |  |
 | ✅ | `ShowDatabasesNavigationAsTree` | apps/server/src/navigation/nodes.ts:184<br>apps/server/src/navigation/nodes.ts:447<br>apps/server/src/navigation/service.ts:64<br>apps/server/src/navigation/service.ts:107<br>apps/server/src/navigation/tree.ts:556 |  |
@@ -110,7 +110,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `ShowPhpInfo` | apps/server/src/routes/about.ts:39<br>apps/server/src/shell/home.ts:281 | X15 |
 | ✅ | `TabsMode` | apps/web/src/features/preferences/PrefsHeader.tsx:59<br>packages/ui/src/components/icon.tsx:43<br>apps/web/src/features/shell/Breadcrumb.tsx:28<br>apps/web/src/features/shell/layout/ShellLayout.tsx:102<br>apps/web/src/lib/config.ts:80 |  |
 | ✅ | `TempDir` | apps/server/src/setup/checks.ts:240<br>apps/server/src/setup/checks.ts:241 |  |
-| ✅ | `ThemePerServer` | apps/server/src/main.ts:106<br>apps/web/src/features/preferences/ManagePage.tsx:67<br>apps/web/src/features/shell/HomePage.tsx:266<br>apps/web/src/features/shell/UserMenu.tsx:56<br>apps/web/src/features/shell/layout/ShellLayout.tsx:53 | X16 |
+| ✅ | `ThemePerServer` | apps/server/src/main.ts:109<br>apps/web/src/features/preferences/ManagePage.tsx:67<br>apps/web/src/features/shell/HomePage.tsx:266<br>apps/web/src/features/shell/UserMenu.tsx:56<br>apps/web/src/features/shell/layout/ShellLayout.tsx:53 | X16 |
 | ✅ | `TitleDatabase` | apps/web/src/features/shell/title.ts:46 |  |
 | ✅ | `TitleDefault` | apps/web/src/features/shell/title.ts:48 |  |
 | ✅ | `TitleServer` | apps/web/src/features/shell/title.ts:47 |  |
@@ -118,7 +118,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `TranslationWarningThreshold` | apps/server/src/shell/home.ts:132 |  |
 | ✅ | `URLQueryEncryption` | apps/server/src/shell/home.ts:90 |  |
 | ✅ | `URLQueryEncryptionSecretKey` | apps/server/src/shell/home.ts:91 |  |
-| ✅ | `UserprefsDeveloperTab` | apps/server/src/metadata/service.ts:375<br>apps/server/src/preferences/service.ts:87<br>apps/server/src/routes/metadata.ts:607 |  |
+| ✅ | `UserprefsDeveloperTab` | apps/server/src/metadata/service.ts:374<br>apps/server/src/preferences/service.ts:87<br>apps/server/src/routes/metadata.ts:607 |  |
 | ✅ | `VersionCheck` | apps/server/src/routes/meta.ts:63<br>apps/server/src/shell/home.ts:282 | X20 |
 
 ## 02 browse results grid — 32/32 (100.0%) covered, 31/32 implemented
@@ -126,35 +126,35 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
 | ✅ | `ActionLinksMode` | packages/ui/src/components/icon.tsx:43<br>packages/ui/src/components/icon.tsx:55<br>apps/server/src/routes/sql.ts:196<br>apps/server/src/table/structure-page.ts:377<br>apps/web/src/features/sql/SqlPage.tsx:678 |  |
-| ✅ | `AllowSharedBookmarks` | apps/server/src/browse/grid.ts:871<br>apps/server/src/metadata/service.ts:314<br>apps/server/src/routes/metadata.ts:216<br>apps/server/src/routes/sql.ts:197<br>apps/web/src/features/browse/ResultsView.tsx:372 |  |
-| ✅ | `BrowseMarkerEnable` | apps/server/src/browse/grid.ts:865<br>apps/web/src/features/browse/GridTable.tsx:858<br>apps/web/src/features/browse/GridTable.tsx:878<br>apps/web/src/features/browse/GridTable.tsx:910<br>apps/web/src/features/browse/GridTable.tsx:1013 |  |
-| ✅ | `BrowsePointerEnable` | apps/server/src/browse/grid.ts:864<br>apps/web/src/features/browse/GridTable.tsx:859<br>apps/web/src/features/browse/GridTable.tsx:926<br>apps/web/src/features/browse/GridTable.tsx:1013 |  |
+| ✅ | `AllowSharedBookmarks` | apps/server/src/browse/grid.ts:870<br>apps/server/src/metadata/service.ts:313<br>apps/server/src/routes/metadata.ts:216<br>apps/server/src/routes/sql.ts:197<br>apps/web/src/features/browse/ResultsView.tsx:372 |  |
+| ✅ | `BrowseMarkerEnable` | apps/server/src/browse/grid.ts:864<br>apps/web/src/features/browse/GridTable.tsx:858<br>apps/web/src/features/browse/GridTable.tsx:878<br>apps/web/src/features/browse/GridTable.tsx:910<br>apps/web/src/features/browse/GridTable.tsx:1013 |  |
+| ✅ | `BrowsePointerEnable` | apps/server/src/browse/grid.ts:863<br>apps/web/src/features/browse/GridTable.tsx:859<br>apps/web/src/features/browse/GridTable.tsx:926<br>apps/web/src/features/browse/GridTable.tsx:1013 |  |
 | ✅ | `DefaultForeignKeyChecks` | apps/server/src/database/context.ts:176<br>apps/server/src/database/context.ts:177<br>apps/server/src/import/page.ts:146<br>apps/server/src/routes/sql.ts:106<br>apps/server/src/routes/sql.ts:107 |  |
 | ✅ | `DefaultQueryDatabase` | apps/server/src/routes/sql.ts:146 |  |
 | ✅ | `DefaultQueryTable` | apps/server/src/routes/sql.ts:162 |  |
 | ✅ | `DefaultTransformations/TextLink` | packages/mysql-types/src/transformations.ts:126<br>packages/mysql-types/src/transformations.ts:728 | read under a computed name — defaults.<Plugin> (TransformationsPlugin::getOptions) |
 | ✅ | `ForeignKeyDropdownOrder` | apps/server/src/browse/actions.ts:231<br>apps/server/src/insert-edit/form.ts:194<br>apps/server/src/table/search.ts:133 |  |
-| ✅ | `GridEditing` | apps/server/src/browse/grid.ts:701<br>apps/server/src/browse/grid.ts:702 |  |
-| ✅ | `InitialSlidersState` | apps/server/src/browse/grid.ts:867<br>apps/server/src/table/forms.ts:95<br>apps/server/src/table/forms.ts:332<br>apps/server/src/table/relation.ts:171<br>apps/server/src/table/search.ts:208 |  |
-| ✅ | `LimitChars` | apps/server/src/browse/actions.ts:216<br>apps/server/src/browse/actions.ts:218<br>apps/server/src/browse/grid.ts:474<br>apps/server/src/browse/grid.ts:862<br>apps/server/src/browse/grid.ts:1075 |  |
+| ✅ | `GridEditing` | apps/server/src/browse/grid.ts:700<br>apps/server/src/browse/grid.ts:701 |  |
+| ✅ | `InitialSlidersState` | apps/server/src/browse/grid.ts:866<br>apps/server/src/table/forms.ts:95<br>apps/server/src/table/forms.ts:332<br>apps/server/src/table/relation.ts:171<br>apps/server/src/table/search.ts:208 |  |
+| ✅ | `LimitChars` | apps/server/src/browse/actions.ts:216<br>apps/server/src/browse/actions.ts:218<br>apps/server/src/browse/grid.ts:473<br>apps/server/src/browse/grid.ts:861<br>apps/server/src/browse/grid.ts:1074 |  |
 | ➖ | `LinkLengthLimit` |  | n/a: Generator::linkOrButton turns a link whose URL is longer into a POST (data-post); the SPA navigates client-side and sends parameters in API bodies, so no URL length applies |
-| ✅ | `MaxExactCount` | apps/server/src/browse/grid.ts:590<br>apps/server/src/database/structure.ts:292<br>apps/server/src/database/tables.ts:224<br>apps/server/src/export/page.ts:47<br>apps/server/src/query/pipeline.ts:735 |  |
-| ✅ | `MaxRows` | apps/server/src/agent/service.ts:176<br>apps/server/src/browse/grid.ts:603<br>apps/server/src/browse/grid.ts:869<br>apps/server/src/browse/view-state.ts:57<br>apps/server/src/browse/view-state.ts:98 |  |
+| ✅ | `MaxExactCount` | apps/server/src/browse/grid.ts:589<br>apps/server/src/database/structure.ts:292<br>apps/server/src/database/tables.ts:224<br>apps/server/src/export/page.ts:47<br>apps/server/src/query/pipeline.ts:740 |  |
+| ✅ | `MaxRows` | apps/server/src/agent/service.ts:175<br>apps/server/src/browse/grid.ts:602<br>apps/server/src/browse/grid.ts:868<br>apps/server/src/browse/view-state.ts:57<br>apps/server/src/browse/view-state.ts:98 |  |
 | ✅ | `Order` | apps/server/src/routes/console.ts:23<br>apps/server/src/routes/console.ts:51<br>apps/web/src/features/console/Console.tsx:1044<br>apps/web/src/features/console/Console.tsx:1047<br>apps/web/src/features/sql/ProfilingCard.tsx:70 |  |
-| ✅ | `ProtectBinary` | apps/server/src/browse/grid.ts:1158<br>apps/server/src/insert-edit/form.ts:403<br>apps/server/src/insert-edit/form.ts:477 |  |
+| ✅ | `ProtectBinary` | apps/server/src/browse/grid.ts:1157<br>apps/server/src/insert-edit/form.ts:403<br>apps/server/src/insert-edit/form.ts:477 |  |
 | ✅ | `RelationalDisplay` | apps/server/src/browse/view-state.ts:70 |  |
 | ✅ | `RememberSorting` | apps/server/src/browse/service.ts:67 |  |
 | ✅ | `RepeatCells` | apps/server/src/browse/view-state.ts:54<br>apps/server/src/browse/view-state.ts:105<br>apps/server/src/insert-edit/foreign.ts:44 |  |
-| ✅ | `RowActionLinks` | apps/server/src/browse/grid.ts:860<br>apps/web/src/features/browse/GridTable.tsx:168<br>apps/web/src/features/browse/GridTable.tsx:837 |  |
-| ✅ | `RowActionLinksWithoutUnique` | apps/server/src/browse/grid.ts:313 |  |
-| ✅ | `RowActionType` | packages/ui/src/components/icon.tsx:43<br>apps/server/src/browse/grid.ts:861<br>apps/web/src/features/browse/GridTable.tsx:682<br>apps/web/src/features/browse/GridTable.tsx:693<br>apps/web/src/features/browse/GridTable.tsx:771 |  |
-| ✅ | `SaveCellsAtOnce` | apps/server/src/browse/grid.ts:863<br>apps/web/src/features/browse/GridTable.tsx:313<br>apps/web/src/features/browse/GridTable.tsx:382 |  |
-| ✅ | `Servers/*/MaxTableUiprefs` | apps/server/src/metadata/service.ts:320 |  |
+| ✅ | `RowActionLinks` | apps/server/src/browse/grid.ts:859<br>apps/web/src/features/browse/GridTable.tsx:168<br>apps/web/src/features/browse/GridTable.tsx:837 |  |
+| ✅ | `RowActionLinksWithoutUnique` | apps/server/src/browse/grid.ts:312 |  |
+| ✅ | `RowActionType` | packages/ui/src/components/icon.tsx:43<br>apps/server/src/browse/grid.ts:860<br>apps/web/src/features/browse/GridTable.tsx:682<br>apps/web/src/features/browse/GridTable.tsx:693<br>apps/web/src/features/browse/GridTable.tsx:771 |  |
+| ✅ | `SaveCellsAtOnce` | apps/server/src/browse/grid.ts:862<br>apps/web/src/features/browse/GridTable.tsx:313<br>apps/web/src/features/browse/GridTable.tsx:382 |  |
+| ✅ | `Servers/*/MaxTableUiprefs` | apps/server/src/metadata/service.ts:319 |  |
 | ✅ | `Servers/*/table_uiprefs` | packages/metadata/src/storage.ts:35<br>packages/metadata/src/storage.ts:57<br>packages/metadata/src/storage.ts:80<br>packages/metadata/src/storage.ts:102 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
-| ✅ | `ShowAll` | apps/server/src/browse/grid.ts:602<br>apps/server/src/browse/grid.ts:870<br>apps/server/src/insert-edit/foreign.ts:22 |  |
-| ✅ | `ShowBrowseComments` | apps/server/src/browse/grid.ts:633 |  |
+| ✅ | `ShowAll` | apps/server/src/browse/grid.ts:601<br>apps/server/src/browse/grid.ts:869<br>apps/server/src/insert-edit/foreign.ts:22 |  |
+| ✅ | `ShowBrowseComments` | apps/server/src/browse/grid.ts:632 |  |
 | ✅ | `ShowSQL` | apps/server/src/browse/actions.ts:102<br>apps/server/src/query/message.ts:94<br>apps/web/src/features/sql/message-card.ts:27 |  |
-| ✅ | `TableNavigationLinksMode` | apps/web/src/features/navigation/NavTree.tsx:393<br>apps/web/src/features/navigation/NavigationPanel.tsx:679<br>packages/ui/src/components/icon.tsx:43<br>apps/server/src/browse/grid.ts:866<br>apps/server/src/navigation/service.ts:76 |  |
+| ✅ | `TableNavigationLinksMode` | apps/web/src/features/navigation/NavTree.tsx:393<br>apps/web/src/features/navigation/NavigationPanel.tsx:679<br>packages/ui/src/components/icon.tsx:43<br>apps/server/src/browse/grid.ts:865<br>apps/server/src/navigation/service.ts:76 |  |
 | ✅ | `TablePrimaryKeyOrder` | apps/server/src/browse/service.ts:94<br>apps/server/src/browse/service.ts:99 |  |
 | ✅ | `TextareaAutoSelect` | apps/server/src/routes/sql.ts:194<br>apps/web/src/features/sql/SqlPage.tsx:531 |  |
 
@@ -162,11 +162,11 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
-| ✅ | `BrowseMIME` | apps/server/src/browse/grid.ts:1315<br>apps/server/src/routes/insert-edit.ts:146<br>apps/server/src/routes/table-structure.ts:136<br>apps/server/src/table/ddl.ts:343<br>apps/server/src/table/forms.ts:111 |  |
+| ✅ | `BrowseMIME` | apps/server/src/browse/grid.ts:1314<br>apps/server/src/routes/insert-edit.ts:146<br>apps/server/src/routes/table-structure.ts:136<br>apps/server/src/table/ddl.ts:343<br>apps/server/src/table/forms.ts:111 |  |
 | ✅ | `CharEditing` | apps/server/src/insert-edit/form.ts:691<br>apps/server/src/table/forms.ts:97 |  |
 | ✅ | `CharTextareaCols` | apps/server/src/insert-edit/form.ts:584<br>apps/server/src/insert-edit/form.ts:700 |  |
 | ✅ | `DefaultFunctions` | apps/server/src/insert-edit/form.ts:361 |  |
-| ✅ | `DefaultTransformations/External` | apps/server/src/browse/grid.ts:1397 | X4 |
+| ✅ | `DefaultTransformations/External` | apps/server/src/browse/grid.ts:1396 | X4 |
 | ✅ | `DefaultTransformations/Hex` | packages/mysql-types/src/transformations.ts:112<br>packages/mysql-types/src/transformations.ts:665 | read under a computed name — defaults.<Plugin> (TransformationsPlugin::getOptions) |
 | ➖ | `DefaultTransformations/Inline/wrapper_link` |  | n/a: filled at run time by the transformation wrapper URL, not a configuration value (the wrapper URL is built per cell) |
 | ➖ | `DefaultTransformations/Inline/wrapper_params` |  | n/a: filled at run time by the transformation wrapper URL, not a configuration value (the wrapper URL is built per cell) |
@@ -194,11 +194,11 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
-| ✅ | `AllowUserDropDatabase` | apps/server/src/agent/service.ts:185<br>apps/server/src/database/operations.ts:66<br>apps/server/src/query/pipeline.ts:260<br>apps/server/src/server-admin/databases.ts:280<br>apps/server/src/server-admin/databases.ts:361 |  |
+| ✅ | `AllowUserDropDatabase` | apps/server/src/agent/service.ts:184<br>apps/server/src/database/operations.ts:66<br>apps/server/src/query/pipeline.ts:265<br>apps/server/src/server-admin/databases.ts:280<br>apps/server/src/server-admin/databases.ts:361 |  |
 | ✅ | `DefaultTabDatabase` | apps/server/src/browse/special-links.ts:144<br>apps/server/src/navigation/nodes.ts:470<br>apps/server/src/privileges/service.ts:225<br>apps/server/src/server-admin/databases.ts:281<br>apps/server/src/server-admin/databases.ts:334 |  |
 | ✅ | `DefaultTransformations/Inline/0` | packages/mysql-types/src/transformations.ts:236<br>packages/mysql-types/src/transformations.ts:320<br>packages/mysql-types/src/transformations.ts:410<br>packages/mysql-types/src/transformations.ts:507<br>packages/mysql-types/src/transformations.ts:609 | read under a computed name — defaults.<Plugin> (TransformationsPlugin::getOptions) |
 | ✅ | `MaxExactCountViews` | apps/server/src/database/structure.ts:375<br>apps/server/src/database/tables.ts:228<br>apps/server/src/database/tables.ts:232<br>apps/server/src/database/tables.ts:236<br>apps/server/src/export/page.ts:52 |  |
-| ✅ | `MysqlMinVersion/internal` | apps/server/src/auth/login.ts:60 |  |
+| ✅ | `MysqlMinVersion/internal` | apps/server/src/auth/login.ts:61 |  |
 | ✅ | `PmaNoRelation_DisableWarning` | apps/server/src/database/operations.ts:51<br>apps/server/src/routes/metadata.ts:131<br>apps/server/src/shell/home.ts:264 |  |
 | ✅ | `PropertiesNumColumns` | apps/server/src/database/structure.ts:191<br>apps/server/src/database/structure.ts:208 |  |
 | ✅ | `Schema/dia_orientation` | packages/schema/src/index.ts:46 | read under a computed name — option name (Plugins::getDefault, $cfg['Schema']) |
@@ -232,29 +232,29 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 |---|---|---|---|
 | ➖ | `LoginCookieValidityDisableWarning` |  | n/a: HomeController only gates the warning that PHP's session.gc_maxlifetime is lower than LoginCookieValidity; no PHP session here |
 | ✅ | `NavigationDisplayServers` | apps/server/src/navigation/service.ts:68<br>apps/server/src/shell/home.ts:271<br>apps/web/src/features/navigation/NavigationPanel.tsx:565 |  |
-| ✅ | `Servers/*/controlpass` | apps/server/src/preferences/validator.ts:233<br>apps/server/src/preferences/validator.ts:242<br>apps/server/src/preferences/validator.ts:243<br>apps/server/src/preferences/validator.ts:254<br>apps/server/src/db/control.ts:49 |  |
-| ✅ | `Servers/*/ssl` | apps/server/src/setup/checks.ts:112<br>apps/server/src/db/control.ts:28<br>apps/server/src/db/pool-manager.ts:54 |  |
-| ✅ | `Servers/*/ssl_ca` | apps/server/src/db/control.ts:31<br>apps/server/src/db/pool-manager.ts:60 |  |
-| ✅ | `Servers/*/ssl_ca_path` | apps/server/src/db/control.ts:32<br>apps/server/src/db/pool-manager.ts:61 |  |
-| ✅ | `Servers/*/ssl_cert` | apps/server/src/db/control.ts:30<br>apps/server/src/db/pool-manager.ts:58 |  |
-| ✅ | `Servers/*/ssl_ciphers` | apps/server/src/db/control.ts:33<br>apps/server/src/db/pool-manager.ts:64 |  |
-| ✅ | `Servers/*/ssl_key` | apps/server/src/db/control.ts:29<br>apps/server/src/db/pool-manager.ts:57 |  |
-| ✅ | `Servers/*/ssl_verify` | apps/server/src/db/control.ts:34<br>apps/server/src/db/pool-manager.ts:55 |  |
+| ✅ | `Servers/*/controlpass` | apps/server/src/preferences/validator.ts:233<br>apps/server/src/preferences/validator.ts:242<br>apps/server/src/preferences/validator.ts:243<br>apps/server/src/preferences/validator.ts:254<br>apps/server/src/shell/home.ts:68 |  |
+| ✅ | `Servers/*/ssl` | apps/server/src/setup/checks.ts:112<br>packages/engine-mysql/src/server/connection/control.ts:26<br>packages/engine-mysql/src/server/connection/pool-manager.ts:54 |  |
+| ✅ | `Servers/*/ssl_ca` | packages/engine-mysql/src/server/connection/control.ts:29<br>packages/engine-mysql/src/server/connection/pool-manager.ts:60<br>packages/engine-postgresql/src/server/connector.ts:51 |  |
+| ✅ | `Servers/*/ssl_ca_path` | packages/engine-mysql/src/server/connection/control.ts:30<br>packages/engine-mysql/src/server/connection/pool-manager.ts:61 |  |
+| ✅ | `Servers/*/ssl_cert` | packages/engine-mysql/src/server/connection/control.ts:28<br>packages/engine-mysql/src/server/connection/pool-manager.ts:58<br>packages/engine-postgresql/src/server/connector.ts:52 |  |
+| ✅ | `Servers/*/ssl_ciphers` | packages/engine-mysql/src/server/connection/control.ts:31<br>packages/engine-mysql/src/server/connection/pool-manager.ts:64 |  |
+| ✅ | `Servers/*/ssl_key` | packages/engine-mysql/src/server/connection/control.ts:27<br>packages/engine-mysql/src/server/connection/pool-manager.ts:57<br>packages/engine-postgresql/src/server/connector.ts:53 |  |
+| ✅ | `Servers/*/ssl_verify` | packages/engine-mysql/src/server/connection/control.ts:32<br>packages/engine-mysql/src/server/connection/pool-manager.ts:55 |  |
 | ✅ | `Servers/*/usergroups` | packages/metadata/src/storage.ts:38<br>packages/metadata/src/storage.ts:61<br>packages/metadata/src/storage.ts:84<br>packages/metadata/src/storage.ts:192<br>packages/metadata/src/storage.ts:194 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
 | ✅ | `Servers/*/users` | packages/metadata/src/storage.ts:38<br>packages/metadata/src/storage.ts:60<br>packages/metadata/src/storage.ts:83<br>packages/metadata/src/storage.ts:192<br>packages/metadata/src/storage.ts:193 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
 | ✅ | `ShowChgPassword` | apps/server/src/shell/home.ts:273<br>apps/server/src/shell/password.ts:31 |  |
 | ✅ | `ShowGitRevision` | apps/server/src/routes/meta.ts:20<br>apps/server/src/shell/home.ts:268 |  |
 | ✅ | `ShowServerInfo` | apps/web/src/features/shell/AboutPages.tsx:65<br>apps/server/src/shell/about.ts:112<br>apps/server/src/shell/home.ts:208 |  |
-| ✅ | `ThemeManager` | apps/server/src/routes/shell.ts:146<br>apps/web/src/features/shell/HomePage.tsx:272<br>apps/web/src/features/shell/HomePage.tsx:277<br>apps/web/src/features/shell/themes/ThemesPage.tsx:16 | X16 |
+| ✅ | `ThemeManager` | apps/server/src/routes/shell.ts:147<br>apps/web/src/features/shell/HomePage.tsx:272<br>apps/web/src/features/shell/HomePage.tsx:277<br>apps/web/src/features/shell/themes/ThemesPage.tsx:16 | X16 |
 
 ## 07 export import — 138/138 (100.0%) covered, 136/138 implemented
 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
-| ✅ | `AvailableCharsets` | apps/server/src/preferences/form-display.ts:94<br>apps/server/src/export/page.ts:233<br>apps/server/src/export/service.ts:121<br>apps/server/src/import/page.ts:137<br>apps/server/src/import/service.ts:227 |  |
+| ✅ | `AvailableCharsets` | apps/server/src/preferences/form-display.ts:94<br>apps/server/src/export/page.ts:233<br>apps/server/src/export/service.ts:121<br>apps/server/src/import/page.ts:137<br>apps/server/src/import/service.ts:228 |  |
 | ✅ | `BZipDump` | apps/server/src/setup/checks.ts:245<br>apps/server/src/setup/checks.ts:248<br>apps/server/src/setup/checks.ts:249<br>apps/server/src/import/page.ts:95<br>apps/server/src/import/page.ts:128 |  |
 | ✅ | `CompressOnFly` | apps/server/src/export/service.ts:117<br>packages/export/src/export.ts:276<br>packages/export/src/export.ts:340 |  |
-| ✅ | `ExecTimeLimit` | apps/server/src/export/page.ts:251<br>apps/server/src/import/service.ts:107<br>apps/server/src/import/service.ts:139 | X9 |
+| ✅ | `ExecTimeLimit` | apps/server/src/export/page.ts:251<br>apps/server/src/import/service.ts:108<br>apps/server/src/import/service.ts:140 | X9 |
 | ✅ | `Export/as_separate_files` | apps/server/src/export/page.ts:196<br>apps/server/src/export/page.ts:241 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/asfile` | apps/server/src/export/page.ts:229 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/charset` | packages/export/src/plugins/htmlword.ts:61<br>packages/export/src/plugins/sql.ts:551<br>packages/export/src/plugins/xml.ts:89<br>apps/server/src/export/page.ts:235 | read under a computed name — option or page-setting name (Plugins::getDefault) |
@@ -355,7 +355,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Export/xml_export_triggers` | packages/export/src/plugins/xml.ts:43<br>packages/export/src/plugins/xml.ts:223 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/xml_export_views` | packages/export/src/plugins/xml.ts:44<br>packages/export/src/plugins/xml.ts:224 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/xml_structure_or_data` | packages/export/src/plugins/xml.ts:37<br>packages/export/src/plugins/xml.ts:214<br>packages/export/src/plugins/xml.ts:215 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `GZipDump` | apps/server/src/export/page.ts:238<br>apps/server/src/export/service.ts:116<br>apps/server/src/import/page.ts:94<br>apps/server/src/import/page.ts:127<br>apps/server/src/import/service.ts:136 |  |
+| ✅ | `GZipDump` | apps/server/src/export/page.ts:238<br>apps/server/src/export/service.ts:116<br>apps/server/src/import/page.ts:94<br>apps/server/src/import/page.ts:127<br>apps/server/src/import/service.ts:137 |  |
 | ✅ | `IconvExtraParams` | apps/server/src/export/service.ts:120<br>packages/export/src/charset.ts:97<br>packages/export/src/export.ts:269 |  |
 | ✅ | `Import/allow_interrupt` | apps/server/src/import/page.ts:88<br>apps/server/src/import/page.ts:90 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Import/charset` | packages/import/src/plugins/xml.ts:49<br>apps/server/src/import/page.ts:140 | read under a computed name — option or page-setting name (Plugins::getDefault) |
@@ -381,14 +381,14 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Import/sql_no_auto_value_on_zero` | packages/import/src/plugins/sql.ts:35<br>packages/import/src/plugins/sql.ts:49 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ➖ | `PDFDefaultPageSize` |  | n/a: read only by GisVisualization::asPdfFile, offered when TCPDF is installed, which the reference build does not ship either (no PDF download is offered) |
 | ✅ | `PDFPageSizes` | apps/server/src/database/schema-export.ts:44 |  |
-| ✅ | `RecodingEngine` | apps/server/src/export/page.ts:232<br>apps/server/src/export/service.ts:119<br>apps/server/src/import/page.ts:109<br>apps/server/src/import/service.ts:226<br>apps/server/src/import/service.ts:230 | X5 |
+| ✅ | `RecodingEngine` | apps/server/src/export/page.ts:232<br>apps/server/src/export/service.ts:119<br>apps/server/src/import/page.ts:109<br>apps/server/src/import/service.ts:227<br>apps/server/src/import/service.ts:231 | X5 |
 | ✅ | `SaveDir` | apps/server/src/setup/checks.ts:238<br>apps/server/src/setup/checks.ts:239<br>apps/server/src/setup/service.ts:82<br>apps/server/src/export/page.ts:223<br>apps/server/src/export/service.ts:118 |  |
 | ✅ | `Schema/format` | apps/server/src/database/schema-export.ts:69<br>apps/server/src/database/schema-export.ts:70 | read under a computed name — option name (Plugins::getDefault, $cfg['Schema']) |
 | ✅ | `Schema/pdf_table_order` | packages/schema/src/index.ts:86 | read under a computed name — option name (Plugins::getDefault, $cfg['Schema']) |
 | ✅ | `Servers/*/export_templates` | packages/metadata/src/storage.ts:43<br>packages/metadata/src/storage.ts:66<br>packages/metadata/src/storage.ts:89<br>packages/metadata/src/storage.ts:94 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
 | ✅ | `Servers/*/savedsearches` | packages/metadata/src/storage.ts:40<br>packages/metadata/src/storage.ts:63<br>packages/metadata/src/storage.ts:86<br>packages/metadata/src/storage.ts:97 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
-| ✅ | `UploadDir` | apps/server/src/setup/service.ts:81<br>apps/server/src/import/page.ts:103<br>apps/server/src/import/page.ts:105<br>apps/server/src/import/page.ts:133<br>apps/server/src/import/service.ts:117 |  |
-| ✅ | `ZipDump` | apps/server/src/export/page.ts:237<br>apps/server/src/export/service.ts:115<br>apps/server/src/import/page.ts:96<br>apps/server/src/import/page.ts:129<br>apps/server/src/import/service.ts:136 |  |
+| ✅ | `UploadDir` | apps/server/src/setup/service.ts:81<br>apps/server/src/import/page.ts:103<br>apps/server/src/import/page.ts:105<br>apps/server/src/import/page.ts:133<br>apps/server/src/import/service.ts:118 |  |
+| ✅ | `ZipDump` | apps/server/src/export/page.ts:237<br>apps/server/src/export/service.ts:115<br>apps/server/src/import/page.ts:96<br>apps/server/src/import/page.ts:129<br>apps/server/src/import/service.ts:137 |  |
 
 ## 08 settings preferences pmadb — 61/61 (100.0%) covered, 60/61 implemented
 
@@ -420,7 +420,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `MaxDbList` | apps/server/src/server-admin/databases.ts:126<br>apps/server/src/server-admin/databases.ts:196<br>apps/server/src/server-admin/databases.ts:271<br>apps/server/src/server-admin/databases.ts:272<br>apps/server/src/table/operations.ts:244 |  |
 | ✅ | `MaxRoutineList` | apps/server/src/database/routines.ts:90 |  |
 | ✅ | `MaxTableList` | apps/server/src/database/structure.ts:93<br>apps/server/src/database/structure.ts:220<br>apps/server/src/database/structure.ts:430 |  |
-| ✅ | `MemoryLimit` | apps/server/src/import/service.ts:96 |  |
+| ✅ | `MemoryLimit` | apps/server/src/import/service.ts:97 |  |
 | ✅ | `MinSizeForInputField` | apps/server/src/insert-edit/form.ts:685 |  |
 | ✅ | `NavigationTreeShowEvents` | apps/server/src/navigation/tree.ts:299 |  |
 | ✅ | `NavigationTreeShowFunctions` | apps/server/src/navigation/tree.ts:297 |  |
@@ -428,7 +428,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `NavigationTreeShowTables` | apps/server/src/navigation/tree.ts:295 |  |
 | ✅ | `NavigationTreeShowViews` | apps/server/src/navigation/tree.ts:296 |  |
 | ✅ | `NavigationTreeTableLevel` | apps/server/src/navigation/nodes.ts:585 |  |
-| ✅ | `QueryHistoryMax` | apps/server/src/metadata/service.ts:316<br>packages/metadata/src/history.ts:38<br>packages/metadata/src/history.ts:40 |  |
+| ✅ | `QueryHistoryMax` | apps/server/src/metadata/service.ts:315<br>packages/metadata/src/history.ts:38<br>packages/metadata/src/history.ts:40 |  |
 | ✅ | `Servers/*/column_info` | packages/metadata/src/storage.ts:163<br>packages/metadata/src/storage.ts:169 |  |
 | ✅ | `Servers/*/designer_settings` | packages/metadata/src/storage.ts:42<br>packages/metadata/src/storage.ts:65<br>packages/metadata/src/storage.ts:88<br>packages/metadata/src/storage.ts:95 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
 | ✅ | `Servers/*/favorite` | packages/metadata/src/storage.ts:34<br>packages/metadata/src/storage.ts:56<br>packages/metadata/src/storage.ts:79<br>packages/metadata/src/storage.ts:103 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
@@ -437,7 +437,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Servers/*/navigationhiding` | packages/metadata/src/storage.ts:39<br>packages/metadata/src/storage.ts:62<br>packages/metadata/src/storage.ts:85<br>packages/metadata/src/storage.ts:98 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
 | ✅ | `Servers/*/only_db` | apps/server/src/preferences/config-file.ts:18<br>apps/server/src/navigation/nodes.ts:265<br>apps/server/src/server-admin/databases.ts:58 |  |
 | ✅ | `Servers/*/pmadb` | apps/server/src/preferences/validator.ts:232<br>apps/server/src/database/operations.ts:53<br>apps/server/src/routes/metadata.ts:129<br>apps/server/src/server-admin/databases.ts:220<br>apps/server/src/server-admin/databases.ts:364 |  |
-| ✅ | `Servers/*/port` | apps/server/src/preferences/validator.ts:216<br>apps/server/src/preferences/validator.ts:251<br>apps/server/src/setup/service.ts:85<br>apps/server/src/db/control.ts:25<br>apps/server/src/db/pool-manager.ts:51 |  |
+| ✅ | `Servers/*/port` | apps/server/src/preferences/validator.ts:216<br>apps/server/src/preferences/validator.ts:251<br>apps/server/src/setup/service.ts:85<br>apps/server/src/export/service.ts:124<br>packages/engine-mysql/src/server/connection/control.ts:23 |  |
 | ✅ | `Servers/*/recent` | packages/metadata/src/storage.ts:33<br>packages/metadata/src/storage.ts:55<br>packages/metadata/src/storage.ts:78<br>packages/metadata/src/storage.ts:104 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
 | ✅ | `Servers/*/relation` | packages/metadata/src/storage.ts:26<br>packages/metadata/src/storage.ts:27<br>packages/metadata/src/storage.ts:49<br>packages/metadata/src/storage.ts:72<br>packages/metadata/src/storage.ts:106 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
 | ✅ | `Servers/*/table_coords` | packages/metadata/src/storage.ts:29<br>packages/metadata/src/storage.ts:51<br>packages/metadata/src/storage.ts:74<br>packages/metadata/src/storage.ts:180<br>packages/metadata/src/storage.ts:181 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
@@ -451,21 +451,21 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `ShowDbStructureLastUpdate` | apps/server/src/database/structure.ts:204<br>apps/server/src/database/structure.ts:364 |  |
 | ✅ | `TextareaCols` | apps/server/src/insert-edit/form.ts:586<br>apps/server/src/insert-edit/form.ts:587<br>apps/server/src/routes/sql.ts:192<br>apps/web/src/features/sql/SqlPage.tsx:527 |  |
 | ✅ | `TextareaRows` | apps/server/src/insert-edit/form.ts:581<br>apps/server/src/insert-edit/form.ts:582<br>apps/server/src/routes/sql.ts:193<br>apps/web/src/features/sql/SqlPage.tsx:526<br>apps/web/src/features/sql/SqlPage.tsx:657 |  |
-| ✅ | `ThemeDefault` | apps/server/src/routes/metadata.ts:608<br>apps/server/src/routes/shell.ts:150<br>packages/metadata/src/userprefs.ts:155<br>apps/server/src/main.ts:104<br>apps/server/src/preferences/service.ts:324 | X16 |
-| ✅ | `TrustedProxies` | apps/server/src/preferences/form-display.ts:290<br>apps/web/src/features/setup/SetupForms.tsx:180<br>apps/server/src/agent/auth.ts:93<br>apps/server/src/agent/auth.ts:106<br>apps/server/src/app.ts:223 |  |
-| ✅ | `UserprefsDisallow` | apps/server/src/preferences/form-display.ts:218<br>apps/server/src/preferences/form-display.ts:302<br>apps/server/src/preferences/form-display.ts:452<br>apps/server/src/metadata/service.ts:376<br>apps/server/src/preferences/service.ts:99 |  |
+| ✅ | `ThemeDefault` | apps/server/src/routes/metadata.ts:608<br>apps/server/src/routes/shell.ts:151<br>packages/metadata/src/userprefs.ts:155<br>apps/server/src/main.ts:107<br>apps/server/src/preferences/service.ts:324 | X16 |
+| ✅ | `TrustedProxies` | apps/server/src/preferences/form-display.ts:290<br>apps/web/src/features/setup/SetupForms.tsx:180<br>apps/server/src/agent/auth.ts:94<br>apps/server/src/agent/auth.ts:108<br>apps/server/src/app.ts:225 |  |
+| ✅ | `UserprefsDisallow` | apps/server/src/preferences/form-display.ts:218<br>apps/server/src/preferences/form-display.ts:302<br>apps/server/src/preferences/form-display.ts:452<br>apps/server/src/metadata/service.ts:375<br>apps/server/src/preferences/service.ts:99 |  |
 | ✅ | `ZeroConf` | apps/server/src/routes/metadata.ts:130<br>apps/server/src/shell/home.ts:265 |  |
 
 ## 09 sql editor query pipeline — 11/11 (100.0%) covered, 11/11 implemented
 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
-| ✅ | `DBG/sql` | apps/server/src/app.ts:208<br>apps/server/src/http/sql-log.ts:31<br>apps/server/src/routes/browse.ts:41<br>apps/server/src/routes/console.ts:65<br>apps/server/src/routes/insert-edit.ts:132 |  |
+| ✅ | `DBG/sql` | apps/server/src/app.ts:210<br>apps/server/src/http/sql-log.ts:31<br>apps/server/src/routes/browse.ts:41<br>apps/server/src/routes/console.ts:65<br>apps/server/src/routes/insert-edit.ts:132 |  |
 | ✅ | `DBG/sqllog` | apps/server/src/http/sql-log.ts:31 |  |
 | ✅ | `EnableAutocompleteForTablesAndColumns` | apps/server/src/routes/sql.ts:92<br>apps/server/src/routes/sql.ts:191 |  |
-| ✅ | `IgnoreMultiSubmitErrors` | apps/server/src/import/service.ts:163<br>apps/server/src/insert-edit/save.ts:285<br>apps/server/src/query/pipeline.ts:214<br>apps/server/src/query/pipeline.ts:521 |  |
+| ✅ | `IgnoreMultiSubmitErrors` | apps/server/src/import/service.ts:164<br>apps/server/src/insert-edit/save.ts:285<br>apps/server/src/query/pipeline.ts:219<br>apps/server/src/query/pipeline.ts:526 |  |
 | ✅ | `LintEnable` | apps/server/src/routes/sql.ts:190<br>apps/web/src/features/sql/SqlPage.tsx:185 |  |
-| ✅ | `MaxCharactersInDisplayedSQL` | apps/server/src/browse/actions.ts:86<br>apps/server/src/metadata/service.ts:317<br>apps/server/src/query/message.ts:48<br>apps/server/src/query/message.ts:49<br>apps/server/src/query/message.ts:99 |  |
+| ✅ | `MaxCharactersInDisplayedSQL` | apps/server/src/browse/actions.ts:86<br>apps/server/src/metadata/service.ts:316<br>apps/server/src/query/message.ts:48<br>apps/server/src/query/message.ts:49<br>apps/server/src/query/message.ts:99 |  |
 | ✅ | `RetainQueryBox` | apps/server/src/routes/sql.ts:188<br>apps/web/src/features/sql/SqlPage.tsx:146 |  |
 | ✅ | `Servers/*/bookmarktable` | packages/metadata/src/storage.ts:28<br>packages/metadata/src/storage.ts:71 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
 | ✅ | `SQLQuery/Explain` | apps/server/src/query/message.ts:103 | read under a computed name — cfg.SQLQuery read by key (Generator::getMessage) |
@@ -481,7 +481,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `DefaultTransformations/DateFormat` | packages/mysql-types/src/transformations.ts:603 | read under a computed name — defaults.<Plugin> (TransformationsPlugin::getOptions) |
 | ✅ | `DefaultTransformations/PreApPend` | packages/mysql-types/src/transformations.ts:128<br>packages/mysql-types/src/transformations.ts:717 | read under a computed name — defaults.<Plugin> (TransformationsPlugin::getOptions) |
 | ✅ | `DefaultTransformations/Substring` | packages/mysql-types/src/transformations.ts:129<br>packages/mysql-types/src/transformations.ts:738 | read under a computed name — defaults.<Plugin> (TransformationsPlugin::getOptions) |
-| ✅ | `environment` | apps/server/src/app.ts:89 |  |
+| ✅ | `environment` | apps/server/src/app.ts:91 |  |
 | ✅ | `Export/excel_structure_or_data` | packages/export/src/plugins/csv.ts:191<br>packages/export/src/plugins/csv.ts:243<br>packages/export/src/plugins/csv.ts:244 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/json_structure_or_data` | packages/export/src/plugins/json.ts:35<br>packages/export/src/plugins/json.ts:146<br>packages/export/src/plugins/json.ts:147 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/ods_structure_or_data` | packages/export/src/plugins/opendocument.ts:124<br>packages/export/src/plugins/opendocument.ts:191<br>packages/export/src/plugins/opendocument.ts:192 | read under a computed name — option or page-setting name (Plugins::getDefault) |
@@ -489,18 +489,18 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Export/yaml_structure_or_data` | packages/export/src/plugins/simple.ts:25<br>packages/export/src/plugins/simple.ts:82<br>packages/export/src/plugins/simple.ts:83 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `GD2Available` | apps/web/src/features/transformations/registry.tsx:82 |  |
 | ✅ | `maxRowPlotLimit` | apps/web/src/features/table/search/ZoomSearchPage.tsx:259<br>apps/web/src/features/table/search/ZoomSearchPage.tsx:263<br>apps/server/src/table/search.ts:207 |  |
-| ✅ | `MysqlMinVersion/human` | apps/server/src/auth/login.ts:63 |  |
+| ✅ | `MysqlMinVersion/human` | apps/server/src/auth/login.ts:64 |  |
 | 🔀 | `PersistentConnections` |  | X24 — connections are always pooled per session and server |
-| ✅ | `Servers/*/control_compress` | apps/server/src/db/control.ts:39 |  |
-| ✅ | `Servers/*/control_hide_connection_errors` | apps/server/src/db/control.ts:47<br>apps/server/src/db/control.ts:48 |  |
-| ✅ | `Servers/*/control_socket` | apps/server/src/db/control.ts:38 |  |
-| ✅ | `Servers/*/control_ssl` | apps/server/src/db/control.ts:40 |  |
-| ✅ | `Servers/*/control_ssl_ca` | apps/server/src/db/control.ts:43 |  |
-| ✅ | `Servers/*/control_ssl_ca_path` | apps/server/src/db/control.ts:44 |  |
-| ✅ | `Servers/*/control_ssl_cert` | apps/server/src/db/control.ts:42 |  |
-| ✅ | `Servers/*/control_ssl_ciphers` | apps/server/src/db/control.ts:45 |  |
-| ✅ | `Servers/*/control_ssl_key` | apps/server/src/db/control.ts:41 |  |
-| ✅ | `Servers/*/control_ssl_verify` | apps/server/src/db/control.ts:46 |  |
-| ✅ | `Servers/*/SignonCookieParams/domain` | apps/server/src/auth/signon.ts:71 |  |
-| ✅ | `Servers/*/SignonCookieParams/lifetime` | apps/server/src/auth/signon.ts:74 |  |
-| ✅ | `Servers/*/SignonCookieParams/path` | apps/server/src/auth/signon.ts:70 |  |
+| ✅ | `Servers/*/control_compress` | packages/engine-mysql/src/server/connection/control.ts:37 |  |
+| ✅ | `Servers/*/control_hide_connection_errors` | packages/engine-mysql/src/server/connection/control.ts:45<br>packages/engine-mysql/src/server/connection/control.ts:46 |  |
+| ✅ | `Servers/*/control_socket` | packages/engine-mysql/src/server/connection/control.ts:36 |  |
+| ✅ | `Servers/*/control_ssl` | packages/engine-mysql/src/server/connection/control.ts:38 |  |
+| ✅ | `Servers/*/control_ssl_ca` | packages/engine-mysql/src/server/connection/control.ts:41 |  |
+| ✅ | `Servers/*/control_ssl_ca_path` | packages/engine-mysql/src/server/connection/control.ts:42 |  |
+| ✅ | `Servers/*/control_ssl_cert` | packages/engine-mysql/src/server/connection/control.ts:40 |  |
+| ✅ | `Servers/*/control_ssl_ciphers` | packages/engine-mysql/src/server/connection/control.ts:43 |  |
+| ✅ | `Servers/*/control_ssl_key` | packages/engine-mysql/src/server/connection/control.ts:39 |  |
+| ✅ | `Servers/*/control_ssl_verify` | packages/engine-mysql/src/server/connection/control.ts:44 |  |
+| ✅ | `Servers/*/SignonCookieParams/domain` | apps/server/src/auth/signon.ts:81 |  |
+| ✅ | `Servers/*/SignonCookieParams/lifetime` | apps/server/src/auth/signon.ts:84 |  |
+| ✅ | `Servers/*/SignonCookieParams/path` | apps/server/src/auth/signon.ts:80 |  |

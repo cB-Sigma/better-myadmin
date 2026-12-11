@@ -483,7 +483,7 @@ const serverNoSql: Rule = {
  */
 const PG_HOMES = ['packages/engine-postgresql/', 'packages/pg-ddl/']
 export const DRIVERS: ReadonlyArray<{ module: string; homes: readonly string[] }> = [
-  { module: 'mysql2', homes: ['apps/server/src/db/'] },
+  { module: 'mysql2', homes: ['packages/engine-mysql/src/server/'] },
   { module: 'pg', homes: PG_HOMES },
   { module: 'pg-cursor', homes: PG_HOMES },
   { module: 'pg-query-stream', homes: PG_HOMES },
@@ -584,7 +584,6 @@ export const SQL_PACKAGE_OWNERS: ReadonlyArray<{
       // MySQL page services (ports of phpMyAdmin's controllers)
       'apps/server/src/browse/',
       'apps/server/src/database/',
-      'apps/server/src/db/',
       'apps/server/src/export/',
       'apps/server/src/import/',
       'apps/server/src/insert-edit/',

@@ -1,6 +1,6 @@
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import type { UiPrefsTableInfo } from '@bettermyadmin/metadata'
 import { backquote, quoteString } from '@bettermyadmin/sql-gen'
-import type { Conn } from '../db/connection.ts'
 import type { MetaRequest } from './service.ts'
 
 /** DbTableExists::selectDatabase on the user link (`USE db`); false when it fails. */

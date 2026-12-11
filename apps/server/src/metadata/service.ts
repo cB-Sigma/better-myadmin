@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { defaults } from '@bettermyadmin/config'
+import type { AcquiredControl, Conn } from '@bettermyadmin/engine-mysql'
 import {
   ConfigStorage,
   LocalMetadataStore,
@@ -18,8 +19,6 @@ import {
 import { backquote, escapeMysqlWildcards, quoteString } from '@bettermyadmin/sql-gen'
 import type { Context } from 'hono'
 import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
-import type { Conn } from '../db/connection.ts'
-import type { AcquiredControl } from '../db/control.ts'
 import type { ServerEnv } from '../routes/server.ts'
 import type { SessionData } from '../session/store.ts'
 

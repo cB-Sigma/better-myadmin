@@ -16,11 +16,11 @@ import type {
   RowsFieldset,
   VisualizationPageRequest,
 } from '@bettermyadmin/contracts'
+import type { ResultSet } from '@bettermyadmin/engine-mysql'
 import { backquote } from '@bettermyadmin/sql-gen'
 import { Limit, Parser, SelectStatement } from '@bettermyadmin/sql-lexer'
 import type { z } from 'zod'
 import type { AppConfig } from '../config.ts'
-import type { ResultSet } from '../db/connection.ts'
 import { MysqlError } from '../http/errors.ts'
 import type { TableReader } from './read.ts'
 

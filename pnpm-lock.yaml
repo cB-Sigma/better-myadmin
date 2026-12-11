@@ -108,9 +108,6 @@ importers:
       jpeg-js:
         specifier: 0.4.4
         version: 0.4.4
-      mysql2:
-        specifier: 3.24.6
-        version: 3.24.6(@types/node@22.15.3)
       omggif:
         specifier: 1.0.10
         version: 1.0.10
@@ -139,6 +136,9 @@ importers:
       '@types/pngjs':
         specifier: 6.0.5
         version: 6.0.5
+      mysql2:
+        specifier: 3.24.6
+        version: 3.24.6(@types/node@22.15.3)
 
   apps/web:
     dependencies:
@@ -277,9 +277,18 @@ importers:
 
   packages/engine-mysql:
     dependencies:
+      '@bettermyadmin/config':
+        specifier: workspace:*
+        version: link:../config
+      '@bettermyadmin/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@bettermyadmin/engine-api':
         specifier: workspace:*
         version: link:../engine-api
+      '@bettermyadmin/metadata':
+        specifier: workspace:*
+        version: link:../metadata
       '@bettermyadmin/mysql-types':
         specifier: workspace:*
         version: link:../mysql-types
@@ -289,6 +298,9 @@ importers:
       '@bettermyadmin/sql-lexer':
         specifier: workspace:*
         version: link:../sql-lexer
+      mysql2:
+        specifier: 3.24.6
+        version: 3.24.6(@types/node@22.15.3)
 
   packages/engine-postgresql:
     dependencies:

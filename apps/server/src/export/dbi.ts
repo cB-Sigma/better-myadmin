@@ -1,9 +1,7 @@
+import { type Conn, type RawField, coreOf } from '@bettermyadmin/engine-mysql'
 import { type ExportDbi, type ExportField, type ExportResult, decodeBytes } from '@bettermyadmin/export'
 import { bitBytesToDecimalString, createFieldMetadata } from '@bettermyadmin/mysql-types'
 import { backquote, quoteString } from '@bettermyadmin/sql-gen'
-import type { Conn } from '../db/connection.ts'
-import type { RawField } from '../db/field-meta.ts'
-import { coreOf } from '../db/stream.ts'
 import { MysqlError, isMysqlError } from '../http/errors.ts'
 import { strnatcasecmp } from '../navigation/php.ts'
 

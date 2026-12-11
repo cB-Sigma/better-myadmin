@@ -6,6 +6,7 @@ import {
   SESSION_COOKIE,
   USER_ERRORS_HEADER,
 } from '@bettermyadmin/contracts'
+import { type PoolManager, statementLog } from '@bettermyadmin/engine-mysql'
 import type { Language, LanguageManager, Translator } from '@bettermyadmin/i18n'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { getCookie, setCookie } from 'hono/cookie'
@@ -16,9 +17,7 @@ import { requestClientIp } from './auth/login.ts'
 import { authPageGate, isPageRequest } from './auth/page-gate.ts'
 import { signonPages } from './auth/signon-page.ts'
 import type { AppConfig } from './config.ts'
-import type { PoolManager } from './db/pool-manager.ts'
 import { requestScope, runInRequestScope } from './db/request-scope.ts'
-import { statementLog } from './db/statement-log.ts'
 import type { ServerEngines } from './engines/registry.ts'
 import { configPermissions } from './http/config-permissions.ts'
 import { BmaError, CsrfError } from './http/errors.ts'

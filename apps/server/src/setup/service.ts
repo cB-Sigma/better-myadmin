@@ -18,10 +18,10 @@ import type {
   SetupSaveResponse,
   SetupServerResponse,
 } from '@bettermyadmin/contracts'
+import { testConnection } from '@bettermyadmin/engine-mysql'
 import { type Gettext, type LanguageManager, convertBBCode, sprintf } from '@bettermyadmin/i18n'
 import type { AppDeps } from '../app.ts'
 import { sanitizeMySQLHost } from '../auth/failure.ts'
-import { testConnection } from '../db/standalone.ts'
 import { ConfigFile, canonical } from '../preferences/config-file.ts'
 import { FormDisplay, type FormDisplayContext, type PostedForm } from '../preferences/form-display.ts'
 import { type ConnectionTest, validateSetup } from '../preferences/validator.ts'

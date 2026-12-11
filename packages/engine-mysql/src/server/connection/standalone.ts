@@ -1,7 +1,8 @@
+import type { ServerConfig } from '@bettermyadmin/config'
 import type { Executed } from '@bettermyadmin/contracts'
 import mysql from 'mysql2/promise'
-import type { ServerConfig } from '../config.ts'
 import { Conn } from './connection.ts'
+import type { MysqlHost } from './host.ts'
 import { type Credentials, connectionOptions } from './pool-manager.ts'
 
 /** A connection outside the login's pools, and what closes it. */
@@ -21,11 +22,12 @@ export async function openStandalone(
   server: ServerConfig,
   creds: Credentials,
   log: Executed[],
+  host: MysqlHost,
 ): Promise<StandaloneConn> {
   const pool = mysql.createPool({ ...connectionOptions(server, creds), connectionLimit: 1 })
   let conn: Conn
   try {
-    conn = new Conn(await pool.getConnection(), log)
+    conn = new Conn(await pool.getConnection(), log, host)
   } catch (e) {
     await pool.end().catch(() => {})
     throw e

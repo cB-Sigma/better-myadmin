@@ -6,6 +6,7 @@ import type {
   RelationSuggestionsSaveResponse,
   SuggestionNotice,
 } from '@bettermyadmin/contracts'
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import {
   type Candidate,
   type DataCheck,
@@ -21,7 +22,6 @@ import { getForeignersInternal, updateInternalRelations } from '@bettermyadmin/m
 import { backquote, quoteString } from '@bettermyadmin/sql-gen'
 import type { Context } from 'hono'
 import { registerBackground } from '../db/background.ts'
-import type { Conn } from '../db/connection.ts'
 import { runOutsideRequestScope } from '../db/request-scope.ts'
 import { MysqlError } from '../http/errors.ts'
 import { localStore } from '../metadata/service.ts'

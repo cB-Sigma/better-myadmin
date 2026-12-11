@@ -1,5 +1,5 @@
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import { quoteString } from '@bettermyadmin/sql-gen'
-import type { Conn } from '../db/connection.ts'
 import { MysqlError } from '../http/errors.ts'
 
 export interface Rows {

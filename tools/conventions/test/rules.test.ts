@@ -97,7 +97,17 @@ const label = 'Select all'`
 
   it('keeps database drivers inside the connection layer', () => {
     const imp = "import mysql from 'mysql2/promise'"
-    expect(rulesOf([{ path: 'apps/server/src/db/pool-manager.ts', text: imp }])).toEqual([])
+    expect(
+      rulesOf([{ path: 'packages/engine-mysql/src/server/connection/pool-manager.ts', text: imp }]),
+    ).toEqual([])
+    // the application's own db/ directory (request scope, background work) is not the driver's home
+    expect(rulesOf([{ path: 'apps/server/src/db/pool-manager.ts', text: imp }])).toEqual([
+      'server/driver-import',
+    ])
+    // nor is the engine's browser-safe half
+    expect(rulesOf([{ path: 'packages/engine-mysql/src/descriptor/x.ts', text: imp }])).toContain(
+      'server/driver-import',
+    )
     expect(rulesOf([{ path: 'apps/server/test/int/x.test.ts', text: imp }])).toEqual([])
     expect(rulesOf([{ path: 'tests/e2e/global-setup.ts', text: imp }])).toEqual([])
     expect(rulesOf([{ path: 'apps/server/src/table/read.ts', text: imp }])).toEqual(['server/driver-import'])
@@ -122,7 +132,12 @@ const label = 'Select all'`
       'server/driver-import',
     ])
     expect(
-      rulesOf([{ path: 'apps/server/src/db/connection.ts', text: "import Cursor from 'pg-cursor'" }]),
+      rulesOf([
+        {
+          path: 'packages/engine-mysql/src/server/connection/connection.ts',
+          text: "import Cursor from 'pg-cursor'",
+        },
+      ]),
     ).toEqual(['server/driver-import'])
     expect(
       rulesOf([{ path: 'packages/export/src/x.ts', text: "import { to } from 'pg-copy-streams'" }]),

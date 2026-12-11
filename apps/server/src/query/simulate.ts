@@ -1,4 +1,5 @@
 import type { SimulateResponse } from '@bettermyadmin/contracts'
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import { type Gettext, englishTranslator } from '@bettermyadmin/i18n'
 import { unQuote } from '@bettermyadmin/mysql-types'
 import { backquote } from '@bettermyadmin/sql-gen'
@@ -13,7 +14,6 @@ import {
   getClause,
   getTables,
 } from '@bettermyadmin/sql-lexer'
-import type { Conn } from '../db/connection.ts'
 import { MysqlError } from '../http/errors.ts'
 import { formatError } from './message.ts'
 import { signSql } from './signature.ts'

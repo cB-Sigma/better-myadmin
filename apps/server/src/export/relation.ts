@@ -1,3 +1,4 @@
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import type { ExportRelation } from '@bettermyadmin/export'
 import {
   type MetaConn,
@@ -8,7 +9,6 @@ import {
   relationParametersToArray,
 } from '@bettermyadmin/metadata'
 import { backquote } from '@bettermyadmin/sql-gen'
-import type { Conn } from '../db/connection.ts'
 
 /**
  * The configuration storage as the export plugins see it (Relation / Transformations), reading

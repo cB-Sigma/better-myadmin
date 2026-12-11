@@ -8,9 +8,9 @@ import type {
   Session,
   SessionTarget,
 } from '@bettermyadmin/engine-api/server'
-import { normaliseMysqlError, serverIdentity } from '@bettermyadmin/engine-mysql'
 import { backquote } from '@bettermyadmin/sql-gen'
-import { MysqlError } from '../http/errors.ts'
+import { normaliseMysqlError } from '../errors.ts'
+import { serverIdentity } from '../version.ts'
 import type { Conn } from './connection.ts'
 import type { Credentials, PoolManager } from './pool-manager.ts'
 import { ExecutedLog, MysqlSession, connOf, mysqlErrorOf } from './session.ts'
@@ -106,7 +106,7 @@ export class MysqlConnector implements Connector {
   }
 
   normaliseError(e: unknown): EngineError | null {
-    return e instanceof MysqlError ? mysqlErrorOf(e) : normaliseMysqlError(e)
+    return this.#pools.host.isMysqlError(e) ? mysqlErrorOf(e) : normaliseMysqlError(e)
   }
 }
 

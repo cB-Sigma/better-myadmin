@@ -1,16 +1,15 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import type { ResolvedConfig, ServerConfig } from '@bettermyadmin/config'
 import type { Executed } from '@bettermyadmin/contracts'
-import { versionInt } from '@bettermyadmin/engine-mysql'
 import { quoteString } from '@bettermyadmin/sql-gen'
 import { createServerContext } from '@bettermyadmin/sql-lexer'
 import mysql, { type Pool, type PoolConnection, type PoolOptions } from 'mysql2/promise'
-import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
-import { abortBackground } from './background.ts'
+import { versionInt } from '../version.ts'
 import { type BudgetedPool, ConnectionBudget, isIdle } from './budget.ts'
 import { Conn, type ServerInfo, driverOf } from './connection.ts'
 import { ControlConnections } from './control.ts'
-import { type SharedLink, requestScope } from './request-scope.ts'
+import { type MysqlHost, type SharedLink, configuredServer } from './host.ts'
 
 export interface Credentials {
   user: string
@@ -183,29 +182,32 @@ export function idleOptions(
  */
 export class PoolManager {
   readonly #pools = new Map<string, PoolEntry>()
-  readonly #cfg: AppConfig
+  readonly #cfg: ResolvedConfig
+  /** What the hosting application supplies: every connection of these pools carries it. */
+  readonly host: MysqlHost
   readonly budget: ConnectionBudget
   /** The configuration-storage (control user) links. */
   readonly control: ControlConnections
   readonly #sweep: ReturnType<typeof setInterval>
 
-  constructor(cfg: AppConfig) {
+  constructor(cfg: ResolvedConfig, host: MysqlHost) {
     this.#cfg = cfg
+    this.host = host
     const p = cfg.ConnectionPool
     this.budget = new ConnectionBudget(p.maxTotal, p.waitTimeout, (entry) => this.#endPool(entry))
-    this.control = new ControlConnections(cfg, this.budget)
+    this.control = new ControlConnections(cfg, this.budget, host)
     // pools without a request for idleTimeout are dropped (their timers and objects with them)
     this.#sweep = setInterval(() => void this.evictIdle(), Math.max(p.idleTimeout, 1) * 1000)
     this.#sweep.unref()
   }
 
   /** the configuration the pools were made for */
-  get config(): AppConfig {
+  get config(): ResolvedConfig {
     return this.#cfg
   }
 
   server(index: number): ServerConfig {
-    const s = getServer(this.#cfg, index)
+    const s = configuredServer(this.#cfg, index)
     if (s === undefined) throw new Error(`Unknown server ${index}`)
     return s
   }
@@ -237,7 +239,7 @@ export class PoolManager {
     /** The request language's MySQL locale (Language::getMySQLLocale), '' sends nothing. */
     mysqlLocale = 'en_US',
   ): Promise<Conn> {
-    const scope = requestScope()
+    const scope = this.host.requestScope()
     if (scope === undefined) return this.#open(sessionId, serverIndex, creds, log, collation, mysqlLocale)
     const linkKey = `user\u0000${sessionId}\u0000${serverIndex}\u0000${collation}\u0000${mysqlLocale}`
     const shared = scope.links.get(linkKey) as SharedLink<Promise<Conn>> | undefined
@@ -323,7 +325,7 @@ export class PoolManager {
       limit,
       mayWait: !holdsAny,
     })
-    const conn = new Conn(raw, log)
+    const conn = new Conn(raw, log, this.host)
     // a connection whose session state may differ from a fresh one's is closed, not reused
     const release = raw.release.bind(raw)
     const destroy = raw.destroy.bind(raw)
@@ -345,11 +347,13 @@ export class PoolManager {
     // phpMyAdmin connects (and fails to set them) on every request
     for (const kind of entry.serverInfo?.userErrors ?? []) {
       const server = this.server(serverIndex)
-      requestScope()?.userErrors.push(
-        kind === 'timezone'
-          ? { kind, timeZone: server.SessionTimeZone, server: serverIndex }
-          : { kind, server: serverIndex },
-      )
+      this.host
+        .requestScope()
+        ?.userErrors.push(
+          kind === 'timezone'
+            ? { kind, timeZone: server.SessionTimeZone, server: serverIndex }
+            : { kind, server: serverIndex },
+        )
     }
     return conn
   }
@@ -371,7 +375,7 @@ export class PoolManager {
 
   async dropSession(sessionId: string, serverIndex?: number): Promise<void> {
     // the session's background work (suggested relations) stops with its connections
-    abortBackground(sessionId, serverIndex)
+    this.host.abortBackground(sessionId, serverIndex)
     for (const [key, entry] of this.#pools) {
       if (!key.startsWith(`${sessionId}\u0000`)) continue
       if (serverIndex !== undefined && entry.serverIndex !== serverIndex) continue

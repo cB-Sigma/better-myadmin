@@ -1,6 +1,6 @@
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import { quoteString } from '@bettermyadmin/sql-gen'
 import type { ServerConfig } from '../config.ts'
-import type { Conn } from '../db/connection.ts'
 
 /**
  * The privilege probes phpMyAdmin runs to decide which tabs to show, with its exact SQL and its

@@ -1,7 +1,7 @@
 import type { NavBranchResponse, NavPath, NavSettings, NavTreeResponse } from '@bettermyadmin/contracts'
+import type { Conn } from '@bettermyadmin/engine-mysql'
 import { type Translator, englishTranslator } from '@bettermyadmin/i18n'
 import type { AppConfig, ServerConfig } from '../config.ts'
-import type { Conn } from '../db/connection.ts'
 import { NavDbi } from './dbi.ts'
 import type { NavCtx, NavigationHiding } from './nodes.ts'
 import { forgetDatabasesToTest, getPrivileges } from './privileges.ts'

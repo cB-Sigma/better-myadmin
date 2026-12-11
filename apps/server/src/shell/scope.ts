@@ -7,13 +7,12 @@ import type {
   TableScope,
   TableTabKey,
 } from '@bettermyadmin/contracts'
+import { type Conn, MysqlSession } from '@bettermyadmin/engine-mysql'
 import type { Translator } from '@bettermyadmin/i18n'
 import { phpEmpty } from '@bettermyadmin/metadata'
 import { getDbComment } from '@bettermyadmin/metadata'
 import { backquote, quoteString } from '@bettermyadmin/sql-gen'
 import type { AppConfig, ServerConfig } from '../config.ts'
-import type { Conn } from '../db/connection.ts'
-import { MysqlSession } from '../db/session.ts'
 import type { ServerEngine } from '../engines/registry.ts'
 import { NotFoundError } from '../http/errors.ts'
 import type { MetaRequest } from '../metadata/service.ts'

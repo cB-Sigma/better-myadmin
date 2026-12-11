@@ -13,9 +13,13 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@bettermyadmin/config": "workspace:*",
+    "@bettermyadmin/contracts": "workspace:*",
     "@bettermyadmin/engine-api": "workspace:*",
+    "@bettermyadmin/metadata": "workspace:*",
     "@bettermyadmin/mysql-types": "workspace:*",
     "@bettermyadmin/sql-gen": "workspace:*",
-    "@bettermyadmin/sql-lexer": "workspace:*"
+    "@bettermyadmin/sql-lexer": "workspace:*",
+    "mysql2": "3.24.6"
   }
 }

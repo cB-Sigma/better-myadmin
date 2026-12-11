@@ -31,7 +31,6 @@
     "bcryptjs": "2.4.3",
     "hono": "4.13.18",
     "jpeg-js": "0.4.4",
-    "mysql2": "3.24.6",
     "omggif": "1.0.10",
     "pngjs": "7.0.0",
     "redis": "6.3.0",
@@ -42,6 +41,7 @@
     "@bettermyadmin/pdf": "workspace:*",
     "@types/bcryptjs": "2.4.6",
     "@types/omggif": "1.0.5",
-    "@types/pngjs": "6.0.5"
+    "@types/pngjs": "6.0.5",
+    "mysql2": "3.24.6"
   }
 }
