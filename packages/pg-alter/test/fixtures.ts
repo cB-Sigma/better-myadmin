@@ -1,0 +1,156 @@
+import type {
+  Column,
+  ConstraintObject,
+  DbObject,
+  IndexObject,
+  TableObject,
+  ViewObject,
+} from '@bettermyadmin/pg-ddl'
+import { type Plan, type PlanOptions, plan } from '../src/index.ts'
+
+export const column = (name: string, type: string, more: Partial<Column> = {}): Column => ({
+  name,
+  type,
+  collation: null,
+  notNull: false,
+  notNullConstraint: null,
+  defaultExpr: null,
+  generated: '',
+  identity: null,
+  local: true,
+  inherited: false,
+  storage: null,
+  compression: null,
+  statistics: null,
+  options: [],
+  fdwOptions: [],
+  acl: null,
+  ...more,
+})
+
+export const table = (
+  key: string,
+  name: string,
+  columns: Column[],
+  more: Partial<TableObject> = {},
+): TableObject => ({
+  key,
+  kind: 'table',
+  schema: 'app',
+  name,
+  owner: 'alice',
+  acl: null,
+  defaultAcl: [],
+  comments: [],
+  deps: [],
+  relkind: 'r',
+  unlogged: false,
+  columns,
+  checks: [],
+  parents: [],
+  isPartition: false,
+  partitionBound: null,
+  partitionKey: null,
+  ofType: null,
+  accessMethod: 'heap',
+  options: [],
+  toastOptions: [],
+  rowSecurity: false,
+  forceRowSecurity: false,
+  replicaIdentity: 'd',
+  server: null,
+  foreignOptions: [],
+  defaultDeps: [],
+  checkDeps: [],
+  ...more,
+})
+
+export const index = (
+  key: string,
+  name: string,
+  on: TableObject,
+  def: string,
+  more: Partial<IndexObject> = {},
+): IndexObject => ({
+  key,
+  kind: 'index',
+  schema: on.schema,
+  name,
+  owner: 'alice',
+  comments: [],
+  deps: [on.key],
+  tableSchema: on.schema ?? 'app',
+  tableName: on.name,
+  tableKey: on.key,
+  def,
+  parentIndex: null,
+  clustered: false,
+  replicaIdentity: false,
+  ...more,
+})
+
+export const constraint = (
+  key: string,
+  name: string,
+  on: TableObject,
+  variety: ConstraintObject['variety'],
+  def: string,
+  more: Partial<ConstraintObject> = {},
+): ConstraintObject => ({
+  key,
+  kind: 'constraint',
+  schema: on.schema,
+  name,
+  comments: [],
+  deps: [on.key],
+  variety,
+  tableSchema: on.schema ?? 'app',
+  tableName: on.name,
+  tableKey: on.key,
+  tableIsPartitioned: false,
+  def,
+  indexName: variety === 'p' || variety === 'u' ? name : null,
+  parentIndex: null,
+  clustered: false,
+  replicaIdentity: false,
+  ...more,
+})
+
+export const view = (
+  key: string,
+  name: string,
+  def: string,
+  deps: string[],
+  columns: string[] = ['id'],
+): ViewObject => ({
+  key,
+  kind: 'view',
+  schema: 'app',
+  name,
+  owner: 'alice',
+  acl: null,
+  defaultAcl: [],
+  comments: [],
+  deps,
+  def,
+  options: [],
+  accessMethod: null,
+  populated: true,
+  columns: columns.map((c) => ({
+    name: c,
+    type: 'integer',
+    collation: null,
+    defaultExpr: null,
+    storage: null,
+    compression: null,
+    statistics: null,
+    options: [],
+  })),
+})
+
+export const V17: PlanOptions = { versionNum: 170000 }
+export const planned = (current: DbObject[], desired: DbObject[], options: Partial<PlanOptions> = {}): Plan =>
+  plan(current, desired, { ...V17, ...options })
+export const sql = (p: Plan): string[] => p.statements.map((s) => s.sql)
+export const classes = (p: Plan): Array<[string, string]> =>
+  p.statements.map((s) => [s.sql, s.safety.join('+')])

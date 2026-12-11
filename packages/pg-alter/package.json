@@ -1,0 +1,21 @@
+{
+  "name": "@bettermyadmin/pg-alter",
+  "version": "1.1.0",
+  "private": true,
+  "license": "GPL-2.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@bettermyadmin/pg-ddl": "workspace:*",
+    "@bettermyadmin/pg-sql": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "typescript": "5.8.3"
+  }
+}

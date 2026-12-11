@@ -15,6 +15,7 @@ import { createDdlPort } from './ddl.ts'
 import { createDefinitionsPort } from './definitions.ts'
 import { createNativeDumpPort } from './dump.ts'
 import { createSqlLanguagePort } from './language.ts'
+import { withObjectKinds } from './objects/index.ts'
 import { createLoginProvisioner } from './provision.ts'
 import { createTypeCatalog } from './types.ts'
 
@@ -42,7 +43,7 @@ export function createPostgresqlEngine(opts: PgConnectorOptions = {}): Engine {
       sqlLanguage: createSqlLanguagePort(),
       provisioning: createLoginProvisioner(),
       definitions: createDefinitionsPort(),
-      ddl: createDdlPort(),
+      ddl: withObjectKinds(createDdlPort()),
       nativeDump: createNativeDumpPort(),
       ...createAdminPorts(),
     },

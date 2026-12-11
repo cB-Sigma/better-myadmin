@@ -329,6 +329,9 @@ importers:
       '@bettermyadmin/engine-api':
         specifier: workspace:*
         version: link:../engine-api
+      '@bettermyadmin/pg-alter':
+        specifier: workspace:*
+        version: link:../pg-alter
       '@bettermyadmin/pg-ddl':
         specifier: workspace:*
         version: link:../pg-ddl
@@ -515,6 +518,22 @@ importers:
       pdf-lib:
         specifier: 1.17.1
         version: 1.17.1
+
+  packages/pg-alter:
+    dependencies:
+      '@bettermyadmin/pg-ddl':
+        specifier: workspace:*
+        version: link:../pg-ddl
+      '@bettermyadmin/pg-sql':
+        specifier: workspace:*
+        version: link:../pg-sql
+    devDependencies:
+      '@types/node':
+        specifier: 22.15.3
+        version: 22.15.3
+      typescript:
+        specifier: 5.8.3
+        version: 5.8.3
 
   packages/pg-ddl:
     dependencies:
