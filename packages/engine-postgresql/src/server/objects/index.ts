@@ -32,7 +32,13 @@ import { PG_SQL } from '../../descriptor/index.ts'
 import { rethrowNeutral } from '../admin/run.ts'
 import { PgEngineError } from '../errors.ts'
 import { type PgSession, pg } from '../session.ts'
-import { type Address, KINDS, type Kind, type Values, kindOf } from './kinds.ts'
+import { type Address, KINDS as BASE_KINDS, type Kind, type Values } from './kinds.ts'
+import { MORE_KINDS, holdsSecret, maskSecrets } from './more-kinds.ts'
+
+const KINDS: readonly Kind[] = [...BASE_KINDS, ...MORE_KINDS]
+const kindOf = (kind: string): Kind | undefined => KINDS.find((k) => k.spec.kind === kind)
+/** A kind that lives in a database outside every schema. */
+const atDatabase = (k: Kind): boolean => k.spec.parentKinds.includes('database')
 
 const refuse = (message: string, sqlState?: string): never => {
   throw new PgEngineError('other', message, sqlState !== undefined ? { sqlState } : {})
@@ -41,7 +47,11 @@ const refuse = (message: string, sqlState?: string): never => {
 export const PG_OBJECT_KINDS: readonly string[] = KINDS.map((k) => k.spec.kind)
 
 const connection = (s: PgSession): DdlConnection => ({
-  query: (text, values = []) => s.rows(text, values, 'ddl'),
+  // a statement that holds a secret (the password of a user mapping) is logged masked
+  query: async (text, values = []) =>
+    holdsSecret(text)
+      ? (await s.q(text, values, 'ddl', false, maskSecrets(text))).rows
+      : s.rows(text, values, 'ddl'),
 })
 
 /** The database as it is. Inside a transaction of the caller's, read in that transaction. */
@@ -65,8 +75,8 @@ function targetOf(s: PgSession, ref: ObjectRef): Target | null {
     return refuse('A PostgreSQL object is addressed as database, schema, object')
   if (db.name !== s.database)
     refuse(`This connection is to the database "${s.database}"; "${db.name}" needs a connection of its own`)
-  if (kind.spec.kind === 'event-trigger') {
-    if (third !== undefined) refuse('An event trigger is addressed below its database')
+  if (atDatabase(kind)) {
+    if (third !== undefined) refuse(`A ${kind.spec.label.toLowerCase()} is addressed below its database`)
     return { kind, address: { database: db.name, schema: null, table: null, name: last.name } }
   }
   if (second?.kind !== 'schema') return refuse('The object is addressed below a schema')
@@ -168,7 +178,7 @@ function refOf(s: PgSession, objects: DbObject[], o: DbObject): ObjectRef | null
     return null
   }
   const self = { kind: kind.spec.kind, name: kind.refName(o) }
-  if (o.kind === 'eventTrigger') return { server: s.serverIndex, path: [db, self] }
+  if (atDatabase(kind)) return { server: s.serverIndex, path: [db, self] }
   if ('tableSchema' in o) {
     const table = objects.find(
       (t) => t.kind in RELATION_KIND && t.schema === o.tableSchema && t.name === o.tableName,
@@ -199,7 +209,7 @@ export function preview(p: Plan): NativeQuery[] {
   const head = p.warnings.map((w) => comment(`Note: ${w}`))
   return p.statements.map((st, i) => ({
     language: PG_SQL,
-    text: `${i === 0 && head.length > 0 ? `${head.join('\n')}\n` : ''}${comment(`[${st.safety.join(', ')}] ${st.note}`)}\n${st.sql};`,
+    text: `${i === 0 && head.length > 0 ? `${head.join('\n')}\n` : ''}${comment(`[${st.safety.join(', ')}] ${st.note}`)}\n${maskSecrets(st.sql)};`,
   }))
 }
 
@@ -350,7 +360,7 @@ function failure(report: ApplyReport): never {
   const f = report.failed
   throw new PgEngineError(
     'other',
-    `${f?.message ?? 'The change failed'} (statement ${(f?.index ?? 0) + 1}: ${f?.sql.split('\n')[0]}). ${report.advice ?? ''}`.trim(),
+    `${f?.message ?? 'The change failed'} (statement ${(f?.index ?? 0) + 1}: ${maskSecrets(f?.sql ?? '').split('\n')[0]}). ${report.advice ?? ''}`.trim(),
   )
 }
 
@@ -370,10 +380,7 @@ export function withObjectKinds(base: DdlPort): DdlPort {
       const [db, schema, rel] = parent.path
       if (db?.kind !== 'database' || db.name !== s.database)
         return refuse(`This connection is to the database "${s.database}"`)
-      const below =
-        k.spec.kind === 'event-trigger'
-          ? null
-          : (schema?.name ?? refuse(`A ${kind} is listed below a schema`))
+      const below = atDatabase(k) ? null : (schema?.name ?? refuse(`A ${kind} is listed below a schema`))
       const snap = await read(s, below === null ? undefined : [below])
       const out: ObjectSummary[] = []
       for (const o of withChecks(snap.objects)) {
@@ -415,7 +422,7 @@ export function withObjectKinds(base: DdlPort): DdlPort {
         })
       return planCreate([o], { versionNum: snap.versionNum }).statements.map((st) => ({
         language: PG_SQL,
-        text: `${st.sql};`,
+        text: `${maskSecrets(st.sql)};`,
       }))
     },
 
@@ -435,9 +442,9 @@ export function withObjectKinds(base: DdlPort): DdlPort {
           refuse(`${alone.sql.split(' ', 3).join(' ')} cannot run inside a transaction block`, '25001')
         for (const st of planned.statements) {
           try {
-            await s.rows(st.sql, [], 'ddl')
+            await connection(s).query(st.sql)
           } catch (e) {
-            rethrowNeutral(e, st.sql)
+            rethrowNeutral(e, maskSecrets(st.sql))
           }
         }
       } else {
