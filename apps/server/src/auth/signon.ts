@@ -39,6 +39,16 @@ export interface SignonSessionData {
   PMA_single_signon_cfgupdate?: Record<string, unknown>
   /** written by BetterMyAdmin when the login failed, cleared when the session is read */
   PMA_single_signon_error_message?: string
+  /**
+   * BetterMyAdmin only, written by the sign-on pipeline when an access gate limited the sign-on:
+   * when it ends, in seconds since the epoch. Absent otherwise (the cookie is then as phpMyAdmin's).
+   */
+  BMA_signon_expires?: number
+}
+
+/** Whether a signon session carries a limit that has passed. */
+export function signonExpired(data: SignonSessionData, nowMs: number = Date.now()): boolean {
+  return typeof data.BMA_signon_expires === 'number' && data.BMA_signon_expires * 1000 <= nowMs
 }
 
 const box = (secret: string) => new SecretBox(secret, 'signon')
@@ -76,13 +86,22 @@ export function signonCookieOptions(server: ServerConfig) {
   }
 }
 
+type ScriptFn = (user: string, ctx: unknown) => unknown
 type ScriptModule = {
-  getLoginCredentials?: (user: string) => unknown
-  default?: ((user: string) => unknown) | { getLoginCredentials?: (user: string) => unknown }
+  getLoginCredentials?: ScriptFn
+  default?: ScriptFn | { getLoginCredentials?: ScriptFn }
 }
 
-/** SignonScript: `get_login_credentials($cfg['Server']['user'])` of the configured module. */
-async function scriptCredentials(script: string, user: string): Promise<[string, string]> {
+/**
+ * SignonScript: `get_login_credentials($cfg['Server']['user'])` of the configured module. The
+ * module also gets `{ request, signon }` as a second argument (BetterMyAdmin only): the request,
+ * and the sign-on pipeline of auth/signon-provisioning.ts.
+ */
+async function scriptCredentials(
+  script: string,
+  user: string,
+  ctx: () => Promise<unknown>,
+): Promise<[string, string]> {
   const file = isAbsolute(script) ? script : resolve(process.cwd(), script)
   if (!existsSync(file)) throw new SignonError('missing-script')
   const mod = (await import(pathToFileURL(file).href)) as ScriptModule
@@ -90,7 +109,8 @@ async function scriptCredentials(script: string, user: string): Promise<[string,
     mod.getLoginCredentials ??
     (typeof mod.default === 'function' ? mod.default : mod.default?.getLoginCredentials)
   if (typeof fn !== 'function') throw new SignonError('missing-script')
-  const r = (await fn(user)) as unknown
+  // a module that takes only the user never asks for the context
+  const r = (await (fn.length > 1 ? fn(user, await ctx()) : fn(user, undefined))) as unknown
   const [u, p] = Array.isArray(r) ? r : []
   return [u === undefined || u === null ? '' : String(u), p === undefined || p === null ? '' : String(p)]
 }
@@ -114,14 +134,20 @@ export async function signonPageAuth(c: Context<AppEnv>, server: number): Promis
   if (srv === undefined) return { error: 'You must set SignonURL!' }
   const tr = c.get('tr')
   const loginForm = (): SignonAuthResult =>
-    srv.SignonURL === '' ? { error: 'You must set SignonURL!' } : { redirect: srv.SignonURL }
+    srv.SignonURL === ''
+      ? { error: 'You must set SignonURL!' }
+      : { redirect: signonRedirect(cfg.Servers, server, srv) }
 
   const creds: Credentials = { user: '', password: '' }
   const cookieValue = srv.SignonScript === '' ? getCookie(c, srv.SignonSession) : undefined
   let data: SignonSessionData | null = null
   if (srv.SignonScript !== '') {
     try {
-      ;[creds.user, creds.password] = await scriptCredentials(srv.SignonScript, srv.user)
+      ;[creds.user, creds.password] = await scriptCredentials(srv.SignonScript, srv.user, async () => {
+        // loaded on demand: the pipeline builds on this module
+        const { scriptContext } = await import('./signon-context.ts')
+        return scriptContext(c, server)
+      })
     } catch (e) {
       if (!(e instanceof SignonError)) throw e
       return {
@@ -133,6 +159,11 @@ export async function signonPageAuth(c: Context<AppEnv>, server: number): Promis
     }
   } else if (cookieValue !== undefined) {
     data = decodeSignonSession(cfg.blowfish_secret, cookieValue) ?? {}
+    if (signonExpired(data)) {
+      // the access the sign-on was limited to has ended: the login goes with it
+      delete c.get('session').servers[String(server)]
+      return loginForm()
+    }
     // Clear error message
     if (data.PMA_single_signon_error_message !== undefined) {
       delete data.PMA_single_signon_error_message
@@ -177,6 +208,24 @@ export async function signonPageAuth(c: Context<AppEnv>, server: number): Promis
     }
     return loginForm()
   }
+}
+
+/**
+ * SignonURL as the browser is sent to it. When several signon servers share one SignonPage, the
+ * page is told which server the user asked for (`?server=N`); a SignonURL of one server is as configured.
+ */
+export function signonRedirect(
+  servers: Record<string, ServerConfig>,
+  server: number,
+  srv: ServerConfig,
+): string {
+  if (srv.SignonPage === '') return srv.SignonURL
+  const shared = Object.values(servers).filter(
+    (o) => o.auth_type === 'signon' && o.SignonPage !== '' && o.SignonURL === srv.SignonURL,
+  )
+  if (shared.length < 2 || /[?&]server=/.test(srv.SignonURL)) return srv.SignonURL
+  const [url, hash = ''] = srv.SignonURL.split('#') as [string, string?]
+  return `${url}${url.includes('?') ? '&' : '?'}server=${server}${hash === '' ? '' : `#${hash}`}`
 }
 
 function writeSignonSession(c: Context<AppEnv>, srv: ServerConfig, data: SignonSessionData): void {
