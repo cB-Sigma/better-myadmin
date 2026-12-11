@@ -23,6 +23,7 @@ import {
   sortableColumns,
   viewOf,
 } from './results.ts'
+import { SpatialMapButton } from './spatial/SpatialMap.tsx'
 
 /** How a statement of the page is sent again: the language and the page's session. */
 export interface ResultSession {
@@ -405,6 +406,11 @@ export function ResultPanel({
                 </Button>
               )}
               <span className="ms-auto flex flex-wrap items-center gap-1.5">
+                <SpatialMapButton
+                  ns={session.ns}
+                  columns={columns as readonly ColumnMeta[]}
+                  records={records}
+                />
                 <Button size="sm" onClick={() => void copyPage()} data-testid="engine-result-copy">
                   {/* i18n-new: copies the shown rows of a query result to the clipboard, tab-separated */}
                   {t('Copy rows')}

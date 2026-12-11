@@ -12,6 +12,7 @@ import type {
   EngineKeepAliveResponse,
   EngineRecordResponse,
   EngineScope,
+  EngineSpatialDisplayResponse,
   EngineTreeResponse,
   EngineTypesResponse,
 } from '@bettermyadmin/contracts'
@@ -145,6 +146,16 @@ export const engineApi = {
   types: (ns: ObjectRef) => call<EngineTypesResponse>('GET', `${nsPath(ns)}/types`),
   typeInfo: (ns: ObjectRef, nativeType: string) =>
     call<TypeInfo>('GET', `${nsPath(ns)}/types/describe${query({ type: nativeType })}`),
+  /**
+   * POST …/spatial/display: spatial values prepared for a map (reprojected, curves approximated,
+   * two dimensions). Reads only; what is stored is not changed.
+   */
+  spatialDisplay: (ns: ObjectRef, values: readonly (string | null)[]) =>
+    call<EngineSpatialDisplayResponse>(
+      'POST',
+      `${nsPath({ server: ns.server, path: ns.path.slice(0, 1) })}/spatial/display`,
+      { values },
+    ),
   /** GET …/<kind>s/:name: fields, keys, indexes, references and conditions of a record container. */
   describe: (container: ObjectRef) => call<ContainerDescription>('GET', containerPath(container)),
   browse: (container: ObjectRef, req: EngineBrowseRequest, signal?: AbortSignal) =>

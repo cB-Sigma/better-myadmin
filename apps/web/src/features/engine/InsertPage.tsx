@@ -18,6 +18,7 @@ import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { EngineErrorBox, fill } from './common.tsx'
 import { type InsertEntry, initialEntry, insertValues, previewText } from './records.ts'
+import { SpatialField } from './spatial/SpatialField.tsx'
 
 const nsOf = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
 
@@ -178,6 +179,7 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                   ) : (
                     <FieldEditor
                       id={id}
+                      name={key}
                       type={type}
                       value={e.mode === 'value' ? e.text : ''}
                       placeholder={
@@ -244,18 +246,31 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
 /** The editor of a field by the type catalogue's choice; a text line while the type is unknown. */
 function FieldEditor({
   id,
+  name,
   type,
   value,
   placeholder,
   onChange,
 }: {
   id: string
+  name: string
   type: TypeInfo | undefined
   value: string
   placeholder: string
   onChange: (text: string) => void
 }) {
   const editor = type?.editor ?? 'text'
+  if (editor === 'geometry' && type?.spatial !== undefined)
+    return (
+      <SpatialField
+        id={id}
+        name={name}
+        facts={type.spatial}
+        value={value}
+        placeholder={placeholder}
+        onChange={onChange}
+      />
+    )
   if (editor === 'checkbox')
     return (
       <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)}>

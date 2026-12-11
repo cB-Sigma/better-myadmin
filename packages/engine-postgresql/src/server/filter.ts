@@ -246,6 +246,26 @@ export function compileFilter(
         if (col.elementCast === null) throw bad(`"${op}" applies to array columns; "${col.name}" is not one`)
         if (op === 'anyEq') return `${params.add(one())}::${col.elementCast} = ANY (${x})`
         return `${x} ${op === 'arrayContains' ? '@>' : '&&'} ${typed(one())}`
+      case 'stIntersects':
+      case 'stWithin':
+      case 'stContains':
+      case 'stDWithin':
+      case 'stBbox': {
+        // the functions live where the column's type lives: the extension's schema
+        const at = col.cast.lastIndexOf('.')
+        if (at < 0) throw bad(`"${op}" applies to spatial columns; "${col.name}" is not one`)
+        const fn = (name: string) => `${col.cast.slice(0, at)}.${name}`
+        if (op === 'stDWithin') {
+          if (values === undefined || values.length !== 2)
+            throw bad(`"${op}" on "${col.name}" needs a geometry and a distance`)
+          const [shape, distance] = list() as [string, string]
+          return `${fn('ST_DWithin')}(${x}, ${typed(shape)}, ${params.add(distance)}::pg_catalog.float8)`
+        }
+        const shape = typed(one())
+        if (op === 'stBbox') return `${x} OPERATOR(${col.cast.slice(0, at)}.&&) ${shape}`
+        const name = { stIntersects: 'ST_Intersects', stWithin: 'ST_Within', stContains: 'ST_Contains' }[op]
+        return `${fn(name)}(${x}, ${shape})`
+      }
       case 'jsonContains':
         return `${x}::pg_catalog.jsonb @> ${params.add(one())}::pg_catalog.jsonb`
       case 'hasKey':

@@ -15,6 +15,7 @@ export const CAPABILITY_PORT: Readonly<Partial<Record<CapabilityKey, FeatureKey>
   'ddl.preview': 'ddl',
   'structure.definitions': 'definitions',
   'structure.compare': 'compare',
+  'types.spatial': 'spatial',
   'query.native': 'queryLanguage',
   'query.sql': 'sqlLanguage',
   'query.format': 'queryLanguage',

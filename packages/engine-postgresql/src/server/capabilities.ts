@@ -121,6 +121,8 @@ export function deriveCapabilities(facts: ConnectionFacts, ports: ReadonlySet<Fe
   if (ports.has('maintenance')) keys.add('maintenance')
   // reading the catalogs is all a comparison does; applying its statements is the caller's
   if (ports.has('compare')) keys.add('structure.compare')
+  // PostGIS is an extension of one database: a connection to another one has no spatial types
+  if (ports.has('spatial') && 'postgis' in facts.extensions) keys.add('types.spatial')
   // COPY in both directions belongs to the dump port
   if (ports.has('nativeDump')) {
     keys.add('export.nativeDump').add('import.nativeDump').add('import.bulk').add('export.bulk')

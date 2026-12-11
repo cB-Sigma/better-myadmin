@@ -61,6 +61,9 @@ export const qk = {
     ['srv', ref.server, 'engine', 'container', refKey(ref), 'insert-form'] as const,
   engineTypeInfo: (ns: ObjectRef, nativeType: string) =>
     ['srv', ns.server, 'engine', 'type', refKey(ns), nativeType] as const,
+  /** spatial values prepared for a map (not kept: the values are the key) */
+  engineSpatialDisplay: (ns: ObjectRef, values: readonly (string | null)[]) =>
+    ['srv', ns.server, 'engine', 'spatial-display', refKey(ns), values] as const,
   engineDefinition: (ref: ObjectRef, options: object) =>
     ['srv', ref.server, 'engine', 'definition', refKey(ref), options] as const,
   /** one record, whole (the value viewer of the grid) */

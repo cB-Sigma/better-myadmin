@@ -473,7 +473,7 @@ The vocabulary is one constant in `packages/engine-api`. A key names a product f
 |---|---|
 | Structure | `schemas`, `structure.create`, `structure.alter`, `structure.rename`, `structure.comments`, `ddl.transactional`, `ddl.preview` |
 | Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab), `query.transactionStatus` (the session knows whether a transaction is open or failed) |
-| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `filter.raw`, `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
+| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `filter.raw`, `types.spatial` (spatial values travel as the text of their bytes and can be prepared for a map), `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
 | Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey`, `objects.foreignTable` |
 | Accounts | `accounts`, `accounts.hosts` (`user@host`), `accounts.roles`, `accounts.memberships`, `accounts.changeOwnPassword`, `accounts.locking`, `accounts.authPlugins` (the authentication plugin of an account can be chosen), `accounts.activeRoles` (privileges held through the session's active roles count) |
 | Sign-on | `signon.provision` (this connection may create and lock logins) |
@@ -507,6 +507,7 @@ interface FeaturePorts {
   explain: ExplainPort
   nativeDump: NativeDumpPort
   replication: unknown        // MySQL only: the existing server-admin services, typed by engine-mysql
+  spatial: SpatialPort        // spatial values prepared for a map ('types.spatial'; see PostGIS below)
 }
 
 /** `format` and `lint` are members an engine may not have ('query.format', 'query.lint'): absent, never a function that throws. */
@@ -1111,6 +1112,17 @@ These are the decisions the design above depends on. The feature list and page d
 - **Cancel**: `pg_cancel_backend(pid)` from the maintenance connection.
 - **Non-superuser is the normal case** (managed services): `pg_roles` not `pg_authid`, statistics views degrade without `pg_read_all_stats`, `ALTER SYSTEM` may be disabled.
 - **External programs**: none. Export, import and maintenance run over the connection; `pg_dump` and `psql` are used only by tests.
+
+### PostGIS
+
+Where the `postgis` extension is installed in a database, the connection to that database has the capability `types.spatial` and the engine serves the feature port `spatial`. Nothing is decided on the engine's name: a page offers the map when a column of representation `geometry` holds values in the form described here, and the route refuses with the capability missing.
+
+- **Values.** A `geometry` or `geography` cell is the hexadecimal text of the value's EWKB, as the server sends it: the reference system (SRID), Z and M, empty values, collections and curves are all in it, so reading a cell and writing it back stores the same bytes. The web application decodes that text to EWKT for reading and editing (`apps/web/src/lib/engine/ewkb.ts`: every PostGIS kind including curves, TIN and polyhedral surfaces, numbers printed as the shortest text that reads back to the same double). Writes are text parameters cast to the column's type, so both forms are accepted, and the server refuses a kind or a reference system the column does not allow.
+- **Type facts.** `TypeInfo.spatial` gives the kind, the SRID, the dimensions and whether the type is geodetic, parsed from the declared type (`geometry(PointZ,4326)`). The type list has a group "Spatial (PostGIS)" with declarations to start from. `raster` and the topology types stay in "Extension and other types" and are shown as text.
+- **Filters.** The type catalogue declares `stIntersects`, `stWithin`, `stContains`, `stDWithin` (two operands) and `stBbox` for `geometry`, and the same without within and contains for `geography`. They compile to `ST_Intersects` and the others, schema-qualified with the schema of the column's type, with the value and the distance as parameters.
+- **Display.** `SpatialPort.display` prepares values for a map in one reading statement: a value whose SRID is neither 0, 4326 nor 3857 and is known in `spatial_ref_sys` is transformed to EPSG:4326 with `ST_Transform`; curves become line segments (`ST_CurveToLine`); Z and M are dropped (`ST_Force2D`). Each item says what was done (`reprojected`, `curves-approximated`, `dimensions-dropped`, `unknown-srid`, `not-drawable`). 4326 was chosen as the target because the map's base layer and the existing viewer read it without a projection library, so no dependency was added. The statement reads only; stored values are never changed. A value with an SRID the server does not know, or with none, is drawn as plain coordinates without the base map. TIN, polyhedral surfaces and triangles are not drawn and are counted as such.
+- **Pages.** Browse and the result panel show EWKT in the grid and offer "Visualize GIS data" (the viewer of the MySQL pages: SVG, or OpenStreetMap when every drawn value is in 4326 or 3857). A cell is edited as EWKT text. In the insert form a spatial field is a text line with the geometry editor of the MySQL pages next to it; the editor holds two-dimensional points, lines, polygons, their multiples and collections, and what it answers is written with the SRID of the column. Values with Z or M, curves and surfaces are typed as text. Structure shows the declared type with kind and SRID, and the access method of an index (`gist`, `spgist`, `brin`).
+- **Tests.** `docker/dev.compose.yml` has a `postgis` service (profile `postgis`, port 5420). `packages/engine-postgresql/test/pg/spatial.pgtest.ts` and `tests/e2e/pg/spatial.pgspec.ts` run against it with `BMA_PG_PORT=5420` and skip on a server without the extension.
 
 ### A connection that ends under the application
 

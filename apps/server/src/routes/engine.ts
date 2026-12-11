@@ -59,6 +59,7 @@ import { registerCompareRoutes } from './engine-compare.ts'
 import { registerDesignerRoutes } from './engine-designer.ts'
 import { registerGlobalsRoutes } from './engine-globals.ts'
 import { registerMarkRoutes } from './engine-marks.ts'
+import { registerSpatialRoutes } from './engine-spatial.ts'
 import { registerTransferRoutes } from './engine-transfer.ts'
 import type { ServerEnv } from './server.ts'
 import { withShell } from './shell.ts'
@@ -712,4 +713,5 @@ registerTransferRoutes(engineRoutes, neutral, refOf)
 registerCompareRoutes(engineRoutes, neutral)
 registerGlobalsRoutes(engineRoutes, neutral)
 registerDesignerRoutes(engineRoutes, neutral)
+registerSpatialRoutes(engineRoutes, neutral)
 registerMarkRoutes(engineRoutes, neutral, refOf)
