@@ -5,6 +5,7 @@ import type {
   ServerConfig,
   ServerIdentity,
   Session,
+  SessionAccount,
   SessionTarget,
   StatementLog,
   TransactionStatus,
@@ -191,6 +192,9 @@ export interface PgSessionInit {
  * A connection in a scope. `execute` is what generic code uses; the rest are this package's own
  * helpers. A session is bound to one database: PostgreSQL has no `USE`.
  */
+/** The savepoint around a statement run with `contained`. */
+const CONTAINED = 'bma_contained_statement'
+
 export class PgSession implements Session {
   readonly identity: ServerIdentity
   readonly scope: Scope
@@ -245,6 +249,25 @@ export class PgSession implements Session {
     return tx === 'T' ? 'open' : tx === 'E' ? 'failed' : 'idle'
   }
 
+  /** The role the session runs as, and whether it is a superuser. */
+  async account(): Promise<SessionAccount> {
+    const r = await this.row(
+      'SELECT CURRENT_USER, (SELECT r.rolsuper FROM pg_catalog.pg_roles r WHERE r.rolname = CURRENT_USER)',
+      [],
+      'account',
+    )
+    return { user: r?.[0] ?? '', privileged: r?.[1] === 't' }
+  }
+
+  /**
+   * The driver's connection, for this package's COPY streams. Whoever takes it marks the session
+   * dirty and leaves no statement running on it.
+   */
+  get driver(): AnyClient {
+    this.#check()
+    return this.#client
+  }
+
   /** What decides how the server reads a string constant. */
   get standardConformingStrings(): boolean {
     return stateOf(this.#client).scs
@@ -268,9 +291,14 @@ export class PgSession implements Session {
     label?: string,
     /** Always the extended protocol: the text is one statement whatever it contains. */
     single = false,
+    /** What the statement log records in place of a text that holds a secret. */
+    logAs?: string,
   ): Promise<PgResult> {
     this.#check()
     const started = performance.now()
+    const logged: NativeQuery =
+      logAs === undefined ? { language: PG_SQL, text, params } : { language: PG_SQL, text: logAs }
+    const redacted = logAs === undefined ? {} : { redacted: true }
     try {
       const res = (await this.#client.query({
         text,
@@ -286,20 +314,24 @@ export class PgSession implements Session {
         command: last.command ?? '',
       }
       this.#log.record({
-        query: { language: PG_SQL, text, params },
+        query: logged,
         ...(label !== undefined ? { label } : {}),
         ms: performance.now() - started,
         rows: out.rowCount,
+        ...redacted,
       })
       return out
     } catch (e) {
-      const error = normalisePgError(e, text)
+      // the error is reported before the server says in which state it left the transaction
+      await settled(this.#client)
+      const error = normalisePgError(e, logAs ?? text)
       this.#log.record({
-        query: { language: PG_SQL, text, params },
+        query: logged,
         ...(label !== undefined ? { label } : {}),
         ms: performance.now() - started,
         rows: null,
         ...(error ? { error } : {}),
+        ...redacted,
       })
       throw e
     }
@@ -450,11 +482,20 @@ export class PgSession implements Session {
     if (opts.signal?.aborted) abort()
     opts.signal?.addEventListener('abort', abort, { once: true })
     const params = query.params ?? []
+    const logged: NativeQuery =
+      opts.logAs === undefined ? query : { language: query.language, text: opts.logAs }
+    const redacted = opts.logAs === undefined ? {} : { redacted: true }
     let total: number | null = 0
     const st = stateOf(client)
     const tags: string[] = []
-    st.tags = tags
+    // what the parser refuses of a contained statement is undone to here, so the caller can send another form
+    let savepoint = false
     try {
+      if (opts.contained === true && opts.unbuffered !== true && st.tx === 'T') {
+        await client.query(`SAVEPOINT ${CONTAINED}`)
+        savepoint = true
+      }
+      st.tags = tags
       if (opts.unbuffered === true) {
         // a cursor reads one statement; the server's own refusal ("cannot insert multiple commands
         // into a prepared statement") says nothing a user of the export can act on
@@ -473,6 +514,7 @@ export class PgSession implements Session {
       } as QueryArrayConfig<(string | null)[]>)) as unknown as QueryResult<TextRow> | QueryResult<TextRow>[]
       const list = Array.isArray(res) ? res : [res]
       st.tags = null
+      if (savepoint && st.tx === 'T') await client.query(`RELEASE SAVEPOINT ${CONTAINED}`).catch(() => {})
       yield* notices.splice(0)
       for (const [n, r] of list.entries()) {
         const fields = r.fields ?? []
@@ -495,23 +537,33 @@ export class PgSession implements Session {
       }
       yield* notices.splice(0)
       this.#log.record({
-        query,
+        query: logged,
         ...(opts.label !== undefined ? { label: opts.label } : {}),
         ms: performance.now() - started,
         rows: total,
+        ...redacted,
       })
     } catch (e) {
       // the error is reported before the server says in which state it left the transaction
       await settled(client)
+      st.tags = null
+      const error = normalisePgError(e, logged.text)
+      // only what the parser refused is undone: any other failure is the transaction's, as without the savepoint
+      if (savepoint && st.tx === 'E' && error?.kind === 'syntax') {
+        await client
+          .query(`ROLLBACK TO SAVEPOINT ${CONTAINED}; RELEASE SAVEPOINT ${CONTAINED}`)
+          .catch(() => {})
+        await settled(client)
+      }
       yield* notices.splice(0)
-      const error = normalisePgError(e, query.text)
       if (error === null) throw e
       this.#log.record({
-        query,
+        query: logged,
         ...(opts.label !== undefined ? { label: opts.label } : {}),
         ms: performance.now() - started,
         rows: null,
         error,
+        ...redacted,
       })
       yield { kind: 'error', error }
     } finally {

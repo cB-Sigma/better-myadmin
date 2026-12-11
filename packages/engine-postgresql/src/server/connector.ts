@@ -12,10 +12,31 @@ import type {
 import { quoteIdentAlways } from '@bettermyadmin/pg-sql'
 import pgDriver, { type ClientConfig, type PoolClient } from 'pg'
 import { PgEngineError, normalisePgError } from './errors.ts'
+import { preparePassword } from './password.ts'
 import { type DatabaseShared, PgSession, newShared, setUpClient, stateOf } from './session.ts'
 import { MIN_VERSION, identityOf } from './version.ts'
 
-const { Client, Pool } = pgDriver
+const { Client: DriverClient, Pool } = pgDriver
+
+/**
+ * A client that prepares its password for SCRAM the way the server and libpq do (SASLprep, RFC
+ * 4013). node-postgres hashes the password as it was typed, so a password that SASLprep changes
+ * (a full-width letter, a soft hyphen, a non-breaking space) would not match the verifier the
+ * server holds for it. Other methods (md5, clear text over TLS) take the password as it is, so it
+ * is prepared only when the server asks for SASL.
+ */
+class Client extends DriverClient {
+  constructor(config?: string | ClientConfig) {
+    super(config)
+    const self = this as unknown as {
+      password?: unknown
+      connection?: { prependListener?(event: string, fn: () => void): void }
+    }
+    self.connection?.prependListener?.('authenticationSASL', () => {
+      if (typeof self.password === 'string') self.password = preparePassword(self.password)
+    })
+  }
+}
 
 /**
  * Every value arrives as the server's text: no type parser turns it into a JavaScript number,
@@ -219,6 +240,7 @@ export class PgConnector implements Connector {
       entry = this.#pools.get(key)
       if (entry === undefined) {
         const pool = new Pool({
+          Client,
           ...this.#config(req.server, req.creds, database, ssl),
           max: this.#opts.poolSize,
           idleTimeoutMillis: this.#opts.idleMs,

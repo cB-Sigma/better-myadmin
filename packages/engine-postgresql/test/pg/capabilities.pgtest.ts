@@ -120,6 +120,18 @@ describe('capabilities', () => {
         'maintenance',
         'query.explain',
         'query.explain.visual',
+        // definitions, the object kinds with a form (databases, schemas, extensions, sequences), dump and COPY
+        'structure.definitions',
+        'structure.create',
+        'structure.alter',
+        'structure.rename',
+        'structure.comments',
+        'ddl.preview',
+        'objects.extension',
+        'export.nativeDump',
+        'import.nativeDump',
+        'import.bulk',
+        'export.bulk',
       ]
       const superOnly = ['signon.provision', 'settings.write', 'status.advisor', 'replication']
       expect(caps.toJSON()).toEqual(
@@ -146,7 +158,7 @@ describe('capabilities', () => {
       // nothing formats or lints PostgreSQL's SQL in this build
       expect(caps.any('query.format', 'query.lint')).toBe(false)
       // no feature port, no capability, whatever the role is
-      expect(caps.any('structure.create', 'export.nativeDump', 'edit.replace', 'paging.cursor')).toBe(false)
+      expect(caps.any('edit.replace', 'paging.cursor', 'objects.policy')).toBe(false)
       s.release()
     }
   })
@@ -220,11 +232,12 @@ describe('capabilities', () => {
     }
   })
 
-  it('has the SQL language, provisioning and administration ports; DDL and dump are not written yet', () => {
+  it('has the SQL language, provisioning, definitions, DDL, dump and administration ports', () => {
     expect(engine.feature('sqlLanguage')).not.toBeNull()
     expect(engine.feature('sqlLanguage')?.format).toBeUndefined()
     expect(engine.feature('sqlLanguage')?.lint).toBeUndefined()
-    for (const key of ['ddl', 'nativeDump'] as const) expect(engine.feature(key)).toBeNull()
+    for (const key of ['ddl', 'definitions', 'nativeDump'] as const)
+      expect(engine.feature(key)).not.toBeNull()
     for (const key of [
       'provisioning',
       'accounts',

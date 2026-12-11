@@ -41,6 +41,7 @@ export interface LogEntry {
   ms: number
   rows: number | null
   error?: EngineError
+  redacted?: boolean
 }
 export function collector(): StatementLog & { entries: LogEntry[] } {
   const entries: LogEntry[] = []
@@ -88,16 +89,27 @@ export async function admin(database: string, sql: string): Promise<void> {
 
 /** A fresh database for a test file, and the plain role (created once per server). */
 export async function freshDatabase(name: string): Promise<void> {
+  // test files run side by side: another one may create the role between the check and the CREATE
   await admin(
     'postgres',
     `DO $$ BEGIN
        IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ${quoteLiteral(PLAIN.user)}) THEN
          CREATE ROLE ${quoteIdent(PLAIN.user)} LOGIN PASSWORD ${quoteLiteral(PLAIN.password)};
        END IF;
+     EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
      END $$`,
   )
   await admin('postgres', `DROP DATABASE IF EXISTS ${quoteIdent(name)} WITH (FORCE)`)
-  await admin('postgres', `CREATE DATABASE ${quoteIdent(name)}`)
+  // the template is busy while another CREATE DATABASE copies it or a session is in it
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await admin('postgres', `CREATE DATABASE ${quoteIdent(name)}`)
+      return
+    } catch (e) {
+      if ((e as { code?: string }).code !== '55006' || attempt >= 20) throw e
+      await new Promise((done) => setTimeout(done, 250))
+    }
+  }
 }
 export async function dropDatabase(name: string): Promise<void> {
   await admin('postgres', `DROP DATABASE IF EXISTS ${quoteIdent(name)} WITH (FORCE)`)

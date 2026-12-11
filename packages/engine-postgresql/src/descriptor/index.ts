@@ -53,6 +53,7 @@ export const postgresqlDescriptor: EngineDescriptor = {
   namespaces: ['database', 'schema'],
   containers: PG_CONTAINER_KINDS,
   defaultPort: 5432,
+  rootAccounts: ['postgres'],
   connectionSettings: [
     {
       name: 'maintenance_db',

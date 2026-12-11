@@ -12,7 +12,7 @@
  * an existing role of that name has its password set, whatever its attributes, when the server lets
  * the creator account do so.
  */
-import { createHash, createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import type { Cell, EngineError } from '@bettermyadmin/engine-api'
 import type {
   EnsureLoginResult,
@@ -22,13 +22,13 @@ import type {
 } from '@bettermyadmin/engine-api/server'
 import { quoteIdentAlways as quoteIdent, quoteLiteral } from '@bettermyadmin/pg-sql'
 import { PG_SQL } from '../descriptor/index.ts'
+import { md5Verifier, passwordVerifier, scramKeys } from './password.ts'
 
 /** NAMEDATALEN - 1: what a role name can hold, in bytes of the server encoding (UTF-8 here). */
 export const MAX_ROLE_NAME_BYTES = 63
 const HASH_HEX = 8
 /** Bytes kept of a name that is too long: 54 + '~' + 8 hexadecimal digits = 63. */
 const KEPT_BYTES = MAX_ROLE_NAME_BYTES - 1 - HASH_HEX
-const SCRAM_ITERATIONS = 4096
 
 export type ProvisionRefusal = 'invalid-name' | 'invalid-password' | 'not-a-login' | 'not-found'
 
@@ -73,49 +73,16 @@ export function pgLoginName(identity: string): { name: string } | { error: strin
   return { name: `${kept}~${hash}` }
 }
 
-// ── SCRAM-SHA-256 (RFC 5802, RFC 7677), as PostgreSQL stores it in pg_authid.rolpassword ──────────
-
-function scramKeys(password: string, salt: Buffer, iterations: number) {
-  const salted = pbkdf2Sync(Buffer.from(password, 'utf8'), salt, iterations, 32, 'sha256')
-  const clientKey = createHmac('sha256', salted).update('Client Key').digest()
-  return {
-    storedKey: createHash('sha256').update(clientKey).digest(),
-    serverKey: createHmac('sha256', salted).update('Server Key').digest(),
-  }
-}
-
-/** `SCRAM-SHA-256$<iterations>:<salt>$<StoredKey>:<ServerKey>` */
-export function scramVerifier(
-  password: string,
-  salt: Buffer = randomBytes(16),
-  iterations = SCRAM_ITERATIONS,
-): string {
-  const { storedKey, serverKey } = scramKeys(password, salt, iterations)
-  return `SCRAM-SHA-256$${iterations}:${salt.toString('base64')}$${storedKey.toString('base64')}:${serverKey.toString('base64')}`
-}
-
-/**
- * SASLprep leaves printable ASCII as it is, so a verifier computed here equals the server's. For
- * any other password the clear text is sent and the server does the preparation and the hashing.
- */
-const saslprepIsIdentity = (password: string) => /^[\x20-\x7e]*$/.test(password)
-
 /** Whether a stored `rolpassword` is this password. Null when the format is not one we can check. */
 export function storedPasswordMatches(stored: string, role: string, password: string): boolean | null {
   const scram = /^SCRAM-SHA-256\$(\d+):([A-Za-z0-9+/=]+)\$([A-Za-z0-9+/=]+):([A-Za-z0-9+/=]+)$/.exec(stored)
   if (scram !== null) {
-    if (!saslprepIsIdentity(password)) return null
     const want = Buffer.from(scram[3] as string, 'base64')
     const { storedKey } = scramKeys(password, Buffer.from(scram[2] as string, 'base64'), Number(scram[1]))
     return want.length === storedKey.length && timingSafeEqual(want, storedKey)
   }
   if (/^md5[0-9a-f]{32}$/.test(stored)) {
-    return (
-      stored ===
-      `md5${createHash('md5')
-        .update(password + role, 'utf8')
-        .digest('hex')}`
-    )
+    return stored === md5Verifier(password, role)
   }
   return null
 }
@@ -187,14 +154,12 @@ function checkName(name: string): void {
   }
 }
 
-/** The PASSWORD operand: a verifier computed here when the server stores SCRAM, else the clear text. */
-function passwordLiteral(password: string, encryption: string): string {
+/** The PASSWORD operand: always a verifier computed here, never the clear text. */
+function passwordLiteral(password: string, role: string, encryption: string): string {
   if (password.includes('\0'))
     throw new LoginProvisionError('invalid-password', 'A password cannot contain a NUL character')
   if (password === '') throw new LoginProvisionError('invalid-password', 'A password cannot be empty')
-  return quoteLiteral(
-    encryption === 'scram-sha-256' && saslprepIsIdentity(password) ? scramVerifier(password) : password,
-  )
+  return quoteLiteral(passwordVerifier(password, role, encryption))
 }
 
 /** The stored password, when the creator account may read pg_authid (a superuser). */
@@ -227,7 +192,7 @@ export function createLoginProvisioner(): PgLoginProvisioner {
     }
     await run(
       s,
-      `ALTER ROLE ${quoteIdent(login.name)} PASSWORD ${passwordLiteral(login.password, facts.encryption)}`,
+      `ALTER ROLE ${quoteIdent(login.name)} PASSWORD ${passwordLiteral(login.password, login.name, facts.encryption)}`,
     )
     return { created: false, passwordChanged: true, outcome: 'updated' }
   }
@@ -245,7 +210,7 @@ export function createLoginProvisioner(): PgLoginProvisioner {
       try {
         await run(
           s,
-          `CREATE ROLE ${quoteIdent(login.name)} LOGIN PASSWORD ${passwordLiteral(login.password, encryption)}`,
+          `CREATE ROLE ${quoteIdent(login.name)} LOGIN PASSWORD ${passwordLiteral(login.password, login.name, encryption)}`,
         )
       } catch (e) {
         // another sign-on of the same identity created it meanwhile

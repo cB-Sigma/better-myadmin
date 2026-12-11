@@ -127,7 +127,11 @@ SELECT * FROM (
          pg_catalog.pg_has_role(c.relowner, 'USAGE') AS owned,
          CASE WHEN c.relkind = 'p' THEN 'partitioned' WHEN c.relpersistence = 'u' THEN 'unlogged'
               WHEN c.relpersistence = 't' THEN 'temporary' END AS badge,
-         n.nspname::pg_catalog.text AS schema
+         n.nspname::pg_catalog.text AS schema,
+         (SELECT e.extname::pg_catalog.text FROM pg_catalog.pg_depend x
+            JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
+           WHERE x.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND x.objid = c.oid AND x.deptype = 'e'
+             AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1) AS extension
     FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
    WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND NOT c.relispartition
   UNION ALL
@@ -135,7 +139,11 @@ SELECT * FROM (
          p.proname::pg_catalog.text || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')',
          CASE p.prokind WHEN 'p' THEN 7 ELSE 6 END, false, pg_catalog.has_function_privilege(p.oid, 'EXECUTE'),
          pg_catalog.pg_has_role(p.proowner, 'USAGE'),
-         CASE p.prokind WHEN 'a' THEN 'aggregate' WHEN 'w' THEN 'window' END, n.nspname
+         CASE p.prokind WHEN 'a' THEN 'aggregate' WHEN 'w' THEN 'window' END, n.nspname,
+         (SELECT e.extname::pg_catalog.text FROM pg_catalog.pg_depend x
+            JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
+           WHERE x.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass AND x.objid = p.oid AND x.deptype = 'e'
+             AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1)
     FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
    -- not the functions a type brings with it (the constructors of a range type)
    WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend dep
@@ -144,7 +152,11 @@ SELECT * FROM (
   UNION ALL
   SELECT 'type', ty.typname::pg_catalog.text, 8, false, true, pg_catalog.pg_has_role(ty.typowner, 'USAGE'),
          CASE ty.typtype WHEN 'e' THEN 'enum' WHEN 'd' THEN 'domain' WHEN 'r' THEN 'range' ELSE 'composite' END,
-         n.nspname
+         n.nspname,
+         (SELECT e.extname::pg_catalog.text FROM pg_catalog.pg_depend x
+            JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
+           WHERE x.classid = 'pg_catalog.pg_type'::pg_catalog.regclass AND x.objid = ty.oid AND x.deptype = 'e'
+             AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1)
     FROM pg_catalog.pg_type ty JOIN pg_catalog.pg_namespace n ON n.oid = ty.typnamespace
    WHERE ty.typtype IN ('e', 'd', 'r')
       OR (ty.typtype = 'c' AND EXISTS (SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = ty.typrelid AND c.relkind = 'c'))
@@ -158,6 +170,8 @@ interface ObjRow {
   owned: boolean
   badge: string | null
   schema: string
+  /** The extension the object is a member of: it is dropped and altered with the extension only. */
+  extension: string | null
 }
 const objRow = (r: (string | null)[]): ObjRow => ({
   kind: r[0] as string,
@@ -167,6 +181,7 @@ const objRow = (r: (string | null)[]): ObjRow => ({
   owned: t(r[5]),
   badge: r[6] ?? null,
   schema: r[7] as string,
+  extension: r[8] ?? null,
 })
 
 function objNode(s: PgSession, o: ObjRow, page?: TreeNode['page']): TreeNode {
@@ -174,7 +189,12 @@ function objNode(s: PgSession, o: ObjRow, page?: TreeNode['page']): TreeNode {
   const browsable = (PG_CONTAINER_KINDS as readonly string[]).includes(o.kind)
   if (browsable && o.canUse) features.push('browse')
   if ((o.kind === 'function' || o.kind === 'procedure') && o.canUse) features.push('execute')
-  if (o.owned) features.push('alter', 'rename', 'drop', 'comment')
+  if (o.extension !== null) features.push('extension-member')
+  else if (o.owned) features.push('alter', 'rename', 'drop', 'comment')
+  const badges = [
+    ...(o.badge !== null ? [{ text: o.badge }] : []),
+    ...(o.extension !== null ? [{ text: 'extension', title: o.extension }] : []),
+  ]
   return {
     ref: ref(s.serverIndex, ['database', s.database], ['schema', o.schema], [o.kind, o.name]),
     kind: o.kind,
@@ -182,7 +202,7 @@ function objNode(s: PgSession, o: ObjRow, page?: TreeNode['page']): TreeNode {
     icon: ICONS[o.kind] ?? 'object',
     hasChildren: o.kind === 'table' || o.hasChildren,
     features,
-    ...(o.badge !== null ? { badges: [{ text: o.badge }] } : {}),
+    ...(badges.length > 0 ? { badges } : {}),
     ...(page ? { page } : {}),
   }
 }
@@ -662,7 +682,7 @@ async function exists(s: PgSession, r: ObjectRef): Promise<boolean> {
       (await s.value(
         `${SCHEMA_OBJECTS} WHERE o.schema = $1::pg_catalog.text AND o.kind = $2::pg_catalog.text AND o.name = $3::pg_catalog.text
          UNION ALL
-         SELECT 'table', c.relname, 1, false, true, true, NULL, n.nspname
+         SELECT 'table', c.relname, 1, false, true, true, NULL, n.nspname, NULL
            FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
           WHERE n.nspname = $1::pg_catalog.text AND $2::pg_catalog.text = 'table' AND c.relname = $3::pg_catalog.text AND c.relispartition`,
         [a.schema, a.kind, a.name],

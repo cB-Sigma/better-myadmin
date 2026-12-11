@@ -3,7 +3,8 @@
  * the values stored per database and per role. A role without `pg_read_all_settings` does not see
  * the parameters the server keeps for superusers; it sees the rest.
  */
-import type { Session, SettingRow, SettingsPort } from '@bettermyadmin/engine-api/server'
+import type { Session, SettingRow, SettingScope, SettingsPort } from '@bettermyadmin/engine-api/server'
+import { PG_SQL } from '../../descriptor/index.ts'
 import { PgEngineError } from '../errors.ts'
 import { pg } from '../session.ts'
 import { atLeast, major } from '../version.ts'
@@ -48,18 +49,23 @@ export interface StoredSetting {
   database: string | null
   /** Null: for every role. */
   role: string | null
+  /** The same, under the neutral name. */
+  account: string | null
   name: string
   value: string
 }
 
-export interface PgSettingsPort extends SettingsPort {
+export interface PgSettingsPort extends Required<SettingsPort> {
   list(s: Session): Promise<PgSettingRow[]>
-  /** ALTER SYSTEM and, unless the parameter needs a restart, a reload. */
-  set(s: Session, name: string, value: string): Promise<void>
-  /** The statements `set` (a value) or `reset` (null) would run. */
-  preview(s: Session, name: string, value: string | null): Promise<string[]>
-  /** ALTER SYSTEM RESET and a reload. */
-  reset(s: Session, name: string): Promise<void>
+  /**
+   * Scope 'system' (the default): ALTER SYSTEM and, unless the parameter needs a restart, a reload.
+   * 'session': SET. 'stored': ALTER DATABASE … SET or ALTER ROLE … [IN DATABASE …] SET.
+   */
+  set(s: Session, name: string, value: string, scope?: SettingScope): Promise<void>
+  /** The same scopes: ALTER SYSTEM RESET and a reload, RESET, or the stored value removed. */
+  reset(s: Session, name: string, scope?: SettingScope): Promise<void>
+  /** The statements of the 'system' scope, as text. */
+  previewSystem(s: Session, name: string, value: string | null): Promise<string[]>
   /** SET in this session only. */
   setSession(s: Session, name: string, value: string | null): Promise<void>
   reload(s: Session): Promise<void>
@@ -126,6 +132,40 @@ export function createSettingsPort(): PgSettingsPort {
     for (const text of await systemStatements(s, name, value)) await run(s, text, [], 'settings')
   }
 
+  const sessionStatement = (name: string, value: string | null): string =>
+    wrap(() =>
+      value === null
+        ? `RESET ${parameterName(name)}`
+        : `SET ${parameterName(name)} TO ${parameterValue(name, value)}`,
+    )
+
+  async function setSession(s: Session, name: string, value: string | null): Promise<void> {
+    const context = await contextOf(s, name)
+    if (context !== 'user' && context !== 'superuser') {
+      throw new PgEngineError('other', `The parameter "${name}" cannot be changed in a running session`)
+    }
+    await run(s, sessionStatement(name, value), [], 'settings')
+  }
+
+  const storedChange = (
+    name: string,
+    value: string | null,
+    scope: Extract<SettingScope, { level: 'stored' }>,
+  ): ScopedSetting => ({
+    name,
+    value,
+    ...(scope.account !== null ? { role: scope.account } : {}),
+    ...(scope.database !== null ? { database: scope.database } : {}),
+  })
+
+  async function write(s: Session, name: string, value: string | null, scope?: SettingScope): Promise<void> {
+    if (scope === undefined || scope.level === 'system') return alterSystem(s, name, value)
+    if (scope.level === 'session') return setSession(s, name, value)
+    for (const text of wrap(() => scopedSettingSql(storedChange(name, value, scope)))) {
+      await run(s, text, [], 'settings')
+    }
+  }
+
   return {
     async list(session) {
       const s = pg(session)
@@ -155,26 +195,21 @@ export function createSettingsPort(): PgSettingsPort {
       })
     },
 
-    set: (s, name, value) => alterSystem(s, name, value),
-    reset: (s, name) => alterSystem(s, name, null),
-    preview: (s, name, value) => systemStatements(s, name, value),
-
-    async setSession(s, name, value) {
-      const context = await contextOf(s, name)
-      if (context !== 'user' && context !== 'superuser') {
-        throw new PgEngineError('other', `The parameter "${name}" cannot be changed in a running session`)
-      }
-      await run(
-        s,
-        wrap(() =>
-          value === null
-            ? `RESET ${parameterName(name)}`
-            : `SET ${parameterName(name)} TO ${parameterValue(name, value)}`,
-        ),
-        [],
-        'settings',
-      )
+    scopes: ['system', 'session', 'stored'],
+    set: (s, name, value, scope) => write(s, name, value, scope),
+    reset: (s, name, scope) => write(s, name, null, scope),
+    previewSystem: (s, name, value) => systemStatements(s, name, value),
+    async preview(s, name, value, scope) {
+      const texts =
+        scope === undefined || scope.level === 'system'
+          ? await systemStatements(s, name, value)
+          : scope.level === 'session'
+            ? [sessionStatement(name, value)]
+            : wrap(() => scopedSettingSql(storedChange(name, value, scope)))
+      return texts.map((text) => ({ language: PG_SQL, text }))
     },
+
+    setSession,
 
     async reload(s) {
       await run(s, 'SELECT pg_catalog.pg_reload_conf()', [], 'settings')
@@ -201,6 +236,7 @@ export function createSettingsPort(): PgSettingsPort {
           out.push({
             database: r[0] ?? null,
             role: r[1] ?? null,
+            account: r[1] ?? null,
             name: eq === -1 ? item : item.slice(0, eq),
             value: eq === -1 ? '' : item.slice(eq + 1),
           })

@@ -5,6 +5,7 @@ import type { AccountChange, PgAccountsPort } from '../../../src/server/admin/ac
 import { REDACTED } from '../../../src/server/admin/role-sql.ts'
 import { PgEngineError } from '../../../src/server/errors.ts'
 import { createPostgresqlEngine } from '../../../src/server/index.ts'
+import { pg } from '../../../src/server/session.ts'
 import { atLeast, major } from '../../../src/server/version.ts'
 import {
   HOST,
@@ -115,6 +116,36 @@ describe('roles', () => {
     expect(await accounts.role(s, `${P}nobody`)).toBeNull()
   })
 
+  it('stores for a password that is not ASCII the verifier the server would make itself (SASLprep)', async () => {
+    const name = `${P}prep`
+    // RFC 4013: the soft hyphen maps to nothing, so this password is "IX"; U+2168 normalises to it too
+    const password = 'I\u00adX'
+    log.entries.length = 0
+    await accounts.apply(s, { kind: 'create-role', role: { name, login: true, password } })
+    expect(JSON.stringify(log.entries)).not.toContain(password)
+    expect(JSON.stringify(log.entries)).not.toContain('SCRAM-SHA-256$')
+    // a client that does not prepare (node-postgres as it is) gets in with the prepared text only,
+    // which is what the server compares with: psql, which prepares, takes all three spellings
+    expect(await canLogin(name, 'IX')).toBe(true)
+    expect(await canLogin(name, 'ix')).toBe('28P01')
+    // this package's own connections prepare, as libpq does
+    for (const typed of [password, 'IX', '\u2168']) {
+      const session = await engine.connector.open(
+        request(dbScope(DB), { creds: { user: name, password: typed } }),
+      )
+      expect((await session.account?.())?.user).toBe(name)
+      session.release()
+    }
+    await expect(
+      engine.connector.open(request(dbScope(DB), { creds: { user: name, password: 'iX' } })),
+    ).rejects.toBeDefined()
+    // a password SASLprep refuses (a control character) is hashed as it is, by the server and here
+    const odd = 'p\u0007w'
+    await accounts.apply(s, { kind: 'alter-role', name, change: { password: odd } })
+    expect(await canLogin(name, odd)).toBe(true)
+    await accounts.apply(s, { kind: 'drop-roles', names: [name] })
+  })
+
   it('creates a role from a previewed change, and never sends or shows the clear password', async () => {
     const change: AccountChange = {
       kind: 'create-role',
@@ -138,7 +169,18 @@ describe('roles', () => {
     expect(await canLogin(`${P}App "One"`, 'S3cret-clear-text')).toBe(true)
     // a verifier went over the wire, not the password
     expect(JSON.stringify(log.entries)).not.toContain('S3cret-clear-text')
-    expect(log.entries.some((e) => /PASSWORD 'SCRAM-SHA-256\$/.test(e.query.text))).toBe(true)
+    // … and the log holds neither: the statement is recorded masked and marked
+    expect(JSON.stringify(log.entries)).not.toContain('SCRAM-SHA-256$')
+    expect(
+      log.entries.some((e) => e.redacted === true && e.query.text.includes(`PASSWORD '${REDACTED}'`)),
+    ).toBe(true)
+    expect(
+      await pg(s).value(
+        'SELECT rolpassword FROM pg_catalog.pg_authid WHERE rolname = $1',
+        [`${P}App "One"`],
+        'test',
+      ),
+    ).toMatch(/^SCRAM-SHA-256\$4096:/)
     const role = await accounts.role(s, `${P}App "One"`)
     expect(role).toMatchObject({
       login: true,

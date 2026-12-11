@@ -1,6 +1,6 @@
 import { type EngineError, type EngineErrorKind, engineError, isEngineError } from '@bettermyadmin/engine-api'
 
-const ENGINE = 'postgresql'
+export const ENGINE = 'postgresql'
 const DOC = 'https://www.postgresql.org/docs/current/errcodes-appendix.html'
 
 /** An error this package raises itself (a wrong reference, an unsupported request), already in neutral form. */
@@ -45,6 +45,8 @@ export function kindOfSqlState(state: string): EngineErrorKind {
     case '40P01':
     case '55P03':
     case '55006':
+    // other objects depend on it (DROP without CASCADE)
+    case '2BP01':
       return 'conflict'
     case '57014':
       return 'cancelled'

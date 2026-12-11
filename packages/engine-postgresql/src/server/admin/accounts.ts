@@ -6,11 +6,13 @@
  */
 import { createHash } from 'node:crypto'
 import type { AccountSummary, AccountsPort, Session } from '@bettermyadmin/engine-api/server'
+import { PG_SQL } from '../../descriptor/index.ts'
 import { PgEngineError } from '../errors.ts'
-import { scramVerifier } from '../provision.ts'
+import { passwordVerifier } from '../password.ts'
 import { pg } from '../session.ts'
 import { atLeast, major } from '../version.ts'
 import { type AclEntry, type AclObjectKind, parseAcl, privilegesOf } from './acl.ts'
+import { ACCOUNT_CHANGE_KINDS, readAccountChange, readPrivilegeTarget } from './check.ts'
 import {
   type DefaultAclKind,
   type DefaultPrivilegeChange,
@@ -104,7 +106,7 @@ export type AccountChange =
   | { kind: 'reassign-owned'; from: readonly string[]; to: string }
   | { kind: 'drop-owned'; roles: readonly string[]; cascade?: boolean }
 
-export interface PgAccountsPort extends AccountsPort {
+export interface PgAccountsPort extends Required<Omit<AccountsPort, 'privileges' | 'defaultPrivileges'>> {
   roles(s: Session): Promise<PgRole[]>
   role(s: Session, name: string): Promise<PgRole | null>
   /** The statements of a change, passwords hidden. */
@@ -207,18 +209,13 @@ async function loadRoles(session: Session, only: string | null): Promise<PgRole[
 
 // ── passwords ──────────────────────────────────────────────────────────────────────────────────
 
-/**
- * What is written after PASSWORD: never the clear text when a verifier can be computed here. With
- * SCRAM that is every password of printable ASCII (SASLprep leaves those as they are); any other
- * password is sent as it is and the server prepares and hashes it, as `ALTER ROLE … PASSWORD` does.
- */
+/** What is written after PASSWORD: a verifier, never the clear text (../password.ts). */
 export function passwordOperand(password: string, role: string, encryption: string): string {
-  if (password === '') throw new PgEngineError('other', 'A password cannot be empty')
-  if (password.includes('\0')) throw new PgEngineError('other', 'A password cannot contain a NUL character')
-  if (encryption === 'md5') {
-    return `md5${createHash('md5').update(password, 'utf8').update(role, 'utf8').digest('hex')}`
+  try {
+    return passwordVerifier(password, role, encryption)
+  } catch (e) {
+    throw new PgEngineError('other', (e as Error).message)
   }
-  return /^[\x20-\x7e]*$/.test(password) ? scramVerifier(password) : password
 }
 
 async function encryptionOf(s: Session): Promise<string> {
@@ -420,19 +417,39 @@ export function createAccountsPort(): PgAccountsPort {
     preview: (s, change) => guarded(s, change, true),
 
     async apply(s, change) {
-      await runAll(s, await guarded(s, change, false), 'accounts')
-      return guarded(s, change, true)
+      const shown = await guarded(s, change, true)
+      await runAll(s, await guarded(s, change, false), 'accounts', shown)
+      return shown
+    },
+
+    changeKinds: ACCOUNT_CHANGE_KINDS,
+    async get(s, name) {
+      const r = (await loadRoles(s, name))[0]
+      return r === undefined
+        ? null
+        : { name: r.name, canLogin: r.login, native: r as unknown as Record<string, unknown> }
+    },
+    async previewChange(s, change) {
+      return (await guarded(s, readAccountChange(change), true)).map((text) => ({ language: PG_SQL, text }))
+    },
+    async applyChange(s, change) {
+      const read = readAccountChange(change)
+      const shown = await guarded(s, read, true)
+      await runAll(s, await guarded(s, read, false), 'accounts', shown)
+      return shown.map((text) => ({ language: PG_SQL, text }))
     },
 
     async changeOwnPassword(session, password) {
       const s = pg(session)
       const me = (await run(s, 'SELECT CURRENT_USER', [], 'accounts')).rows[0]?.[0] ?? ''
       const [text] = alterRoleSql(me, { password: passwordOperand(password, me, await encryptionOf(s)) })
-      await run(s, text as string, [], 'accounts')
+      const [shown] = alterRoleSql(me, { password }, { redact: true })
+      await run(s, text as string, [], 'accounts', shown)
     },
 
-    async privileges(session, target) {
+    async privileges(session, given) {
       const s = pg(session)
+      const target = readPrivilegeTarget(given)
       if (target.kind === 'parameter' && !atLeast(s.identity, major(15))) {
         return { owner: null, explicit: false, entries: [], available: [] }
       }

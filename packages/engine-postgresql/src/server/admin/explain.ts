@@ -4,11 +4,12 @@
  * rolled back (a savepoint when the session is already in one), so a plan of an INSERT, UPDATE,
  * DELETE or MERGE leaves the data as it was.
  */
-import type { NativeQuery } from '@bettermyadmin/engine-api'
+import type { Cell, NativeQuery, PropertySpec } from '@bettermyadmin/engine-api'
 import type { ExplainPort, Session } from '@bettermyadmin/engine-api/server'
 import { split } from '@bettermyadmin/pg-sql'
 import { PG_SQL } from '../../descriptor/index.ts'
 import { PgEngineError } from '../errors.ts'
+import { flag, readOptions } from '../options.ts'
 import { type PgSession, pg } from '../session.ts'
 import { rethrowNeutral } from './run.ts'
 
@@ -78,10 +79,44 @@ export interface PgPlan {
   raw: unknown
 }
 
-export interface PgExplainPort extends ExplainPort {
-  explain(s: Session, q: NativeQuery, opts: ExplainOptions): Promise<{ format: 'json'; plan: PgPlan }>
+/** The typed options, or the neutral form of them: values of `options()` by name. */
+export type ExplainInput = ExplainOptions & { options?: Readonly<Record<string, Cell>> }
+
+export interface PgExplainPort extends Required<ExplainPort> {
+  explain(s: Session, q: NativeQuery, opts: ExplainInput): Promise<{ format: 'tree'; plan: PgPlan }>
   /** The EXPLAIN statement for a query, without running it. */
-  statement(s: Session, q: NativeQuery, opts: ExplainOptions): string
+  statement(s: Session, q: NativeQuery, opts: ExplainInput): NativeQuery
+}
+
+/** The switches of EXPLAIN on a server version, as form fields. */
+export function explainOptionSpecs(versionNum: number): PropertySpec[] {
+  return [
+    flag('verbose', 'VERBOSE'),
+    flag('costs', 'COSTS', { default: 'true' }),
+    flag('settings', 'SETTINGS'),
+    flag('buffers', 'BUFFERS'),
+    flag('wal', 'WAL', { help: 'With ANALYZE.' }),
+    flag('timing', 'TIMING', { help: 'With ANALYZE.' }),
+    flag('summary', 'SUMMARY'),
+    ...(versionNum >= V16 ? [flag('genericPlan', 'GENERIC_PLAN', { help: 'Not with ANALYZE.' })] : []),
+    ...(versionNum >= V17
+      ? [
+          flag('memory', 'MEMORY'),
+          {
+            name: 'serialize',
+            label: 'SERIALIZE',
+            type: 'select',
+            options: ['none', 'text', 'binary'].map((value) => ({ value, label: value.toUpperCase() })),
+            help: 'With ANALYZE.',
+          } as PropertySpec,
+        ]
+      : []),
+  ]
+}
+
+function typed(o: ExplainInput, versionNum: number): ExplainOptions {
+  const { options, ...rest } = o
+  return { ...rest, ...readOptions(explainOptionSpecs(versionNum), options) } as ExplainOptions
 }
 
 const onOff = (name: string, v: boolean | undefined): string[] =>
@@ -243,10 +278,16 @@ function build(s: PgSession, q: NativeQuery, opts: ExplainOptions): string {
 
 export function createExplainPort(): PgExplainPort {
   return {
-    statement: (s, q, opts) => build(pg(s), q, opts),
+    options: (s) => explainOptionSpecs(s.identity.versionInt),
+    statement: (s, q, opts) => ({
+      language: PG_SQL,
+      text: build(pg(s), q, typed(opts, s.identity.versionInt)),
+      ...(q.params !== undefined ? { params: q.params } : {}),
+    }),
 
-    async explain(session, q, opts) {
+    async explain(session, q, given) {
       const s = pg(session)
+      const opts = typed(given, s.identity.versionInt)
       const text = build(s, q, opts)
       const params = q.params ?? []
       const ask = async (): Promise<PgPlan> => {
@@ -257,7 +298,7 @@ export function createExplainPort(): PgExplainPort {
         return readPlan(JSON.parse(cell), text)
       }
       try {
-        if (!opts.analyze) return { format: 'json', plan: await ask() }
+        if (!opts.analyze) return { format: 'tree', plan: await ask() }
         const tx = s.txStatus
         if (tx === 'E') {
           throw new PgEngineError('other', 'The transaction of this session has failed: roll it back first', {
@@ -271,7 +312,7 @@ export function createExplainPort(): PgExplainPort {
             : ['SAVEPOINT bma_explain', 'ROLLBACK TO SAVEPOINT bma_explain; RELEASE SAVEPOINT bma_explain']
         await s.q(open, [], 'explain')
         try {
-          return { format: 'json', plan: await ask() }
+          return { format: 'tree', plan: await ask() }
         } finally {
           await s.q(undo, [], 'explain').catch(() => {})
         }

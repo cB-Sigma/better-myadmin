@@ -3,12 +3,14 @@
  * a whole database cannot run inside a transaction block: each is sent alone, and a session that is
  * inside a transaction is refused before the server refuses it.
  */
-import type { ObjectRef, ResultItem } from '@bettermyadmin/engine-api'
-import type { MaintenancePort, Session } from '@bettermyadmin/engine-api/server'
+import type { Cell, NativeQuery, ObjectRef, PropertySpec, ResultItem } from '@bettermyadmin/engine-api'
+import type { MaintenanceOperation, MaintenancePort, Session } from '@bettermyadmin/engine-api/server'
 import { PG_SQL } from '../../descriptor/index.ts'
 import { address } from '../catalog.ts'
 import { PgEngineError } from '../errors.ts'
+import { flag, readOptions } from '../options.ts'
 import { type PgSession, pg } from '../session.ts'
+import { atLeast, major } from '../version.ts'
 import {
   type AnalyzeOptions,
   type ReindexOptions,
@@ -28,9 +30,11 @@ export type MaintenanceCommand =
   | { command: 'reindex'; target: ReindexTarget; options?: ReindexOptions }
   | { command: 'cluster'; target: { schema: string; name: string; index?: string }; verbose?: boolean }
 
-export interface PgMaintenancePort extends MaintenancePort {
+export interface PgMaintenancePort extends Required<Omit<MaintenancePort, 'statement'>> {
   /** The statement of a command, for a preview. */
   statement(s: Session, command: MaintenanceCommand): string
+  /** The statement of an operation of an object with its options: what `run` would send. */
+  statement(s: Session, ref: ObjectRef, id: string, options?: Readonly<Record<string, Cell>>): NativeQuery
   /** Runs a command; with VERBOSE its progress arrives as notices. */
   execute(s: Session, command: MaintenanceCommand): AsyncIterable<ResultItem>
   /**
@@ -118,7 +122,8 @@ interface Operation {
   command: MaintenanceCommand
 }
 
-async function operationsOf(s: PgSession, ref: ObjectRef): Promise<Operation[]> {
+/** What the shape of a reference offers; CLUSTER of a table as if it had a clustered index. */
+function staticOperations(s: PgSession, ref: ObjectRef): Operation[] {
   const a = address(s, ref)
   if (a.schema === null) {
     return [
@@ -201,6 +206,14 @@ async function operationsOf(s: PgSession, ref: ObjectRef): Promise<Operation[]> 
       command: { command: 'reindex', target: table, options: { concurrently: true } },
     },
   ]
+  return [...ops, { id: 'cluster', label: 'CLUSTER', command: { command: 'cluster', target } }]
+}
+
+async function operationsOf(s: PgSession, ref: ObjectRef): Promise<Operation[]> {
+  const ops = staticOperations(s, ref)
+  const a = address(s, ref)
+  const isTable = a.name !== null && a.subKind === null && (a.kind === 'table' || a.kind === 'matview')
+  if (!isTable) return ops
   // CLUSTER without an index repeats the last one: offered only when there is one
   const clustered = await run(
     s,
@@ -211,9 +224,57 @@ async function operationsOf(s: PgSession, ref: ObjectRef): Promise<Operation[]> 
     [a.schema, a.name],
     'maintenance',
   )
-  if (clustered.rows.length > 0)
-    ops.push({ id: 'cluster', label: 'CLUSTER', command: { command: 'cluster', target } })
-  return ops
+  return clustered.rows.length > 0 ? ops : ops.filter((o) => o.id !== 'cluster')
+}
+
+/** The switches of a command on this server's version, as form fields. */
+function optionsOf(s: PgSession, c: MaintenanceCommand): PropertySpec[] {
+  const v16 = atLeast(s.identity, major(16))
+  const verbose = flag('verbose', 'VERBOSE')
+  switch (c.command) {
+    case 'vacuum':
+      return [
+        verbose,
+        flag('analyze', 'ANALYZE'),
+        flag('full', 'FULL'),
+        flag('freeze', 'FREEZE'),
+        flag('skipLocked', 'SKIP_LOCKED'),
+        flag('disablePageSkipping', 'DISABLE_PAGE_SKIPPING'),
+        flag('processToast', 'PROCESS_TOAST'),
+        flag('truncate', 'TRUNCATE'),
+        {
+          name: 'indexCleanup',
+          label: 'INDEX_CLEANUP',
+          type: 'select',
+          options: ['auto', 'on', 'off'].map((value) => ({ value, label: value.toUpperCase() })),
+        },
+        { name: 'parallel', label: 'PARALLEL', type: 'integer' },
+        ...(v16
+          ? [
+              flag('processMain', 'PROCESS_MAIN'),
+              flag('skipDatabaseStats', 'SKIP_DATABASE_STATS'),
+              flag('onlyDatabaseStats', 'ONLY_DATABASE_STATS'),
+              { name: 'bufferUsageLimit', label: 'BUFFER_USAGE_LIMIT', type: 'text' } as PropertySpec,
+            ]
+          : []),
+      ]
+    case 'analyze':
+      return [
+        verbose,
+        flag('skipLocked', 'SKIP_LOCKED'),
+        ...(v16
+          ? [{ name: 'bufferUsageLimit', label: 'BUFFER_USAGE_LIMIT', type: 'text' } as PropertySpec]
+          : []),
+      ]
+    case 'reindex':
+      return [
+        verbose,
+        flag('concurrently', 'CONCURRENTLY'),
+        { name: 'tablespace', label: 'TABLESPACE', type: 'text' },
+      ]
+    case 'cluster':
+      return [verbose]
+  }
 }
 
 export function createMaintenancePort(): PgMaintenancePort {
@@ -233,22 +294,63 @@ export function createMaintenancePort(): PgMaintenancePort {
     yield* s.execute({ language: PG_SQL, text }, { label: 'maintenance' })
   }
 
+  /** The command of an operation with the options a caller chose. */
+  function withOptions(
+    s: PgSession,
+    op: Operation,
+    given: Readonly<Record<string, Cell>> | undefined,
+  ): MaintenanceCommand {
+    const chosen = readOptions(optionsOf(s, op.command), given)
+    if (Object.keys(chosen).length === 0) return op.command
+    const c = op.command
+    if (c.command === 'cluster') return { ...c, verbose: chosen.verbose === true }
+    return { ...c, options: { ...(c.options ?? {}), ...chosen } } as MaintenanceCommand
+  }
+
+  function statementOf(session: Session, command: MaintenanceCommand): string
+  function statementOf(
+    session: Session,
+    ref: ObjectRef,
+    id: string,
+    options?: Readonly<Record<string, Cell>>,
+  ): NativeQuery
+  function statementOf(
+    session: Session,
+    a: MaintenanceCommand | ObjectRef,
+    id?: string,
+    options?: Readonly<Record<string, Cell>>,
+  ): string | NativeQuery {
+    const s = pg(session)
+    if ('command' in a) return build(s, a)
+    // the operations of a reference are derived from its shape alone, except CLUSTER's condition
+    const op = staticOperations(s, a).find((o) => o.id === id)
+    if (op === undefined) throw new PgEngineError('other', `This object has no maintenance operation "${id}"`)
+    return { language: PG_SQL, text: build(s, withOptions(s, op, options)) }
+  }
+
   return {
     async operations(s, ref) {
-      return (await operationsOf(pg(s), ref)).map(({ id, label }) => ({ id, label }))
+      return (await operationsOf(pg(s), ref)).map(
+        ({ id, label, command }): MaintenanceOperation => ({ id, label, options: optionsOf(pg(s), command) }),
+      )
     },
-    async *run(s, ref, id) {
-      const op = (await operationsOf(pg(s), ref)).find((o) => o.id === id)
-      if (op === undefined) {
-        yield {
-          kind: 'error',
-          error: new PgEngineError('other', `This object has no maintenance operation "${id}"`).engineError,
+    async *run(s, ref, id, options) {
+      let command: MaintenanceCommand
+      try {
+        const op = (await operationsOf(pg(s), ref)).find((o) => o.id === id)
+        if (op === undefined) {
+          throw new PgEngineError('other', `This object has no maintenance operation "${id}"`)
         }
+        command = withOptions(pg(s), op, options)
+      } catch (e) {
+        if (!(e instanceof PgEngineError)) throw e
+        yield { kind: 'error', error: e.engineError }
         return
       }
-      yield* execute(s, op.command)
+      yield* execute(s, command)
     },
-    statement: (s, command) => build(pg(s), command),
+    statement: statementOf,
+    overview: (s, scope) => adminTable(s, TABLES, [address(pg(s), scope).schema], 'maintenance'),
     execute,
     tables: (s, schema) => adminTable(s, TABLES, [schema], 'maintenance'),
     indexes: (s, schema, name) => adminTable(s, INDEXES, [schema, name], 'maintenance'),

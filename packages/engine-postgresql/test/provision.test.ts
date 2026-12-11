@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  MAX_ROLE_NAME_BYTES,
-  pgLoginName,
-  scramVerifier,
-  storedPasswordMatches,
-} from '../src/server/provision.ts'
+import { scramVerifier } from '../src/server/password.ts'
+import { MAX_ROLE_NAME_BYTES, pgLoginName, storedPasswordMatches } from '../src/server/provision.ts'
 
 const bytes = (s: string) => Buffer.byteLength(s, 'utf8')
 
@@ -58,10 +54,13 @@ describe('SCRAM-SHA-256 verifier', () => {
     expect(scramVerifier('secret')).not.toBe(scramVerifier('secret'))
   })
 
-  it('checks md5 passwords and gives up on unknown formats and non-ASCII SCRAM passwords', () => {
+  it('checks md5 passwords, SCRAM passwords of any script, and gives up on unknown formats', () => {
     // md5('secret' + 'alice')
     expect(storedPasswordMatches('md5f1bde1cca2e5c31ae8e4b9fb3d3c9b19', 'alice', 'nope')).toBe(false)
     expect(storedPasswordMatches('plain', 'alice', 'plain')).toBeNull()
-    expect(storedPasswordMatches(scramVerifier('x'), 'alice', 'pässword')).toBeNull()
+    expect(storedPasswordMatches(scramVerifier('x'), 'alice', 'pässword')).toBe(false)
+    expect(storedPasswordMatches(scramVerifier('pässword'), 'alice', 'pässword')).toBe(true)
+    // SASLprep: the soft hyphen is mapped to nothing, the Roman numeral to its letters
+    expect(storedPasswordMatches(scramVerifier('I\u00adX'), 'alice', '\u2168')).toBe(true)
   })
 })

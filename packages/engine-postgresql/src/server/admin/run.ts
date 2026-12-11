@@ -26,12 +26,14 @@ export async function run(
   text: string,
   params: readonly (string | null)[] = [],
   label = 'admin',
+  /** What the statement log records in place of a text that holds a secret. */
+  logAs?: string,
 ): Promise<PgResult> {
   const s = pg(session as Session)
   try {
-    return await s.q(text, params, label)
+    return await s.q(text, params, label, false, logAs)
   } catch (e) {
-    rethrowNeutral(e, text)
+    rethrowNeutral(e, logAs ?? text)
   }
 }
 
@@ -61,13 +63,22 @@ export async function adminTable(
  * Statements that belong together, in one transaction when the session is not already in one
  * (inside a transaction of the caller's they are simply run: the caller ends it).
  */
-export async function runAll(session: Session, statements: readonly string[], label: string): Promise<void> {
+export async function runAll(
+  session: Session,
+  statements: readonly string[],
+  label: string,
+  /** The same statements with their secrets masked: what the statement log records. */
+  logAs?: readonly string[],
+): Promise<void> {
   const s = pg(session)
   if (statements.length === 0) return
   const own = s.txStatus === 'I' && statements.length > 1
   if (own) await run(s, 'BEGIN', [], label)
   try {
-    for (const text of statements) await run(s, text, [], label)
+    for (const [i, text] of statements.entries()) {
+      const shown = logAs?.[i]
+      await run(s, text, [], label, shown !== undefined && shown !== text ? shown : undefined)
+    }
     if (own) await run(s, 'COMMIT', [], label)
   } catch (e) {
     if (own) await s.q('ROLLBACK', [], label).catch(() => {})

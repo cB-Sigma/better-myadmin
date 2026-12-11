@@ -18,6 +18,7 @@ import type {
   RecordData,
   RecordId,
 } from '@bettermyadmin/engine-api'
+import { isBinaryCell, refKey } from '@bettermyadmin/engine-api'
 import type { DataPort, Session } from '@bettermyadmin/engine-api/server'
 import { quoteIdentAlways, quoteQualifiedAlways } from '@bettermyadmin/pg-sql'
 import { PG_SQL } from '../descriptor/index.ts'
@@ -572,5 +573,42 @@ export function createDataPort(): DataPort {
     },
     apply: (session, change, opts) => apply(pg(session), change, opts),
     insertForm,
+    identify: identifyRows,
   }
+}
+
+const keyText = (cell: Cell | undefined): string | null => {
+  if (cell === undefined || cell === null) return null
+  if (typeof cell === 'string') return cell
+  // a bytea key: the hex form the server reads back
+  if (isBinaryCell(cell)) return `\\x${Buffer.from(cell.b64, 'base64').toString('hex')}`
+  return null
+}
+
+/**
+ * The identity of each row of a query result as a record of `container`, when the columns of the
+ * container's addressing key are all among the result's columns; null for a row (or for all of
+ * them) that cannot be addressed that way. A keyless table's rows are addressed by their place and
+ * a digest of the whole row, which a query result does not carry: they are not identified.
+ */
+export async function identifyRows(
+  session: Session,
+  container: ObjectRef,
+  columns: readonly ColumnMeta[],
+  rows: readonly (readonly Cell[])[],
+): Promise<(RecordId | null)[]> {
+  const none = rows.map(() => null)
+  const plan = await planRelation(pg(session), container)
+  if (plan.identity.kind !== 'key') return none
+  const want = refKey(container)
+  const at = plan.identity.columns.map((name) =>
+    columns.findIndex(
+      (c) => c.source !== null && c.source.field === name && refKey(c.source.container) === want,
+    ),
+  )
+  if (at.some((i) => i < 0)) return none
+  return rows.map((row) => {
+    const values = at.map((i) => keyText(row[i]))
+    return values.every((v) => v !== null) ? keyId(values as string[]) : null
+  })
 }

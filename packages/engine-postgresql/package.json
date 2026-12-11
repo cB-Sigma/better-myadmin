@@ -15,7 +15,9 @@
   "dependencies": {
     "@bettermyadmin/engine-api": "workspace:*",
     "@bettermyadmin/pg-ddl": "workspace:*",
+    "@bettermyadmin/pg-dump": "workspace:*",
     "@bettermyadmin/pg-sql": "workspace:*",
+    "@mongodb-js/saslprep": "1.6.3",
     "pg": "8.23.1",
     "pg-cursor": "2.22.1"
   },

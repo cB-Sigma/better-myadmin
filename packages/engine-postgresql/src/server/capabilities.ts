@@ -88,9 +88,11 @@ export async function connectionFacts(session: Session): Promise<ConnectionFacts
 export function deriveCapabilities(facts: ConnectionFacts, ports: ReadonlySet<FeatureKey>): CapabilityKey[] {
   const keys = new Set<CapabilityKey>(PG_STATIC_CAPABILITIES)
   if (facts.inRecovery || facts.readOnly) for (const key of WRITING) keys.delete(key)
+  if (ports.has('definitions') && facts.versionNum >= 150000) keys.add('structure.definitions')
   if (ports.has('ddl')) {
+    // the kinds of ./ddl.ts: databases, schemas, extensions and sequences
     keys.add('structure.create').add('structure.alter').add('structure.rename').add('structure.comments')
-    keys.add('ddl.preview').add('objects.extension').add('objects.policy')
+    keys.add('ddl.preview').add('objects.extension')
   }
   if (ports.has('explain')) keys.add('query.explain').add('query.explain.visual')
   if (ports.has('accounts')) {

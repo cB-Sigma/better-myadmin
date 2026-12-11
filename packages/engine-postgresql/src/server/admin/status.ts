@@ -28,7 +28,7 @@ export const STATEMENT_ORDERS = [
 ] as const
 export type StatementOrder = (typeof STATEMENT_ORDERS)[number]
 
-export interface PgStatusPort extends StatusPort {
+export interface PgStatusPort extends Required<StatusPort> {
   /** One row per database from pg_stat_database, with its size where the role may read it. */
   databases(s: Session): Promise<AdminTable>
   /** The most expensive statements from pg_stat_statements; null when the extension is not usable. */
@@ -114,6 +114,7 @@ async function one(s: Session, text: string, label: string): Promise<TextRecord 
 
 export function createStatusPort(): PgStatusPort {
   return {
+    statementOrders: STATEMENT_ORDERS,
     async snapshot(session): Promise<StatusSnapshot> {
       const s = pg(session)
       const v = s.identity

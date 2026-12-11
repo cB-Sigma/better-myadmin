@@ -265,7 +265,7 @@ describe('explain', () => {
     const { format, plan } = await explain.explain(plain, q('SELECT * FROM app.small WHERE id = 7'), {
       analyze: false,
     })
-    expect(format).toBe('json')
+    expect(format).toBe('tree')
     expect(plan.statement).toBe('EXPLAIN (FORMAT JSON) SELECT * FROM app.small WHERE id = 7')
     expect(plan.executionMs).toBeNull()
     const scan = walk(plan.root).find((n) => n.relation === 'small')
@@ -354,7 +354,9 @@ describe('explain', () => {
       expect(() => explain.statement(s, one, { analyze: true, memory: true })).toThrow(/PostgreSQL 17/)
       expect(() => explain.statement(s, one, { analyze: true, serialize: 'text' })).toThrow(/PostgreSQL 17/)
     }
-    expect(explain.statement(s, one, { analyze: true, timing: false, costs: false, summary: true })).toBe(
+    expect(
+      explain.statement(s, one, { analyze: true, timing: false, costs: false, summary: true }).text,
+    ).toBe(
       'EXPLAIN (FORMAT JSON, ANALYZE TRUE, COSTS FALSE, TIMING FALSE, SUMMARY TRUE) SELECT note FROM app."Order Lines"',
     )
   })

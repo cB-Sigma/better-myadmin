@@ -207,14 +207,14 @@ describe('settings', () => {
   it('previews and runs ALTER SYSTEM with a reload, and resets it', async () => {
     // a parameter that only matters with log_statement_sample_rate, which the test servers leave at its default
     const name = 'log_min_duration_sample'
-    expect(await settings.preview(s, name, '12345')).toEqual([
+    expect(await settings.previewSystem(s, name, '12345')).toEqual([
       `ALTER SYSTEM SET "${name}" TO '12345'`,
       'SELECT pg_catalog.pg_reload_conf()',
     ])
-    expect(await settings.preview(s, 'shared_buffers', '64MB')).toEqual([
+    expect(await settings.previewSystem(s, 'shared_buffers', '64MB')).toEqual([
       `ALTER SYSTEM SET "shared_buffers" TO '64MB'`,
     ])
-    expect(await settings.preview(s, name, null)).toEqual([
+    expect(await settings.previewSystem(s, name, null)).toEqual([
       `ALTER SYSTEM RESET "${name}"`,
       'SELECT pg_catalog.pg_reload_conf()',
     ])
@@ -234,7 +234,7 @@ describe('settings', () => {
   it('refuses what cannot be set, before the server does', async () => {
     expect(await kindOf(settings.set(s, 'block_size', '4096'))).toBe('other')
     expect(await kindOf(settings.set(s, 'no_such_parameter', '1'))).toBe('not-found')
-    expect(await kindOf(settings.preview(s, 'a b', '1'))).toBe('not-found')
+    expect(await kindOf(settings.previewSystem(s, 'a b', '1'))).toBe('not-found')
     expect(await kindOf(settings.setSession(s, 'shared_buffers', '1MB'))).toBe('other')
     const tx = await open()
     try {
@@ -268,7 +268,7 @@ describe('settings', () => {
     )
     await settings.applyStored(s, { database: DB, name: 'statement_timeout', value: '5s' })
     expect((await settings.stored(plain)).filter((x) => x.database === DB)).toEqual([
-      { database: DB, role: null, name: 'statement_timeout', value: '5s' },
+      { database: DB, role: null, account: null, name: 'statement_timeout', value: '5s' },
     ])
     await settings.applyStored(s, { database: DB, name: 'statement_timeout', value: null })
     expect((await settings.stored(s)).filter((x) => x.database === DB)).toEqual([])
