@@ -20,6 +20,7 @@ import type {
   InsertWidget,
   SqlMessage,
 } from '@bettermyadmin/contracts'
+import { mysqlDialectFact } from '@bettermyadmin/engine-mysql'
 import { formatByteDown, sprintf } from '@bettermyadmin/i18n'
 import type { Foreigners, MimeInfo } from '@bettermyadmin/metadata'
 import { searchColumnInForeigners } from '@bettermyadmin/metadata'
@@ -154,9 +155,10 @@ const text = (b: Buffer | null | undefined) => (b === null || b === undefined ? 
 async function convertToWkt(ctx: IeCtx, data: Buffer): Promise<string> {
   const hex = data.toString('hex')
   const s = ctx.reader.server
-  const asText = s.version >= 50600 ? 'ST_ASTEXT' : 'ASTEXT'
-  const srid = s.version >= 50600 ? 'ST_SRID' : 'SRID'
-  const axis = s.version >= 80001 && s.vendor !== 'mariadb' ? ", 'axis-order=long-lat'" : ''
+  const st = mysqlDialectFact(s, 'spatialStPrefix')
+  const asText = st ? 'ST_ASTEXT' : 'ASTEXT'
+  const srid = st ? 'ST_SRID' : 'SRID'
+  const axis = mysqlDialectFact(s, 'spatialAxisOrder') ? ", 'axis-order=long-lat'" : ''
   const r = await ctx.conn.query(`SELECT ${asText}(x'${hex}'${axis}), ${srid}(x'${hex}')`, 'insert.wkt')
   const row = r.resultSets[0]?.rows[0]
   return `'${text(row?.[0]) ?? ''}',${text(row?.[1]) ?? ''}`
