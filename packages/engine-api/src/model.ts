@@ -404,6 +404,11 @@ export interface TypeInfo {
   alignRight: boolean
   /** A spatial type's declaration: what an editor must keep to when it writes a value. */
   spatial?: SpatialTypeFacts
+  /**
+   * Values of the type are made by functions of the engine, not typed (a raster, a topology
+   * element): forms show them without an editor, and this says why.
+   */
+  readOnly?: string
 }
 
 export interface SpatialTypeFacts {

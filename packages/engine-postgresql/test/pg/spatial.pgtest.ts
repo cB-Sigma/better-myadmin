@@ -167,6 +167,42 @@ describe.skipIf(!HAS_POSTGIS)('PostGIS', () => {
     })
   })
 
+  it('shows rasters and topology elements without an editor, and says why', async () => {
+    await admin(
+      DB,
+      `CREATE EXTENSION postgis_raster;
+       CREATE EXTENSION postgis_topology;
+       CREATE TABLE grids (id integer PRIMARY KEY, r raster, tg topology.topogeometry, g geometry);
+       INSERT INTO grids (id, r) VALUES (1, ST_MakeEmptyRaster(2, 2, 0, 0, 1));`,
+    )
+    // a new type in the database: the session reads the catalogue again
+    s.release()
+    s = await connector.open(request(dbScope(DB)))
+    const page = await data.browse(s, {
+      container: tbl('grids'),
+      filter: null,
+      sort: [],
+      page: { offset: 0, limit: 10 },
+    })
+    const cols = new Map(page.columns?.map((c) => [c.name, c]))
+    expect(cols.get('r')?.readOnly).toMatch(/raster functions/)
+    expect(cols.get('tg')?.readOnly).toMatch(/topology functions/)
+    expect(cols.get('g')?.readOnly).toBeUndefined()
+    const form = new Map((await data.insertForm(s, tbl('grids'))).fields.map((f) => [f.path[0], f]))
+    expect(form.get('r')?.editable).toBe(false)
+    expect(form.get('tg')?.editable).toBe(false)
+    expect(form.get('g')?.editable).toBe(true)
+    expect((await engine.types.describe(s, dbRef, 'raster')).readOnly).toMatch(/raster functions/)
+    expect((await engine.types.describe(s, dbRef, 'geometry')).readOnly).toBeUndefined()
+    // the result of a statement says the same
+    const result = await collect(s.execute(sql('SELECT r, tg FROM grids')))
+    const columns = result.find((x) => x.kind === 'columns')
+    expect(columns?.kind === 'columns' && columns.columns.map((c) => c.readOnly !== undefined)).toEqual([
+      true,
+      true,
+    ])
+  })
+
   it('reads a declaration without a connection', () => {
     expect(spatialFactsOf('geometry(MultiPolygonZM,25832)')).toEqual({
       subtype: 'MULTIPOLYGON',

@@ -7,6 +7,7 @@ import {
   VALUE_FUNCTIONS,
   createTypeCatalog,
   describeStatic,
+  readOnlyReason,
   stripTypeModifier,
 } from '../src/server/types.ts'
 
@@ -153,5 +154,16 @@ describe('deriveCapabilities', () => {
       for (const k of editing) expect(keys).not.toContain(k)
       expect(keys).toEqual(expect.arrayContaining(['query.sql', 'count.exact', 'query.transactionStatus']))
     }
+  })
+})
+
+describe('readOnlyReason', () => {
+  it('names the PostGIS types whose values are made by functions', () => {
+    expect(readOnlyReason('raster', 'opaque')).toMatch(/raster/)
+    expect(readOnlyReason('topogeometry', 'record')).toMatch(/topology/)
+    // a type of the same name that is not the extension's is typed as usual
+    expect(readOnlyReason('raster', 'text')).toBeNull()
+    expect(readOnlyReason('geometry', 'geometry')).toBeNull()
+    expect(readOnlyReason('constructor', 'opaque')).toBeNull()
   })
 })
