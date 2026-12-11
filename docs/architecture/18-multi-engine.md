@@ -42,12 +42,14 @@ Engines are workspace packages, not a new top-level directory. `pnpm-workspace.y
 |---|---|---|
 | `packages/engine-api` | The interfaces of this document, the capability vocabulary, `ObjectRef` helpers, the cell, filter and change-set types with their validators, `defineEngine`, and later the conformance suite (`@bettermyadmin/engine-api/conformance`). Types and pure functions only. | nothing |
 | `packages/engine-mysql` | The MySQL-family engine. `src/descriptor/` (browser-safe) and `src/server/` (connector, catalogue, data port, feature ports). | `engine-api`, `mysql2`, `sql-gen`, `sql-lexer`, `mysql-types`, `kbs` |
-| `packages/engine-postgresql` | The PostgreSQL engine, same two halves; catalogue queries in `src/server/sql/<area>/<min version>/` | `engine-api`, `pg` and its companions |
+| `packages/engine-postgresql` | The PostgreSQL engine, same two halves (`src/descriptor/`, `src/server/`); catalogue queries in `src/server/sql/<area>/<min version>/` | `engine-api`, `pg` and its companions, `pg-sql`, `pg-ddl` |
 | `apps/server/src/engines/registry.ts` | `engineOf(server)`: the map from `Servers[i].engine` to an engine object. The one selection point. | the engine packages |
 
 `engine-api` itself has two entry points: `@bettermyadmin/engine-api` is what the web app may bundle (the descriptor, capabilities, `ObjectRef`, cells, filters, change sets and the data model of the ports), and `@bettermyadmin/engine-api/server` adds `Engine`, the ports, the sign-on types, `defineEngine` and `createEngineRegistry`. It has no dependency, not even on `contracts`: the contracts will import its types, not the other way round.
 
-Each engine package has two entry points. `@bettermyadmin/engine-<id>/descriptor` is safe to bundle into the web app (identity, connection form, query languages, static capabilities, identifier quoting for previews). `@bettermyadmin/engine-<id>` is the server half. The split follows what `apps/web` needs today from `sql-gen` (`backquote`) and `mysql-types` (`typeGroupLabel`).
+Each engine package has two entry points, laid out the same way in every engine. `@bettermyadmin/engine-<id>/descriptor` is `src/descriptor/index.ts`: safe to bundle into the web app (identity, connection form, query languages, static capabilities, identifier quoting for previews). `@bettermyadmin/engine-<id>` is `src/server/index.ts`: the server half, which re-exports the descriptor half. The split follows what `apps/web` needs today from `sql-gen` (`backquote`) and `mysql-types` (`typeGroupLabel`).
+
+The default entry point is the half its main consumer loads, and that differs on purpose between the two kinds of package. An engine package is loaded by the registry, on the server, so its bare name is the server half and the browser has to ask for `/descriptor` by name. `engine-api` is loaded by both sides and mostly for its data model, so its bare name is the browser-safe model and the server asks for `/server`. In both, the sub-path names the half it gives, and `engine/descriptor-is-browser-safe` checks the browser half of each (`src/descriptor/` in an engine, `src/index.ts` in `engine-api`). An engine may export more browser-usable sub-paths beside these (`engine-mysql/language`); PostgreSQL's SQL as text is its own package, `pg-sql`.
 
 `sql-gen`, `sql-lexer`, `mysql-types` and `kbs` keep their names and places. They are MySQL-specific by construction and become dependencies of `engine-mysql`; moving them would only produce churn. `apps/server/src/db/*` moves into `engine-mysql/src/server/` in phase 1, and the `server/driver-import` rule's allowed directory moves with it. Until then `db/` is where the MySQL engine's `Connector` and `Session` are implemented (`db/connector.ts`, `db/session.ts`), because the pools still depend on the application's configuration, HTTP errors and query hook.
 
@@ -135,10 +137,18 @@ interface ServerIdentity {
   comment: string
 }
 
+type TransactionStatus = 'idle' | 'open' | 'failed'
+
 interface Session {
+  /** The configured server; `server.index` is what an ObjectRef carries. */
+  readonly server: ServerConfig
   readonly identity: ServerIdentity
   readonly scope: Scope
   readonly target: SessionTarget                  // what cancel() needs (thread id, backend pid)
+  /** Engine-private facts of the connection that the engine's own ports read. Generic code does not read them. */
+  readonly settings: Readonly<Record<string, string>>   // mysql: sqlMode, collation, charset; postgresql: database, standardConformingStrings
+  /** As of the last statement; null when the engine does not know (capability 'query.transactionStatus'). */
+  readonly transaction: TransactionStatus | null
   execute(query: NativeQuery, opts?: ExecuteOptions): AsyncIterable<ResultItem>
   release(): void
   /** Closes the connection instead of returning it to the pool. */
@@ -147,12 +157,14 @@ interface Session {
 
 interface ExecuteOptions {
   label?: string                                  // stable statement label, as conn.query(sql, label)
-  /** Stream rows instead of buffering them (exports). */
+  /** Stream rows instead of buffering them (exports). One statement only. */
   unbuffered?: boolean
   maxRows?: number
   signal?: AbortSignal
 }
 ```
+
+`execute` with text that holds several statements (capability `query.multi`) yields one `columns`/`rows`/`done` group, or one `done`, per statement that ran. The first statement that fails ends the run with an `error` item. Whether the statements before it took effect, and whether their results are yielded, is the engine's: MySQL runs them one after the other, so they took effect and their results come first; PostgreSQL runs the text as one implicit transaction, so nothing took effect and the error is the only item. A caller that needs a result and an error per statement (the console) splits the text with the `sqlLanguage` port and executes the statements one by one. With `unbuffered`, text that holds more than one statement is refused: the session yields a single `error` item (`kind: 'other'`) and runs nothing. A failure of a statement is always an `error` item, never a rejection.
 
 `Connector.open` replaces `PoolManager.acquire` followed by `selectDb`. MySQL keeps one pool per login and issues `USE` for a namespace scope; PostgreSQL keys its pools by `(login, database)`, sets `search_path` for a schema scope and keeps one maintenance connection per login for the server scope. `probe`, the minimum-version gate and the post-connect statements (`postConnect` in `pool-manager.ts`, `MysqlMinVersion` in `auth/login.ts`) move behind `probe` and `open`. The "dirty session" decision (`changesSessionState` in `connection.ts`) becomes the engine's business behind `release`.
 
@@ -218,8 +230,34 @@ interface ContainerDescription {
   keys: KeyDescription[]                          // primary and unique
   indexes: IndexDescription[]
   relations: RelationDescription[]                // foreign keys; engines without them return []
+  /** References from other containers to this one, each with its `source`. */
+  referencedBy: RelationDescription[]
+  /** Conditions every record must meet: CHECK constraints, a collection's validator. */
+  checks: CheckDescription[]
   rowEstimate: { value: number; quality: 'exact' | 'estimated' } | null
   features: readonly string[]
+  /** Engine-specific facts the engine's own pages read (owner, storage, sizes). */
+  native?: Record<string, unknown>
+}
+
+interface RelationDescription {
+  name: string | null
+  fields: FieldPath[]
+  target: ObjectRef
+  targetFields: FieldPath[]
+  onUpdate: string | null
+  onDelete: string | null
+  /** null: checked with each statement, never later. 'immediate': the same, unless the transaction defers it. 'deferred': when the transaction ends. */
+  deferrable: 'immediate' | 'deferred' | null
+  /** The container that holds the reference; given in `referencedBy`. */
+  source?: ObjectRef
+  native?: Record<string, unknown>
+}
+
+interface CheckDescription {
+  name: string | null
+  expression: string                              // the condition as the engine prints it
+  native?: Record<string, unknown>
 }
 
 interface FieldDescription {
@@ -286,12 +324,15 @@ A SQL console needs more than `execute`: splitting a script, classifying stateme
 ```ts
 interface DataPort {
   browse(s: Session, req: BrowseRequest): Promise<BrowsePage>
-  count(s: Session, req: Pick<BrowseRequest, 'container' | 'filter'>): Promise<Count>
+  /** 'exact' counts, 'estimate' answers from statistics, 'auto' (the default) is the engine's choice, told by Count.quality. */
+  count(s: Session, req: Pick<BrowseRequest, 'container' | 'filter'> & { mode?: CountMode }): Promise<Count>
   /** One record by identity, whole (the edit form, a truncated grid cell). */
   get(s: Session, container: ObjectRef, id: RecordId): Promise<RecordData | null>
   /** The native statements a change set would run, for the SQL preview. */
   preview(s: Session, change: ChangeSet): Promise<NativeQuery[]>
-  apply(s: Session, change: ChangeSet): Promise<ApplyResult>
+  apply(s: Session, change: ChangeSet, opts?: ApplyOptions): Promise<ApplyResult>
+  /** What the insert form shows before anything is entered: one entry per field the container declares. */
+  insertForm(s: Session, container: ObjectRef): Promise<InsertForm>
 }
 
 interface BrowseRequest {
@@ -320,7 +361,10 @@ interface RecordData {
   /** null when the engine cannot address this record (no key and no fallback). */
   id: RecordId | null
   values: Cell[] | CellMap
+  /** The fields whose value was cut by `truncate`; absent when none was. A cut value is never written back. */
+  truncated?: readonly FieldPath[]
 }
+type CountMode = 'auto' | 'exact' | 'estimate'
 interface Count { value: number; quality: 'exact' | 'estimated' | 'unknown' }
 
 /** Opaque to everything but the engine. Signed with the login's HMAC secret by the app. */
@@ -343,11 +387,33 @@ interface FieldValue {
   /** Use the field's default. */
   useDefault?: boolean
 }
+interface ApplyOptions {
+  /** Return each inserted or updated record as stored (defaults, generated values, triggers applied). Capability 'edit.returning'. */
+  returning?: boolean
+}
 interface ApplyResult {
   /** 'all': one transaction. 'each': changes are applied one by one. */
   atomicity: 'all' | 'each'
-  results: { affected: number; id: RecordId | null; error?: EngineError }[]
+  results: { affected: number; id: RecordId | null; record?: RecordData; error?: EngineError }[]
   executed: NativeQuery[]
+}
+
+interface InsertForm {
+  container: ObjectRef
+  fields: InsertFormField[]                       // in the container's field order; [] without declared fields
+}
+interface InsertFormField {
+  path: FieldPath
+  nativeType: string
+  nullable: boolean | null
+  default: string | null                          // the engine's expression text, not a value
+  /** The engine numbers the field: 'always' takes no value, 'by-default' takes one when given. */
+  identity: 'always' | 'by-default' | null
+  generated: boolean                              // computed from other fields, never entered
+  /** What the form starts with: 'default' leaves the field out, 'null' sets null, 'value' needs input. */
+  initial: 'default' | 'null' | 'value'
+  editable: boolean
+  native?: Record<string, unknown>
 }
 ```
 
@@ -366,7 +432,8 @@ type Representation =
 interface TypeCatalog {
   /** The types the column form offers, grouped, for this connection (domains, enums and extension types included). */
   list(s: Session, scope: ObjectRef): Promise<TypeGroup[]>
-  describe(nativeType: string): TypeInfo
+  /** Never fails: an unknown type is 'opaque'. On a session: enums, domains and extension types are in the connection's catalogue. */
+  describe(s: Session, scope: ObjectRef, nativeType: string): Promise<TypeInfo>
 }
 interface TypeInfo {
   nativeType: string
@@ -374,10 +441,15 @@ interface TypeInfo {
   editor: 'text' | 'textarea' | 'number' | 'checkbox' | 'date' | 'time' | 'datetime' | 'select' | 'json' | 'binary' | 'geometry'
   /** Filter operators of the search form and the grid filter, in display order. */
   operators: readonly { op: string; label: string; operands: 0 | 1 | 2 | 'list' }[]
-  /** Functions the insert form offers for this type. */
-  functions: readonly string[]
+  /** Functions the insert form offers for this type, by the name FieldValue.fn takes. */
+  functions: readonly TypeFunction[]
   enumValues?: readonly string[]
   alignRight: boolean
+}
+interface TypeFunction {
+  name: string                                    // 'NOW()', 'gen_random_uuid()', 'md5'
+  /** true: applied to the entered value (md5(value)). false: stands in place of a value (NOW()). */
+  takesValue: boolean
 }
 ```
 
@@ -400,13 +472,15 @@ The vocabulary is one constant in `packages/engine-api`. A key names a product f
 | Area | Keys |
 |---|---|
 | Structure | `schemas`, `structure.create`, `structure.alter`, `structure.rename`, `structure.comments`, `ddl.transactional`, `ddl.preview` |
-| Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab) |
-| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `filter.raw`, `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
-| Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey` |
+| Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab), `query.transactionStatus` (the session knows whether a transaction is open or failed) |
+| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `filter.raw`, `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
+| Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey`, `objects.foreignTable` |
 | Accounts | `accounts`, `accounts.hosts` (`user@host`), `accounts.roles`, `accounts.memberships`, `accounts.provisionLogin`, `accounts.changeOwnPassword` |
-| Server | `activity`, `activity.cancel`, `activity.terminate`, `settings`, `settings.write`, `status`, `status.advisor`, `replication`, `binlog`, `storageEngines`, `charsets`, `plugins`, `maintenance` |
-| Transfer | `export.nativeDump`, `import.nativeDump`, `import.bulk` (LOAD DATA, COPY) |
+| Server | `activity`, `activity.cancel`, `activity.terminate`, `settings`, `settings.write`, `status`, `status.advisor`, `status.statements` (per-statement statistics), `replication`, `binlog`, `storageEngines`, `charsets`, `plugins`, `maintenance` |
+| Transfer | `export.nativeDump`, `import.nativeDump`, `import.bulk` (LOAD DATA, COPY FROM), `export.bulk` (COPY TO) |
 | Stored metadata | `metadata.pmadb` (phpMyAdmin configuration storage on this server), `metadata.tracking`, `metadata.centralColumns`, `metadata.designer` |
+
+`objects.type` covers every kind of user-defined type (enums, domains, composites, ranges): which kinds exist is data of the `ddl` port's `kinds()`, not one key per kind. How `count` answers is data of the request (`mode`); `count.exact` and `count.estimate` say which modes a connection has.
 
 The three scopes:
 
@@ -434,19 +508,60 @@ interface FeaturePorts {
   replication: unknown        // MySQL only: the existing server-admin services, typed by engine-mysql
 }
 
+/** `format` and `lint` are members an engine may not have ('query.format', 'query.lint'): absent, never a function that throws. */
 interface SqlLanguagePort {
+  /** Any name as one quoted identifier. '*' is the identifier named `*`. An empty name throws a RangeError. */
   quoteIdentifier(name: string): string
   quoteLiteral(value: string, s: Session): string
   qualify(ref: ObjectRef): string
-  split(text: string, s: Session): SplitStatement[]
+  /** The statements of a script in order, empty ones left out. */
+  split(text: string, s: Session, opts?: SplitOptions): SplitStatement[]
   /** Kind of statement, whether it returns rows, whether a row limit can be added, what it changes. */
   classify(statement: string, s: Session): StatementInfo
-  paginate(statement: string, page: { offset: number; limit: number }, s: Session): string | null
-  /** The single container a result's rows come from, with its key present: the result is editable. */
-  editableSource(statement: string, columns: ColumnMeta[], s: Session): ObjectRef | null
-  format(text: string): string
-  lint(text: string, s: Session): LintMessage[]
-  compileFilter(filter: Filter, container: ContainerDescription): string
+  /** The statement with a row limit, an offset or another order; null when it cannot be rewritten that way. */
+  rewrite(statement: string, opts: RewriteOptions, s: Session): string | null
+  /** The single container a result's rows come from, with the fields of one of its keys among the columns: the result is editable. */
+  editableSource(statement: string, columns: readonly ColumnMeta[], s: Session, catalog: Catalog): Promise<ObjectRef | null>
+  format?(text: string, s: Session, opts?: FormatOptions): string
+  lint?(text: string, s: Session, opts?: LintOptions): LintMessage[]
+  /** A filter tree as a condition of this language, complete as text: values are literals written with the session's quoting rules. */
+  compileFilter(filter: Filter, container: ContainerDescription, s: Session): Promise<string>
+}
+
+interface SplitStatement {
+  text: string                                    // the statement without its delimiter
+  start: number                                   // script.slice(start, end) === text; UTF-16 code units
+  end: number
+}
+interface SplitOptions { delimiter?: string }     // the delimiter the script starts with, where scripts can change it
+interface FormatOptions { singleLine?: boolean }
+interface LintOptions {
+  context?: string                                // what the text is the body of: 'routine', 'trigger', 'event'
+  messages?: Readonly<Record<string, string>>     // translations of the engine's own messages, by its message id
+}
+interface RewriteOptions {
+  limit?: number
+  offset?: number                                 // goes with `limit`: an offset without one is not rewritten
+  orderBy?: readonly { column: string; dir: 'asc' | 'desc' }[]   // replaces the order; `column` is a column of the result
+}
+interface StatementInfo {
+  /** The command, upper case and one word: the first keyword ('SELECT', 'CREATE', 'VACUUM', 'WITH'), under the parser's name for it. '' for empty text. */
+  type: string
+  returnsRows: boolean
+  pageable: boolean                               // `rewrite` can add a row limit
+  effect: 'read' | 'data' | 'structure' | 'session' | 'other'
+  standalone: boolean                             // not inside a transaction block, not with other statements
+  switchesTo: ObjectRef | null                    // USE db
+  reloads: boolean                                // the object tree may have changed
+  target: ObjectRef | null                        // the one container it reads or changes, when the engine can tell
+  native?: Record<string, unknown>                // what the engine's parser knows beyond this
+}
+interface LintMessage {
+  severity: 'error' | 'warning'
+  message: string                                 // plain text, never markup
+  near: string | null                             // the piece of the text the message is about
+  from: number                                    // UTF-16 code units
+  to: number
 }
 
 interface DdlPort {
@@ -510,7 +625,9 @@ interface EngineError {
   engine: EngineId
   /** Neutral class the app can act on. */
   kind: 'auth' | 'permission' | 'not-found' | 'conflict' | 'syntax' | 'constraint' | 'cancelled' | 'connection' | 'timeout' | 'other'
-  message: string                                 // the server's message
+  message: string                                 // the server's primary message, alone
+  detail: string | null                           // what the server adds to it (PostgreSQL's DETAIL)
+  hint: string | null                             // the server's suggestion (PostgreSQL's HINT)
   code: string | null                             // errno as text, or the PostgreSQL SQLSTATE
   sqlState: string | null
   /** Character offset of the error in the statement, when the server reports one. */
@@ -521,6 +638,53 @@ interface EngineError {
 ```
 
 `MysqlError` (`apps/server/src/http/errors.ts`) stays the MySQL engine's error and keeps the `MYSQL_ERROR` envelope code, whose `errno` and `sqlstate` fields are compared with phpMyAdmin's output. Other engines answer `ENGINE_ERROR` with the same envelope plus `engine` and `kind`. The app's own decisions (invalidate the login on an authentication failure, the cancelled-statement message, the socket errors of `auth/login.ts`) read `kind`, not `errno`.
+
+### Interface revisions
+
+The interfaces above are version 0: they change until MySQL, PostgreSQL and a document engine have each used them ([phases](#phases)). A revision is a batch of changes asked for by engine implementations. Each is recorded here with its reason, and so is each request that was turned down.
+
+**Revision 1** (after the PostgreSQL core and the MySQL SQL-language adapter).
+
+| Change | Reason |
+|---|---|
+| `Session.server` | A session produced object references (`ColumnMeta.source`, `switchesTo`) without knowing its server's index; each engine kept it privately. The whole `ServerConfig` rather than the index, so a port can read the engine's own `Servers[i]` settings. |
+| `Session.settings` | The MySQL language port needs the connection's `sql_mode` to parse and quote; PostgreSQL needs `standard_conforming_strings` to read a string. A bag of text values the engine defines, because no two engines share a key and generic code must not read them. |
+| `Session.transaction`, `query.transactionStatus` | PostgreSQL knows after every statement whether a transaction is open or failed, and a console must show it (a failed transaction refuses everything until `ROLLBACK`). Nullable, because `Conn` does not keep what the MySQL protocol reports. |
+| `execute`: multi-statement semantics written down; `unbuffered` takes one statement | The two engines differ in a way a caller must know (MySQL keeps what ran before a failure, PostgreSQL rolls the whole text back and yields only the error). A cursor reads one statement; the driver's own refusal names prepared statements, which a user of an export cannot act on. |
+| `TypeCatalog.describe(s, scope, nativeType)`, asynchronous | A type is a fact of a connection: an enum's values, a domain's base type and an extension's types are in the database's catalogue. The synchronous form could only answer from a static table and called every such type `opaque`. A document engine has the same need (a collection's validator). |
+| `TypeInfo.functions: { name, takesValue }[]` | The insert form must know whether a function replaces the value (`NOW()`) or is applied to it (`md5`), to disable or keep the input. Both engines had the distinction in private tables. |
+| `native?` on `ContainerDescription`, `RelationDescription`, `StatementInfo` (and on the new `CheckDescription`, `InsertFormField`) | Fields and indexes already had it. PostgreSQL extended the description type privately for owner, sizes and row security; MySQL's parser knows more about a statement than the neutral fields say. Same rule as elsewhere: read only by the engine's own pages. |
+| `ContainerDescription.checks`, `referencedBy`; `RelationDescription.deferrable`, `source` | Not PostgreSQL's alone: MySQL 8.0.16 and MariaDB have CHECK constraints, a document collection has a validator, and "what references this" is what the drop dialog, the designer and the relation view ask on every engine. Deferrability decides whether a change set can be applied in any order. |
+| `EngineError.detail`, `hint` | PostgreSQL sends them as separate fields. Folded into `message` they could not be shown apart or left out, and the message no longer matched the server's. |
+| `DataPort.count` takes `mode` | "Exact on demand" was in the design and not in the signature. Data of the request, not a capability: `count.exact` and `count.estimate` already say what a connection can do. |
+| `RecordData.truncated` | The page said nowhere which values `truncate` had cut, so a client could write a cut value back. On the record, by field path: it survives a projection or reordered columns, it works for a document's nested field, and a record without cut values pays nothing. The alternatives were a parallel index array on the page (PostgreSQL's private form: breaks with documents and is easy to misalign) and a wrapper on every cell (changes `Cell`, which the MySQL grid and the contracts share). |
+| `ApplyOptions.returning`, `ApplyResult.results[].record`, `edit.returning` | After an insert or update the grid needs the row as stored (defaults, identity and generated columns, triggers). PostgreSQL has it in the same statement; an engine without it leaves the key off and the caller uses `get`. |
+| `DataPort.insertForm` | Both engines compute, per field, what an empty form means (default, identity, generated, required). It is not `describe`: `initial` and `editable` are decisions of the engine, and the form must not load indexes and relations to draw itself. |
+| `SqlLanguagePort.split` options; `SplitStatement` offsets specified | MySQL scripts start under a delimiter the caller knows (`DELIMITER` of a previous chunk). The offsets were there and unspecified: now `script.slice(start, end) === text`, in UTF-16 code units. |
+| `format`, `lint` optional, with the session and options | PostgreSQL has neither in this build, and a member that throws is what the ports exist to avoid. MySQL's formatter and linter need the parser context of the session, `singleLine`, the editor type and translated messages. |
+| `LintMessage.near`; `message` is plain text | The MySQL linter's message is HTML (`… (near <code>…</code>)`). A neutral message is text, and the client decides how to show what it is near. |
+| `StatementInfo.type` defined; `reloads`, `target` | `type` was "the leading keyword(s)" and the two engines disagreed (`CREATE` and `CREATE TABLE`). One word, the first keyword; the rest is in `native`. `reloads` and `target` are what the pipeline takes from `parseAnalyze` to refresh the tree and to link a result to its table. |
+| `paginate` → `rewrite(statement, { limit?, offset?, orderBy? }, s)` | Sorting an arbitrary result is the same kind of rewrite as limiting it, and both engines have it: MySQL replaces the clause (`replaceClause`), PostgreSQL wraps the query (`withLimit` of `pg-sql`, and a sub-select for the order). One method, so the two are applied in the right order by the engine. An offset without a limit is not rewritten: MySQL has no such clause. |
+| `editableSource(statement, columns, s, catalog)`, asynchronous | "With its key present" cannot be decided from the columns alone: the engine reads the container's keys. |
+| `compileFilter(filter, container, s)`, asynchronous | Quoting a literal depends on the session, and what an operator means for a field is in the connection's type catalogue. |
+| `quoteIdentifier` contract | phpMyAdmin's `backquote` returns `''` and `*` unquoted, which is right inside its own statements and a hole in generic code. The port quotes `*` as a name and throws on an empty one. The MySQL dialect layer keeps `backquote` as it is. |
+| Capability keys `objects.foreignTable`, `status.statements`, `export.bulk` | A foreign table is a container kind of its own with its own pages; per-statement statistics (`pg_stat_statements`, `performance_schema` digests) are a page a connection has or not; COPY TO is the counterpart of `import.bulk`. |
+| `LoginProvisioner.lockLogin`, `unlockLogin` | A timed access grant ends by stopping the login, not by dropping it and what it owns. `ACCOUNT LOCK` in MySQL and MariaDB, `NOLOGIN` in PostgreSQL. |
+| Entry points | See [Where the code lives](#where-the-code-lives): `engine-postgresql` now has the `src/descriptor/` and `src/server/` layout of `engine-mysql`, which is what `engine/descriptor-is-browser-safe` checks. |
+
+Turned down:
+
+| Request | Why not |
+|---|---|
+| `export.copy`, `import.copy` | A key names a feature, not a piece of syntax. `import.bulk` already was "LOAD DATA, COPY"; its counterpart is `export.bulk`. |
+| `objects.domain`, `objects.enum` | `objects.type` covers user-defined types. Which kinds of type an engine has is data of the `ddl` port (`kinds()`), and a key per kind would grow with every engine. |
+| A capability key per count mode beyond the two that exist | `count.exact` and `count.estimate` are the modes; `auto` is the absence of a wish. |
+| The server index alone on `Session` | The configuration handle includes it and saves each engine a second private field. |
+| `StatementInfo.type` with the object kind (`CREATE TABLE`) | Generic code decides on `effect`, `returnsRows`, `pageable` and `reloads`; a two-word type would be parsed again by its readers. It is in `native`. |
+| Renaming the engine packages' default entry point to match `engine-api` (bare name browser-safe) | The registry is an engine package's main consumer; see the entry-point rule. The layouts were made the same instead. |
+| A `target` for every statement in PostgreSQL | `pg-sql` classifies from the words of a statement and does not resolve names. `target` is "when the engine can tell", and PostgreSQL answers null until it can. |
+
+What an engine had to change for revision 1 is small where the port was already implemented with private extras (PostgreSQL's truncation, count mode, insert defaults and transaction status became the neutral members) and mechanical elsewhere.
 
 ### What the ports replace
 
@@ -599,6 +763,13 @@ interface LoginProvisioner {
   ensureLogin(admin: Session, login: ProvisionLogin): Promise<{ created: boolean; passwordChanged: boolean }>
   /** The name the engine can store for an identity (length and character limits), or an error. */
   loginName(identity: string): { name: string } | { error: string }
+  /**
+   * Stops the login from connecting, without dropping it or what it owns: how a timed access grant
+   * ends. Connections that are already open are the caller's to end. `existed` false: no such login.
+   */
+  lockLogin(admin: Session, login: Pick<ProvisionLogin, 'name' | 'host'>): Promise<{ existed: boolean }>
+  /** Lets a locked login connect again. `ensureLogin` does not unlock. */
+  unlockLogin(admin: Session, login: Pick<ProvisionLogin, 'name' | 'host'>): Promise<{ existed: boolean }>
 }
 interface ProvisionLogin {
   name: string
@@ -702,9 +873,9 @@ These are the decisions the design above depends on. The feature list and page d
 - **Sessions**: pool per `(login, database)`; one maintenance connection per login; a dedicated session per SQL console tab (`query.session`), because temporary tables, `SET` and open transactions belong to a connection.
 - **Catalogue queries** read `pg_catalog` (schema-qualified, so a `search_path` cannot shadow them), one file per query under `src/server/sql/<area>/`, with a variant in a `<min version>/` folder only where a major changed the query's shape. The loader picks the highest folder not above the server's version, per file (pgAdmin's rule).
 - **Definitions**: there is no `SHOW CREATE TABLE` and no `pg_get_tabledef`. `DdlPort.definition` assembles `CREATE TABLE` from `pg_attribute`, `format_type`, `pg_get_expr`, `pg_get_constraintdef` and `pg_get_indexdef`, as pg_dump and pgAdmin do.
-- **Statement splitting** is done by the engine (dollar quotes, nested comments, `BEGIN ATOMIC` bodies, psql's `\.`-terminated COPY blocks and `\restrict` lines in dumps), because a multi-statement simple query runs in one implicit transaction and `VACUUM` or `CREATE DATABASE` fail inside one.
-- **Editability** of a result: every column from one table OID, and that table's key columns all present.
-- **Edits** send values as text parameters cast to the column's declared type (`$1::schema.type`) and read the row back with `RETURNING`.
+- **Statement splitting** is done by the engine (dollar quotes, nested comments, `BEGIN ATOMIC` bodies, psql's `\.`-terminated COPY blocks and `\restrict` lines in dumps), because a multi-statement simple query runs in one implicit transaction and `VACUUM` or `CREATE DATABASE` fail inside one. The engine's `sqlLanguage` port is `packages/pg-sql` (lexer, splitter, classification, `withLimit`, quoting) bound to the session's `standard_conforming_strings`; the psql layer is off there, because a session does not execute backslash commands. It has no formatter and no linter.
+- **Editability** of a result: every column from one table OID, and the columns of one of that table's keys all present.
+- **Edits** send values as text parameters cast to the column's declared type (`$1::schema.type`) and read the row back with `RETURNING`. A raw filter's own `$n` parameters are renumbered into the statement's list by the `pg-sql` lexer, so a `$1` inside a string or a comment is left alone.
 - **Counts**: `reltuples` estimates with `quality: 'estimated'` for large tables, exact on demand.
 - **Cancel**: `pg_cancel_backend(pid)` from the maintenance connection.
 - **Non-superuser is the normal case** (managed services): `pg_roles` not `pg_authid`, statistics views degrade without `pg_read_all_stats`, `ALTER SYSTEM` may be disabled.
@@ -780,7 +951,7 @@ Phase 1 is the largest and changes nothing a user can see. Its order follows the
 
 - `@bettermyadmin/engine-mysql/language` (`src/language/`, also re-exported by the server half) has two layers. `mysqlLanguage({ versionInt, isMariaDb, sqlMode })` is the dialect of one server: `split`, `analyse`, `appendsLimit`, `withLimit`, `format`, `lint`, `quoteIdentifier` and `quoteLiteral` return exactly what `splitSql`, `parseAnalyze`, `Sql::isAppendLimitClause`, `replaceClause`, `formatSql`, `lintQuery`, `backquote` and `quoteString` return, with the parser context and `NO_BACKSLASH_ESCAPES` taken from the settings. `mysqlSqlLanguagePort(languageOf)` is `SqlLanguagePort` on top of it.
 - `query/pipeline.ts`, the `/sql/lint` and `/sql/format` routes and the web lint worker still call `sql-lexer` directly. They move to the dialect when `SqlLanguagePort` can carry what they read; until then the unit tests of the adapter hold the two to the same results on a corpus of statements and scripts.
-- Not expressible through the port as it stands: the sql_mode and the server index (not part of `Session`), a starting delimiter for `split`, `singleLine` and the parser context for `format`, the editor type and translated messages for `lint`, and the parser's flags and tables behind `classify`. `compileFilter` waits for the MySQL type catalogue.
+- [Revision 1](#interface-revisions) made the port carry what was missing: the sql_mode and the server index come from the session (`settings.sqlMode`, `server.index`; `db/session.ts` supplies them), `split` takes a starting delimiter, `format` the session and `singleLine`, `lint` the editor type and the translated too-long message, and `classify` answers `reloads` and `target` from `parseAnalyze`. Lint messages are plain text with `near` apart (the dialect layer still returns phpMyAdmin's HTML, which the `/sql/lint` route compares). `rewrite` replaces the ORDER BY clause as the grid's sorting does. `compileFilter` waits for the MySQL type catalogue.
 
 ## Testing
 
