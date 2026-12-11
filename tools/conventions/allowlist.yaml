@@ -71,3 +71,27 @@ allow:
       ErrorCard is Generator::mysqlDie (heading, static analysis list,
       highlighted SQL with Copy and documentation links) composed inside
       SqlMessage; MessageBox carries only text + plain SQL
+  - rule: engine/no-flavour-checks
+    file: apps/server/src/privileges/privileges.ts
+    reason: >-
+      the SQL of account changes differs by flavour and version in ways that are not one fact each (authentication_string or Password, ALTER USER or SET PASSWORD, the password check plugin, the REFERENCES privilege): it moves as a whole when the accounts port of engine-mysql is written
+  - rule: engine/no-flavour-checks
+    file: apps/server/src/shell/password.ts
+    reason: >-
+      the change-password statements (ALTER USER, SET PASSWORD, old_passwords) by flavour and version: moves with the accounts port of engine-mysql
+  - rule: engine/no-flavour-checks
+    file: apps/server/src/server-admin/replica-user.ts
+    reason: >-
+      the CREATE USER statement of a replication user by flavour and version: moves with the accounts port of engine-mysql
+  - rule: engine/no-flavour-checks
+    file: apps/server/src/server-admin/context.ts
+    reason: >-
+      manual links by flavour and version: text, not behaviour; follow-up: a docs entry in the engine descriptor
+  - rule: engine/no-flavour-checks
+    file: apps/server/src/navigation/service.ts
+    reason: >-
+      manual links by flavour and version: text, not behaviour; follow-up: a docs entry in the engine descriptor
+  - rule: engine/no-flavour-checks
+    file: apps/server/src/shell/home.ts
+    reason: >-
+      the server type shown on the home page (MariaDB, Percona Server, MySQL): a label; follow-up: the flavour label from the engine descriptor
