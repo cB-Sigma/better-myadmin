@@ -11,6 +11,9 @@ import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys.ts'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineCode, EngineErrorBox } from '../common.tsx'
+import { PlanView } from '../designer/PlanView.tsx'
+import { FormContextProvider } from '../designer/context.tsx'
+import { parsePlan, rowsIncomplete, rowsOf } from '../designer/plan.ts'
 import {
   CellText,
   ChangeDialog,
@@ -21,6 +24,7 @@ import {
   cleanValues,
   defaultValues,
   fieldsFor,
+  isOn,
   useChangeDialog,
 } from './forms.tsx'
 import { buildChange, creatableBelow, hasChanges, listColumns, parentOf, startValues } from './model.ts'
@@ -120,7 +124,10 @@ export function ObjectEditor({
     }
     void dialog.ask({
       title,
-      preview: async () => statementsText(await adminApi.objectChange(via, false, body)),
+      preview: async () => {
+        const got = await adminApi.objectChange(via, false, body)
+        return { sql: statementsText(got), plan: parsePlan(got.statements) }
+      },
       apply: async () => {
         await adminApi.objectChange(via, true, body)
         showMessage(
@@ -150,14 +157,23 @@ export function ObjectEditor({
           buildChange(kind, parent, { ref: object, properties: existing.data }, values).after,
         )
       : false
-  const missing = fields.some((s) => s.required === true && (values?.[s.name] ?? '') === '')
+  const missing =
+    fields.some((s) => s.required === true && (values?.[s.name] ?? '') === '') ||
+    fields.some((s) => s.item !== undefined && rowsIncomplete(s.item, rowsOf(values?.[s.name])))
+  const records = fields.some((s) => s.item !== undefined)
+  const wantsTypes = fields.some((s) => s.type === 'type' || s.item?.some((i) => i.type === 'type') === true)
   return (
-    <>
+    <FormContextProvider
+      at={creating ? parent : object}
+      mode={creating ? 'create' : 'alter'}
+      wantsTypes={wantsTypes}
+    >
       <Modal
         open={dialog.change === null}
         onClose={onClose}
         title={title}
         closeLabel={t('Close')}
+        size={records ? 'xl' : 'lg'}
         footer={
           <>
             <Button onClick={onClose}>{t('Cancel')}</Button>
@@ -196,7 +212,7 @@ export function ObjectEditor({
         </div>
       </Modal>
       <ChangeDialog server={server} change={dialog.change} onClose={dialog.close} />
-    </>
+    </FormContextProvider>
   )
 }
 
@@ -234,10 +250,22 @@ export function DropDialog({
   )
   const preview = useQuery({
     queryKey: adminKey(server, 'drop-preview', object, options),
-    queryFn: async () => statementsText(await adminApi.objectChange(via, false, body)),
+    queryFn: async () => {
+      const got = await adminApi.objectChange(via, false, body)
+      return { sql: statementsText(got), plan: parsePlan(got.statements) }
+    },
     retry: false,
     gcTime: 0,
   })
+  // what goes with the object, or stands in the way of dropping it: asked where the engine can say
+  const deps = useQuery({
+    queryKey: adminKey(server, 'dependencies', object),
+    queryFn: () => adminApi.objectDependencies(object),
+    enabled: kind.parentKinds.length > 0 && (kind.dropOptions ?? []).some((o) => o.name === 'cascade'),
+    retry: false,
+    gcTime: 0,
+  })
+  const dependents = deps.data?.dependents ?? []
   const go = async () => {
     setBusy(true)
     setError(null)
@@ -285,13 +313,40 @@ export function DropDialog({
         {kind.dropOptions !== undefined && (
           <PropertyForm specs={kind.dropOptions} values={options} onChange={setOptions} />
         )}
-        {preview.isSuccess && (
-          <EngineCode
-            text={preview.data}
-            editor={editorLanguageOf(scope.data)}
-            className="rounded-(--radius) border border-border bg-bg-subtle p-2"
-          />
+        {dependents.length > 0 && (
+          <div
+            className="rounded-(--radius) border border-warning/60 bg-bg-subtle p-2"
+            data-testid="drop-dependents"
+          >
+            <div className="font-medium">
+              {isOn(options.cascade)
+                ? // i18n-new: heading of the list of objects a cascading drop destroys along with the object
+                  t('These depend on it and are dropped with it:')
+                : // i18n-new: heading of the list of objects that keep an object from being dropped
+                  t('These depend on it; the drop is refused unless they are dropped too:')}
+            </div>
+            <ul className="mt-1 max-h-40 list-disc overflow-y-auto ps-5">
+              {dependents.map((d) => {
+                const leaf = refLeaf(d as ObjectRef)
+                const text = `${leaf?.kind ?? ''} ${d.path
+                  .slice(1)
+                  .map((p) => p.name)
+                  .join('.')}`
+                return <li key={text}>{text}</li>
+              })}
+            </ul>
+          </div>
         )}
+        {preview.isSuccess &&
+          (preview.data.plan.classed ? (
+            <PlanView plan={preview.data.plan} editor={editorLanguageOf(scope.data)} />
+          ) : (
+            <EngineCode
+              text={preview.data.sql}
+              editor={editorLanguageOf(scope.data)}
+              className="rounded-(--radius) border border-border bg-bg-subtle p-2"
+            />
+          ))}
         {preview.isError && <EngineErrorBox error={preview.error} />}
         {error !== null && <EngineErrorBox error={error} />}
       </div>

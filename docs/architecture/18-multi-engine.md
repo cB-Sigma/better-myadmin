@@ -1410,3 +1410,31 @@ Each has a default that is followed unless decided otherwise.
 ## Sources of the design
 
 The engine boundary follows what mature multi-engine systems converge on: one factory object per engine chosen at connection time (Kysely's `Dialect`, SQLAlchemy's `Dialect`), optional operations that are absent instead of throwing (Trino's `ConnectorMetadata`), a closed capability vocabulary evaluated against the live server (Metabase's `database-supports?`, Adminer's `support()`), per-type operators in the schema instead of global flags (Hasura's NDC), a browser-safe and a server half per engine and a neutral filter tree and change set for documents (DbGate), node features sent to the web client so it needs no engine names (CloudBeaver), and conformance suites whose exemptions come from declared capabilities (SQLAlchemy's dialect suite, Trino's `BaseConnectorTest`). The cautionary cases are equally specific: one abstract class with dozens of mandatory methods and a document client that throws from eight of them, and a SQL `WHERE` string used as the universal edit protocol, which corrupted documents in a MongoDB plugin.
+
+## Designer pages (web)
+
+Creating and altering objects is one form, drawn from the object kinds an engine describes
+(`ObjectKindSpec`), in `apps/web/src/features/engine/objects/` and `designer/`:
+
+- A property of type `list` with `item` fields is a grid of records (`designer/RecordList.tsx`): the
+  columns of a table, the checks of a domain. The first short fields of a record are the cells of its
+  row; the rest open below it. A record keeps the name it was read with, so a new name is a rename.
+- A property of type `type` suggests the types of the type catalogue (`designer/context.tsx`).
+- A preview whose statements carry their safety classes (`-- [rewrite, long-lock] why`) is shown
+  statement by statement with the classes as marks (`designer/plan.ts`, `PlanView.tsx`); a plan with
+  a `destructive` statement waits for a tick before Go.
+- A drop lists what depends on the object and offers the kind's drop options (CASCADE).
+- The Structure page of a record container has Change and Drop for the container and a list, with
+  create, edit and drop, for every kind the engine keeps below it (`designer/TableObjects.tsx`); the
+  page of any other object has Change and Drop where its kind has a form (`designer/SelfActions.tsx`).
+
+What the pages work out themselves is in one file, `designer/workarounds.ts`, each with the request
+that removes it:
+
+| Workaround | Request |
+| --- | --- |
+| The reference of a new routine is built from its name and the arguments of its definition | The engine derives the reference of a new object from its properties |
+| A procedure's page asks the form of kind `function`; a domain's, of kind `type` | `ObjectKindSpec` names the tree kinds it covers |
+| A routine is matched to the kinds list with or without the `IN` of its arguments | The tree and the object kinds name a routine alike |
+| The record field `was` is carried and never shown (`HIDDEN_ITEM_FIELDS` in `designer/plan.ts`) | A hidden flag on `PropertySpec` |
+| Safety classes, notes and warnings are read out of the comment above each statement | A structured preview on the `ddl` port |
