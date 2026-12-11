@@ -1,10 +1,11 @@
 import type { AuthFailure, AuthState } from '@bettermyadmin/contracts'
 import { MessageBox, NativeSelect, SafeHtml, buttonVariants } from '@bettermyadmin/ui'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys'
+import { type SignonTarget, goToSignon } from '../../lib/signon.ts'
 import { LoginHeader } from './LoginPage'
 
 /**
@@ -21,7 +22,7 @@ export function AuthFailurePage({ state, failure }: { state: AuthState; failure:
     case 'error':
       return <GenericErrorPage message={failure.message} />
     case 'reload':
-      return <ReloadPage />
+      return <ReloadPage signon={failure.signon} />
   }
 }
 
@@ -120,13 +121,21 @@ const RELOAD_KEY = 'bma_auth_reload'
  * http / signon without a login: the page load authenticates (401 challenge, SignonURL redirect),
  * so reload once; a second reload within 10 s means nothing authenticates the page.
  */
-function ReloadPage() {
+function ReloadPage({ signon }: { signon?: SignonTarget | undefined }) {
   const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0)
   const loop = Date.now() - last < 10_000
+  // a signon server says where its page is: going there with the address to come back to signs a
+  // person on who is already identified, without a second page load in between
+  const [refused, setRefused] = useState(false)
   useEffect(() => {
+    if (signon !== undefined) {
+      if (!goToSignon(signon)) setRefused(true)
+      return
+    }
     if (loop) return
     sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
     window.location.reload()
-  }, [loop])
-  return loop ? <GenericErrorPage message={t('Cannot log in to the database server.')} /> : null
+  }, [loop, signon])
+  const failed = signon !== undefined ? refused : loop
+  return failed ? <GenericErrorPage message={t('Cannot log in to the database server.')} /> : null
 }
