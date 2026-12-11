@@ -33,7 +33,11 @@ export const AuthFailure = z.discriminatedUnion('kind', [
   /** error/generic.twig (You must set SignonURL!, Can not find signon authentication script) */
   z.object({ kind: z.literal('error'), message: z.string() }),
   /** http / signon without a login: the page itself authenticates (401 challenge, SignonURL redirect) */
-  z.object({ kind: z.literal('reload') }),
+  z.object({
+    kind: z.literal('reload'),
+    /** A signon server: where the browser signs on (as `error.signon` of AUTH_REQUIRED). */
+    signon: z.object({ url: z.string(), returnParam: z.string().nullable() }).optional(),
+  }),
 ])
 export type AuthFailure = z.infer<typeof AuthFailure>
 

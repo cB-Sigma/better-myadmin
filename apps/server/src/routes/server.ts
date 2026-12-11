@@ -5,6 +5,7 @@ import type { AppEnv } from '../app.ts'
 import { configLogin } from '../auth/config.ts'
 import { AuthMessages, LoginFailure } from '../auth/failure.ts'
 import { loginCredentials } from '../auth/session-login.ts'
+import { signonEntry } from '../auth/signon.ts'
 import { getServer } from '../config.ts'
 import type { AppConfig } from '../config.ts'
 import { UnsupportedError } from '../engines/http.ts'
@@ -74,7 +75,10 @@ const resolveServer: MiddlewareHandler<ServerEnv> = async (c, next) => {
         sprintf(c.get('tr').gettext(AuthMessages.noActivity), String(cfg.LoginCookieValidity)),
       )
     }
-    throw new AuthRequiredError()
+    // A signon server the session has no login for (the user chose another server): the client
+    // is told where the browser signs on to it, so that it need not ask anything.
+    const signon = login === undefined ? signonEntry(cfg.Servers, s) : null
+    throw new AuthRequiredError(undefined, signon !== null ? { signon } : {})
   }
   const creds = loginCredentials(credBox, login)
   if (creds === null) throw new AuthRequiredError()

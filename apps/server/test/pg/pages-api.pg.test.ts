@@ -165,7 +165,7 @@ describe('the tree: headings, facts, icons', () => {
     const seq = (seqs.json.nodes as Json[]).find((n) => n.label === 'order_no_seq') as Json
     expect(seq.facts).toEqual({ owner: expect.any(String), comment: 'Order numbers, in steps of five' })
     const dbs = await t.get(`/api/servers/1/tree${q({ facts: '1', search: db })}`)
-    expect((dbs.json.nodes as Json[])[0].facts).toMatchObject({ encoding: 'UTF8' })
+    expect((dbs.json.nodes as Json[])[0]?.facts).toMatchObject({ encoding: 'UTF8' })
     const schemas = await t.get(`/api/servers/1/tree${q({ parent: dbRef(), facts: '1' })}`)
     const node = (schemas.json.nodes as Json[]).find((n) => n.label === 'audit') as Json
     expect(node.facts.owner).toBe('bma_test')
@@ -432,8 +432,8 @@ describe('the whole of a table in its description', () => {
     expect(events.json.partitioning).toMatchObject({ strategy: 'range', key: 'RANGE (at)', parent: null })
     const children = events.json.partitioning.children as Json[]
     expect(children.map((c) => c.ref.path[2].name)).toEqual(['events_2024', 'events_2025', 'events_rest'])
-    expect(children[0].bound).toMatch(/^FOR VALUES FROM \('2024-01-01/)
-    expect(children[2].bound).toBe('DEFAULT')
+    expect(children[0]?.bound).toMatch(/^FOR VALUES FROM \('2024-01-01/)
+    expect(children[2]?.bound).toBe('DEFAULT')
     const sub = await t.get(`${app}/tables/events_2025`)
     expect(sub.json.partitioning).toMatchObject({ strategy: 'list', key: 'LIST (kind)' })
     expect(sub.json.partitioning.parent.path[2]).toEqual({ kind: 'table', name: 'events' })
@@ -480,7 +480,7 @@ describe('the whole of a table in its description', () => {
     expect(Number(d.json.storage.totalBytes)).toBeGreaterThan(0)
     expect(Number(d.json.storage.totalBytes)).toBeGreaterThanOrEqual(Number(d.json.storage.dataBytes))
     const orders = await t.get(`${app}/tables/orders`)
-    expect((orders.json.fields as Json[]).find((f) => f.path[0] === 'id').identity).toBe('by-default')
+    expect((orders.json.fields as Json[]).find((f) => f.path[0] === 'id')?.identity).toBe('by-default')
   })
 })
 
@@ -494,7 +494,7 @@ describe('types outside the search path', () => {
     expect(mood.typeRef).toEqual(typeRef)
     const email = (d.json.fields as Json[]).find((f) => f.path[0] === 'email') as Json
     expect(email).toMatchObject({ nativeType: 'app.email', typeRef: { path: obj('type', 'email') } })
-    expect((d.json.fields as Json[]).find((f) => f.path[0] === 'first_name').typeRef).toBeUndefined()
+    expect((d.json.fields as Json[]).find((f) => f.path[0] === 'first_name')?.typeRef).toBeUndefined()
 
     const form = await t.get(`${app}/tables/customers/insert-form`)
     const formMood = (form.json.fields as Json[]).find((f) => f.path[0] === 'mood') as Json
@@ -510,7 +510,7 @@ describe('types outside the search path', () => {
       const columns = r.json.statements[0].columns as Json[]
       expect(columns[0], path).toMatchObject({ nativeType: 'app.mood', typeRef })
       expect(columns[1], path).toMatchObject({ nativeType: 'app.address_t' })
-      expect(columns[2].typeRef, path).toBeUndefined()
+      expect(columns[2]?.typeRef, path).toBeUndefined()
     }
     // the name as sent is one `types/describe` knows in any scope
     for (const path of [dbPath, app, `${dbPath}/schemas/audit`]) {
@@ -573,7 +573,7 @@ describe('search over every kind', () => {
       facts: { comment: 'People who buy things' },
     })
     const byName = await find({ scope: schemaRef(), text: 'customers', kinds: 'table', comments: '1' })
-    expect((byName.json.nodes as Json[]).find((n) => n.label === 'customers').match).toBeUndefined()
+    expect((byName.json.nodes as Json[]).find((n) => n.label === 'customers')?.match).toBeUndefined()
     const column = await find({ scope: schemaRef(), text: 'postal code', parts: '1', comments: '1' })
     // an attribute of a composite type is no column of a relation
     expect(labels(column)).toEqual([])
@@ -693,7 +693,7 @@ describe('query results: counted and exported whole', () => {
     const rows = json.parsed as Json[]
     expect(rows).toHaveLength(3000)
     expect(rows[0]).toEqual({ n: 1, label: '1 "x"', even: false, nothing: null, doc: { g: 1 }, amount: 1.5 })
-    expect(rows[2999].n).toBe(3000)
+    expect(rows[2999]?.n).toBe(3000)
 
     const empty = await t.post(`${dbPath}/export`, {
       kind: 'bulk',

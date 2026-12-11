@@ -40,6 +40,12 @@ export const ErrorEnvelope = z.object({
     position: z.number().int().optional(),
     // UNSUPPORTED: the capability or the port that is missing
     capability: z.string().optional(),
+    // FORBIDDEN of a login an engine-neutral server refused: the server's message without the code
+    serverMessage: z.string().optional(),
+    // AUTH_REQUIRED for a signon server without a session: where the browser signs on to it.
+    // With `returnParam` the page takes the address to come back to (a path on this host) in that
+    // query parameter; null: another application's login page, which takes none.
+    signon: z.object({ url: z.string(), returnParam: z.string().nullable() }).optional(),
   }),
 })
 export type ErrorEnvelope = z.infer<typeof ErrorEnvelope>

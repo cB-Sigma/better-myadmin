@@ -22,6 +22,7 @@ import { AuthMessages, LoginFailure } from '../auth/failure.ts'
 import { requestClientIp } from '../auth/login.ts'
 import { loginRateLimiter } from '../auth/rate-limit.ts'
 import { storeLogin, withTwoFactor } from '../auth/session-login.ts'
+import { signonEntry } from '../auth/signon.ts'
 import { getServer, serverIndexes, serverLabel } from '../config.ts'
 import { ValidationError } from '../http/errors.ts'
 import { parseJson } from '../http/validate.ts'
@@ -54,7 +55,11 @@ authRoutes.get('/state', async (c) => {
     }
   } else if (login === undefined && (authType === 'http' || authType === 'signon')) {
     const f = c.get('session').authFailure
-    failure = f !== undefined && f.server === session.currentServer ? f.failure : { kind: 'reload' }
+    const entry = authType === 'signon' ? signonEntry(cfg.Servers, session.currentServer) : null
+    failure =
+      f !== undefined && f.server === session.currentServer
+        ? f.failure
+        : { kind: 'reload', ...(entry !== null ? { signon: entry } : {}) }
   }
   let recalledUser: string | null = null
   if (cfg.LoginCookieRecall && cfg.blowfish_secret !== '') {
