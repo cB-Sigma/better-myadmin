@@ -249,6 +249,25 @@ export interface DdlChange {
   options?: Readonly<Record<string, Cell>>
 }
 
+/**
+ * A reference between two record containers as a diagram draws and removes it: a new one from
+ * `source` (its `fields`) to `target` (its `targetFields`), or the removal of the one named `name`.
+ */
+export type RelationChange =
+  | {
+      action: 'add'
+      source: ObjectRef
+      fields: readonly string[]
+      target: ObjectRef
+      targetFields: readonly string[]
+      /** The engine's own words for what happens to the referencing records; absent: its default. */
+      onDelete?: string
+      onUpdate?: string
+      /** Absent: the engine names the reference. */
+      name?: string
+    }
+  | { action: 'drop'; source: ObjectRef; name: string }
+
 export interface DdlPort {
   kinds(s: Session): ObjectKindSpec[]
   list(s: Session, parent: ObjectRef, kind: string): Promise<ObjectSummary[]>
@@ -282,6 +301,14 @@ export interface DdlPort {
   apply(s: Session, change: DdlChange): Promise<NativeQuery[]>
   /** What the object needs, and what goes when it goes. */
   dependencies?(s: Session, ref: ObjectRef): Promise<{ dependsOn: ObjectRef[]; dependents: ObjectRef[] }>
+  /**
+   * The change of a reference between two record containers, to be given to `script` and `apply`
+   * like any other: a diagram connects two fields without knowing how the engine writes a
+   * reference. A member an engine without references does not have.
+   */
+  relationChange?(s: Session, relation: RelationChange): Promise<DdlChange>
+  /** The words `RelationChange.onDelete` and `onUpdate` take, the engine's default first. */
+  relationRules?(s: Session): readonly string[]
 }
 
 // ── Definitions ────────────────────────────────────────────────────────────────────────────────

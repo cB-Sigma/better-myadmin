@@ -62,6 +62,7 @@ describe('page scopes', () => {
       'export',
       'import',
       'definition',
+      'designer',
       'operation',
       'privileges',
       'engine-extensions',

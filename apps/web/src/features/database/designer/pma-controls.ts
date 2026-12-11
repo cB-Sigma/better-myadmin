@@ -202,7 +202,7 @@ export const pmaControls = {
     file: 'DesignerPage.tsx',
     match: 'collapsed: !x.collapsed })))',
   },
-  'js:designer/init.ts#click:#StartTableNew': { file: 'DesignerPage.tsx', match: '/create-table`' },
+  'js:designer/init.ts#click:#StartTableNew': { file: 'DesignerPage.tsx', match: 'be.hrefs.createTable(r)' },
   'js:designer/init.ts#click:#toggleFullscreen': { file: 'DesignerPage.tsx', match: 'toggleFullscreen,' },
   'js:designer/init.ts#click:input#cancel_button': {
     file: 'DesignerPage.tsx',

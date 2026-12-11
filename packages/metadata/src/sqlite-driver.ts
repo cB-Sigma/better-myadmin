@@ -91,6 +91,17 @@ CREATE TABLE IF NOT EXISTS savedsearches (
   search_data TEXT NOT NULL,
   UNIQUE (server, username, db_name, search_name)
 );
+CREATE TABLE IF NOT EXISTS saved_pages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  server INTEGER NOT NULL,
+  username TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  name TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (server, username, kind, scope, name)
+);
 CREATE TABLE IF NOT EXISTS relation_suggestions (
   server INTEGER NOT NULL,
   username TEXT NOT NULL,
@@ -109,6 +120,14 @@ function now(d = new Date()): string {
 }
 
 type SqlRow = Record<string, unknown>
+
+export interface SavedPage {
+  id: number
+  kind: string
+  scope: string
+  name: string
+  data: string
+}
 const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 
 /** Opened once per process; every (server, user) pair shares the file. */
@@ -144,6 +163,73 @@ export class LocalMetadataStore {
   close(): void {
     this.#db?.close()
     this.#db = null
+  }
+
+  /**
+   * Pages a user saved on a page of this application that keeps named layouts (the Designer of the
+   * engine-neutral pages): `kind` says whose they are, `scope` what they are of (a database).
+   * BetterMyAdmin-only and per user; phpMyAdmin's pdf pages stay in its configuration storage.
+   */
+  savedPages(
+    server: number,
+    username: string,
+    kind: string,
+    scope: string,
+  ): Array<{ id: number; name: string }> {
+    const rows = this.db
+      .prepare(
+        'SELECT id, name FROM saved_pages WHERE server = ? AND username = ? AND kind = ? AND scope = ? ORDER BY name, id',
+      )
+      .all(server, username, kind, scope) as SqlRow[]
+    return rows.map((r) => ({ id: Number(r.id), name: s(r.name) }))
+  }
+
+  savedPage(server: number, username: string, id: number): SavedPage | null {
+    const r = this.db
+      .prepare(
+        'SELECT id, kind, scope, name, data FROM saved_pages WHERE server = ? AND username = ? AND id = ?',
+      )
+      .get(server, username, id) as SqlRow | undefined
+    if (r === undefined) return null
+    return { id: Number(r.id), kind: s(r.kind), scope: s(r.scope), name: s(r.name), data: s(r.data) }
+  }
+
+  /**
+   * Stores a page: `id` null makes a new one. null when another page of the scope has the name, or
+   * when there is no page `id` of this user.
+   */
+  putSavedPage(
+    server: number,
+    username: string,
+    page: { id: number | null; kind: string; scope: string; name: string; data: string },
+  ): number | null {
+    const taken = this.db
+      .prepare(
+        'SELECT id FROM saved_pages WHERE server = ? AND username = ? AND kind = ? AND scope = ? AND name = ?',
+      )
+      .get(server, username, page.kind, page.scope, page.name) as SqlRow | undefined
+    if (taken !== undefined && Number(taken.id) !== page.id) return null
+    if (page.id === null) {
+      const r = this.db
+        .prepare(
+          'INSERT INTO saved_pages (server, username, kind, scope, name, data, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(server, username, page.kind, page.scope, page.name, page.data, Date.now())
+      return Number(r.lastInsertRowid)
+    }
+    const r = this.db
+      .prepare(
+        'UPDATE saved_pages SET name = ?, data = ?, updated_at = ? WHERE server = ? AND username = ? AND id = ? AND kind = ? AND scope = ?',
+      )
+      .run(page.name, page.data, Date.now(), server, username, page.id, page.kind, page.scope)
+    return Number(r.changes) === 0 ? null : page.id
+  }
+
+  deleteSavedPage(server: number, username: string, id: number): boolean {
+    const r = this.db
+      .prepare('DELETE FROM saved_pages WHERE server = ? AND username = ? AND id = ?')
+      .run(server, username, id)
+    return Number(r.changes) > 0
   }
 
   /**

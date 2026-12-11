@@ -24,6 +24,7 @@ import { TableSearchPage } from './TableSearchPage.tsx'
 import { LevelActions, adminPage } from './admin/pages.tsx'
 import { levelTabKeys, useEngineScope } from './admin/tabs.ts'
 import { EngineErrorBox, NotAvailable, isNotFound, useContainer } from './common.tsx'
+import { EngineDesignerPage } from './erd/EngineDesignerPage.tsx'
 
 // The Definition tab: the statements that recreate an object. Only the neutral pages have it.
 registerTab('table', 'definition', { text: 'Definition', icon: 'b_report', path: 'definition' })
@@ -195,6 +196,7 @@ function NamespaceLevel({
   else if (rest === 'search') page = <ObjectSearchPage scope={ns} />
   else if (rest === 'sql') page = <SqlConsolePage ns={ns} />
   else if (rest === 'definition' && definitions) page = <DefinitionPage target={ns} of="namespace" />
+  else if (rest === 'designer' && keys.includes('designer')) page = <EngineDesignerPage ns={ns} />
   else page = adminPage(level, ns, rest) ?? <NotAvailable />
   // without a page of its own the address still shows Structure as the tab in use; so does the
   // page of an object, which is reached from that list
