@@ -11,7 +11,9 @@ describe('cookie auth', () => {
     expect(r.status).toBe(200)
     expect(r.json.authenticated).toBe(false)
     expect(typeof r.json.csrfToken).toBe('string')
-    expect(r.json.servers).toEqual([{ index: 1, label: `${MYSQL.host}:${MYSQL.port}`, authType: 'cookie' }])
+    expect(r.json.servers).toEqual([
+      { index: 1, label: `${MYSQL.host}:${MYSQL.port}`, authType: 'cookie', mysqlPages: true },
+    ])
   })
 
   it('rejects a POST without the CSRF token [p01-180699]', async () => {
