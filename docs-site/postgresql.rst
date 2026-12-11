@@ -5,9 +5,11 @@ PostgreSQL (experimental)
 
 BetterMyAdmin started as a tool for MySQL and MariaDB. It can also be pointed
 at PostgreSQL servers, next to MySQL and MariaDB servers in the same
-installation. This support is **experimental and incomplete**: read
-:ref:`postgresql-status` before relying on it. Nothing changes for an
-installation that configures no PostgreSQL server.
+installation. This support is **experimental**: you can browse a PostgreSQL
+server, edit its rows and run SQL on it, but export and import, the
+administration pages and the forms that create and alter objects are not
+built yet. Read :ref:`postgresql-status` before relying on it. Nothing changes
+for an installation that configures no PostgreSQL server.
 
 .. _postgresql-versions:
 
@@ -82,17 +84,19 @@ All four authentication modes work: ``cookie``, ``http``, ``config`` and
 and the password is checked by the PostgreSQL server, so its
 :file:`pg_hba.conf` must accept password logins from BetterMyAdmin's address.
 
-* A refused login shows the server's message and its SQLSTATE, unless
+* A refused login shows the server's message and its SQLSTATE (for example
+  ``28P01`` for a wrong password), unless
   :config:option:`$cfg['Servers'][$i]['hide_connection_errors']` is set.
 * :config:option:`$cfg['Servers'][$i]['AllowRoot']` set to false refuses the
   ``postgres`` role and every other superuser.
 * :config:option:`$cfg['Servers'][$i]['AllowNoPassword']` is checked before a
   connection is tried.
 * Single sign-on creates PostgreSQL roles the same way it creates MySQL
-  accounts (see :ref:`signon-pipeline`).
+  accounts, and one sign-on page can serve servers of both kinds (see
+  :ref:`signon-pipeline`).
 
 Two-factor authentication, user preferences and the other features kept in
-the configuration storage are not available on a PostgreSQL server yet.
+the configuration storage are not available on a PostgreSQL server.
 
 .. _postgresql-together:
 
@@ -101,45 +105,305 @@ MySQL and PostgreSQL together
 
 One installation serves any mix of servers. The login form and the server
 selector list all of them, and show the engine next to a server's name as soon
-as more than one engine is configured. Each server has its own session
-login, as servers of one engine do. The two kinds differ in one visible way:
-PostgreSQL has a schema level between a database and its tables, and
-addresses carry it (``…/db/<database>/schema/<schema>/t/<table>``).
+as more than one engine is configured.
+
+Choosing another server in the selector switches the whole interface to that
+server: the navigation tree, the tabs and the pages are those of the server
+you chose. Each server has its own login, as servers of one engine do, so the
+first switch to a server asks you to log in to it (or signs you on, with
+``signon``). Databases of a MySQL server and of a PostgreSQL server are never
+listed together, and a query runs on one server.
+
+.. _postgresql-pages:
+
+The pages
+---------
+
+The frame is the one MySQL servers have: the navigation tree on the left, the
+breadcrumb, a row of tabs and the page. A page that has not been built for
+PostgreSQL says "This page is not available for this kind of database
+server."
+
+.. _postgresql-tree:
+
+The navigation tree
++++++++++++++++++++
+
+The tree lists the databases you may connect to. A database opens into its
+schemas, and a schema into its objects, grouped under a heading per kind with
+the number of objects: tables, views, materialized views, foreign tables,
+sequences, functions, procedures and types. A level with many entries is
+loaded 500 at a time ("Show more"). The system schemas are listed only with
+:config:option:`$cfg['Servers'][$i]['show_system_schemas']`.
+
+The search box above the tree finds objects of the current database by a
+part of their name and shows the schema of each hit. The tree can be used
+from the keyboard: the arrow keys, :kbd:`Home`, :kbd:`End`, :kbd:`Enter` and
+:kbd:`Space`.
+
+Server, database and schema
++++++++++++++++++++++++++++
+
+The server's home page shows its version, the role you are logged in as, the
+query language and what the connection offers. The **Databases** tab lists
+the databases.
+
+A database and a schema each have these tabs:
+
+* **Structure**: the schemas of the database, or the objects of the schema,
+  with a filter by name;
+* **SQL**: the query page (see :ref:`postgresql-sql`);
+* **Search**: finds objects by a part of their name, narrowed to kinds if you
+  wish. The text and the kinds are in the address, so a search can be linked
+  to;
+* **Definition** (schema): the ``CREATE`` statements of the schema.
+
+Tables and views
+++++++++++++++++
+
+A table, a view, a materialized view and a foreign table have the tabs
+Browse, Structure, SQL, Search, Insert and Definition. A tab you may not use
+is left out: there is no Browse tab without ``SELECT`` on the table, and no
+Insert tab without ``INSERT``.
+
+**Structure** shows the columns (with a filter over name, type and comment,
+and "Copy column names"), indexes, foreign keys with a link to the table they
+point to, the tables that reference this one, check constraints, triggers,
+the partitions of a partitioned table with their bounds, the tables it
+inherits from or that inherit from it, the comment, sizes and the estimated
+number of rows. A view shows its query; a materialized view has "Refresh…",
+which puts ``REFRESH MATERIALIZED VIEW`` in the query page for you to send.
+
+**Definition** shows the ``CREATE`` statements that would make the object
+again, highlighted, with options (for example whether to include ``DROP``
+statements), and can copy or download them. BetterMyAdmin writes these
+statements itself; ``pg_dump`` is not run and does not need to be installed.
+
+.. _postgresql-browse:
+
+Browsing and editing rows
++++++++++++++++++++++++++
+
+**Browse** shows the rows a page at a time. A click on a column heading
+orders by it, a second click reverses the order, a third removes it; with
+:kbd:`Shift` a column is added to the order. The filter builder offers, for
+each column, the operators that exist for its type, and combines conditions
+with "all conditions" or "any condition". The page, the order and the filter
+are in the address, so a reload or a link shows the same rows.
+
+Long values are cut in the grid; "Show the whole value" fetches one. Binary
+values are shown as a hexadecimal dump and JSON values indented.
+
+.. _postgresql-counts:
+
+*Row counts.* Counting the rows of a large PostgreSQL table reads the whole
+table, so BetterMyAdmin does not always do it. It first takes the server's
+estimate (the statistics kept by ``VACUUM`` and ``ANALYZE``, or the planner's
+estimate when there is a filter). Up to 50,000 rows it then counts exactly;
+above that the number is shown as "about N rows (estimated)" with **Count
+exactly**, which counts when you ask. An estimate can be far off on a table
+that has not been analysed recently.
+
+*Editing.* A double click edits a cell: a choice for booleans and
+enumerations, text otherwise, and NULL for a column that allows it. "Add
+row" adds a line whose untouched cells take their defaults, and ticked rows
+can be deleted. Nothing is written until **Save**; **Preview SQL** shows the
+statements first. When the server refuses a change, its message, SQLSTATE,
+detail and hint are shown under the row concerned and nothing of that save
+is kept.
+
+*Tables without a key.* A table that has neither a primary key nor a unique
+index can still be edited. Its rows are addressed by where they are stored
+and by their content, and the page says so above the rows. An edit is
+refused when the row has changed in the meantime; reload the page and try
+again.
+
+**Insert** is a form with one line per column: leave the default, choose
+NULL, or give a value. Enumerations are offered as a choice, and a column
+filled by the server (an identity or generated column) is marked.
+
+**Search** is a query by example: fill in the columns to search by, pick an
+operator for each, and the result opens in Browse with that filter.
+
+.. _postgresql-sql:
+
+The SQL page
+++++++++++++
+
+The editor highlights and completes PostgreSQL's SQL. A script of several
+statements is run statement by statement; each statement gets a panel of its
+own with its time and its rows, message, notices or error. An error shows
+the server's message and SQLSTATE and is marked at its place in the editor.
+The run stops at the first error unless "Continue after an error" is ticked.
+**Stop** cancels the running statement.
+
+*Transactions.* A tab of the SQL page keeps one connection for as long as it
+is open, so ``BEGIN`` in one run and ``COMMIT`` in a later one work, as do
+``SET`` and temporary tables. The page shows the state after every run ("No
+transaction", "Transaction open", "Transaction failed") and offers **Commit**
+and **Rollback** while a transaction is open. Leaving the page closes the
+connection, and so does ten minutes without a run: PostgreSQL then rolls an
+open transaction back. Do not leave work uncommitted in a tab.
+
+*Results.* A result of a statement that only reads is shown a page at a time
+and can be ordered by a column; the statement is sent again for another page
+or order. A statement that writes is never sent again. "Count rows" counts
+the whole result. A result that comes from one table with a key can be
+edited in place, as in Browse.
+
+*Saving and copying.* "Save as…" writes a result as CSV or JSON in the
+browser: "this page", or "all rows", which runs the query again and stops at
+100,000 rows (the page says so when the result is longer). "Copy rows" puts
+the page on the clipboard as tab-separated text, and :kbd:`Ctrl+C` on a cell
+copies its value.
+
+*History.* The scripts you ran are listed under the editor, per server and
+database, newest first, and a click puts one back in the editor without
+running it. The list holds 50 scripts and is kept in this browser only (see
+:ref:`postgresql-differences`); "Clear history" empties it.
+
+Sequences, functions and types
+++++++++++++++++++++++++++++++
+
+* A **sequence** shows its type, start, increment, bounds, cache, whether it
+  cycles, its owner, the column it belongs to and its last value. Reading the
+  page does not take a value from the sequence.
+* A **function** or **procedure** shows its signature, language, volatility
+  and the other properties, its parameters and its source. **Execute** has a
+  line per input argument (a value, NULL, or the default) and builds a
+  ``SELECT`` or ``CALL`` statement. The statement is put in the SQL page for
+  you to send; nothing runs from the function's page. Overloaded functions
+  are told apart by their argument lists.
+* A **type** shows what it is made of: the labels of an enumeration, the
+  attributes of a composite type, the base type, default and constraints of a
+  domain, the subtype of a range.
+
+.. _postgresql-permissions:
+
+Permissions a role needs
+------------------------
+
+No superuser is needed, and no extension or helper object is installed in
+your databases. BetterMyAdmin reads the system catalogs, which every role may
+read, and shows what the role's own privileges allow:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - To
+     - The role needs
+   * - log in
+     - ``LOGIN``, and ``CONNECT`` on the database of
+       :config:option:`$cfg['Servers'][$i]['maintenance_db']`
+   * - see a database in the tree and open it
+     - ``CONNECT`` on that database
+   * - see what a schema contains
+     - nothing: names and structure come from the catalogs
+   * - browse or search a table
+     - ``USAGE`` on its schema and ``SELECT`` on the table
+   * - insert, edit, delete rows
+     - ``INSERT``, ``UPDATE``, ``DELETE`` on the table
+   * - execute a function
+     - ``EXECUTE`` on it
+   * - read a sequence's last value
+     - ``SELECT`` or ``USAGE`` on the sequence
+
+A role can therefore see that a table exists, and its columns, without being
+allowed to read its rows. That is how PostgreSQL works, in ``psql`` as well.
+What a role may not do is either left out (tabs, the edit controls) or
+answered by the server's own "permission denied" message, on the SQL page
+for example.
+
+For a read-only account, grant ``CONNECT``, ``USAGE`` on the schemas and
+``SELECT`` on the tables, or membership in ``pg_read_all_data``.
+
+.. _postgresql-differences:
+
+Differences from MySQL in BetterMyAdmin
+---------------------------------------
+
+Schemas
+    PostgreSQL has a schema level between a database and its tables. The
+    tree, the breadcrumb and the addresses carry it
+    (``…/db/<database>/schema/<schema>/t/<table>``), and a schema has tabs
+    of its own. A connection is to one database: a query cannot join tables
+    of two databases.
+
+No configuration storage
+    The :ref:`configuration storage <linked-tables>` is a set of MySQL
+    tables and is not used for PostgreSQL servers. What it holds is absent
+    there: bookmarks, the server-side SQL history, relations and the
+    designer's saved pages, tracking, recent and favourite tables,
+    saved user preferences and two-factor authentication. The history of the
+    SQL page is kept in the browser instead.
+
+Quoting
+    Identifiers are quoted with double quotes (``"Order Items"``), strings
+    with single quotes. An unquoted name is folded to lower case by
+    PostgreSQL, so BetterMyAdmin quotes a name whenever that is needed to
+    reach the object. Backticks are not PostgreSQL syntax.
+
+Transactions in the SQL page
+    On MySQL servers every request may use another connection of the pool.
+    On PostgreSQL a tab of the SQL page keeps its connection, shows whether
+    a transaction is open and has Commit and Rollback buttons (see
+    :ref:`postgresql-sql`). Statements that change structure (``CREATE``,
+    ``ALTER``, ``DROP``) take part in a transaction on PostgreSQL and can be
+    rolled back.
+
+Estimated counts
+    Row counts of large tables are estimates until you ask for the exact
+    number (see :ref:`Row counts <postgresql-counts>`), and they are
+    labelled as such.
+
+The server switcher
+    It changes the server and, with it, the kind of interface. Pages that
+    exist for MySQL only do not appear on a PostgreSQL server and the other
+    way round.
+
+Agents
+    The :ref:`agent API and MCP server <agents>` serve MySQL and MariaDB
+    servers only.
 
 .. _postgresql-status:
 
-What works today
-----------------
+Status and known limitations
+----------------------------
 
-Built and tested against PostgreSQL 15 to 19:
+Built, and tested in a browser and over the API against PostgreSQL 15 to 19:
+configuration, the four authentication modes, mixed installations, and the
+pages described above.
 
-* configuration, the four authentication modes, logout;
-* the server side of browsing: the tree of databases, schemas, tables, views,
-  materialized views, foreign tables, sequences and functions; search;
-  descriptions of tables (columns, keys, indexes, foreign keys, checks);
-* rows: filters, sorting, paging, exact and estimated counts, and editing
-  rows with or without a primary key;
-* running SQL: scripts of several statements, results and errors per
-  statement with the error's position, transactions kept open per tab, cancel;
-* definitions: the ``CREATE`` statements of a table, a schema or a database,
-  checked against ``pg_dump``'s own output;
-* administration, on the server side: roles and privileges, sessions and
-  locks, settings, statistics, VACUUM/ANALYZE/REINDEX, EXPLAIN, replication
-  state.
+Known limitations of what is built:
 
-Not there yet:
+* A function, a procedure and a type have no Definition tab. A function's
+  page shows its ``CREATE OR REPLACE`` statement; a type's page shows its
+  parts but no ``CREATE TYPE`` statement.
+* In the Execute form a ``VARIADIC`` argument is given as one array constant
+  (``{2,3}``), not as a list of values.
+* A result with two columns of the same name cannot be ordered by either.
+* "Save as… all rows" stops at 100,000 rows.
+* Binary values can be viewed but not uploaded.
+* Aggregates, operators, foreign servers, publications and the other kinds
+  the tree does not list have no page; use the SQL page.
+* The interface text added for PostgreSQL is English until it is translated.
+* PostgreSQL 13 and 14 are not supported (see :ref:`postgresql-versions`).
 
-* **the pages of the web interface.** The parts above are served through
-  BetterMyAdmin's API; the pages that use them are being built, and until they
-  are, a PostgreSQL server offers little beyond logging in;
-* export and import;
-* pages for roles, activity, settings and the other administration data;
-* creating and altering tables, extensions, row security policies, foreign
-  data wrappers and the other PostgreSQL object kinds;
-* the configuration storage features (bookmarks, history, relations,
-  two-factor authentication, user preferences);
-* the agent API and MCP server (see :ref:`agents`).
+Planned, not built yet:
 
-Do not expose an installation with PostgreSQL servers to people who expect a
+* **export and import** (SQL dumps and the data formats);
+* **roles and privileges**;
+* **administration**: activity and locks, settings, statistics, VACUUM,
+  ANALYZE and REINDEX, EXPLAIN, replication state;
+* **extensions**;
+* **creating, altering and dropping** databases, schemas, tables and the
+  other objects through forms. Until then, write the statement on the SQL
+  page;
+* saved queries, and the configuration storage features listed under
+  :ref:`postgresql-differences`;
+* the agent API and MCP server.
+
+Do not hand an installation with PostgreSQL servers to people who expect a
 finished tool. MySQL and MariaDB servers of the same installation are not
 affected.

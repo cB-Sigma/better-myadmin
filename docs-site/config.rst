@@ -2004,9 +2004,11 @@ Server connection settings
     ``BMA_ENGINE`` (or ``BMA_ENGINES``, one per server of ``BMA_HOSTS``) sets
     it.
 
-    PostgreSQL support is experimental: a PostgreSQL server can be logged in
-    to and is served through the engine-neutral API, and the pages of the web
-    interface for it are being built. Versions 15 to 19 are supported. The
+    PostgreSQL support is experimental: a PostgreSQL server can be browsed,
+    its rows edited and SQL run on it, while export and import, the
+    administration pages and the forms that create and alter objects are not
+    built yet (see :ref:`postgresql-status`). Versions 15 to 19 are
+    supported. The
     shared directives keep their meaning (``host``, ``port``, which defaults
     to 5432, ``socket``, the ``ssl`` directives, ``auth_type``, ``user``,
     ``password``, the sign-on directives, ``verbose``, ``AllowNoPassword``,
@@ -2025,7 +2027,9 @@ Server connection settings
     BetterMyAdmin only, PostgreSQL servers. The database that server-wide
     pages and the login connect to; roles, databases and settings are shared
     by all databases of a server. ``template1`` is tried when it cannot be
-    opened.
+    opened. A role must be allowed to connect to it to log in.
+
+    .. seealso:: :ref:`postgresql-config`, :ref:`postgresql-permissions`
 
 .. config:option:: $cfg['Servers'][$i]['ssl_mode']
 
@@ -2039,6 +2043,8 @@ Server connection settings
     :config:option:`$cfg['Servers'][$i]['ssl_verify']`: ``prefer`` without
     ``ssl``, ``verify-full`` with both, ``require`` with ``ssl`` alone.
 
+    .. seealso:: :ref:`postgresql-config`
+
 .. config:option:: $cfg['Servers'][$i]['application_name']
 
     :type: string
@@ -2046,6 +2052,8 @@ Server connection settings
 
     BetterMyAdmin only, PostgreSQL servers. The name of this application's
     connections in ``pg_stat_activity`` and in the server log.
+
+    .. seealso:: :ref:`postgresql-config`
 
 .. config:option:: $cfg['Servers'][$i]['show_system_schemas']
 
@@ -2055,6 +2063,8 @@ Server connection settings
     BetterMyAdmin only, PostgreSQL servers. Lists ``pg_catalog``,
     ``information_schema`` and the ``pg_toast`` and ``pg_temp`` schemas in the
     navigation tree.
+
+    .. seealso:: :ref:`postgresql-tree`
 
 Generic settings
 ----------------

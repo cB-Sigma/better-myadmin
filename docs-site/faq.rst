@@ -1959,6 +1959,56 @@ development setup and the architecture documentation.
 
 .. seealso:: :ref:`developers`
 
+.. _faq7_4:
+
+7.4 Can I use MySQL and PostgreSQL servers in one installation?
+---------------------------------------------------------------
+
+Yes. Give each server its :config:option:`$cfg['Servers'][$i]['engine']`
+(``BMA_ENGINES`` in the container image) and choose between them in the
+server selector. A server is one kind or the other; their databases are not
+listed together. PostgreSQL support is experimental: see :ref:`postgresql`
+and :ref:`postgresql-together`.
+
+.. _faq7_5:
+
+7.5 Which PostgreSQL versions are supported?
+--------------------------------------------
+
+PostgreSQL 15 to 19. Logging in to 13 or 14 works, but those versions are not
+supported (see :ref:`postgresql-versions`).
+
+.. _faq7_6:
+
+7.6 Do I need ``pg_dump``, ``psql`` or another PostgreSQL program installed?
+----------------------------------------------------------------------------
+
+No. BetterMyAdmin talks to the PostgreSQL server over its network protocol
+and writes the ``CREATE`` statements of the Definition pages itself. Nothing
+has to be installed next to BetterMyAdmin or in your databases, and no
+extension is required.
+
+.. _faq7_7:
+
+7.7 Does BetterMyAdmin contain code of pgAdmin?
+-----------------------------------------------
+
+No. The PostgreSQL support is written for BetterMyAdmin, against
+PostgreSQL's documentation and system catalogs, and tested against
+PostgreSQL servers. pgAdmin was consulted only as a product, to see which
+objects and options an administration tool for PostgreSQL is expected to
+cover.
+
+.. _faq7_8:
+
+7.8 Which features that MySQL servers have are missing for PostgreSQL?
+----------------------------------------------------------------------
+
+Export and import, the pages for roles and privileges, the administration
+pages, the forms that create and alter objects, and everything kept in the
+configuration storage. :ref:`postgresql-status` has the list, and
+:ref:`postgresql-differences` says what works differently.
+
 .. _faqsecurity:
 
 Security

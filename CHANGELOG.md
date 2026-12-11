@@ -9,13 +9,23 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 - **PostgreSQL servers (experimental).** A server whose `engine` is `postgresql` is a PostgreSQL
   server, next to MySQL and MariaDB servers in the same installation (`BMA_ENGINE` / `BMA_ENGINES`
   in the container image). PostgreSQL 15 to 19 are supported.
-  - Works: the four authentication modes, and through the API the tree of databases, schemas and
-    their objects, table descriptions, rows with filters, sorting and paging, editing rows with or
-    without a primary key, SQL scripts with per-statement results, error positions, transactions
-    and cancel, and the `CREATE` statements of a table, schema or database (compared with
-    `pg_dump`'s output in the tests).
-  - Not yet: the pages of the web interface for PostgreSQL, export and import, administration
-    pages, creating and altering objects, the configuration storage features, the agent API.
+  - Pages: the navigation tree (databases, schemas, objects grouped by kind, search, keyboard
+    use); server, database and schema pages; Structure (columns, indexes, foreign keys, checks,
+    triggers, partitions, inheritance) and Definition (`CREATE` statements written by
+    BetterMyAdmin and compared with `pg_dump`'s output in the tests; `pg_dump` is not needed);
+    Browse with filters, sorting and paging in the address, exact or estimated row counts, and
+    editing rows with or without a key, with a preview of the SQL; Insert; Search.
+  - SQL page: PostgreSQL highlighting and completion, a result per statement, error positions
+    marked in the editor, a connection per tab with the transaction state and Commit / Rollback,
+    Stop, paged and sortable results, saving a result as CSV or JSON, a history kept in the
+    browser.
+  - Object pages for sequences, functions and procedures (with a form that builds the call) and
+    types.
+  - The four authentication modes; the server selector switches between MySQL and PostgreSQL
+    servers and names the engine when both are configured. A role needs no superuser rights.
+  - Not yet: export and import, roles and privileges, administration pages, extensions, creating
+    and altering objects through forms, the configuration storage features (bookmarks, saved
+    preferences, two-factor authentication), the agent API.
   - New directives for PostgreSQL servers: `maintenance_db`, `ssl_mode`, `application_name`,
     `show_system_schemas`. `AllowRoot: false` refuses `postgres` and every superuser.
   - Nothing changes for MySQL and MariaDB servers. The documentation has a page:
@@ -30,7 +40,14 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   - Login policies: `hmac` for new installations, `legacy` for logins made by the `phpmyadmin-sso`
     image, which keep working.
   - An optional access gate decides whether an identity may sign on to a server and until when; the
-    sign-on ends at that time.
+    sign-on ends at that time. Ready-made gates (`allowGroups`, `allowEmailDomains`, `allowClients`,
+    `allOf`, `anyOf`) and `httpGate`, which asks a service of yours and fails closed. Answers are
+    remembered for `gateCacheMs` (30 seconds by default).
+  - The sign-on page can offer the password form next to the provider (`signon.page`, `?form`,
+    `?sso`), with several sources logging out leads to the log-out page of the one that identified
+    the person, and
+    `signon.identify` tells a module who is asking without signing them on. Signing keys of a
+    provider that rotates them are fetched again when an unknown key is seen.
   - Servers of different engines can share one sign-on page (`?server=N`). Existing `SignonPage`
     modules and the `SignonSession` cookie are unchanged.
   - Examples: `apps/server/examples/signon-oidc.mjs`, `signon-cloudflare.mjs`, `signon-netbird.mjs`.

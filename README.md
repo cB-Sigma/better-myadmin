@@ -29,8 +29,10 @@ Open http://localhost:8080 and log in with your MySQL or MariaDB account. Alread
 `phpmyadmin` image? Swap the image name and keep your `PMA_*` variables, because both naming
 schemes work ([variables](https://cb-sigma.github.io/better-myadmin/setup.html#docker-vars)).
 
-PostgreSQL servers can be configured next to MySQL and MariaDB ones. That support is experimental
-and incomplete: see [PostgreSQL](https://cb-sigma.github.io/better-myadmin/postgresql.html).
+PostgreSQL servers (15 to 19) can be configured next to MySQL and MariaDB ones: browse the tree of
+schemas, edit rows, run SQL with transactions. That support is experimental; export and import,
+administration and the forms that create objects are still to come. See
+[PostgreSQL](https://cb-sigma.github.io/better-myadmin/postgresql.html).
 
 Or try it in your browser with a demo database, with nothing to install:
 

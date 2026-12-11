@@ -179,7 +179,7 @@ Each also has a BetterMyAdmin name, which is the one to use in new setups (the
      - the port BetterMyAdmin listens on in the container (default 80)
    * - ``BMA_ENGINE``, ``BMA_ENGINES``
      - (none)
-     - the database engine of the server of ``BMA_HOST``, or of each server of ``BMA_HOSTS``, comma-separated: ``mysql`` (the default) or ``postgresql`` (experimental)
+     - the database engine of the server of ``BMA_HOST``, or of each server of ``BMA_HOSTS``, comma-separated: ``mysql`` (the default) or ``postgresql`` (experimental, see :ref:`postgresql`)
    * - ``BMA_USER_FILE``, ``BMA_PASSWORD_FILE``, ``BMA_HOST_FILE``, ``BMA_HOSTS_FILE``, ``BMA_CONTROL_HOST_FILE``, ``BMA_CONTROL_USER_FILE``, ``BMA_CONTROL_PASSWORD_FILE``
      - ``PMA_USER_FILE``, ``PMA_PASSWORD_FILE``, …
      - the same values read from files (Docker secrets)
@@ -822,6 +822,10 @@ PostgreSQL server they answer ``UNSUPPORTED``. A machine client of a
 PostgreSQL server requests the ``SignonURL`` with its token, keeps the
 ``SignonSession`` cookie of the answer, and uses the API of the application
 (``/api/servers/N/…``) with it.
+
+A person who signs on to a PostgreSQL server gets the pages described in
+:ref:`postgresql-pages`; the created role has no privileges until they are
+granted (see :ref:`postgresql-permissions`).
 
 :file:`apps/server/examples/signon-oidc.mjs` is a complete module for OpenID
 Connect:
