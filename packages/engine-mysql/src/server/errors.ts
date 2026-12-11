@@ -50,6 +50,28 @@ export function mysqlErrorKind(errno: number): EngineErrorKind {
 }
 
 /**
+ * Where a syntax error is in the statement, as an offset in characters: the server names the text
+ * the parser stopped at (at most 80 bytes of it) and the line that text starts on, and that text is
+ * looked up from the start of that line. Null when the message does not say, or the text is not
+ * found as it is (the server prints it in its own character set).
+ */
+export function mysqlSyntaxErrorPosition(message: string, statement: string): number | null {
+  const m = /near '([\s\S]*)' at line (\d+)$/.exec(message)
+  if (m === null) return null
+  const near = m[1] as string
+  let lineStart = 0
+  for (let line = 1; line < Number(m[2]); line++) {
+    const next = statement.indexOf('\n', lineStart)
+    if (next < 0) return null
+    lineStart = next + 1
+  }
+  // nothing after the place: the statement ended where more was expected
+  if (near === '') return statement.length
+  const at = statement.indexOf(near, lineStart)
+  return at < 0 ? null : at
+}
+
+/**
  * The neutral form of something the MySQL driver threw; null when it is not a database or
  * connection error. The `MYSQL_ERROR` envelope the API answers is not made from this: it keeps
  * `errno` and `sqlstate` as phpMyAdmin prints them.
@@ -58,13 +80,18 @@ export function normaliseMysqlError(e: unknown, statement: string | null = null)
   if (typeof e !== 'object' || e === null) return null
   const err = e as Partial<MysqlErrorShape>
   if (typeof err.errno === 'number') {
+    const message = err.sqlMessage ?? err.message ?? ''
+    // ER_PARSE_ERROR
+    const position =
+      err.errno === 1064 && statement !== null ? mysqlSyntaxErrorPosition(message, statement) : null
     return engineError({
       engine: MYSQL_ENGINE_ID,
       kind: mysqlErrorKind(err.errno),
-      message: err.sqlMessage ?? err.message ?? '',
+      message,
       code: String(err.errno),
       sqlState: err.sqlState ?? null,
       statement,
+      ...(position !== null ? { position } : {}),
     })
   }
   const kind = typeof err.code === 'string' ? NETWORK[err.code] : undefined

@@ -70,7 +70,8 @@ authRoutes.get('/state', async (c) => {
       .map((index) => ({ s: getServer(cfg, index)!, index }))
       .filter(({ s }) => !phpEmpty(s.host))
       .map(({ s, index }) => {
-        const neutral = c.get('deps').engines.neutral(index)
+        const { engines } = c.get('deps')
+        const neutral = engines.mysqlPages(index) ? null : engines.neutral(index)
         return {
           index,
           label: serverLabel(s),

@@ -290,6 +290,7 @@ These directives are BetterMyAdmin's own; phpMyAdmin has no equivalent, as
 they concern what PHP and the web server do for it. Besides those below,
 BetterMyAdmin adds :config:option:`$cfg['Servers'][$i]['SignonPage']`,
 :config:option:`$cfg['Servers'][$i]['max_connections']`,
+:config:option:`$cfg['Servers'][$i]['neutral_api']`,
 :config:option:`$cfg['Servers'][$i]['engine']` (with
 :config:option:`$cfg['Servers'][$i]['maintenance_db']`,
 :config:option:`$cfg['Servers'][$i]['ssl_mode']`,
@@ -2016,6 +2017,27 @@ Server connection settings
     ``SessionTimeZone``, tracking) are ignored.
 
     .. seealso:: :ref:`postgresql`
+
+.. config:option:: $cfg['Servers'][$i]['neutral_api']
+
+    :type: boolean
+    :default: false
+
+    BetterMyAdmin only, MySQL and MariaDB servers. When true, the
+    engine-neutral API, which is what serves PostgreSQL servers, answers for
+    this server too: the object tree, table descriptions, browsing with
+    filters, record changes, the query console and object definitions are read
+    through the same interface for both engines. It uses the connections and
+    the login the server already has; nothing is logged in to a second time.
+    The web interface then shows the engine-neutral pages for this server,
+    which cover less than the MySQL pages do (no accounts, status, variables,
+    replication, export or import); what they do not cover is refused as
+    unsupported. The API of the MySQL pages keeps answering on every address
+    the engine-neutral API does not take.
+
+    Experimental, and off by default: with false, the server behaves exactly
+    as it did before this directive existed. It has no effect on a PostgreSQL
+    server.
 
 .. config:option:: $cfg['Servers'][$i]['maintenance_db']
 

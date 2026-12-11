@@ -91,6 +91,7 @@ Values are coerced according to the directive's type:
 | `Servers[i].maintenance_db` | `'postgres'` | PostgreSQL: the database that server-wide pages and the login connect to |
 | `Servers[i].ssl_mode` | `''` | PostgreSQL: `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full` (libpq's sslmode); empty derives it from `ssl` and `ssl_verify` |
 | `Servers[i].application_name` | `'BetterMyAdmin'` | PostgreSQL: the name of the connections in `pg_stat_activity` |
+| `Servers[i].neutral_api` | `false` | MySQL/MariaDB: the engine-neutral API answers for this server too, on the login's own connections (experimental) |
 | `Servers[i].show_system_schemas` | `false` | PostgreSQL: list `pg_catalog`, `information_schema` and the `pg_toast` / `pg_temp` schemas |
 | `Export.csv_escape_formulas` | `false` | CSV formula escaping (X3) |
 | `Import.MaxDecompressedSize` | `0` (= 10 × `MaxUploadSize`) | decompression cap |

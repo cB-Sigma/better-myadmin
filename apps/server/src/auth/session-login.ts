@@ -52,7 +52,7 @@ export async function withTwoFactor<T>(
   fallback: T,
 ): Promise<T> {
   // the second factor is a user preference of the MySQL pages' configuration storage
-  if (c.get('deps').engines.neutral(server) !== null) return fallback
+  if (!c.get('deps').engines.mysqlPages(server)) return fallback
   const creds = loginCredentials(c.get('deps').credBox, login)
   if (creds === null) return fallback
   try {

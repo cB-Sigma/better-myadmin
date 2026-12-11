@@ -14,6 +14,7 @@ import { createMysqlTypeCatalog } from '../language/types.ts'
 import { mysqlCapabilities } from './capabilities.ts'
 import { createMysqlCatalog } from './catalog.ts'
 import { createMysqlDataPort } from './data.ts'
+import { createMysqlDefinitionsPort } from './definitions.ts'
 import {
   type MysqlLoginProvisionerOptions,
   MysqlProvisionStatementError,
@@ -32,7 +33,12 @@ export interface MysqlEngineOptions {
 }
 
 /** The feature ports this build has. */
-const PORTS: ReadonlySet<FeatureKey> = new Set(['queryLanguage', 'sqlLanguage', 'provisioning'])
+const PORTS: ReadonlySet<FeatureKey> = new Set([
+  'queryLanguage',
+  'sqlLanguage',
+  'definitions',
+  'provisioning',
+])
 
 /** The connector with the engine's own errors added to what it can put in neutral form. */
 function withEngineErrors(connector: Connector): Connector {
@@ -52,8 +58,8 @@ function withEngineErrors(connector: Connector): Connector {
 
 /**
  * The MySQL-family engine as a whole `Engine` (docs/architecture/18-multi-engine.md#the-engine-boundary):
- * the mandatory core over `information_schema` and the connection layer, with the `sqlLanguage` and
- * `provisioning` ports. `connector` is the connection layer's (`MysqlConnector` over the
+ * the mandatory core over `information_schema` and the connection layer, with the `sqlLanguage`,
+ * `definitions` and `provisioning` ports. `connector` is the connection layer's (`MysqlConnector` over the
  * application's pools).
  *
  * The application still resolves its MySQL servers to `mysqlEngineCore` and reads tables through
@@ -67,12 +73,15 @@ export function createMysqlEngine(connector: Connector, opts: MysqlEngineOptions
     data: createMysqlDataPort(),
     types: createMysqlTypeCatalog(),
     capabilities: async (session: Session): Promise<CapabilitySet> => {
-      const all = mysqlCapabilities(session.identity)
+      // `structure.definitions` is this object's: the MySQL pages have their own SHOW CREATE and read
+      // no such key, so the capabilities of the application's page services stay what they were
+      const all = capabilitySet([...mysqlCapabilities(session.identity).toJSON(), 'structure.definitions'])
       if (opts.pageServices === true) return all
       return capabilitySet(capabilitiesWithPorts(all.toJSON(), (port) => PORTS.has(port)))
     },
     features: {
       sqlLanguage: mysqlSqlLanguagePort(),
+      definitions: createMysqlDefinitionsPort(),
       provisioning: createMysqlLoginProvisioner(opts.provisioning),
     },
   })
