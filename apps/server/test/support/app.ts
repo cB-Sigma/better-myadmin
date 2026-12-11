@@ -47,12 +47,15 @@ export function testApp(cfg = testConfig(), store: SessionStore = new MemorySess
   async function req(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
     const h: Record<string, string> = { ...headers }
     if (jar.size > 0) h.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
-    if (body !== undefined) h['content-type'] = 'application/json'
+    // a Uint8Array is sent as it is (an upload); anything else as JSON
+    const raw = body instanceof Uint8Array
+    if (raw) h['content-type'] ??= 'application/octet-stream'
+    else if (body !== undefined) h['content-type'] = 'application/json'
     if (method !== 'GET' && token !== '' && !('X-BMA-Token' in headers)) h['X-BMA-Token'] = token
     const res = await app.request(path, {
       method,
       headers: h,
-      body: body === undefined ? null : JSON.stringify(body),
+      body: body === undefined ? null : raw ? (body as Uint8Array) : JSON.stringify(body),
     })
     for (const c of res.headers.getSetCookie()) {
       const [kv] = c.split(';')
@@ -60,11 +63,14 @@ export function testApp(cfg = testConfig(), store: SessionStore = new MemorySess
       if (k !== undefined && v !== undefined) jar.set(k, v)
     }
     // pages (auth/page-gate.ts) answer with HTML
-    const isJson = (res.headers.get('content-type') ?? '').includes('json')
-    const text = isJson ? '' : await res.text()
+    const type = res.headers.get('content-type') ?? ''
+    // a stream of JSON lines is read as text
+    const isJson = type.includes('json') && !type.includes('ndjson')
+    const bytes = isJson ? new Uint8Array(0) : new Uint8Array(await res.arrayBuffer())
+    const text = isJson ? '' : new TextDecoder().decode(bytes)
     const json = (isJson ? await res.json() : {}) as Record<string, unknown>
     if (typeof json.csrfToken === 'string') token = json.csrfToken
-    return { status: res.status, json, res, text }
+    return { status: res.status, json, res, text, bytes }
   }
   async function login(user = MYSQL.user, password = MYSQL.password) {
     await req('GET', '/api/auth/state')

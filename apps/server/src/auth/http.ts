@@ -73,7 +73,7 @@ export async function httpPageAuth(c: Context<AppEnv>, server: number): Promise<
   if (locked !== null) return { error: locked }
   try {
     const login: Credentials = { user: creds.user, password: creds.password }
-    checkRules(s, login.user, login.password, ip, tr, engines.extras(server).rootNames)
+    checkRules(s, login.user, login.password, ip, tr, engines.rootAccounts(server))
     await connectLogin(engines, server, login, tr)
     limiter.succeeded(ip, creds.user)
     await storeLogin(c, server, login, { secure: false })

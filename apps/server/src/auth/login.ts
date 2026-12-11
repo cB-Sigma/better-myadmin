@@ -100,8 +100,7 @@ async function connectNeutralLogin(
   } catch (e) {
     throw denied(e)
   }
-  const { isPrivileged } = engines.extras(serverIndex)
-  if (server.AllowRoot || isPrivileged === undefined) return
+  if (server.AllowRoot) return
   // a connection of its own, gone with the check: the login has no session yet
   const key = `login-check:${randomUUID()}`
   let privileged: boolean
@@ -114,7 +113,7 @@ async function connectNeutralLogin(
       log: { record: () => {} },
     })
     try {
-      privileged = await isPrivileged(session)
+      privileged = (await session.account?.())?.privileged ?? false
     } finally {
       session.release()
     }

@@ -29,7 +29,7 @@ import {
   filterHasRaw,
   refShapeError,
 } from '@bettermyadmin/engine-api'
-import type { Scope } from '@bettermyadmin/engine-api/server'
+import { FEATURE_KEYS, type Scope } from '@bettermyadmin/engine-api/server'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { cancelRun, closeConsoleTab, executeScript } from '../engines/execute.ts'
 import {
@@ -45,6 +45,8 @@ import {
 import { NotFoundError, ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
 import { APP_VERSION, breadcrumbServerName } from '../shell/scope.ts'
+import { registerAdminRoutes } from './engine-admin.ts'
+import { registerTransferRoutes } from './engine-transfer.ts'
 import type { ServerEnv } from './server.ts'
 
 /**
@@ -87,8 +89,9 @@ engineRoutes.get(
     const server = engines.configured(s)
     const body: ServerScope = await withEngine(c, { level: 'server' }, async (ctx) => {
       const { identity } = ctx.session
-      const user = (await ctx.extras.currentUser?.(ctx.session)) ?? c.get('creds').user
-      const privileged = (await ctx.extras.isPrivileged?.(ctx.session)) ?? false
+      const account = await ctx.session.account?.()
+      const user = account?.user ?? c.get('creds').user
+      const privileged = account?.privileged ?? false
       return {
         index: s,
         name: breadcrumbServerName(server),
@@ -122,22 +125,8 @@ engineRoutes.get(
           label: ctx.engine.descriptor.label,
           containers: [...ctx.engine.descriptor.containers],
           languages: ctx.engine.descriptor.languages.map((l) => ({ ...l })),
-          ports: (
-            [
-              'sqlLanguage',
-              'ddl',
-              'accounts',
-              'provisioning',
-              'activity',
-              'settings',
-              'status',
-              'maintenance',
-              'explain',
-              'nativeDump',
-              'replication',
-            ] as const
-          ).filter((k) => ctx.engine.feature(k) !== null),
-          definitions: ctx.extras.definition !== undefined,
+          ports: FEATURE_KEYS.filter((k) => ctx.engine.feature(k) !== null),
+          definitions: ctx.caps.has('structure.definitions'),
           user,
         },
       }
@@ -252,10 +241,9 @@ engineRoutes.get(
 async function definitionOf(c: Ctx, scope: Scope, ref: ObjectRef): Promise<EngineDefinitionResponse> {
   const options = parse(EngineDefinitionQuery, query(c))
   return withEngine(c, scope, async (ctx) => {
-    if (ctx.extras.definition === undefined) throw unsupported(c, 'definitions')
-    const d = await ctx.extras.definition(ctx.session, ref, options)
-    const language = ctx.engine.descriptor.languages[0]?.id ?? ''
-    return { query: { language, text: d.sql }, warnings: d.warnings }
+    ctx.need('structure.definitions')
+    const d = await ctx.port('definitions').definition(ctx.session, ref, options)
+    return { query: { language: d.query.language, text: d.query.text }, warnings: [...d.warnings] }
   })
 }
 
@@ -445,3 +433,6 @@ engineRoutes.get(
     return c.json(await definitionOf(c, scope, ref))
   }),
 )
+
+registerAdminRoutes(engineRoutes, neutral, refOf)
+registerTransferRoutes(engineRoutes, neutral, refOf)

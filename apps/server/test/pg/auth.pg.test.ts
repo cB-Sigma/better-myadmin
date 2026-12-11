@@ -125,7 +125,9 @@ describe('cookie auth on a PostgreSQL server', () => {
       '/api/servers/1/preferences',
       '/api/servers/1/databases/postgres',
       '/api/servers/1/databases/postgres/tables/t/capabilities',
-      '/api/servers/1/status',
+      // `status` itself is a route of the neutral API on this server; the MySQL pages below it are not
+      '/api/servers/1/status/queries',
+      '/api/servers/1/variables',
     ]) {
       const r = await t.get(path)
       expect([path, r.status, (r.json.error as { code: string }).code]).toEqual([path, 404, 'UNSUPPORTED'])

@@ -66,7 +66,7 @@ async function runStatement(
     // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
     throw new ValidationError(c.get('tr').gettext('This statement cannot be sorted.'))
   }
-  const execute = async (sent: string) => {
+  const execute = async (sent: string, contained: boolean) => {
     let columns: ColumnMeta[] | null = null
     let rows: Cell[][] = []
     let affected: number | null = null
@@ -77,7 +77,12 @@ async function runStatement(
     const started = performance.now()
     for await (const item of session.execute(
       { language: req.query.language, text: sent },
-      { maxRows: req.limit + 1, signal: c.req.raw.signal, label: 'console' },
+      {
+        maxRows: req.limit + 1,
+        signal: c.req.raw.signal,
+        label: 'console',
+        ...(contained ? { contained } : {}),
+      },
     )) {
       if (item.kind === 'columns') {
         // a statement with several results (a rule that adds commands): the last one is shown
@@ -98,14 +103,16 @@ async function runStatement(
     if (error !== null) ms = performance.now() - started
     return { columns, rows, affected, message, ms, error: error as EngineError | null, notices }
   }
-  let ran = await execute(text)
+  // Inside an open transaction the limited attempt is contained: its failure must not be what
+  // aborts the transaction, or the statement could not be sent again as it was written.
+  let ran = await execute(text, paged)
   if (paged && ran.error?.kind === 'syntax' && session.transaction !== 'failed') {
     // The statement was sent inside the limiting query, and what the parser refused may be that
     // query's own words (`select 1 +` fails "at or near LIMIT"). Nothing ran: the statement is
     // sent as it was written, so that the message and the place are the ones of its own text.
     text = part.text
     paged = false
-    ran = await execute(text)
+    ran = await execute(text, false)
   }
   const { columns, affected, message, ms, error, notices } = ran
   let rows = ran.rows
@@ -118,13 +125,13 @@ async function runStatement(
     columns !== null &&
     lang !== null &&
     session.transaction !== 'failed' &&
-    ctx.extras.identifyRows !== undefined &&
+    engine.data.identify !== undefined &&
     ctx.caps.has('edit.rows')
   ) {
     try {
       const source = await lang.editableSource(part.text, columns, session, engine.catalog)
       if (source !== null) {
-        const ids = await ctx.extras.identifyRows(session, source, columns, rows)
+        const ids = await engine.data.identify(session, source, columns, rows)
         if (rows.length === 0 || ids.some((id) => id !== null)) {
           editable = {
             container: { server: source.server, path: source.path.map((p) => ({ ...p })) },

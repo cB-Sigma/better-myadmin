@@ -20,11 +20,11 @@ import type {
   Session,
   StatementLog,
 } from '@bettermyadmin/engine-api/server'
+import { sprintf } from '@bettermyadmin/i18n'
 import type { Context } from 'hono'
 import { BmaError, ValidationError } from '../http/errors.ts'
 import type { ServerEnv } from '../routes/server.ts'
 import { hmacSha256Hex, safeEqual } from '../session/crypto.ts'
-import type { EngineExtras } from './registry.ts'
 
 /**
  * The request side of the engine-neutral API (docs/architecture/18-multi-engine.md): a session of
@@ -78,7 +78,6 @@ export function rethrow(connector: Connector, e: unknown): never {
 
 export interface EngineCtx {
   engine: Engine
-  extras: EngineExtras
   session: Session
   caps: CapabilitySet
   serverIndex: number
@@ -95,12 +94,12 @@ const notNeutral = (c: Ctx) =>
   new UnsupportedError(c.get('tr').gettext("This is not available for this server's database engine."))
 
 /** The whole engine of the request's server, or the UNSUPPORTED refusal (a MySQL server: its own pages). */
-export function neutralEngine(c: Ctx): { engine: Engine; extras: EngineExtras } {
+export function neutralEngine(c: Ctx): { engine: Engine } {
   const { engines } = c.get('deps')
   const s = c.get('serverIndex')
   const engine = engines.neutral(s)
   if (engine === null) throw notNeutral(c)
-  return { engine, extras: engines.extras(s) }
+  return { engine }
 }
 
 const statementLog = (executed: Executed[]): StatementLog => ({
@@ -109,6 +108,7 @@ const statementLog = (executed: Executed[]): StatementLog => ({
       sql: entry.query.text,
       ms: Math.round(entry.ms),
       ...(entry.label !== undefined ? { label: entry.label } : {}),
+      ...(entry.redacted === true ? { redacted: true } : {}),
     })
   },
 })
@@ -150,13 +150,13 @@ async function capabilities(c: Ctx, engine: Engine, session: Session, scope: Sco
  * the engine-neutral pages: what the engine throws becomes the ENGINE_ERROR envelope.
  */
 export async function withEngine<T>(c: Ctx, scope: Scope, fn: (ctx: EngineCtx) => Promise<T>): Promise<T> {
-  const { engine, extras } = neutralEngine(c)
+  const { engine } = neutralEngine(c)
   const request = openRequest(c, scope)
   let session: Session | undefined
   try {
     session = await engine.connector.open(request)
     const caps = await capabilities(c, engine, session, scope)
-    return await fn(engineCtx(c, engine, extras, session, caps, request))
+    return await fn(engineCtx(c, engine, session, caps, request))
   } catch (e) {
     throw rethrow(engine.connector, e)
   } finally {
@@ -166,22 +166,20 @@ export async function withEngine<T>(c: Ctx, scope: Scope, fn: (ctx: EngineCtx) =
 
 /** The context of a session the caller holds (a console tab's). */
 export async function engineCtxOf(c: Ctx, session: Session, request: OpenRequest): Promise<EngineCtx> {
-  const { engine, extras } = neutralEngine(c)
+  const { engine } = neutralEngine(c)
   const caps = await capabilities(c, engine, session, request.scope)
-  return engineCtx(c, engine, extras, session, caps, request)
+  return engineCtx(c, engine, session, caps, request)
 }
 
 function engineCtx(
   c: Ctx,
   engine: Engine,
-  extras: EngineExtras,
   session: Session,
   caps: CapabilitySet,
   request: OpenRequest,
 ): EngineCtx {
   return {
     engine,
-    extras,
     session,
     caps,
     serverIndex: c.get('serverIndex'),
@@ -275,4 +273,11 @@ export function recordId(c: Ctx, container: ObjectRef, token: string): RecordId 
     throw new ValidationError(c.get('tr').gettext('The record identity is not valid. Reload the page.'))
   }
   return id
+}
+
+/** The refusal of a value that is not one of those a request member takes. */
+export function notOneOf(c: Context<ServerEnv>, member: string, values: readonly string[]): ValidationError {
+  const tr = c.get('tr')
+  // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
+  return new ValidationError(sprintf(tr.gettext('%s: one of %s'), member, values.join(', ')))
 }

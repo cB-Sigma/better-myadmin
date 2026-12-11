@@ -25,7 +25,7 @@ export async function configLogin(c: Context<AppEnv>, server: number): Promise<S
   const creds: Credentials = { user: s.user, password: s.password }
   const ip = requestClientIp(c, cfg.TrustedProxies)
   try {
-    checkRules(s, creds.user, creds.password, ip, tr, engines.extras(server).rootNames)
+    checkRules(s, creds.user, creds.password, ip, tr, engines.rootAccounts(server))
     await connectLogin(engines, server, creds, tr)
   } catch (e) {
     if (e instanceof LoginFailure) logUser(cfg, creds.user, e.failureType, ip)

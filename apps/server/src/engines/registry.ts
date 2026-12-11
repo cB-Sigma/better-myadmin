@@ -1,5 +1,5 @@
 import type { Executed } from '@bettermyadmin/contracts'
-import type { Cell, ColumnMeta, EngineDescriptor, ObjectRef, RecordId } from '@bettermyadmin/engine-api'
+import type { EngineDescriptor } from '@bettermyadmin/engine-api'
 import type {
   Connector,
   Engine,
@@ -20,13 +20,7 @@ import {
   mysqlEngineCore,
   openConn,
 } from '@bettermyadmin/engine-mysql'
-import {
-  createPostgresqlEngine,
-  currentRole,
-  definition,
-  identifyRows,
-  isSuperuser,
-} from '@bettermyadmin/engine-postgresql'
+import { createPostgresqlEngine } from '@bettermyadmin/engine-postgresql'
 import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
 import { ConsoleSessions } from './console-sessions.ts'
 
@@ -37,39 +31,11 @@ import { ConsoleSessions } from './console-sessions.ts'
  */
 export type ServerEngine = MysqlEngineCore
 
-/**
- * What the application asks of an engine beside the ports of packages/engine-api. Each member is a
- * request for a revision of those interfaces (docs/architecture/18-multi-engine.md, phase 3
- * progress); until then the registry, the one place that knows the engines, supplies them.
- */
-export interface EngineExtras {
-  /** The account names `AllowRoot = false` refuses before connecting. */
-  readonly rootNames: readonly string[]
-  /** Whether the connection's account is an administrator `AllowRoot = false` refuses. */
-  isPrivileged?(session: Session): Promise<boolean>
-  /** The account the connection runs as. */
-  currentUser?(session: Session): Promise<string>
-  /** The statements that recreate a relation, a schema or a database. */
-  definition?(
-    session: Session,
-    ref: ObjectRef,
-    options: Record<string, boolean | undefined>,
-  ): Promise<{ sql: string; warnings: string[] }>
-  /** The identities of a query result's rows as records of the container they come from. */
-  identifyRows?(
-    session: Session,
-    container: ObjectRef,
-    columns: readonly ColumnMeta[],
-    rows: readonly (readonly Cell[])[],
-  ): Promise<(RecordId | null)[]>
-}
-
 interface Entry {
   descriptor: EngineDescriptor
   connector: Connector
   /** The whole engine, for the engine-neutral pages; null while the engine's pages are its own. */
   neutral: Engine | null
-  extras: EngineExtras
 }
 
 /** libpq's sslmode from the shared `ssl` directives, when `ssl_mode` is not set. */
@@ -110,7 +76,6 @@ export class ServerEngines {
           descriptor: this.#mysql.descriptor,
           connector: this.#mysql.connector,
           neutral: null,
-          extras: { rootNames: ['root'] },
         },
       ],
       [
@@ -119,13 +84,6 @@ export class ServerEngines {
           descriptor: postgresql.descriptor,
           connector: postgresql.connector,
           neutral: postgresql,
-          extras: {
-            rootNames: ['postgres'],
-            isPrivileged: isSuperuser,
-            currentUser: currentRole,
-            definition,
-            identifyRows,
-          },
         },
       ],
     ])
@@ -196,8 +154,9 @@ export class ServerEngines {
     return this.#entry(serverIndex).neutral
   }
 
-  extras(serverIndex: number): EngineExtras {
-    return this.#entry(serverIndex).extras
+  /** The account names `AllowRoot = false` refuses before connecting. */
+  rootAccounts(serverIndex: number): readonly string[] {
+    return this.#entry(serverIndex).descriptor.rootAccounts ?? []
   }
 
   /**
