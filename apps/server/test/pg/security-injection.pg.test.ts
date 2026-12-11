@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { quoteIdent } from '../../../../tests/pg/support/client.ts'
 import { createDatabase, dropCreatedDatabases } from '../../../../tests/pg/support/database.ts'
-import { setup } from './security-support.ts'
+import { hasControl, setup } from './security-support.ts'
 import { type Json, type PgApp, admin, pgApp, q, unique } from './support.ts'
 
 /**
@@ -48,7 +48,6 @@ const HAND: string[] = [
   '😀',
   `e'\\x27`,
   '%s %d %1$s',
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: a name that is a template to a careless builder
   '${PAYLOAD} {0} :name @name ?',
   '$1',
   '--',
@@ -189,7 +188,9 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await t?.close()
-  await setup([`DROP TABLE IF EXISTS public.${PWNED}_t`, `DROP ROLE IF EXISTS ${PWNED}_r`], db).catch(() => {})
+  await setup([`DROP TABLE IF EXISTS public.${PWNED}_t`, `DROP ROLE IF EXISTS ${PWNED}_r`], db).catch(
+    () => {},
+  )
   await dropCreatedDatabases()
 })
 
@@ -224,7 +225,8 @@ describe(`${NAMES.length} hostile names of schemas, tables and columns`, () => {
       const at = JSON.stringify(name)
       const described = await t.get(path)
       check(
-        described.status === 200 && JSON.stringify(described.json).includes(JSON.stringify(name).slice(1, -1)),
+        described.status === 200 &&
+          JSON.stringify(described.json).includes(JSON.stringify(name).slice(1, -1)),
         `describe ${at}: ${described.status} ${JSON.stringify(described.json).slice(0, 200)}`,
       )
       const page = await t.post(`${path}/browse`, {
@@ -245,7 +247,10 @@ describe(`${NAMES.length} hostile names of schemas, tables and columns`, () => {
         page.status === 200 && (page.json.records as Json[] | undefined)?.length === 1,
         `browse ${at}: ${page.status} ${JSON.stringify(page.json).slice(0, 300)}`,
       )
-      const count = await t.post(`${path}/count`, { filter: { field: [name], op: 'isNotNull' }, mode: 'exact' })
+      const count = await t.post(`${path}/count`, {
+        filter: { field: [name], op: 'isNotNull' },
+        mode: 'exact',
+      })
       check(
         count.status === 200 && JSON.stringify(count.json).includes('2'),
         `count ${at}: ${count.status} ${JSON.stringify(count.json).slice(0, 200)}`,
@@ -378,22 +383,29 @@ describe(`${NAMES.length} hostile names of schemas, tables and columns`, () => {
         source: { container: ref, fields: [name, 'id'] },
         format: 'csv',
       })
-      check(ticket.status === 200, `export ${at}: ${ticket.status} ${JSON.stringify(ticket.json).slice(0, 200)}`)
+      check(
+        ticket.status === 200,
+        `export ${at}: ${ticket.status} ${JSON.stringify(ticket.json).slice(0, 200)}`,
+      )
       if (ticket.status !== 200) continue
       // the name of the file is the client's to store: no path, no control character, no quote
       const filename = ticket.json.filename as string
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is looked for
-      check(!/[\u0000-\u001f\u007f/\\"]/.test(filename), `filename of ${at}: ${JSON.stringify(filename)}`)
+      check(
+        !hasControl(filename) && !/[/\\"]/.test(filename),
+        `filename of ${at}: ${JSON.stringify(filename)}`,
+      )
       const file = await t.get(`/api/servers/1/transfer/download/${ticket.json.id}`)
       const disposition = file.res.headers.get('content-disposition') ?? ''
       check(
         file.status === 200 && file.text.includes('first') && file.text.includes('second'),
         `download ${at}: ${file.status} ${file.text.slice(0, 100)}`,
       )
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is looked for
-      check(!/[\u0000-\u001f]/.test(disposition), `Content-Disposition of ${at}: ${JSON.stringify(disposition)}`)
+      check(!hasControl(disposition), `Content-Disposition of ${at}: ${JSON.stringify(disposition)}`)
       const dump = await t.post(`${dbPath}/export`, { kind: 'dump', objects: [ref] })
-      check(dump.status === 200, `dump ticket ${at}: ${dump.status} ${JSON.stringify(dump.json).slice(0, 200)}`)
+      check(
+        dump.status === 200,
+        `dump ticket ${at}: ${dump.status} ${JSON.stringify(dump.json).slice(0, 200)}`,
+      )
       if (dump.status === 200) {
         const script = await t.get(`/api/servers/1/transfer/download/${dump.json.id}`)
         check(script.status === 200 && script.text.includes('first'), `dump ${at}: ${script.status}`)
@@ -447,14 +459,23 @@ describe('hostile names of roles', () => {
         const at = JSON.stringify(role)
         const create = { kind: 'create-role', role: { name: role, login: false, comment: role } }
         const preview = await t.post('/api/servers/1/accounts/changes/preview', { change: create })
-        check(preview.status < 500, `preview ${at}: ${preview.status} ${JSON.stringify(preview.json).slice(0, 200)}`)
+        check(
+          preview.status < 500,
+          `preview ${at}: ${preview.status} ${JSON.stringify(preview.json).slice(0, 200)}`,
+        )
         const applied = await t.post('/api/servers/1/accounts/changes', { change: create })
         if (/[\r\n]/.test(role)) {
           // the server itself takes no line break in a role name: its refusal, not a broken statement
-          check(applied.status === 400 && errorOf(applied)?.sqlstate === '22023', `create ${at}: ${applied.status}`)
+          check(
+            applied.status === 400 && errorOf(applied)?.sqlstate === '22023',
+            `create ${at}: ${applied.status}`,
+          )
           continue
         }
-        check(applied.status === 200, `create ${at}: ${applied.status} ${JSON.stringify(applied.json).slice(0, 200)}`)
+        check(
+          applied.status === 200,
+          `create ${at}: ${applied.status} ${JSON.stringify(applied.json).slice(0, 200)}`,
+        )
         if (applied.status !== 200) continue
         made.push(role)
         const exists = await sql('SELECT count(*)::text FROM pg_roles WHERE rolname = $1', [role])
@@ -462,7 +483,10 @@ describe('hostile names of roles', () => {
         const one = await t.get(`/api/servers/1/accounts/one${q({ name: role })}`)
         check(one.status === 200 && one.json.account?.name === role, `read ${at}: ${one.status}`)
         const grants = await t.get(`${dbPath}/accounts/grants${q({ account: role })}`)
-        check(grants.status < 500, `grants ${at}: ${grants.status} ${JSON.stringify(grants.json).slice(0, 200)}`)
+        check(
+          grants.status < 500,
+          `grants ${at}: ${grants.status} ${JSON.stringify(grants.json).slice(0, 200)}`,
+        )
         const grant = await t.post('/api/servers/1/accounts/changes', {
           change: {
             kind: 'privilege',
@@ -472,13 +496,19 @@ describe('hostile names of roles', () => {
             grantees: [role],
           },
         })
-        check(grant.status === 200, `grant ${at}: ${grant.status} ${JSON.stringify(grant.json).slice(0, 200)}`)
+        check(
+          grant.status === 200,
+          `grant ${at}: ${grant.status} ${JSON.stringify(grant.json).slice(0, 200)}`,
+        )
         const stored = await t.post('/api/servers/1/settings', {
           name: 'work_mem',
           value: '5MB',
           scope: { level: 'stored', database: db, account: role },
         })
-        check(stored.status < 500, `stored setting ${at}: ${stored.status} ${JSON.stringify(stored.json).slice(0, 200)}`)
+        check(
+          stored.status < 500,
+          `stored setting ${at}: ${stored.status} ${JSON.stringify(stored.json).slice(0, 200)}`,
+        )
       }
       flush()
       await nothingEscaped()
@@ -501,7 +531,7 @@ describe('values and request members that are SQL to a careless builder', () => 
     `1); ${PAYLOAD}; --`,
     `one' UNION SELECT 1, usename, 1, NULL FROM pg_user --`,
     `%' OR '1' LIKE '1`,
-    `\u0000`,
+    '\u0000',
     `one\u0000' OR 1=1`,
   ]
 
@@ -518,7 +548,10 @@ describe('values and request members that are SQL to a careless builder', () => 
         }
       }
       const list = await browse({ filter: { field: ['v'], op: 'in', values: [value, value] } })
-      check(list.status < 500 && (list.status !== 200 || list.json.records.length === 0), `in ${JSON.stringify(value)}`)
+      check(
+        list.status < 500 && (list.status !== 200 || list.json.records.length === 0),
+        `in ${JSON.stringify(value)}`,
+      )
       // a number, a json document and an identity that are none
       for (const [field, op] of [
         ['n', 'eq'],
@@ -530,7 +563,10 @@ describe('values and request members that are SQL to a careless builder', () => 
         const r = await browse({ filter: { field: [field], op, value } })
         check(r.status < 500, `${field} ${op} ${JSON.stringify(value)}: ${r.status}`)
         if (r.status === 200) {
-          check((r.json.records as Json[]).length === 0, `${field} ${op} ${JSON.stringify(value)} matched rows`)
+          check(
+            (r.json.records as Json[]).length === 0,
+            `${field} ${op} ${JSON.stringify(value)} matched rows`,
+          )
         }
       }
     }
@@ -568,7 +604,15 @@ describe('values and request members that are SQL to a careless builder', () => 
         )
       }
     }
-    for (const op of ['=', '= 1 OR 1=1 --', 'eq; DROP TABLE public.canary', 'EQ', '__proto__', 'constructor', 'toString']) {
+    for (const op of [
+      '=',
+      '= 1 OR 1=1 --',
+      'eq; DROP TABLE public.canary',
+      'EQ',
+      '__proto__',
+      'constructor',
+      'toString',
+    ]) {
       const r = await browse({ filter: { field: ['v'], op, value: 'one' } })
       check(r.status === 400, `op ${JSON.stringify(op)}: ${r.status}`)
     }
@@ -620,23 +664,30 @@ describe('values and request members that are SQL to a careless builder', () => 
   // statement each time. Fix: bound `values` in filterIssues (packages/engine-api/src/filter.ts,
   // e.g. 10 000 per list) and refuse, in the engine, any statement with more than 65535 parameters
   // before it is sent (400 VALIDATION).
-  it.fails('a list longer than a statement has parameters is refused as a request, not as a broken connection', async () => {
-    const values = Array.from({ length: 70_000 }, (_, i) => String(i))
-    const r = await browse({ filter: { field: ['id'], op: 'in', values }, count: 'none' })
-    expect(r.status).toBe(400)
-  })
+  it.fails(
+    'a list longer than a statement has parameters is refused as a request, not as a broken connection',
+    async () => {
+      const values = Array.from({ length: 70_000 }, (_, i) => String(i))
+      const r = await browse({ filter: { field: ['id'], op: 'in', values }, count: 'none' })
+      expect(r.status).toBe(400)
+    },
+  )
 
   it('a filter nested deeper or wider than the limits is refused before it is compiled', async () => {
     const deep = JSON.parse(`${'{"not":'.repeat(40)}{"field":["id"],"op":"isNull"}${'}'.repeat(40)}`)
     expect((await browse({ filter: deep })).status).toBe(400)
     const wide = { or: Array.from({ length: 1001 }, () => ({ field: ['id'], op: 'isNull' })) }
     expect((await browse({ filter: wide })).status).toBe(400)
-    const many = { and: Array.from({ length: 999 }, (_, i) => ({ field: ['id'], op: 'ne', value: String(i + 10) })) }
+    const many = {
+      and: Array.from({ length: 999 }, (_, i) => ({ field: ['id'], op: 'ne', value: String(i + 10) })),
+    }
     const ok = await browse({ filter: many })
     expect(ok.status).toBe(200)
     expect(ok.json.records.length).toBe(3)
     // sort and projection have their bounds too
-    expect((await browse({ sort: Array.from({ length: 65 }, () => ({ field: ['id'], dir: 'asc' })) })).status).toBe(400)
+    expect(
+      (await browse({ sort: Array.from({ length: 65 }, () => ({ field: ['id'], dir: 'asc' })) })).status,
+    ).toBe(400)
     expect((await browse({ projection: Array.from({ length: 2001 }, () => ['id']) })).status).toBe(400)
     expect((await browse({ page: { offset: 0, limit: 10_001 } })).status).toBe(400)
     expect((await browse({ page: { offset: -1, limit: 1 } })).status).toBe(400)
@@ -668,7 +719,10 @@ describe('values and request members that are SQL to a careless builder', () => 
           ],
         })
         const refused = r.status === 400 || (r.status === 200 && r.json.ok === false)
-        check(refused, `fn ${JSON.stringify(fn)} on ${send.slice(-8)}: ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`)
+        check(
+          refused,
+          `fn ${JSON.stringify(fn)} on ${send.slice(-8)}: ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`,
+        )
       }
     }
     for (const field of [`v" = 'x', "id`, `v = (SELECT 'x'); --`, 'ctid', 'nope']) {
@@ -695,7 +749,7 @@ describe('values and request members that are SQL to a careless builder', () => 
     for (const text of [
       `true; ${PAYLOAD}`,
       `true); ${PAYLOAD}; --`,
-      `true) UNION ALL SELECT 1, rolname, 1, NULL FROM pg_roles --`,
+      'true) UNION ALL SELECT 1, rolname, 1, NULL FROM pg_roles --',
       'true ORDER BY 1 LIMIT 1 OFFSET 0 --',
       'true -- ',
       'true /*',
@@ -736,10 +790,21 @@ describe('values and request members that are SQL to a careless builder', () => 
       check(r.status < 500, `types/describe ${JSON.stringify(type)}: ${r.status}`)
     }
     for (const ref of [
-      [{ kind: 'database', name: db }, { kind: `schema"; ${PAYLOAD}`, name: 'public' }],
+      [
+        { kind: 'database', name: db },
+        { kind: `schema"; ${PAYLOAD}`, name: 'public' },
+      ],
       [{ kind: 'database', name: `${db}"; ${PAYLOAD}; --` }],
-      [{ kind: 'database', name: db }, { kind: 'schema', name: 'public' }, { kind: 'table', name: `canary"; ${PAYLOAD}; --` }],
-      [{ kind: 'database', name: db }, { kind: 'schema', name: 'public' }, { kind: 'function', name: `x(integer); ${PAYLOAD}` }],
+      [
+        { kind: 'database', name: db },
+        { kind: 'schema', name: 'public' },
+        { kind: 'table', name: `canary"; ${PAYLOAD}; --` },
+      ],
+      [
+        { kind: 'database', name: db },
+        { kind: 'schema', name: 'public' },
+        { kind: 'function', name: `x(integer); ${PAYLOAD}` },
+      ],
       [{ kind: 'table', name: 'canary' }],
       [{ kind: '__proto__', name: 'x' }],
       [],
@@ -758,7 +823,10 @@ describe('values and request members that are SQL to a careless builder', () => 
       }
       const m = await t.post(`${dbPath}/maintenance/run`, { ref, operation: 'analyze' })
       // an empty reference is the database itself: ANALYZE of all of it, by design
-      check(m.status < 500 && (ref.length === 0 || m.json.ok !== true), `maintenance ${JSON.stringify(ref).slice(0, 80)}: ${m.status}`)
+      check(
+        m.status < 500 && (ref.length === 0 || m.json.ok !== true),
+        `maintenance ${JSON.stringify(ref).slice(0, 80)}: ${m.status}`,
+      )
     }
     for (const text of [`%'; ${PAYLOAD}; --`, '%', '_', '\\', `\\'`, 'a'.repeat(256)]) {
       const r = await t.get(`/api/servers/1/search${q({ scope: dbRef(), text })}`)
@@ -794,7 +862,11 @@ describe('values and request members that are SQL to a careless builder', () => 
       ['cluster', { index: `plain_t_pkey; ${PAYLOAD}` }],
     ] as const) {
       for (const route of ['preview', 'run']) {
-        const r = await t.post(`${dbPath}/maintenance/${route}`, { ref, operation, ...(options ? { options } : {}) })
+        const r = await t.post(`${dbPath}/maintenance/${route}`, {
+          ref,
+          operation,
+          ...(options ? { options } : {}),
+        })
         check(
           r.status < 500 && (r.status !== 200 || r.json.ok !== true || route === 'preview'),
           `maintenance/${route} ${operation} ${JSON.stringify(options)}: ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`,
@@ -807,7 +879,10 @@ describe('values and request members that are SQL to a careless builder', () => 
       { buffers: `true); ${PAYLOAD}; --` },
     ]) {
       const r = await t.post(`${dbPath}/explain`, { query: { language: LANG, text: 'SELECT 1' }, options })
-      check(r.status === 400, `explain ${JSON.stringify(options)}: ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`)
+      check(
+        r.status === 400,
+        `explain ${JSON.stringify(options)}: ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`,
+      )
     }
     // explain takes one statement: a second one is not run behind it
     const two = await t.post(`${dbPath}/explain`, {
@@ -825,11 +900,19 @@ describe('values and request members that are SQL to a careless builder', () => 
       { [`header); ${PAYLOAD}; --`]: 'true' },
       { header: `true); ${PAYLOAD}; --` },
     ]) {
-      const ticket = await t.post(`${dbPath}/export`, { kind: 'bulk', source: { container: ref }, format: 'csv', options })
+      const ticket = await t.post(`${dbPath}/export`, {
+        kind: 'bulk',
+        source: { container: ref },
+        format: 'csv',
+        options,
+      })
       check(ticket.status < 500, `export ${JSON.stringify(options)}: ${ticket.status}`)
       if (ticket.status === 200) {
         const file = await t.get(`/api/servers/1/transfer/download/${ticket.json.id}`)
-        check(file.status < 500, `download ${JSON.stringify(options)}: ${file.status} ${file.text.slice(0, 120)}`)
+        check(
+          file.status < 500,
+          `download ${JSON.stringify(options)}: ${file.status} ${file.text.slice(0, 120)}`,
+        )
       }
       const load = await t.req(
         'POST',
@@ -872,7 +955,10 @@ describe('the export of a query', () => {
   // query language classifies as anything but `read`.
   it.fails('reads: a statement that writes is refused, and the GET of the file changes nothing', async () => {
     await setup(
-      ['CREATE TABLE IF NOT EXISTS public.export_victim (id int PRIMARY KEY, v text)', "INSERT INTO public.export_victim VALUES (1, 'a'), (2, 'b'), (3, 'c') ON CONFLICT DO NOTHING"],
+      [
+        'CREATE TABLE IF NOT EXISTS public.export_victim (id int PRIMARY KEY, v text)',
+        "INSERT INTO public.export_victim VALUES (1, 'a'), (2, 'b'), (3, 'c') ON CONFLICT DO NOTHING",
+      ],
       db,
     )
     for (const text of [
@@ -971,7 +1057,7 @@ describe('the paging of a console statement', () => {
       [
         `SELECT 'a;b' AS s`,
         `SELECT $$;${PAYLOAD};$$ AS s`,
-        `SELECT $tag$;$not$;$tag$ AS s`,
+        'SELECT $tag$;$not$;$tag$ AS s',
         `SELECT 1 /* ; ${PAYLOAD}; */ AS s`,
         `SELECT 2 -- ; ${PAYLOAD};\n AS s`,
         `SELECT E'\\';${PAYLOAD};--' AS s`,

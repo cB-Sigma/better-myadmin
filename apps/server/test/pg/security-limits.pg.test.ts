@@ -37,7 +37,10 @@ beforeAll(async () => {
   db = await createDatabase('sec_limits')
   dbPath = `/api/servers/1/databases/${db}`
   await setup(
-    ['CREATE TABLE public.t (id int PRIMARY KEY, v text)', "INSERT INTO public.t VALUES (1, 'one'), (2, 'two')"],
+    [
+      'CREATE TABLE public.t (id int PRIMARY KEY, v text)',
+      "INSERT INTO public.t VALUES (1, 'one'), (2, 'two')",
+    ],
     db,
   )
   t = pgApp(pgConfig({ application_name: APP }))
@@ -51,23 +54,26 @@ afterAll(async () => {
 describe('secrets', () => {
   it('a password of a role is in no answer, no header, no error and no statement log', async () => {
     const lines: string[] = []
-    const spy = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')))
+    const spy = vi
+      .spyOn(console, 'error')
+      .mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')))
     const app = pgApp(pgConfig({}, { DBG: { sql: true, sqllog: true } }))
     const role = unique('sr')
     const passwords = ['Secr3t-Created-xyz', 'Secr3t-Altered-xyz', 'Secr3t-Own-xyz', "Secr3t'Quoted-xyz"]
     const seen: string[] = []
     const scan = (what: string, r: { json: Json; text: string; res: Response }) => {
-      const all = `${JSON.stringify(r.json)}${r.text}${[...r.res.headers.entries()]
-        .map(([k, v]) => {
-          try {
-            return `${k}: ${decodeURIComponent(v)}`
-          } catch {
-            return `${k}: ${v}`
-          }
-        })
-        .join('\n')}`
+      const headers: string[] = []
+      r.res.headers.forEach((v, k) => {
+        try {
+          headers.push(`${k}: ${decodeURIComponent(v)}`)
+        } catch {
+          headers.push(`${k}: ${v}`)
+        }
+      })
+      const all = `${JSON.stringify(r.json)}${r.text}${headers.join('\n')}`
       for (const secret of [...passwords, 'SCRAM-SHA-256$', 'md5']) {
-        if (secret === 'md5' ? /\bmd5[0-9a-f]{32}\b/.test(all) : all.includes(secret)) seen.push(`${what}: ${secret}`)
+        if (secret === 'md5' ? /\bmd5[0-9a-f]{32}\b/.test(all) : all.includes(secret))
+          seen.push(`${what}: ${secret}`)
       }
     }
     try {
@@ -101,7 +107,10 @@ describe('secrets', () => {
         const login = await own.post('/api/auth/login', { server: 1, username: role, password: passwords[3] })
         expect(login.status).toBe(200)
         scan('login', login)
-        scan('own password', await own.post('/api/servers/1/accounts/own-password', { password: passwords[2] }))
+        scan(
+          'own password',
+          await own.post('/api/servers/1/accounts/own-password', { password: passwords[2] }),
+        )
         scan('activity after', await own.get('/api/servers/1/activity'))
       } finally {
         await own.close()
@@ -109,13 +118,17 @@ describe('secrets', () => {
       // what the server itself kept of the statements: pg_stat_activity's last query of our backends
       const last = await admin('SELECT query FROM pg_stat_activity WHERE query LIKE $1', [`%${role}%`])
       for (const [text] of last) {
-        for (const secret of passwords) if ((text ?? '').includes(secret)) seen.push(`pg_stat_activity: ${secret}`)
+        for (const secret of passwords)
+          if ((text ?? '').includes(secret)) seen.push(`pg_stat_activity: ${secret}`)
       }
       for (const line of lines) {
-        for (const secret of [...passwords, 'SCRAM-SHA-256$']) if (line.includes(secret)) seen.push(`sqllog: ${secret}`)
+        for (const secret of [...passwords, 'SCRAM-SHA-256$'])
+          if (line.includes(secret)) seen.push(`sqllog: ${secret}`)
       }
       // the log did see the statements, with the operand hidden
-      expect(lines.some((l) => l.includes(`CREATE ROLE "${role}"`) && l.includes("PASSWORD '********'"))).toBe(true)
+      expect(
+        lines.some((l) => l.includes(`CREATE ROLE "${role}"`) && l.includes("PASSWORD '********'")),
+      ).toBe(true)
       expect(seen).toEqual([])
       expect((await admin('SELECT rolpassword FROM pg_authid WHERE rolname = $1', [role]))[0]?.[0]).toMatch(
         /^SCRAM-SHA-256\$/,
@@ -135,7 +148,9 @@ describe('secrets', () => {
   // PASSWORD and the values of `password` / `passfile` / `sslpassword` options.
   it.fails('a password typed in the console is not written to the statement log', async () => {
     const lines: string[] = []
-    const spy = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')))
+    const spy = vi
+      .spyOn(console, 'error')
+      .mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')))
     const app = pgApp(pgConfig({}, { DBG: { sql: true, sqllog: true } }))
     const role = unique('sc')
     try {
@@ -171,7 +186,11 @@ describe('secrets', () => {
       // a wrong password is not echoed either
       const other = pgApp()
       await other.get('/api/auth/state')
-      const wrong = await other.post('/api/auth/login', { server: 1, username: role, password: 'Wrong-Secr3t-xyz' })
+      const wrong = await other.post('/api/auth/login', {
+        server: 1,
+        username: role,
+        password: 'Wrong-Secr3t-xyz',
+      })
       expect(wrong.status).toBeGreaterThanOrEqual(400)
       expect(JSON.stringify(wrong.json)).not.toContain('Wrong-Secr3t-xyz')
       await other.close()
@@ -201,11 +220,15 @@ describe('secrets', () => {
       const hits: string[] = []
       const scan = (what: string, r: { json: Json; text: string }) => {
         const all = JSON.stringify(r.json) + r.text
-        for (const secret of ['fdw-secret-xyz', 'sub-secret-xyz']) if (all.includes(secret)) hits.push(`${what}: ${secret}`)
+        for (const secret of ['fdw-secret-xyz', 'sub-secret-xyz'])
+          if (all.includes(secret)) hits.push(`${what}: ${secret}`)
       }
       const kinds = await t.get(`${dbPath}/objects/kinds`)
       for (const k of kinds.json.kinds as Json[]) {
-        const list = await t.post(`${dbPath}/objects/list`, { parent: [{ kind: 'database', name: db }], kind: k.kind })
+        const list = await t.post(`${dbPath}/objects/list`, {
+          parent: [{ kind: 'database', name: db }],
+          kind: k.kind,
+        })
         scan(`list ${k.kind}`, list)
         for (const o of (list.json.objects as Json[] | undefined) ?? []) {
           if (o.ref?.path === undefined) continue
@@ -214,8 +237,14 @@ describe('secrets', () => {
       }
       scan('replication', await t.get(`${dbPath}/replication`))
       scan('replication of the server', await t.get('/api/servers/1/replication'))
-      scan('tree', await t.get(`/api/servers/1/tree${q({ parent: [{ kind: 'database', name: db }], limit: 1000 })}`))
-      scan('search', await t.get(`/api/servers/1/search${q({ scope: [{ kind: 'database', name: db }], text: 'sec_' })}`))
+      scan(
+        'tree',
+        await t.get(`/api/servers/1/tree${q({ parent: [{ kind: 'database', name: db }], limit: 1000 })}`),
+      )
+      scan(
+        'search',
+        await t.get(`/api/servers/1/search${q({ scope: [{ kind: 'database', name: db }], text: 'sec_' })}`),
+      )
       scan('status', await t.get('/api/servers/1/status'))
       scan('activity', await t.get('/api/servers/1/activity'))
       expect(hits).toEqual([])
@@ -223,7 +252,9 @@ describe('secrets', () => {
       const def = await t.get(`${dbPath}/definition`)
       expect(def.status).toBe(200)
     } finally {
-      await setup(['DROP SUBSCRIPTION IF EXISTS sec_sub', 'DROP SERVER IF EXISTS sec_srv CASCADE'], db).catch(() => {})
+      await setup(['DROP SUBSCRIPTION IF EXISTS sec_sub', 'DROP SERVER IF EXISTS sec_srv CASCADE'], db).catch(
+        () => {},
+      )
     }
   })
 })
@@ -231,7 +262,9 @@ describe('secrets', () => {
 describe('what one request may cost', () => {
   it('a result of millions of rows is read a page at a time', async () => {
     const started = Date.now()
-    const r = await run(t, 'SELECT g, repeat(md5(g::text), 30) AS pad FROM generate_series(1, 50000000) g', { limit: 50 })
+    const r = await run(t, 'SELECT g, repeat(md5(g::text), 30) AS pad FROM generate_series(1, 50000000) g', {
+      limit: 50,
+    })
     expect(r.status).toBe(200)
     expect(r.json.statements[0].rows.length).toBe(50)
     expect(r.json.statements[0].hasMore).toBe(true)
@@ -337,8 +370,8 @@ describe('what one request may cost', () => {
 
   it('a request that is closed ends its statement', async () => {
     const abort = new AbortController()
-    const pending = t.app
-      .request(`${dbPath}/execute`, {
+    const pending = Promise.resolve(
+      t.app.request(`${dbPath}/execute`, {
         method: 'POST',
         headers: {
           cookie: cookie(t),
@@ -347,8 +380,8 @@ describe('what one request may cost', () => {
         },
         body: JSON.stringify({ query: { language: LANG, text: 'SELECT pg_sleep(31)' } }),
         signal: abort.signal,
-      })
-      .catch(() => null)
+      }),
+    ).catch(() => null)
     expect(await until(async () => (await active('%pg_sleep(31)%')) === '1')).toBe(true)
     abort.abort()
     expect(await until(async () => (await active('%pg_sleep(31)%')) === '0', 8000)).toBe(true)
@@ -405,7 +438,9 @@ describe('what one login may hold at once', () => {
     const one = pgApp(pgConfig({ application_name: app }))
     try {
       await one.loginAs('super')
-      const busy = Array.from({ length: 14 }, (_, i) => run(one, 'SELECT pg_sleep(1.5)', { tab: `busy-${i}` }))
+      const busy = Array.from({ length: 14 }, (_, i) =>
+        run(one, 'SELECT pg_sleep(1.5)', { tab: `busy-${i}` }),
+      )
       await new Promise((r) => setTimeout(r, 900))
       const during = await connectionsOf(app)
       const answers = await Promise.all(busy)
@@ -425,36 +460,42 @@ describe('what one login may hold at once', () => {
   // Fix: a per-login semaphore for dedicated sessions in ServerEngines (the console's cap is 8;
   // 2–4 transfers at once is what a person does), answering 429 / CONFLICT over it, and a global
   // bound of the process.
-  it.fails('transfers are capped for a login: twelve downloads at once do not hold twelve connections', async () => {
-    const app = unique('app')
-    const one = pgApp(pgConfig({ application_name: app }))
-    try {
-      await one.loginAs('super')
-      const ids: string[] = []
-      for (let i = 0; i < 12; i++) {
-        const ticket = await one.post(`${dbPath}/export`, {
-          kind: 'bulk',
-          source: { query: { language: LANG, text: 'SELECT pg_sleep(1.5)' } },
-          format: 'csv',
-        })
-        ids.push(ticket.json.id as string)
+  it.fails(
+    'transfers are capped for a login: twelve downloads at once do not hold twelve connections',
+    async () => {
+      const app = unique('app')
+      const one = pgApp(pgConfig({ application_name: app }))
+      try {
+        await one.loginAs('super')
+        const ids: string[] = []
+        for (let i = 0; i < 12; i++) {
+          const ticket = await one.post(`${dbPath}/export`, {
+            kind: 'bulk',
+            source: { query: { language: LANG, text: 'SELECT pg_sleep(1.5)' } },
+            format: 'csv',
+          })
+          ids.push(ticket.json.id as string)
+        }
+        const before = await connectionsOf(app)
+        const downloads = ids.map((id) => one.get(`/api/servers/1/transfer/download/${id}`))
+        await new Promise((r) => setTimeout(r, 900))
+        const during = await connectionsOf(app)
+        await Promise.all(downloads)
+        expect(during - before).toBeLessThanOrEqual(8)
+      } finally {
+        await one.close()
       }
-      const before = await connectionsOf(app)
-      const downloads = ids.map((id) => one.get(`/api/servers/1/transfer/download/${id}`))
-      await new Promise((r) => setTimeout(r, 900))
-      const during = await connectionsOf(app)
-      await Promise.all(downloads)
-      expect(during - before).toBeLessThanOrEqual(8)
-    } finally {
-      await one.close()
-    }
-  })
+    },
+  )
 
   it('a download that is given up frees its backend', async () => {
     const ticket = await t.post(`${dbPath}/export`, {
       kind: 'bulk',
       source: {
-        query: { language: LANG, text: 'SELECT g, repeat(md5(g::text), 20) AS pad FROM generate_series(1, 200000000) g' },
+        query: {
+          language: LANG,
+          text: 'SELECT g, repeat(md5(g::text), 20) AS pad FROM generate_series(1, 200000000) g',
+        },
       },
       format: 'csv',
     })
@@ -479,7 +520,10 @@ describe('what one login may hold at once', () => {
     const ticket = await t.post(`${dbPath}/export`, {
       kind: 'bulk',
       source: {
-        query: { language: LANG, text: 'SELECT g, repeat(md5(g::text), 20) AS pad FROM generate_series(1, 300000000) g' },
+        query: {
+          language: LANG,
+          text: 'SELECT g, repeat(md5(g::text), 20) AS pad FROM generate_series(1, 300000000) g',
+        },
       },
       format: 'csv',
     })
@@ -502,7 +546,8 @@ describe('what one login may hold at once', () => {
 })
 
 describe('a hostile file to import', () => {
-  const small = () => pgApp(pgConfig({ application_name: APP }, { MaxUploadSize: 1024 * 1024, ExecTimeLimit: 3 }))
+  const small = () =>
+    pgApp(pgConfig({ application_name: APP }, { MaxUploadSize: 1024 * 1024, ExecTimeLimit: 3 }))
   const send = async (app: PgApp, body: Uint8Array, query = '') => {
     const started = Date.now()
     const r = await app.req('POST', `${dbPath}/import${query}`, body)
@@ -568,16 +613,22 @@ describe('a hostile file to import', () => {
       ['open string', new TextEncoder().encode(`SELECT '${"''".repeat(100_000)}`)],
       ['open comment', new TextEncoder().encode(`/* ${'/* '.repeat(50_000)}`)],
       ['only semicolons', new TextEncoder().encode(';'.repeat(500_000))],
-      ['psql commands', new TextEncoder().encode('\\! id\n\\copy public.ec from /etc/passwd\n\\i /etc/passwd\nSELECT 1;\n')],
+      [
+        'psql commands',
+        new TextEncoder().encode('\\! id\n\\copy public.ec from /etc/passwd\n\\i /etc/passwd\nSELECT 1;\n'),
+      ],
       ['empty', new Uint8Array(0)],
     ] as const) {
       const { r, list, ms } = await send(app, body)
       expect([label, r.status < 500, ms < 8000]).toEqual([label, true, true])
-      if (r.status === 200) expect([label, list.at(-1)?.type]).toEqual([label, expect.stringMatching(/done|failed/)])
+      if (r.status === 200)
+        expect([label, list.at(-1)?.type]).toEqual([label, expect.stringMatching(/done|failed/)])
       expect(r.text).not.toContain('root:')
     }
     // nothing of the server's files came in through a psql command
-    expect((await admin('SELECT count(*)::text FROM public.ec WHERE i IS NULL', undefined, db))[0]?.[0]).toBe('0')
+    expect((await admin('SELECT count(*)::text FROM public.ec WHERE i IS NULL', undefined, db))[0]?.[0]).toBe(
+      '0',
+    )
   })
 
   // DEFECT S-08 (low): bytes that are not UTF-8 are decoded leniently: each becomes U+FFFD and the

@@ -13,3 +13,7 @@ export async function setup(statements: readonly string[], database?: string): P
     await client.end()
   }
 }
+
+/** Whether a text has a control character (C0 or DEL). */
+export const hasControl = (text: string): boolean =>
+  [...text].some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f)

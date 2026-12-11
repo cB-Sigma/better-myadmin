@@ -192,13 +192,18 @@ const posts = (): [string, Json][] => {
   ]
   const query = { language: LANG, text: 'SELECT id, v FROM public.fz' }
   return [
-    [`${dbPath}/execute`, { query, limit: 10, offset: 0, orderBy: [{ column: 'id', dir: 'asc' }], onError: 'stop' }],
+    [
+      `${dbPath}/execute`,
+      { query, limit: 10, offset: 0, orderBy: [{ column: 'id', dir: 'asc' }], onError: 'stop' },
+    ],
     ['/api/servers/1/execute/cancel', { runId: 'fuzz' }],
     ['/api/servers/1/execute/close', { tab: 'fuzz' }],
     [
       `${base}/tables/fz/browse`,
       {
-        filter: { and: [{ field: ['v'], op: 'eq', value: 'x' }, { not: { field: ['id'], op: 'in', values: ['1'] } }] },
+        filter: {
+          and: [{ field: ['v'], op: 'eq', value: 'x' }, { not: { field: ['id'], op: 'in', values: ['1'] } }],
+        },
         sort: [{ field: ['id'], dir: 'asc' }],
         page: { offset: 0, limit: 5 },
         projection: [['id'], ['v']],
@@ -210,9 +215,23 @@ const posts = (): [string, Json][] => {
     [`${base}/tables/fz/record`, { id: 'x.y' }],
     [
       `${base}/tables/fz/changes/preview`,
-      { changes: [{ op: 'insert', values: [{ field: ['id'], value: '900' }, { field: ['v'], value: 'f' }] }], returning: true },
+      {
+        changes: [
+          {
+            op: 'insert',
+            values: [
+              { field: ['id'], value: '900' },
+              { field: ['v'], value: 'f' },
+            ],
+          },
+        ],
+        returning: true,
+      },
     ],
-    ['/api/servers/1/accounts/changes/preview', { change: { kind: 'create-role', role: { name: 'fuzz_role', login: false } } }],
+    [
+      '/api/servers/1/accounts/changes/preview',
+      { change: { kind: 'create-role', role: { name: 'fuzz_role', login: false } } },
+    ],
     [
       '/api/servers/1/accounts/changes/preview',
       {
@@ -229,7 +248,10 @@ const posts = (): [string, Json][] => {
     [`${dbPath}/privileges`, { target: { kind: 'table', schema: 'public', name: 'fz' } }],
     ['/api/servers/1/activity/cancel', { id: '2147483647' }],
     ['/api/servers/1/settings/preview', { name: 'work_mem', value: '8MB', scope: { level: 'system' } }],
-    ['/api/servers/1/settings/preview', { name: 'work_mem', value: '8MB', scope: { level: 'stored', database: db, account: null } }],
+    [
+      '/api/servers/1/settings/preview',
+      { name: 'work_mem', value: '8MB', scope: { level: 'stored', database: db, account: null } },
+    ],
     [`${dbPath}/maintenance/operations`, { ref }],
     [`${dbPath}/maintenance/preview`, { ref, operation: 'vacuum', options: { verbose: 'true' } }],
     [`${dbPath}/explain`, { query, analyze: false, options: { costs: 'true' }, preview: true }],
@@ -248,7 +270,16 @@ const posts = (): [string, Json][] => {
         after: { kind: 'schema', values: { name: 'fuzz_schema' } },
       },
     ],
-    [`${dbPath}/export`, { kind: 'bulk', source: { container: ref, fields: ['id'] }, format: 'csv', options: { header: 'true' }, compression: 'none' }],
+    [
+      `${dbPath}/export`,
+      {
+        kind: 'bulk',
+        source: { container: ref, fields: ['id'] },
+        format: 'csv',
+        options: { header: 'true' },
+        compression: 'none',
+      },
+    ],
     [`${dbPath}/export`, { kind: 'dump', objects: [ref], options: {} }],
   ]
 }
@@ -275,9 +306,32 @@ const gets = (): string[] => [
   `${dbPath}/transfer/options`,
 ]
 
-const PARAMS = ['parent', 'kinds', 'search', 'pos', 'limit', 'scope', 'text', 'type', 'ref', 'name', 'account', 'orderBy', 'owner', 'privileges', 'drop', 'format', 'options', 'fields', 'onError']
+const PARAMS = [
+  'parent',
+  'kinds',
+  'search',
+  'pos',
+  'limit',
+  'scope',
+  'text',
+  'type',
+  'ref',
+  'name',
+  'account',
+  'orderBy',
+  'owner',
+  'privileges',
+  'drop',
+  'format',
+  'options',
+  'fields',
+  'onError',
+]
 
-const leaks = (text: string) => /node_modules|\/home\/|\/usr\/|\.ts:\d+|\.js:\d+|\n\s+at [A-Za-z_$.<>]+ \(|TypeError|ReferenceError|RangeError|Cannot read prop|is not a function|is not iterable|undefined \(reading/.test(text)
+const leaks = (text: string) =>
+  /node_modules|\/home\/|\/usr\/|\.ts:\d+|\.js:\d+|\n\s+at [A-Za-z_$.<>]+ \(|TypeError|ReferenceError|RangeError|Cannot read prop|is not a function|is not iterable|undefined \(reading/.test(
+    text,
+  )
 
 const bad: string[] = []
 const record = (what: string, r: { status: number; json: Json; text: string; res: Response }) => {
@@ -391,7 +445,16 @@ describe('requests no client of ours would write', () => {
     }
     // and query strings that are not well-formed at all
     for (const path of routes) {
-      for (const tail of ['?%', '?%zz=%zz', '?a=%E0%A4%A', '?ref=%7B', '?parent=[', `?type=${'%00'.repeat(50)}`, `?${'a=1&'.repeat(2000)}`, '?ref=&ref=&ref=']) {
+      for (const tail of [
+        '?%',
+        '?%zz=%zz',
+        '?a=%E0%A4%A',
+        '?ref=%7B',
+        '?parent=[',
+        `?type=${'%00'.repeat(50)}`,
+        `?${'a=1&'.repeat(2000)}`,
+        '?ref=&ref=&ref=',
+      ]) {
         record(`GET ${path.replace(dbPath, '…')}${tail.slice(0, 40)}`, await t.get(`${path}${tail}`))
       }
     }
@@ -459,7 +522,10 @@ describe('requests no client of ours would write', () => {
       { accept: 'text/html', 'content-type': 'application/json' },
     ] as Record<string, string>[]) {
       const body = new TextEncoder().encode(JSON.stringify({ query: { language: LANG, text: 'SELECT 1' } }))
-      record(`execute with ${JSON.stringify(headers)}`, await t.req('POST', `${dbPath}/execute`, body, headers))
+      record(
+        `execute with ${JSON.stringify(headers)}`,
+        await t.req('POST', `${dbPath}/execute`, body, headers),
+      )
     }
     expect(bad.splice(0)).toEqual([])
   })

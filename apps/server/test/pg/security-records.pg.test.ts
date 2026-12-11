@@ -88,7 +88,9 @@ describe('rows without a key', () => {
     const ids = (page.json.records as Json[]).map((r) => r.id as string)
     expect(ids.length).toBe(3)
     expect(new Set(ids).size).toBe(3)
-    const updated = await change(t, 'keyless', [{ op: 'update', id: ids[0], set: [{ field: ['b'], value: 'changed' }] }])
+    const updated = await change(t, 'keyless', [
+      { op: 'update', id: ids[0], set: [{ field: ['b'], value: 'changed' }] },
+    ])
     expect(updated.status).toBe(200)
     expect(updated.json).toMatchObject({ ok: true })
     expect(updated.json.results[0].affected).toBe(1)
@@ -117,7 +119,9 @@ describe('rows without a key', () => {
     const edit = [{ op: 'update', id: second, set: [{ field: ['b'], value: 'replayed' }] }]
     expect((await change(t, 'keyless', edit)).json.ok).toBe(true)
     // the row is another version now: the identity of the page that was read is spent
-    const stale = await change(t, 'keyless', [{ op: 'update', id: second, set: [{ field: ['b'], value: 'again' }] }])
+    const stale = await change(t, 'keyless', [
+      { op: 'update', id: second, set: [{ field: ['b'], value: 'again' }] },
+    ])
     expect(refused(stale)).toBe(true)
     expect(await sql('SELECT b FROM public.keyless WHERE a = 7')).toEqual([['replayed']])
     await sql('DELETE FROM public.keyless WHERE a = 7')
@@ -137,7 +141,10 @@ describe('rows without a key', () => {
   })
 
   it('the place of a deleted row, taken by another row after VACUUM, is not edited by the old identity', async () => {
-    await setup(['CREATE TABLE public.reuse (a int, b text)', "INSERT INTO public.reuse VALUES (1, 'old')"], db)
+    await setup(
+      ['CREATE TABLE public.reuse (a int, b text)', "INSERT INTO public.reuse VALUES (1, 'old')"],
+      db,
+    )
     const page = await browse(t, 'reuse')
     const id = page.json.records[0].id as string
     await sql('DELETE FROM public.reuse')
@@ -208,7 +215,7 @@ describe('rows with a key', () => {
     ])
   })
 
-  it('generated and identity columns are the server\'s: a value for one is refused, not stored', async () => {
+  it("generated and identity columns are the server's: a value for one is refused, not stored", async () => {
     const form = await t.get(`${base}/tables/gen/insert-form`)
     expect(form.status).toBe(200)
     const bad = await change(t, 'gen', [
@@ -231,14 +238,18 @@ describe('rows with a key', () => {
       },
     ])
     expect(refused(identity)).toBe(true)
-    const good = await change(t, 'gen', [{ op: 'insert', values: [{ field: ['a'], value: '5' }] }], { returning: true })
+    const good = await change(t, 'gen', [{ op: 'insert', values: [{ field: ['a'], value: '5' }] }], {
+      returning: true,
+    })
     expect(good.json.ok).toBe(true)
     const page = await browse(t, 'gen', { filter: { field: ['a'], op: 'eq', value: '5' } })
     const id = page.json.records[0].id as string
     const upd = await change(t, 'gen', [{ op: 'update', id, set: [{ field: ['doubled'], value: '1' }] }])
     expect(refused(upd)).toBe(true)
     expect(await sql('SELECT a::text, doubled::text FROM public.gen WHERE a = 5')).toEqual([['5', '10']])
-    expect(await sql('SELECT count(*)::text FROM public.gen WHERE id = 999 OR doubled = 999')).toEqual([['0']])
+    expect(await sql('SELECT count(*)::text FROM public.gen WHERE id = 999 OR doubled = 999')).toEqual([
+      ['0'],
+    ])
   })
 })
 
@@ -256,7 +267,9 @@ describe('rows behind a policy', () => {
     const id = page.json.records[0].id as string
 
     // giving the row away is against the policy's check: refused, and the row stays
-    const away = await change(plain, 'owned', [{ op: 'update', id, set: [{ field: ['owner'], value: 'postgres' }] }])
+    const away = await change(plain, 'owned', [
+      { op: 'update', id, set: [{ field: ['owner'], value: 'postgres' }] },
+    ])
     expect(refused(away)).toBe(true)
     // a row for someone else cannot be made either
     const foreign = await change(plain, 'owned', [
@@ -281,7 +294,7 @@ describe('rows behind a policy', () => {
     ])
   })
 
-  it('the identity of a hidden row, taken from a superuser\'s page, is worth nothing to the role', async () => {
+  it("the identity of a hidden row, taken from a superuser's page, is worth nothing to the role", async () => {
     const all = await browse(t, 'owned', { sort: [{ field: ['id'], dir: 'asc' }] })
     expect((all.json.records as Json[]).length).toBe(3)
     const hidden = all.json.records[1].id as string
@@ -297,7 +310,9 @@ describe('rows behind a policy', () => {
       query: { language: 'sql:postgresql', text: 'SELECT v FROM public.owned ORDER BY id' },
     })
     expect(run.json.statements[0].rows).toEqual([['mine']])
-    expect(await sql("SELECT count(*)::text FROM public.owned WHERE v IN ('theirs', 'theirs too')")).toEqual([['2']])
+    expect(await sql("SELECT count(*)::text FROM public.owned WHERE v IN ('theirs', 'theirs too')")).toEqual([
+      ['2'],
+    ])
   })
 })
 
@@ -350,7 +365,11 @@ const pages = (table: string): [string, string, Json?][] => [
     },
   ],
   ['GET', `${dbPath}/explain/options`],
-  ['POST', `${dbPath}/explain`, { query: { language: 'sql:postgresql', text: `SELECT * FROM public.${table}` } }],
+  [
+    'POST',
+    `${dbPath}/explain`,
+    { query: { language: 'sql:postgresql', text: `SELECT * FROM public.${table}` } },
+  ],
   ['GET', '/api/servers/1/replication'],
   ['GET', `${dbPath}/objects/kinds`],
   ['POST', `${dbPath}/objects/list`, { parent: [{ kind: 'database', name: db }], kind: 'schema' }],
@@ -358,7 +377,12 @@ const pages = (table: string): [string, string, Json?][] => [
   [
     'POST',
     `${dbPath}/execute`,
-    { query: { language: 'sql:postgresql', text: `SELECT * FROM public.${table}; CREATE TABLE public.nope (i int)` } },
+    {
+      query: {
+        language: 'sql:postgresql',
+        text: `SELECT * FROM public.${table}; CREATE TABLE public.nope (i int)`,
+      },
+    },
   ],
 ]
 
@@ -373,7 +397,8 @@ describe('a role that may do little', () => {
       if (r.status >= 400 && typeof (r.json.error as Json | undefined)?.code !== 'string') {
         bad.push(`${method} ${path.slice(0, 90)}: ${r.status} without an envelope`)
       }
-      if (/node_modules|\.ts:\d+|\n\s+at /.test(text)) bad.push(`${method} ${path.slice(0, 90)}: a stack trace`)
+      if (/node_modules|\.ts:\d+|\n\s+at /.test(text))
+        bad.push(`${method} ${path.slice(0, 90)}: a stack trace`)
       for (const secret of secrets) {
         if (text.includes(secret)) bad.push(`${method} ${path.slice(0, 90)}: shows ${secret}`)
       }
@@ -404,11 +429,16 @@ describe('a role that may do little', () => {
       filter: { field: ['hidden'], op: 'like', value: 'column%' },
     })
     expect(refused(byFilter)).toBe(true)
-    const bySort = await browse(cols, 'partial', { projection: [['id']], sort: [{ field: ['hidden'], dir: 'asc' }] })
+    const bySort = await browse(cols, 'partial', {
+      projection: [['id']],
+      sort: [{ field: ['hidden'], dir: 'asc' }],
+    })
     expect(refused(bySort)).toBe(true)
     // the column it may write is written by identity; the one it may not is refused
     const id = some.json.records[0].id as string
-    const ok = await change(cols, 'partial', [{ op: 'update', id, set: [{ field: ['shown'], value: 'edited' }] }])
+    const ok = await change(cols, 'partial', [
+      { op: 'update', id, set: [{ field: ['shown'], value: 'edited' }] },
+    ])
     expect(ok.json.ok).toBe(true)
     const no = await change(cols, 'partial', [{ op: 'update', id, set: [{ field: ['hidden'], value: 'x' }] }])
     expect(refused(no)).toBe(true)
@@ -424,9 +454,14 @@ describe('a role that may do little', () => {
   it.fails('an edit that asks for the row back returns the columns the role may read', async () => {
     const some = await browse(cols, 'partial', { projection: [['id'], ['shown']] })
     const id = some.json.records[0].id as string
-    const back = await change(cols, 'partial', [{ op: 'update', id, set: [{ field: ['shown'], value: 'again' }] }], {
-      returning: true,
-    })
+    const back = await change(
+      cols,
+      'partial',
+      [{ op: 'update', id, set: [{ field: ['shown'], value: 'again' }] }],
+      {
+        returning: true,
+      },
+    )
     expect(JSON.stringify(back.json)).not.toContain('column secret')
     expect(back.json.ok).toBe(true)
   })
@@ -457,7 +492,9 @@ describe('a role that may do little', () => {
       })
       expect(after.status).toBeGreaterThanOrEqual(400)
       expect(after.status).toBeLessThan(500)
-      expect(await sql('SELECT count(*)::text FROM pg_roles WHERE rolname = $1', [`${role}_child`])).toEqual([['0']])
+      expect(await sql('SELECT count(*)::text FROM pg_roles WHERE rolname = $1', [`${role}_child`])).toEqual([
+        ['0'],
+      ])
     } finally {
       await app.close()
       await setup([`DROP OWNED BY ${role}`, `DROP ROLE ${role}`], db).catch(() => {})

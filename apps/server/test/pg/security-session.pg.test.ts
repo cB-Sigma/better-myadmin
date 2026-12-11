@@ -268,10 +268,14 @@ describe('the token of state-changing requests', () => {
     }
     expect(answers.filter(([, , status, code]) => status !== 403 || code !== 'CSRF')).toEqual([])
     expect(await exists('csrf_probe')).toBe(false)
-    expect((await admin('SELECT count(*)::text FROM public.t WHERE id = 99', undefined, db))[0]?.[0]).toBe('0')
+    expect((await admin('SELECT count(*)::text FROM public.t WHERE id = 99', undefined, db))[0]?.[0]).toBe(
+      '0',
+    )
     expect((await admin("SELECT count(*)::text FROM pg_roles WHERE rolname = 'csrf_role'"))[0]?.[0]).toBe('0')
     expect(
-      (await admin("SELECT count(*)::text FROM pg_namespace WHERE nspname = 'csrf_schema'", undefined, db))[0]?.[0],
+      (
+        await admin("SELECT count(*)::text FROM pg_namespace WHERE nspname = 'csrf_schema'", undefined, db)
+      )[0]?.[0],
     ).toBe('0')
     // the login is still there: a refused token does not log out
     expect((await a.get('/api/servers/1/tree')).status).toBe(200)
@@ -321,7 +325,13 @@ describe('the token of state-changing requests', () => {
       )[0]?.[0]
     const before = await stat()
     const tables = async () =>
-      (await admin("SELECT count(*)::text FROM pg_class WHERE relnamespace = 'public'::regnamespace", undefined, db))[0]?.[0]
+      (
+        await admin(
+          "SELECT count(*)::text FROM pg_class WHERE relnamespace = 'public'::regnamespace",
+          undefined,
+          db,
+        )
+      )[0]?.[0]
     const count = await tables()
     for (const path of reads()) {
       const r = await a.get(path)
@@ -432,7 +442,8 @@ describe('what one session holds is worth nothing in another', () => {
     const ids = (page.json.records as Json[]).map((r) => r.id as string)
     const [first, second] = ids as [string, string]
     expect(first).toMatch(/^[0-9a-f]{40}\./)
-    const record = (app: PgApp, table: string, id: unknown) => app.post(`${base}/tables/${table}/record`, { id })
+    const record = (app: PgApp, table: string, id: unknown) =>
+      app.post(`${base}/tables/${table}/record`, { id })
 
     expect((await record(a, 't', first)).status).toBe(200)
     // the same role in another session, and another role
@@ -515,7 +526,9 @@ describe('what one session holds is worth nothing in another', () => {
 
   it('a console tab belongs to the session that opened it', async () => {
     const tab = 'shared-name'
-    const made = await run(a, 'CREATE TEMP TABLE sec_tab_a (i int); INSERT INTO sec_tab_a VALUES (41)', { tab })
+    const made = await run(a, 'CREATE TEMP TABLE sec_tab_a (i int); INSERT INTO sec_tab_a VALUES (41)', {
+      tab,
+    })
     expect(made.status).toBe(200)
     expect(made.json.statements.every((s: Json) => s.error === null)).toBe(true)
     // the same tab name in another session of the same role is another connection
@@ -621,7 +634,11 @@ describe('the logout', () => {
       const started = Date.now()
       expect((await t.post('/api/auth/logout')).json).toMatchObject({ ok: true })
       const answer = await slow
-      return { answer, ms: Date.now() - started, endedInTime: await until(async () => (await running()) === '0', 4000) }
+      return {
+        answer,
+        ms: Date.now() - started,
+        endedInTime: await until(async () => (await running()) === '0', 4000),
+      }
     } finally {
       await t.close()
     }
@@ -660,7 +677,9 @@ describe('a capability the role does not have', () => {
       const r = await plain.post(path, body)
       expect([path, r.status >= 400 && r.status < 500]).toEqual([path, true])
     }
-    expect((await admin("SELECT count(*)::text FROM pg_roles WHERE rolname = 'sec_escalate'"))[0]?.[0]).toBe('0')
+    expect((await admin("SELECT count(*)::text FROM pg_roles WHERE rolname = 'sec_escalate'"))[0]?.[0]).toBe(
+      '0',
+    )
     expect((await admin('SHOW work_mem'))[0]?.[0]).not.toBe('8MB')
     // the route with a namespace in front is the same route
     const viaDb = await plain.post(`${dbPath}/settings`, {
@@ -673,15 +692,21 @@ describe('a capability the role does not have', () => {
   })
 
   it('the backend of another role is neither cancelled nor terminated', async () => {
-    const pid = (
-      await run(a, 'SELECT pg_backend_pid()', { tab: 'victim' })
-    ).json.statements[0].rows[0][0] as number
+    const pid = (await run(a, 'SELECT pg_backend_pid()', { tab: 'victim' })).json.statements[0]
+      .rows[0][0] as number
     for (const action of ['cancel', 'terminate']) {
       const r = await plain.post(`/api/servers/1/activity/${action}`, { id: String(pid) })
       expect([action, r.status >= 400 && r.status < 500]).toEqual([action, true])
     }
     // ids that are no backend ids never reach the server as SQL
-    for (const id of ['1; SELECT pg_terminate_backend(pid) FROM pg_stat_activity', '-1', '1e3', ' 1', '0x10', '99999999999999999999']) {
+    for (const id of [
+      '1; SELECT pg_terminate_backend(pid) FROM pg_stat_activity',
+      '-1',
+      '1e3',
+      ' 1',
+      '0x10',
+      '99999999999999999999',
+    ]) {
       const r = await a.post('/api/servers/1/activity/terminate', { id })
       expect([id, r.status >= 400 && r.status < 500]).toEqual([id, true])
     }
