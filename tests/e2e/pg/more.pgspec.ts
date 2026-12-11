@@ -387,8 +387,9 @@ test('a materialized view: browsed, named for what it is, refreshed through the 
   )
   await page.locator('#topmenu [data-tab="structure"]').click()
   await expect(page.getByTestId('engine-structure')).toHaveAttribute('data-kind', 'matview')
+  // PostgreSQL 15 writes the column with its table (orders.customer_id); 16 and later do not.
   await expect(page.getByTestId('engine-native').locator('[data-fact="definition"]')).toContainText(
-    'GROUP BY customer_id',
+    /GROUP BY (orders\.)?customer_id/,
   )
 
   await runSql(page, 'delete from shop.orders where customer_id = 1', DB)
