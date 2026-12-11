@@ -248,6 +248,8 @@ export class PgConnector implements Connector {
         })
         // an idle connection the server closed: the pool drops it; nothing to report
         pool.on('error', () => {})
+        // every client of the pool has its own listener from its first moment, idle or checked out
+        pool.on('connect', (client) => void stateOf(client))
         entry = { pool, shared: newShared(database), loginKey: req.loginKey }
         this.#pools.set(key, entry)
       }
@@ -278,9 +280,9 @@ export class PgConnector implements Connector {
       entry = await this.#entry(req, database)
       client = await acquire(database, entry)
     }
-    if (!pooled) client.on('error', () => {})
+    // from here on the client has its 'error' listener (stateOf), pooled or not
+    const st = stateOf(client)
     try {
-      const st = stateOf(client)
       if (!st.initialised) await setUpClient(client)
       let identity = this.#identity.get(req.loginKey)
       if (identity === undefined) {

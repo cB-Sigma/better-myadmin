@@ -154,8 +154,30 @@ async function main() {
     await store.close()
     process.exit(0)
   }
+  // The last resort, not the handling: an error of a database connection that nothing listened to
+  // must not end the process for everybody. It is logged with its origin so that the missing
+  // listener is found; any other uncaught error ends the process as before.
+  process.on('uncaughtException', (e, origin) => {
+    console.error(`uncaught (${origin}):`, e)
+    if (!isConnectionError(e)) process.exit(1)
+  })
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
+}
+
+/**
+ * An error of a connection to a database server (a socket that broke, a backend the server ended),
+ * as the drivers raise it.
+ */
+function isConnectionError(e: unknown): boolean {
+  if (e === null || typeof e !== 'object') return false
+  const { code, message } = e as { code?: unknown; message?: unknown }
+  if (typeof code === 'string') {
+    if (['ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'PROTOCOL_CONNECTION_LOST'].includes(code)) return true
+    // admin shutdown, crash shutdown, cannot connect now; connection exceptions
+    if (/^(57P0[123]|08...)$/.test(code)) return true
+  }
+  return typeof message === 'string' && /Connection terminated unexpectedly/.test(message)
 }
 
 void main()
