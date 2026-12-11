@@ -71,6 +71,8 @@ function query(params: Record<string, string | number | undefined>): string {
 }
 
 export interface TreeChildrenQuery {
+  /** One heading per kind where the children are of several kinds, each with its count. */
+  grouped?: boolean
   kinds?: readonly string[]
   search?: string
   pos?: number
@@ -88,6 +90,7 @@ export function treeChildrenPath(parent: ObjectRef, q: TreeChildrenQuery = {}): 
   return `/servers/${parent.server}/tree${query({
     parent: parent.path.length > 0 ? refParam(parent) : undefined,
     kinds: q.kinds !== undefined && q.kinds.length > 0 ? q.kinds.join(',') : undefined,
+    grouped: q.grouped === true ? '1' : undefined,
     search: q.search,
     pos: q.pos !== undefined && q.pos > 0 ? q.pos : undefined,
     limit: q.limit,
