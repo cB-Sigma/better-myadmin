@@ -83,6 +83,34 @@ Commands:
 - `pnpm parity:check` is the gate (CI job `parity-gate`): it fails when an item the baseline had implemented or covered regresses (unmapped, target removed, claim broken, test unlinked), a map or claim points at something that does not exist, a covered/implemented count or a coverage ratio drops, the inventories were extracted from another commit (or, where the checkout exists, a fresh extraction differs), a map names an unknown exception or milestone, or `pma-route-map.md` is stale. It needs neither PHP nor a database; checklist status comes from the committed markers plus the statically found test links.
 - `pnpm parity:baseline` records the current numbers and item keys in `tools/parity/baseline.json`. Run it when coverage went up; CI never runs it.
 
+## PostgreSQL suites (`tests/pg`) <a id="postgresql"></a>
+
+The oracles are defined in [18-multi-engine.md](18-multi-engine.md); this is what exists for them. Everything runs against a real server of each supported major (15 to 19, `docker/dev.compose.yml`; setup in [14-development-setup.md](14-development-setup.md#postgresql)), with the vitest project `pg` (`pnpm test:pg`).
+
+- **Support** (`tests/pg/support`): a `pg` connection that returns every value as the server's text (`rowMode: 'array'`, identity type parsers), the three role tiers, throwaway databases cloned from fixture templates, and the server's own `psql` and `pg_dump` through `docker exec`.
+- **O1** (`support/dump.ts`): `pgDumpSchema(db)` is `pg_dump --schema-only --no-owner --no-privileges`, normalised by removing the `\restrict` / `\unrestrict` lines, the two version comments and the session preamble. `firstDifference` prints the first differing line. `fixtures.pg.test.ts` proves the method on both fixtures: dump, restore into an empty database, dump again, equal.
+- **Type fidelity** (`support/type-fidelity.ts`, `fixtures/type-samples.ts`): the built-in types are enumerated from `pg_type`; a base, range or multirange type without samples fails the suite, so a type added by a new major shows up at once (`oid8` and `regdatabase` on 19 did). For each sample, as a scalar and as an array: the text the reader returns equals the oracle, the printed text sent back as a typed parameter gives the same value, and the column's type equals `format_type`. The reader is an interface (`CellReader`); the direct `pg` reader is implemented, and the engine's result path plugs in there. It runs under three sets of session settings (`DateStyle`, `IntervalStyle`, `bytea_output`, `extra_float_digits`).
+- **O5** (`support/regression-db.ts`, opt-in with `BMA_PG_REGRESSION=1`, nightly): PostgreSQL's `regression` database, described below.
+
+Three things the type-fidelity work showed, which refine O3 as written in doc 18:
+
+1. **The reference text is the type's output function, not `col::text`.** They differ for three built-in types: `boolean` (`t` against `true`), `character(n)` (the cast strips the padding) and `inet` (the cast adds `/32` or `/128` to a host address). The wire, `psql` and COPY all use the output function. The harness calls it by name (`pg_catalog.boolout(v)::text`); for a type that borrows another type's output function (`refcursor`), through a cast to that type.
+2. **A sample goes in as a typed parameter (`$1::T`), not as `'literal'::T` from text.** The cast from `text` is not always the input function: `text::regclass` accepts neither an OID nor `-`.
+3. **The printed text is valid input only under the default settings.** With `extra_float_digits = 0` the largest `float8` prints as `1.79769313486232e+308`, which the input function rejects as out of range; the lossy date and interval styles have similar cases. The read-back check therefore runs under the default settings only.
+
+### Fixtures
+
+- `tests/pg/fixtures/kitchen-sink.sql`: hand-written, one or more objects of every kind the catalogue reader has to know (every constraint and index kind, identity and generated columns, inheritance, the three partitioning methods, functions in both body forms, procedures, aggregates, operators, casts, views of every option, materialised views, rules, triggers of every timing, an event trigger, row security, a foreign server and table, publications, extended statistics, comments, grants and default privileges, identifiers that need quoting). `\if` guards add what a major introduced: 17 (`MAINTAIN`, identity on a partitioned table), 18 (virtual generated columns, named and `NOT ENFORCED` constraints, temporal keys), 19 (`oid8`). It loads with `ON_ERROR_STOP` on every major. It leaves out what is not inside one database or would touch the host: subscriptions, tablespaces, roles, large objects.
+- `tests/pg/fixtures/pagila/`: Pagila 3.1.0, schema unmodified, the two large tables cut to their first 1,499 rows (`PROVENANCE.md`).
+
+### The `regression` database (O5)
+
+The official image has no `regression` database and neither the suite's SQL nor `regress.so` (the C functions some tests load), but it does ship the `pg_regress` driver with the PGXS files. `ensureRegressionDatabase()` downloads the source archive of the server's exact version from ftp.postgresql.org (checked against the published SHA-256, cached in `.data/pg-src/`), copies `src/test/regress` into the container and runs the container's `pg_regress` with the parallel schedule against the running server. Measured on 4 cores, per major: 22 to 26 MB of download once, then 30 to 45 s for the download, the suite, a schema dump and two restores together; the suite alone is about 30 s. The database is 75 to 100 MB.
+
+About a quarter of the suite's tests fail (52 of 229 on 17), most of them because `regress.so` is missing; that is expected, the run is wanted for the objects it leaves. On 17 these are 566 tables, 85 partitioned tables, 226 indexes, 26 partitioned indexes, 51 views, 8 materialised views, 48 sequences, 17 composite types and 321 functions; `pg_dump --schema-only` of it is about 495 kB. The objects that depend on `regress.so` are missing compared with a `make installcheck` database. The alternative that has them is an image stage that compiles `regress.c` against `postgresql-server-dev-<major>` (a compiler and about 300 MB more per major, not measured further); it is not needed until a test wants those C functions.
+
+`regression-db.pg.test.ts` checks that the database has the object kinds in number and that its schema survives the server's own dump and restore unchanged, which is fixture A of O1 ready for the engine's DDL writer.
+
 ## Fixtures and data
 
 - `packages/testing/fixtures/sql/`: `sakila`, `world`, `pma-edge` schemas and seeds.
@@ -93,7 +121,7 @@ Commands:
 
 - Vitest workspaces for unit/contract/integration; `--coverage` thresholds 90% lines for `sql-gen`, `sql-lexer`, `mysql-types`, `metadata`, `export`, `import`.
 - Playwright with sharding in CI; traces on failure uploaded as artifacts.
-- `pnpm test` runs unit + contract; `pnpm test:int` integration (needs Docker); `pnpm test:parity` golden parity; `pnpm test:e2e`; `pnpm test:ui-parity` UI structure parity (needs the reference phpMyAdmin).
+- `pnpm test` runs unit + contract; `pnpm test:int` integration (needs Docker); `pnpm test:pg` the PostgreSQL suites (needs a `postgres<major>` container); `pnpm test:parity` golden parity; `pnpm test:e2e`; `pnpm test:ui-parity` UI structure parity (needs the reference phpMyAdmin).
 - Mutation testing (Stryker) on `sql-gen` and `where.ts` monthly, mirroring phpMyAdmin's use of Infection.
 
 ## Parity exceptions register

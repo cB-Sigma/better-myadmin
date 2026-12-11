@@ -80,6 +80,35 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:int
 
+  # The PostgreSQL suites (tests/pg, docs/architecture/18-multi-engine.md): one major a job, the
+  # server started from docker/dev.compose.yml so that the roles and settings are the dev ones.
+  # pg_dump and psql run inside the container (docker exec), so nothing is installed on the runner.
+  postgres:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [15, 16, 17, 18, 19]
+    env:
+      BMA_PG_VERSION: ${{ matrix.pg }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose up (with retry)
+        run: |
+          for i in 1 2 3; do
+            docker compose -f docker/dev.compose.yml up -d --wait postgres${{ matrix.pg }} && exit 0
+            echo "::warning::docker compose up attempt $i failed (likely a transient Docker Hub error); retrying"
+            docker compose -f docker/dev.compose.yml down -v || true
+            sleep $((i * 20))
+          done
+          docker compose -f docker/dev.compose.yml logs || true
+          exit 1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22.23.4, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:pg
+
   # NOTE: the live-reference parity jobs (parity mysql / mariadb) are intentionally NOT here. They
   # start a live reference phpMyAdmin and compare live output, which is inherently flaky on shared
   # 2-core runners (transient Docker Hub pulls, dropped HTTP/DB sockets), so they run in nightly.yml.

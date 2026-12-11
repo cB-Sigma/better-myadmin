@@ -106,3 +106,41 @@ jobs:
             .data/ui-parity-results
             .data/ui-parity
           if-no-files-found: ignore
+
+  # The PostgreSQL suites with what ci.yml leaves out: PostgreSQL's own `regression` database
+  # (tests/pg/support/regression-db.ts: the source archive of the server's version is downloaded and
+  # its regression suite run, about 40 s a major) and, on 17, the optional compose profiles.
+  postgres:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [15, 16, 17, 18, 19]
+    env:
+      BMA_PG_VERSION: ${{ matrix.pg }}
+      BMA_PG_REGRESSION: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose up (with retry)
+        run: |
+          for i in 1 2 3; do
+            docker compose -f docker/dev.compose.yml up -d --wait postgres${{ matrix.pg }} && exit 0
+            echo "::warning::docker compose up attempt $i failed (likely a transient Docker Hub error); retrying"
+            docker compose -f docker/dev.compose.yml down -v || true
+            sleep $((i * 20))
+          done
+          docker compose -f docker/dev.compose.yml logs || true
+          exit 1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22.23.4, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:pg
+      # the profiles start and answer: PostGIS has the extension, PgBouncer pools in transaction mode
+      - name: postgis and pgbouncer profiles
+        if: matrix.pg == 17
+        run: |
+          docker compose -f docker/dev.compose.yml --profile postgis --profile pgbouncer up -d --wait postgis pgbouncer
+          docker compose -f docker/dev.compose.yml exec -T postgis psql -U postgres -XAtc "SELECT postgis_version()"
+          docker compose -f docker/dev.compose.yml exec -T -e PGPASSWORD=postgres postgres17 \
+            psql -h pgbouncer -U postgres -d pgbouncer -XAtc "SHOW CONFIG" | grep -q '^pool_mode|transaction|'

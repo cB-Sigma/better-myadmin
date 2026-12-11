@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 
-// The three tiers, run one at a time with --project (package.json: test, test:int, test:parity)
+// The tiers, run one at a time with --project (package.json: test, test:int, test:parity, test:pg)
 export default defineConfig({
   test: {
     projects: [
@@ -57,6 +57,19 @@ export default defineConfig({
           // one file at a time, as the int project (see there)
           pool: 'forks',
           fileParallelism: false,
+        },
+      },
+      {
+        test: {
+          // PostgreSQL (tests/pg/support/target.ts: BMA_PG_VERSION picks the major). Not part of the
+          // MySQL tiers: it needs a postgres<major> container of docker/dev.compose.yml
+          name: 'pg',
+          include: ['tests/pg/**/*.pg.test.ts'],
+          testTimeout: 120000,
+          // the first file to ask builds a fixture's template database (a psql load)
+          hookTimeout: 180000,
+          // files run side by side: each works in databases of its own (tests/pg/support/database.ts)
+          pool: 'forks',
         },
       },
     ],
