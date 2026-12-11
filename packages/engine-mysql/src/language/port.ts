@@ -90,6 +90,27 @@ function codePointOffsets(text: string): number[] {
   return offsets
 }
 
+// Is the text nothing but white space and comments? A comment the server executes (opened with
+// `/*!` or `/*M!`) or reads as a hint (`/*+`) is not one.
+function isOnlyComments(text: string): boolean {
+  let rest = text
+  for (;;) {
+    rest = rest.trimStart()
+    if (rest === '') return true
+    if (rest.startsWith('#') || /^--(\s|$)/.test(rest)) {
+      const end = rest.indexOf('\n')
+      if (end < 0) return true
+      rest = rest.slice(end + 1)
+    } else if (rest.startsWith('/*') && !/^\/\*(!|M!|\+)/.test(rest)) {
+      const end = rest.indexOf('*/', 2)
+      if (end < 0) return false
+      rest = rest.slice(end + 2)
+    } else {
+      return false
+    }
+  }
+}
+
 /**
  * `SqlLanguagePort` over the dialect. `languageOf` replaces what is read from the session
  * (version, flavour, sql_mode, server index).
@@ -133,6 +154,8 @@ export function mysqlSqlLanguagePort(
         opts.delimiter === undefined ? {} : { delimiter: opts.delimiter },
       )
       for (const statement of statements) {
+        // what is left between two delimiters can be comments alone: no statement
+        if (isOnlyComments(statement)) continue
         const found = text.indexOf(statement, cursor)
         const start = found < 0 ? cursor : found
         const end = found < 0 ? cursor : found + statement.length

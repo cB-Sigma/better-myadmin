@@ -48,7 +48,7 @@ export async function connectLogin(
   tr: Gettext,
 ): Promise<void> {
   const server = engines.configured(serverIndex)
-  if (engines.neutral(serverIndex) !== null) return connectNeutralLogin(engines, serverIndex, creds, tr)
+  if (!engines.mysqlPages(serverIndex)) return connectNeutralLogin(engines, serverIndex, creds, tr)
   let version: string
   try {
     version = (await engines.of(serverIndex).connector.probe(engines.server(serverIndex), creds)).version

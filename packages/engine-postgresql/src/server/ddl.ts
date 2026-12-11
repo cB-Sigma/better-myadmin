@@ -676,6 +676,18 @@ export function createDdlPort(): DdlPort {
       return refuse(`There is no list of "${kind}" objects`)
     },
 
+    async facts(session, ref) {
+      const s = pg(session)
+      const a = readAddress(s, ref)
+      if (a === null) {
+        throw new PgEngineError('other', 'There are no facts to read for this kind of object', {
+          sqlState: '0A000',
+        })
+      }
+      const spec = READ_KIND_SPECS.find((k) => k.kind === a.kind) as ObjectKindSpec
+      return { kind: a.kind, properties: spec.properties, values: await readFacts(s, a) }
+    },
+
     async properties(session, ref): Promise<ObjectProperties> {
       const s = pg(session)
       const read_ = readAddress(s, ref)

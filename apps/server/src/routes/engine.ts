@@ -157,6 +157,8 @@ function withActions(ctx: EngineCtx, nodes: readonly TreeNode[]): TreeNode[] {
   const byKind = new Map(ddl.kinds(ctx.session).map((k) => [k.kind, k.actions as readonly string[]]))
   return nodes.map((node) => {
     const heading = node.group !== undefined
+    // what an extension brought is the extension's to change
+    if (node.features.includes('extension-member')) return node
     const all = byKind.get(heading ? (node.group?.kinds[0] ?? '') : node.kind) ?? []
     const actions = all.filter((a) => (a === 'create') === heading)
     return actions.length > 0 ? { ...node, actions } : node

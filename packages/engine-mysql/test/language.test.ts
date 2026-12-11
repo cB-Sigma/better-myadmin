@@ -312,6 +312,26 @@ describe('SqlLanguagePort', () => {
     ])
   })
 
+  it('leaves out what is comments alone, and keeps a comment the server executes', () => {
+    const texts = (script: string) => port.split(script, s).map((p) => p.text)
+    expect(texts('-- nothing\n/* at all */\n# here\n')).toEqual([])
+    expect(texts('SELECT 1; -- done\n')).toEqual(['SELECT 1'])
+    expect(texts('/* first */ SELECT 1; /* between */ ; SELECT 2 # last')).toEqual([
+      '/* first */ SELECT 1',
+      'SELECT 2 # last',
+    ])
+    expect(texts('/*!50503 SET NAMES utf8mb4 */; /*M!100100 SELECT 1 */; /*+ hint */')).toEqual([
+      '/*!50503 SET NAMES utf8mb4 */',
+      '/*M!100100 SELECT 1 */',
+      '/*+ hint */',
+    ])
+    // `--` is a comment only before white space
+    expect(texts('--1')).toEqual(['--1'])
+    const script = '/* a */;\nSELECT 2'
+    const [only] = port.split(script, s)
+    expect(script.slice(only?.start, only?.end)).toBe('SELECT 2')
+  })
+
   it('classifies statements', () => {
     const of = (sql: string) => port.classify(sql, s)
     expect(of('SELECT * FROM t')).toEqual({

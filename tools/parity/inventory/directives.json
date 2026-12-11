@@ -3,7 +3,7 @@
     "generated": "by `pnpm parity:inventory` from the phpMyAdmin reference checkout; do not edit",
     "referenceCommit": "88c93628a4fbd5704539c585b7b53cdd41ac8340",
     "source": "packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php)",
-    "count": 481
+    "count": 482
   },
   "items": [
     {
@@ -3077,6 +3077,14 @@
       "bma": false,
       "userPref": false,
       "inPma": true
+    },
+    {
+      "key": "Servers/*/neutral_api",
+      "source": "schema",
+      "type": "boolean",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
     },
     {
       "key": "Servers/*/only_db",

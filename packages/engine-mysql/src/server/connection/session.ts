@@ -6,6 +6,7 @@ import type {
   ServerConfig,
   ServerIdentity,
   Session,
+  SessionAccount,
   SessionTarget,
   StatementLog,
 } from '@bettermyadmin/engine-api/server'
@@ -67,6 +68,21 @@ export class MysqlSession implements Session {
   get identity(): ServerIdentity {
     const info = this.conn.serverInfo
     return serverIdentity(info?.version ?? '', info?.versionComment ?? '')
+  }
+
+  /**
+   * The account the server authenticated the login as (`CURRENT_USER()`, without its host), and
+   * whether it reads the grant tables: phpMyAdmin's test for a superuser
+   * (DatabaseInterface::isSuperUser).
+   */
+  async account(): Promise<SessionAccount> {
+    const current = (await this.conn.value('SELECT CURRENT_USER()', 'engine.account')) ?? ''
+    const at = current.lastIndexOf('@')
+    const privileged = await this.conn.value('SELECT 1 FROM mysql.user LIMIT 1', 'engine.account').then(
+      (v) => v !== null && v !== '' && v !== '0',
+      () => false,
+    )
+    return { user: at < 0 ? current : current.slice(0, at), privileged }
   }
 
   get target(): SessionTarget {

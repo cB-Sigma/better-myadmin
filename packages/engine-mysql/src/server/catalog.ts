@@ -626,6 +626,22 @@ async function exists(m: My, r: ObjectRef): Promise<boolean> {
   }
 }
 
+/** The table or view of a name in a database; a sequence is not a record container. */
+async function resolveContainer(m: My, namespace: ObjectRef, name: string): Promise<ObjectRef | null> {
+  const db = databaseOf(m, namespace)
+  if (namespace.path.length !== 1) return null
+  const rows = await m.conn.rows(
+    `SELECT TABLE_SCHEMA AS db, TABLE_NAME AS name, TABLE_TYPE AS table_type
+       FROM information_schema.TABLES
+      WHERE TABLE_SCHEMA = ${m.quote(db)} AND TABLE_NAME = ${m.quote(name)}`,
+    'engine.resolve',
+  )
+  const row = rows.find((x) => x.db === db && x.name === name)
+  if (row === undefined) return null
+  const { kind } = tableKind(row.table_type ?? '')
+  return CONTAINER_KINDS.has(kind) ? ref(m.server, ['database', db], [kind, name]) : null
+}
+
 /** Objects whose name contains the text: databases from the server, everything below from a database. */
 async function search(
   m: My,
@@ -744,6 +760,7 @@ export function createMysqlCatalog(): Catalog {
   return {
     children: (s, parent, req) => children(my(s), parent, req),
     exists: (s, r) => exists(my(s), r),
+    resolveContainer: (s, namespace, name) => resolveContainer(my(s), namespace, name),
     describe: (s, r) => describeMysqlTable(my(s), r),
     search: (s, scope, req) => search(my(s), scope, req),
     completion: (s, scope) => completion(my(s), scope),

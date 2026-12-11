@@ -87,7 +87,7 @@ const resolveServer: MiddlewareHandler<ServerEnv> = async (c, next) => {
   c.set('creds', creds)
   // a server of the engine-neutral pages: the user preferences and the tracker are the MySQL
   // pages' (configuration storage), and their routers are not reached (below)
-  if (c.get('deps').engines.neutral(s) !== null) {
+  if (!c.get('deps').engines.mysqlPages(s)) {
     if (c.get('baseCfg') === undefined) c.set('baseCfg', c.get('deps').cfg)
     return next()
   }
@@ -132,7 +132,7 @@ serverRoutes.route('/:s', engineRoutes)
  * none of them: the request's shape does not match the server's engine (404).
  */
 const mysqlPagesOnly: MiddlewareHandler<ServerEnv> = (c, next) => {
-  if (c.get('deps').engines.neutral(c.get('serverIndex')) === null) return next()
+  if (c.get('deps').engines.mysqlPages(c.get('serverIndex'))) return next()
   // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
   throw new UnsupportedError(c.get('tr').gettext("This is not available for this server's database engine."))
 }

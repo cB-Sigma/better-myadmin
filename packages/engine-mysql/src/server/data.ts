@@ -645,6 +645,48 @@ async function insertForm(m: My, container: ObjectRef): Promise<InsertForm> {
   return { container: plan.container, fields }
 }
 
+// ── Query results ──────────────────────────────────────────────────────────────────────────────
+
+const HEX = '0123456789abcdef'
+
+/** A value of a result as a value of an identity, by the rule `idValueOf` reads a protocol value with. */
+function idValueOfCell(c: Cell | undefined): IdValue {
+  if (typeof c === 'string') return ['s', c]
+  if (c === null || c === undefined || !isBinaryCell(c)) return null
+  let hex = ''
+  for (const byte of Buffer.from(c.b64, 'base64')) hex += `${HEX[byte >> 4]}${HEX[byte & 15]}`
+  return ['x', hex]
+}
+
+/**
+ * The rows of a query result as records of the table they come from: addressed when the table has a
+ * key and each of its columns is among the result's. A table without a key is addressed by the whole
+ * row as the server compares it, which a result of chosen columns does not hold: its rows are not
+ * records here.
+ */
+async function identify(
+  m: My,
+  container: ObjectRef,
+  columns: readonly ColumnMeta[],
+  rows: readonly (readonly Cell[])[],
+): Promise<(RecordId | null)[]> {
+  const plan = await planMysqlTable(m, container)
+  const none = () => rows.map(() => null)
+  if (plan.identity.kind !== 'key') return none()
+  const a = tableAddress(m, container)
+  const ofTable = (c: ColumnMeta, name: string): boolean => {
+    if (c.source === null || c.source.path !== undefined || c.source.field !== name) return false
+    const [db, table] = c.source.container.path
+    return c.source.container.server === m.server && db?.name === a.db && table?.name === a.name
+  }
+  const at = plan.identity.columns.map((name) => columns.findIndex((c) => ofTable(c, name)))
+  if (at.some((i) => i < 0)) return none()
+  return rows.map((row) => {
+    const values = at.map((i) => idValueOfCell(row[i]))
+    return values.some((v) => v === null) ? null : mysqlKeyId(values)
+  })
+}
+
 export function createMysqlDataPort(): DataPort {
   return {
     browse: (s, req) => browse(my(s), req),
@@ -656,5 +698,6 @@ export function createMysqlDataPort(): DataPort {
     },
     apply: (s, change, opts) => apply(my(s), change, opts),
     insertForm: (s, container) => insertForm(my(s), container),
+    identify: (s, container, columns, rows) => identify(my(s), container, columns, rows),
   }
 }

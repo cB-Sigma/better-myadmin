@@ -536,6 +536,24 @@ export function registerAdminRoutes(
       }),
     )
 
+    /** POST objects/facts: what an object is, described by itself (routines, types, tables). */
+    routes.post(
+      `${ns}/objects/facts`,
+      neutral(async (c) => {
+        const ref = objectRef(c, (await parseJson(c, EngineRefRequest)).ref)
+        return guarded([], async (c2, ctx) => {
+          const port = ctx.port('ddl')
+          if (port.facts === undefined) throw unsupported(c2, 'ddl')
+          try {
+            return await port.facts(ctx.session, ref)
+          } catch (e) {
+            if (ctx.engine.connector.normaliseError(e)?.sqlState === '0A000') throw unsupported(c2, 'ddl')
+            throw e
+          }
+        })(c)
+      }),
+    )
+
     routes.post(
       `${ns}/objects/definition`,
       neutral(async (c) => {

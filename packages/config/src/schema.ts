@@ -195,6 +195,10 @@ export const serverNode = group({
   // BetterMyAdmin: the database engine behind this server (docs/architecture/18-multi-engine.md). MySQL and
   // MariaDB are one engine; PostgreSQL is experimental.
   engine: oneOf(['mysql', 'postgresql'], 'mysql', { bma: true }),
+  // BetterMyAdmin, MySQL and MariaDB servers only: the engine-neutral API (and with it the pages built
+  // on that API) also answers for this server, on the login's own connections, next to the MySQL
+  // pages' API. Off by default; a PostgreSQL server is always served that way.
+  neutral_api: bool(false, { bma: true }),
   // BetterMyAdmin, PostgreSQL servers only (the engine's connectionSettings): the database of server-wide
   // pages and of the login probe
   maintenance_db: str('postgres', { bma: true }),

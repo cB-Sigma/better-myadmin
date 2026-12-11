@@ -293,25 +293,30 @@ describe('definitions of every kind the tree lists', () => {
 
 describe('properties of sequences, routines and types', () => {
   const properties = (ref: Json[]) => t.post(`${dbPath}/objects/properties`, { ref })
+  const facts = (ref: Json[]) => t.post(`${dbPath}/objects/facts`, { ref })
 
-  it('the kinds that are only read are listed with no action', async () => {
+  it('the kinds are listed once each; what is read of an object describes itself', async () => {
     const r = await t.get(`${dbPath}/objects/kinds`)
-    const kinds = r.json.kinds as Json[]
-    expect(kinds.map((k) => k.kind)).toEqual([
-      'database',
-      'schema',
-      'extension',
-      'sequence',
-      'function',
-      'procedure',
-      'type',
-      'table',
-    ])
-    for (const kind of ['function', 'procedure', 'type']) {
-      const spec = kinds.find((k) => k.kind === kind) as Json
-      expect(spec.actions).toEqual([])
-      expect((spec.properties as Json[]).length).toBeGreaterThan(5)
+    const kinds = (r.json.kinds as Json[]).map((k) => k.kind as string)
+    expect(kinds.slice(0, 4)).toEqual(['database', 'schema', 'extension', 'sequence'])
+    expect(new Set(kinds).size).toBe(kinds.length)
+    expect(kinds).toEqual(expect.arrayContaining(['function', 'procedure', 'type', 'table']))
+    for (const ref of [
+      obj('function', 'add(a integer, b integer)'),
+      obj('type', 'mood'),
+      obj('table', 'customers'),
+    ]) {
+      const read = await facts(ref)
+      expect(read.status, JSON.stringify(read.json)).toBe(200)
+      expect((read.json.properties as Json[]).length).toBeGreaterThan(5)
+      for (const name of Object.keys(read.json.values)) {
+        expect((read.json.properties as Json[]).map((p) => p.name)).toContain(name)
+      }
     }
+    // a kind there is nothing to read of
+    const none = await facts(obj('sequence', 'order_no_seq'))
+    expect(none.status).toBe(404)
+    expect(errorOf(none).code).toBe('UNSUPPORTED')
   })
 
   it('a sequence', async () => {
@@ -333,7 +338,7 @@ describe('properties of sequences, routines and types', () => {
   })
 
   it('a function with defaults and a variadic argument, a set-returning one, a procedure, an aggregate', async () => {
-    const fn = await properties(obj('function', 'add(a numeric, b numeric, VARIADIC rest numeric[])'))
+    const fn = await facts(obj('function', 'add(a numeric, b numeric, VARIADIC rest numeric[])'))
     expect(fn.status).toBe(200)
     expect(fn.json.kind).toBe('function')
     expect(fn.json.values).toMatchObject({
@@ -354,17 +359,17 @@ describe('properties of sequences, routines and types', () => {
     expect(['immutable', 'stable', 'volatile']).toContain(fn.json.values.volatility)
     expect(['safe', 'restricted', 'unsafe']).toContain(fn.json.values.parallel)
 
-    const table = await properties(obj('function', 'customer_orders(p_customer bigint)'))
+    const table = await facts(obj('function', 'customer_orders(p_customer bigint)'))
     expect(table.json.values.returnsSet).toBe('true')
     expect(table.json.values.args.list.map((a: Json) => a.map.mode)).toEqual(['i', 't', 't', 't'])
-    const out = await properties(obj('function', 'series(n integer, OUT i integer, OUT square integer)'))
+    const out = await facts(obj('function', 'series(n integer, OUT i integer, OUT square integer)'))
     expect(out.json.values.args.list.map((a: Json) => `${a.map.mode}:${a.map.name}`)).toEqual([
       'i:n',
       'o:i',
       'o:square',
     ])
 
-    const proc = await properties(obj('procedure', 'void_order(IN p_order integer, INOUT p_done boolean)'))
+    const proc = await facts(obj('procedure', 'void_order(IN p_order integer, INOUT p_done boolean)'))
     expect(proc.json.kind).toBe('procedure')
     expect(proc.json.values).toMatchObject({
       routineKind: 'procedure',
@@ -373,22 +378,22 @@ describe('properties of sequences, routines and types', () => {
     })
     expect(proc.json.values.args.list.map((a: Json) => a.map.mode)).toEqual(['i', 'b'])
 
-    const agg = await properties(obj('function', 'product(numeric)'))
+    const agg = await facts(obj('function', 'product(numeric)'))
     expect(agg.json.values).toMatchObject({ routineKind: 'aggregate', definition: null })
     expect(agg.json.values.comment).toBe('the product of the values')
 
     // the kind of the reference is the routine's
-    const wrong = await properties(obj('procedure', 'add(a integer, b integer)'))
+    const wrong = await facts(obj('procedure', 'add(a integer, b integer)'))
     expect(wrong.status).toBe(404)
     expect(errorOf(wrong).kind).toBe('not-found')
   })
 
   it('an enum, a composite type, a domain and a range', async () => {
-    const mood = await properties(obj('type', 'mood'))
+    const mood = await facts(obj('type', 'mood'))
     expect(mood.json.values).toMatchObject({ typeKind: 'enum', comment: 'An enum' })
     expect(mood.json.values.labels.list).toEqual(['sad', 'ok', 'happy', "it's complicated"])
 
-    const address = await properties(obj('type', 'address_t'))
+    const address = await facts(obj('type', 'address_t'))
     expect(address.json.values.typeKind).toBe('composite')
     const attributes = address.json.values.attributes.list.map((a: Json) => a.map)
     expect(attributes.map((a: Json) => `${a.name} ${a.type}`)).toEqual([
@@ -399,7 +404,7 @@ describe('properties of sequences, routines and types', () => {
     ])
     expect(attributes[2].comment).toBe('postal code')
 
-    const positive = await properties(obj('type', 'positive_int'))
+    const positive = await facts(obj('type', 'positive_int'))
     expect(positive.json.values).toMatchObject({
       typeKind: 'domain',
       base: 'integer',
@@ -407,18 +412,18 @@ describe('properties of sequences, routines and types', () => {
       default: '1',
     })
     expect(positive.json.values.constraints.list[0].map.definition).toBe('CHECK (VALUE > 0)')
-    const zip = await properties(obj('type', 'us_zip'))
+    const zip = await facts(obj('type', 'us_zip'))
     expect(zip.json.values.collation).toBe('C')
     expect(zip.json.values.constraints.list[0].map.name).toBe('us_zip_format')
 
-    const range = await properties(obj('type', 'float_range'))
+    const range = await facts(obj('type', 'float_range'))
     expect(range.json.values).toMatchObject({
       typeKind: 'range',
       subtype: 'double precision',
       subtypeDiff: 'float8mi',
     })
     expect(range.json.values.multirange).toMatch(/float_multirange|float_range_multirange/)
-    const none = await properties(obj('type', 'nope'))
+    const none = await facts(obj('type', 'nope'))
     expect(none.status).toBe(404)
   })
 
@@ -976,8 +981,6 @@ describe('what can be done with a node, and what a table is', () => {
     const heading = (kind: string) =>
       (grouped.json.nodes as Json[]).find((n) => (n.group?.kinds as string[] | undefined)?.includes(kind))
     expect(heading('sequence')?.actions).toEqual(['create'])
-    // a kind that is only read has none
-    expect(heading('function')?.actions).toBeUndefined()
     const seqs = await t.get(`/api/servers/1/tree${q({ parent: schemaRef(), kinds: 'sequence' })}`)
     expect(seqs.json.nodes[0].actions).toEqual(expect.arrayContaining(['alter', 'drop']))
     expect(seqs.json.nodes[0].actions).not.toContain('create')
@@ -987,14 +990,11 @@ describe('what can be done with a node, and what a table is', () => {
     )
   })
 
-  it('a table is described as a kind that is read: owner, storage, partitioning, size', async () => {
-    const kinds = (await t.get(`${dbPath}/objects/kinds`)).json.kinds as Json[]
-    const kind = kinds.find((k) => k.kind === 'table') as Json
-    expect(kind).toMatchObject({ label: 'Table', parentKinds: ['schema'] })
-    expect((kind.properties as Json[]).map((p) => p.name)).toEqual(
+  it('what a table is, read: owner, storage, partitioning, size', async () => {
+    const r = await t.post(`${dbPath}/objects/facts`, { ref: obj('table', 'customers') })
+    expect((r.json.properties as Json[]).map((p) => p.name)).toEqual(
       expect.arrayContaining(['owner', 'comment', 'persistence', 'tablespace', 'options', 'rowSecurity']),
     )
-    const r = await t.post(`${dbPath}/objects/properties`, { ref: obj('table', 'customers') })
     expect(r.status, JSON.stringify(r.json)).toBe(200)
     expect(r.json.kind).toBe('table')
     expect(r.json.values).toMatchObject({
@@ -1008,7 +1008,7 @@ describe('what can be done with a node, and what a table is', () => {
     })
     expect(r.json.values.owner).toBeTruthy()
     expect(Number(r.json.values.bytes)).toBeGreaterThan(0)
-    const missing = await t.post(`${dbPath}/objects/properties`, { ref: obj('table', 'no_such_table') })
+    const missing = await t.post(`${dbPath}/objects/facts`, { ref: obj('table', 'no_such_table') })
     expect(missing.status).toBe(404)
   })
 })

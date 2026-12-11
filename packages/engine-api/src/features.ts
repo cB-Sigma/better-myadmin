@@ -219,6 +219,16 @@ export interface ObjectProperties {
   values: Record<string, Cell>
 }
 
+/**
+ * What an object is, read from the catalogue and described by itself: `properties` says what each
+ * value is. For a page that shows an object, whether or not the engine has a form to change it.
+ */
+export interface ObjectFacts {
+  kind: string
+  properties: readonly PropertySpec[]
+  values: Record<string, Cell>
+}
+
 /** create (`before` null), alter, or drop (`after` null). */
 export interface DdlChange {
   /** The object; for a create, the reference the new object will have. */
@@ -232,6 +242,12 @@ export interface DdlChange {
 export interface DdlPort {
   kinds(s: Session): ObjectKindSpec[]
   list(s: Session, parent: ObjectRef, kind: string): Promise<ObjectSummary[]>
+  /**
+   * The facts of an object for reading (a routine's arguments and result, a type's labels or
+   * attributes, a table's storage). A member an engine may not have; an object it has none for is
+   * refused.
+   */
+  facts?(s: Session, ref: ObjectRef): Promise<ObjectFacts>
   properties(s: Session, ref: ObjectRef): Promise<ObjectProperties>
   /** The statements that would recreate the object. */
   definition(s: Session, ref: ObjectRef): Promise<NativeQuery[]>
