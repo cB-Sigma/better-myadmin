@@ -34,6 +34,7 @@ import { PgEngineError } from '../errors.ts'
 import { type PgSession, pg } from '../session.ts'
 import { type Address, KINDS as BASE_KINDS, type Kind, type Values } from './kinds.ts'
 import { MORE_KINDS, holdsSecret, maskSecrets } from './more-kinds.ts'
+import { RELATION_RULES, relationChange } from './relations.ts'
 
 const KINDS: readonly Kind[] = [...BASE_KINDS, ...MORE_KINDS]
 const kindOf = (kind: string): Kind | undefined => KINDS.find((k) => k.spec.kind === kind)
@@ -371,6 +372,10 @@ export function withObjectKinds(base: DdlPort): DdlPort {
     return last !== undefined && kindOf(last.kind) !== undefined
   }
   return {
+    relationChange(session, relation) {
+      return relationChange(this, session, relation)
+    },
+    relationRules: () => RELATION_RULES,
     // what is read of an object is the base port's, whatever form this port has for its kind
     ...(base.facts !== undefined ? { facts: base.facts.bind(base) } : {}),
     // a kind of this port replaces the base port's description of it (one that is only read)
