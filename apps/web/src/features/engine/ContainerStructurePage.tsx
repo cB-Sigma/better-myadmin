@@ -21,6 +21,7 @@ import {
   refreshMatviewStatement,
   speaksPostgres,
 } from './pgCatalog.ts'
+import { readableName, readableValue } from './readable.ts'
 import { copyText } from './resultExport.ts'
 import { nativeFacts } from './structureFacts.ts'
 
@@ -548,7 +549,7 @@ function NativeFacts({ native, editor }: { native: Record<string, unknown>; edit
             {lines.map((f) => (
               <tr key={f.key} data-fact={f.key}>
                 <th scope="row" className="whitespace-nowrap text-left">
-                  {f.label}
+                  {readableName(f.key)}
                 </th>
                 <td className="break-words font-mono text-xs">
                   {f.type === 'bool' ? (
@@ -556,7 +557,7 @@ function NativeFacts({ native, editor }: { native: Record<string, unknown>; edit
                   ) : f.type === 'ref' ? (
                     <TargetLink target={f.ref} />
                   ) : f.type === 'text' ? (
-                    f.text
+                    (readableValue(f.key, f.text) ?? f.text)
                   ) : null}
                 </td>
               </tr>

@@ -295,6 +295,7 @@ function Maintenance({ target }: { target: ObjectRef }) {
             columns={overview.data.columns}
             rows={overview.data.rows}
             testId="maintenance-overview"
+            readable
           />
         </div>
       )}

@@ -10,6 +10,7 @@ import { RecordList } from '../designer/RecordList.tsx'
 import { builderFor } from '../designer/builders/DefinitionBuilder.tsx'
 import { TYPE_LIST_ID, useFormContext, useFormMode, useTypeNames } from '../designer/context.tsx'
 import { type ChangePlan, isDestructive } from '../designer/plan.ts'
+import { readableName, readableValue } from '../readable.ts'
 import { sizeText } from '../structureFacts.ts'
 
 /**
@@ -372,6 +373,8 @@ export function propertyText(name: string, cell: Cell | undefined): { text: stri
   if (d.text === 'false') return { text: t('No') }
   if (isSizeName(name) && /^\d+$/.test(d.text))
     return { text: sizeText(Number(d.text)), title: `${Number(d.text).toLocaleString('en-US')} B` }
+  const readable = readableValue(name, d.text)
+  if (readable !== null) return { text: readable, title: d.text }
   return null
 }
 
@@ -393,7 +396,10 @@ export function CellTable({
   testId,
   rowAction,
   empty,
+  readable = false,
 }: {
+  /** The columns are the server's identifiers: print them as labels, and their values readable. */
+  readable?: boolean
   columns: readonly ColumnMeta[]
   rows: readonly (readonly Cell[])[]
   testId?: string
@@ -418,8 +424,8 @@ export function CellTable({
           <tr>
             {columns.map((c, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: columns are positional
-              <th key={i} className="whitespace-nowrap">
-                {c.name}
+              <th key={i} className="whitespace-nowrap" data-key={c.name}>
+                {readable ? readableName(c.name) : c.name}
               </th>
             ))}
             {rowAction !== undefined && <th />}
@@ -432,7 +438,11 @@ export function CellTable({
               {r.map((c, j) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: cells are positional
                 <td key={j} className="max-w-[28rem] align-top break-words">
-                  <CellText cell={c} />
+                  {readable ? (
+                    <PropertyValue name={columns[j]?.name ?? ''} cell={c} />
+                  ) : (
+                    <CellText cell={c} />
+                  )}
                 </td>
               ))}
               {rowAction !== undefined && <td className="whitespace-nowrap">{rowAction(r, i)}</td>}

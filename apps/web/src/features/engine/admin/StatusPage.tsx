@@ -7,6 +7,7 @@ import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineErrorBox } from '../common.tsx'
 import { CellTable, Pills, Section } from '../objects/forms.tsx'
+import { readableValue } from '../readable.ts'
 
 /** The values of a snapshot by the part of their name before the first dot ('server.backends'). */
 export function groupStatus(
@@ -110,7 +111,11 @@ export default function StatusPage({ server }: { server: number }) {
                   <Tile name={t('Started')} value={snapshot.data.startedAt.replace('T', ' ').slice(0, 19)} />
                 )}
                 {head.rows.map(([name, value]) => (
-                  <Tile key={name} name={name.replaceAll('_', ' ')} value={prettyValue(value)} />
+                  <Tile
+                    key={name}
+                    name={name.replaceAll('_', ' ')}
+                    value={readableValue(name, value) ?? prettyValue(value)}
+                  />
                 ))}
               </div>
             )}

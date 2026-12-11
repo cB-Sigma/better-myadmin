@@ -4,7 +4,8 @@ import { useMemo } from 'react'
 import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
 import { t } from '../../../lib/i18n'
 import { EngineErrorBox } from '../common.tsx'
-import { CellTable, CellText, Section } from '../objects/forms.tsx'
+import { CellTable, PropertyValue, Section } from '../objects/forms.tsx'
+import { readableName } from '../readable.ts'
 
 /** Replication as the server reports it: its state, then the engine's own tables. Nothing is changed here. */
 export default function ReplicationPage({ server }: { server: number }) {
@@ -24,12 +25,12 @@ export default function ReplicationPage({ server }: { server: number }) {
           <Table zebra data-testid="replication-state">
             <tbody>
               {Object.entries(q.data.state).map(([name, value]) => (
-                <tr key={name}>
-                  <th scope="row" className="font-mono text-[13px] font-normal">
-                    {name}
+                <tr key={name} data-key={name}>
+                  <th scope="row" className="text-[13px] font-normal">
+                    {readableName(name)}
                   </th>
                   <td className="font-mono text-[13px]">
-                    <CellText cell={value} />
+                    <PropertyValue name={name} cell={value} />
                   </td>
                 </tr>
               ))}
