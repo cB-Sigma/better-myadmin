@@ -776,6 +776,12 @@ Phase 1 is the largest and changes nothing a user can see. Its order follows the
 - `server-admin/context.ts` calls `postConnect` on its standalone connection, and `export/dbi.ts` reads rows from the driver's event interface through `coreOf`.
 - `MysqlError` in `http/errors.ts` is what `Conn` throws; the registry's engine type is `MysqlEngineCore`, not the whole `Engine`.
 
+**SQL language (adapter added, callers not moved).**
+
+- `@bettermyadmin/engine-mysql/language` (`src/language/`, also re-exported by the server half) has two layers. `mysqlLanguage({ versionInt, isMariaDb, sqlMode })` is the dialect of one server: `split`, `analyse`, `appendsLimit`, `withLimit`, `format`, `lint`, `quoteIdentifier` and `quoteLiteral` return exactly what `splitSql`, `parseAnalyze`, `Sql::isAppendLimitClause`, `replaceClause`, `formatSql`, `lintQuery`, `backquote` and `quoteString` return, with the parser context and `NO_BACKSLASH_ESCAPES` taken from the settings. `mysqlSqlLanguagePort(languageOf)` is `SqlLanguagePort` on top of it.
+- `query/pipeline.ts`, the `/sql/lint` and `/sql/format` routes and the web lint worker still call `sql-lexer` directly. They move to the dialect when `SqlLanguagePort` can carry what they read; until then the unit tests of the adapter hold the two to the same results on a corpus of statements and scripts.
+- Not expressible through the port as it stands: the sql_mode and the server index (not part of `Session`), a starting delimiter for `split`, `singleLine` and the parser context for `format`, the editor type and translated messages for `lint`, and the parser's flags and tables behind `classify`. `compileFilter` waits for the MySQL type catalogue.
+
 ## Testing
 
 Three layers.
