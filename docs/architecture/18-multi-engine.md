@@ -1077,6 +1077,23 @@ A tab of the SQL page keeps a session on the database server (capability `query.
 
 What the client does (`apps/web/src/features/engine`, the SQL page; not part of this work): while the page is visible and the tab's last answer had `transaction` `open` or `failed`, call `execute/keep-alive` at an interval well below `neutral.console.idleTimeout` (a third of it), and stop when the page is hidden; show `idleExpiresAt` next to the transaction state when it is near; on `expired: true` or `CONSOLE_EXPIRED` show a notice that the transaction was rolled back, in place of the result, and do not send the statement again by itself.
 
+### What the object pages ask for
+
+Additions to the neutral API made for the pages of single objects; every one is a new member or a new route.
+
+| Asked for | Answer |
+|---|---|
+| Administration tabs from the server | `ServerScope.neutral.adminTabs` (server level) and the same keys at the end of `EngineScope.tabs` (database, schema, container), from the connection's capabilities and the engine's ports. |
+| What can be done with a tree node | `TreeNode.actions`: the actions of the node's object kind (`create` on a group heading, the others on an object); a member of an extension has none. |
+| What a table, routine or type is, read only | `POST [ns]/objects/facts {ref}` → `{kind, properties, values}`: the `PropertySpec[]` and the values in one answer. The kinds with a form of their own (`objects/kinds`) are not repeated there. |
+| A marker comment after a statement | `execute` sends a trailing comment with the statement, limited or not; the position of an error is still the statement's. |
+| Privileges of the object a page shows | `POST [db]/privileges {ref}` in place of `{target}`: the engine names the target (`AccountsPort.targetOf`) and the report carries it as `target` for the changes that follow. A reference without privileges of its own is a `VALIDATION` error. |
+| A grant in the database of the page | `POST databases/:db/accounts/changes` and `…/preview`: the same change, run on a connection to that database. |
+| Only the changes the role may make | `GET accounts` → `changeKinds` is what the connected role may ask for (`AccountsPort.changeKindsFor`: without CREATEROLE no `create-role` or `drop-roles`, `membership` only with an ADMIN option); `allChangeKinds` is the engine's whole list. The server still decides each statement. |
+| The classes of default privileges | `GET [db]/accounts/default-privileges` → `classes[]`: `{key, label, targetKind, privileges, perNamespace}`. |
+| A CSV file with columns to leave out, records that are there | `POST …/import?fields=[…, null, …]&onConflict=skip`: a `null` in `fields` reads the file's column and stores nothing of it; `skip` keeps the stored record. The answer is `{records, skipped}`. Either option stages the file in a temporary table with the target's column types and moves it with one `INSERT … OVERRIDING SYSTEM VALUE … [ON CONFLICT DO NOTHING]`, so the import is still all or nothing; without them the file goes straight to `COPY` as before. |
+| Storage parameters of a key's index | `ConstraintObject.indexOptions` in `packages/pg-ddl`: a primary key or unique constraint is scripted with its `WITH (…)`; for an exclusion constraint, whose text may end in a predicate, the parameters are set on the index after the constraint. |
+
 ## PostgreSQL engine notes
 
 These are the decisions the design above depends on. The feature list and page designs belong to feature documents written with phases 3 to 5. What pgAdmin offers per object and tool, and which phase owns each item, is in [PostgreSQL coverage against pgAdmin](19-postgresql-coverage.md).

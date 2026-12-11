@@ -375,6 +375,11 @@ export interface ConstraintObject extends Base {
   def: string
   /** the index of a key constraint */
   indexName: string | null
+  /**
+   * The storage parameters of that index (`reloptions`, as `key=value`): the WITH (…) of the
+   * constraint, which the server's own definition text leaves out. Absent or empty: none.
+   */
+  indexOptions?: string[]
   parentIndex: { schema: string; name: string } | null
   clustered: boolean
   replicaIdentity: boolean

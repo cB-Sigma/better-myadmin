@@ -1147,3 +1147,18 @@ describe('a file of records with columns to leave out and records that are there
     expect(none.status).toBe(400)
   })
 })
+
+describe('the definition of a table whose key has storage parameters', () => {
+  it('writes them with the constraint', async () => {
+    await admin(
+      'CREATE TABLE app.bma_fill_t (id int, u int, CONSTRAINT bma_fill_pk PRIMARY KEY (id) WITH (fillfactor = 70), CONSTRAINT bma_fill_u UNIQUE (u) WITH (fillfactor = 60) DEFERRABLE)',
+      undefined,
+      db,
+    )
+    const r = await t.get(`${app}/tables/bma_fill_t/definition`)
+    expect(r.status).toBe(200)
+    const text = JSON.stringify(r.json)
+    expect(text).toContain("ADD CONSTRAINT bma_fill_pk PRIMARY KEY (id) WITH (fillfactor='70');")
+    expect(text).toContain("ADD CONSTRAINT bma_fill_u UNIQUE (u) WITH (fillfactor='60') DEFERRABLE;")
+  })
+})
