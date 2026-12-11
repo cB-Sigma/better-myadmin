@@ -226,10 +226,29 @@ export function cellDisplay(cell: Cell | undefined): { text: string; isNull: boo
   return { text: JSON.stringify(cell), isNull: false }
 }
 
-/** A value the server answered with, short: long text is cut and kept in the title. */
-export function CellText({ cell, max = 160 }: { cell: Cell | undefined; max?: number }) {
+/**
+ * Whether a printed cell is a list with nothing in it (`{}` of an array, `[]`): the tables of the
+ * administration pages leave such a cell empty, as they do for "nobody" and "nothing".
+ */
+export const isEmptyList = (text: string): boolean => text === '{}' || text === '[]'
+
+/**
+ * A value the server answered with, short: long text is cut and kept in the title. A list without
+ * members prints as nothing; `oneLine` folds line breaks and runs of blanks into one blank.
+ */
+export function CellText({
+  cell,
+  max = 160,
+  oneLine = false,
+}: { cell: Cell | undefined; max?: number; oneLine?: boolean }) {
   const d = cellDisplay(cell)
   if (d.isNull) return <i className="text-fg-muted">NULL</i>
+  if (isEmptyList(d.text)) return null
+  if (oneLine) {
+    const folded = d.text.replace(/\s+/g, ' ').trim()
+    if (folded.length <= max) return <>{folded}</>
+    return <span title={d.text.slice(0, 4000)}>{folded.slice(0, max)}…</span>
+  }
   if (d.text.length <= max) return <>{d.text}</>
   return <span title={d.text.slice(0, 4000)}>{d.text.slice(0, max)}…</span>
 }
