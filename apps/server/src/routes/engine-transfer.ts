@@ -581,14 +581,16 @@ export function registerTransferRoutes(
       const port = ctx.port('nativeDump')
       const bulkImport = port.bulkImport?.bind(port)
       if (bulkImport === undefined) throw unsupported(c, 'import.bulk')
-      const records = await bulkImport(run.session, uploadBody(c.req.raw.body, limits), {
+      const stored = await bulkImport(run.session, uploadBody(c.req.raw.body, limits), {
         container: at.ref,
         format: q.format,
         ...(q.fields !== undefined ? { fields: q.fields } : {}),
+        ...(q.onConflict !== undefined ? { onConflict: q.onConflict } : {}),
         ...(q.options !== undefined ? { options: q.options } : {}),
         signal: run.signal,
       })
-      return c.json({ records } satisfies EngineBulkImportResponse)
+      const body: EngineBulkImportResponse = typeof stored === 'number' ? { records: stored } : { ...stored }
+      return c.json(body)
     } catch (e) {
       broken = true
       if (e instanceof UploadLimitError) throw tooLarge(c)

@@ -107,7 +107,11 @@ export function registerAdminRoutes(
         const account = await ctx.session.account?.()
         return {
           accounts: accounts.map((a) => ({ ...a })),
-          changeKinds: port.applyChange === undefined ? [] : [...(port.changeKinds ?? [])],
+          changeKinds:
+            port.applyChange === undefined
+              ? []
+              : [...((await port.changeKindsFor?.(ctx.session)) ?? port.changeKinds ?? [])],
+          allChangeKinds: port.applyChange === undefined ? [] : [...(port.changeKinds ?? [])],
           current: account?.user ?? c.get('creds').user,
         }
       }),
@@ -126,10 +130,14 @@ export function registerAdminRoutes(
     ),
   )
 
-  for (const [path, apply] of [
-    ['/accounts/changes/preview', false],
-    ['/accounts/changes', true],
-  ] as const) {
+  // in a database of the path the statements run there: a grant on its objects, its default privileges
+  for (const [path, apply] of DB.flatMap(
+    (ns) =>
+      [
+        [`${ns}/accounts/changes/preview`, false],
+        [`${ns}/accounts/changes`, true],
+      ] as const,
+  )) {
     routes.post(
       path,
       neutral(async (c) => {
@@ -178,7 +186,10 @@ export function registerAdminRoutes(
         guarded('accounts', async (c, ctx): Promise<EngineDefaultPrivileges> => {
           const port = ctx.port('accounts')
           const read = member(c, port.defaultPrivileges?.bind(port), 'accounts')
-          return { entries: [...(await read(ctx.session))] }
+          return {
+            entries: [...(await read(ctx.session))],
+            classes: [...(port.defaultPrivilegeClasses?.(ctx.session) ?? [])],
+          }
         }),
       ),
     )
@@ -193,7 +204,17 @@ export function registerAdminRoutes(
         return guarded('accounts', async (c, ctx) => {
           const port = ctx.port('accounts')
           const read = member(c, port.privileges?.bind(port), 'accounts')
-          return read(ctx.session, req.target as PrivilegeTarget)
+          if (req.target !== undefined) return read(ctx.session, req.target as PrivilegeTarget)
+          // an object of the tree: the engine says which target it is
+          const target = port.targetOf?.(refOf(c, req.ref)) ?? null
+          if (target === null)
+            throw new ValidationError(
+              // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
+              c
+                .get('tr')
+                .gettext('This object has no privileges of its own.'),
+            )
+          return { ...(await read(ctx.session, target)), target }
         })(c)
       }),
     )

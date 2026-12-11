@@ -23,8 +23,8 @@ import type { ServerEnv } from './server.ts'
  */
 export const shellRoutes = new Hono<ServerEnv>()
 
-// biome-ignore lint/suspicious/noExplicitAny: any route path/input
 export async function withShell<T>(
+  // biome-ignore lint/suspicious/noExplicitAny: any route path/input
   c: Context<ServerEnv, any, any>,
   fn: (ctx: ShellCtx) => Promise<T>,
 ): Promise<T> {

@@ -121,12 +121,19 @@ export type EngineImportEvent =
 /** POST …/<kind>s/:name/import: the query string; the body is the file. */
 export const EngineBulkImportQuery = z.object({
   format: z.string().min(1).max(32).default('csv'),
-  /** The fields the file's columns go to, in order; absent: the container's fields in their order. */
-  fields: jsonParam(z.array(z.string().min(1)).max(1664).optional()),
+  /**
+   * The fields the file's columns go to, in order; absent: the container's fields in their order.
+   * null at a place: the file's column there is read and left out.
+   */
+  fields: jsonParam(z.array(z.string().min(1).nullable()).max(1664).optional()),
+  /** A record that is already there (a key, a unique constraint): 'error' (the default) or 'skip'. */
+  onConflict: z.enum(['error', 'skip']).optional(),
   options: jsonParam(EngineOptionValues.optional()),
 })
 export type EngineBulkImportQuery = z.infer<typeof EngineBulkImportQuery>
 
 export interface EngineBulkImportResponse {
   records: number
+  /** With `onConflict: 'skip'`: the records of the file that were already there. */
+  skipped?: number
 }

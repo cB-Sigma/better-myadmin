@@ -1012,3 +1012,138 @@ describe('what can be done with a node, and what a table is', () => {
     expect(missing.status).toBe(404)
   })
 })
+
+describe('accounts and privileges from a page of an object', () => {
+  it('the kinds of change are the ones the connected role may ask for', async () => {
+    const all = await t.get('/api/servers/1/accounts')
+    expect(all.status).toBe(200)
+    expect(all.json.changeKinds).toEqual(all.json.allChangeKinds)
+    expect(all.json.changeKinds).toContain('create-role')
+    const some = await plain.get('/api/servers/1/accounts')
+    expect(some.status).toBe(200)
+    expect(some.json.allChangeKinds).toEqual(all.json.allChangeKinds)
+    expect(some.json.changeKinds).not.toContain('create-role')
+    expect(some.json.changeKinds).not.toContain('drop-roles')
+    expect(some.json.changeKinds).toContain('privilege')
+    expect(some.json.changeKinds).toContain('alter-role')
+  })
+
+  it('privileges are read of an object of the tree, and a change is previewed in its database', async () => {
+    await admin('CREATE TABLE app.bma_priv_t (id int PRIMARY KEY, v text)', undefined, db)
+    const byRef = await t.post(`${dbPath}/privileges`, { ref: obj('table', 'bma_priv_t') })
+    expect(byRef.status).toBe(200)
+    expect(byRef.json.target).toEqual({ kind: 'table', schema: 'app', name: 'bma_priv_t' })
+    expect(byRef.json.available).toContain('SELECT')
+    const byTarget = await t.post(`${dbPath}/privileges`, { target: byRef.json.target })
+    expect(byTarget.json.entries).toEqual(byRef.json.entries)
+    expect(byTarget.json.owner).toBe(byRef.json.owner)
+    for (const [ref, kind] of [
+      [dbRef(), 'database'],
+      [schemaRef(), 'schema'],
+      [[...obj('table', 'bma_priv_t'), { kind: 'column', name: 'v' }], 'column'],
+    ] as const) {
+      const r = await t.post(`${dbPath}/privileges`, { ref })
+      expect([kind, r.status, r.json.target?.kind]).toEqual([kind, 200, kind])
+    }
+    // neither or both is not a question
+    expect((await t.post(`${dbPath}/privileges`, {})).status).toBe(400)
+    const none = await t.post(`${dbPath}/privileges`, { ref: obj('index', 'bma_priv_t_pkey') })
+    expect([none.status, errorOf(none).code]).toEqual([400, 'VALIDATION'])
+
+    const preview = await t.post(`${dbPath}/accounts/changes/preview`, {
+      change: {
+        kind: 'privilege',
+        action: 'grant',
+        target: byRef.json.target,
+        privileges: ['SELECT'],
+        grantees: [null],
+      },
+    })
+    expect(preview.status).toBe(200)
+    expect(preview.json.statements[0].text).toMatch(/GRANT SELECT ON .*"bma_priv_t" TO PUBLIC/)
+    const applied = await t.post(`${dbPath}/accounts/changes`, {
+      change: {
+        kind: 'privilege',
+        action: 'grant',
+        target: byRef.json.target,
+        privileges: ['SELECT'],
+        grantees: [null],
+      },
+    })
+    expect(applied.status).toBe(200)
+    const after = await t.post(`${dbPath}/privileges`, { ref: obj('table', 'bma_priv_t') })
+    expect(JSON.stringify(after.json.entries)).toContain('"grantee":null')
+  })
+
+  it('default privileges come with the classes they are set for', async () => {
+    const r = await t.get(`${dbPath}/accounts/default-privileges`)
+    expect(r.status).toBe(200)
+    expect(r.json.classes.map((c: Json) => c.key)).toEqual([
+      'tables',
+      'sequences',
+      'functions',
+      'types',
+      'schemas',
+    ])
+    const tables = r.json.classes[0]
+    expect(tables).toMatchObject({ targetKind: 'table', perNamespace: true })
+    expect(tables.privileges).toContain('TRUNCATE')
+    expect(r.json.classes[4]).toMatchObject({ privileges: ['USAGE', 'CREATE'], perNamespace: false })
+  })
+})
+
+describe('a file of records with columns to leave out and records that are there', () => {
+  const csv = (text: string) => new TextEncoder().encode(text)
+  const rows = async () =>
+    (await admin('SELECT id, v FROM app.bma_imp_t ORDER BY id', undefined, db)).map((r) => r.join('|'))
+
+  it('skips what is already there, and reads a column without storing it', async () => {
+    await admin(
+      "CREATE TABLE app.bma_imp_t (id int PRIMARY KEY, v text, w text DEFAULT 'kept')",
+      undefined,
+      db,
+    )
+    await admin("INSERT INTO app.bma_imp_t (id, v) VALUES (1, 'old')", undefined, db)
+    const at = `${app}/tables/bma_imp_t/import`
+    // the default: a record that is there ends the import with nothing stored
+    const clash = await t.req(
+      'POST',
+      `${at}${q({ format: 'csv', fields: ['id', 'v'] })}`,
+      csv('id,v\n2,b\n1,new\n'),
+    )
+    expect([clash.status, errorOf(clash).sqlstate]).toEqual([400, '23505'])
+    expect(await rows()).toEqual(['1|old'])
+
+    const skipped = await t.req(
+      'POST',
+      `${at}${q({ format: 'csv', fields: ['id', 'v'], onConflict: 'skip' })}`,
+      csv('id,v\n2,b\n1,new\n3,c\n'),
+    )
+    expect(skipped.status).toBe(200)
+    expect(skipped.json).toEqual({ records: 2, skipped: 1 })
+    expect(await rows()).toEqual(['1|old', '2|b', '3|c'])
+
+    // the second column of the file is not stored
+    const partial = await t.req(
+      'POST',
+      `${at}${q({ format: 'csv', fields: ['id', null, 'v'] })}`,
+      csv('id,junk,v\n4,x,d\n'),
+    )
+    expect(partial.status).toBe(200)
+    expect(partial.json).toEqual({ records: 1, skipped: 0 })
+    expect(await rows()).toEqual(['1|old', '2|b', '3|c', '4|d'])
+    // without a list of fields the file has the table's columns
+    const whole = await t.req(
+      'POST',
+      `${at}${q({ format: 'csv', onConflict: 'skip' })}`,
+      csv('id,v,w\n4,z,z\n5,e,f\n'),
+    )
+    expect(whole.json).toEqual({ records: 1, skipped: 1 })
+    expect(await rows()).toEqual(['1|old', '2|b', '3|c', '4|d', '5|e'])
+    // nothing of the staging is left
+    const left = await admin("SELECT count(*) FROM pg_class WHERE relname LIKE 'bma_import_%'", undefined, db)
+    expect(left[0]?.[0]).toBe('0')
+    const none = await t.req('POST', `${at}${q({ format: 'csv', fields: [null] })}`, csv('a\n1\n'))
+    expect(none.status).toBe(400)
+  })
+})
