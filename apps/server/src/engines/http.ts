@@ -20,9 +20,10 @@ import type {
   Session,
   StatementLog,
 } from '@bettermyadmin/engine-api/server'
+import { mysqlErrorOf } from '@bettermyadmin/engine-mysql'
 import { sprintf } from '@bettermyadmin/i18n'
 import type { Context } from 'hono'
-import { BmaError, ValidationError } from '../http/errors.ts'
+import { BmaError, MysqlError, ValidationError } from '../http/errors.ts'
 import type { ServerEnv } from '../routes/server.ts'
 import { hmacSha256Hex, safeEqual } from '../session/crypto.ts'
 
@@ -70,6 +71,12 @@ export class UnsupportedError extends BmaError {
 
 /** Rethrows what an engine threw as its envelope; anything else as it is. */
 export function rethrow(connector: Connector, e: unknown): never {
+  // a statement the MySQL connection layer refused, in the page services' form (`MYSQL_ERROR`):
+  // the neutral API answers with every engine's envelope
+  if (e instanceof MysqlError) {
+    const ee = mysqlErrorOf(e)
+    if (ee !== null) throw new EngineHttpError(ee)
+  }
   if (e instanceof BmaError) throw e
   const ee = connector.normaliseError(e)
   if (ee !== null) throw new EngineHttpError(ee)
@@ -102,6 +109,32 @@ export function neutralEngine(c: Ctx): { engine: Engine } {
   return { engine }
 }
 
+/**
+ * The answer of a neutral handler, or of the MySQL page services where they have the route too.
+ *
+ * A MySQL-family server that asks for the neutral API (`Servers[i].neutral_api`) still has every
+ * page service, and some of their routes are spelled like a neutral one the MySQL engine has no
+ * port for (`GET status`, `GET replication`, `POST privileges`) or like a container that does not
+ * exist (`GET databases/:db/views/form`). What the neutral handler refuses as absent (404) is
+ * offered to the routes after it; when none of them has the path, the refusal stands.
+ */
+export async function orMysqlPages(
+  c: Ctx,
+  next: () => Promise<void>,
+  handler: (c: Ctx) => Promise<Response>,
+): Promise<Response | undefined> {
+  if (!c.get('deps').engines.mysqlPages(c.get('serverIndex'))) return handler(c)
+  try {
+    return await handler(c)
+  } catch (e) {
+    if (!(e instanceof BmaError) || e.status !== 404) throw e
+    // the route that answers when no other does (app.ts) gives this refusal in place of its own
+    c.set('neutralRefusal', e)
+    await next()
+    return undefined
+  }
+}
+
 const statementLog = (executed: Executed[]): StatementLog => ({
   record: (entry) => {
     executed.push({
@@ -115,15 +148,15 @@ const statementLog = (executed: Executed[]): StatementLog => ({
 
 /** The login's open request in a scope. */
 export function openRequest(c: Ctx, scope: Scope): OpenRequest {
-  return c
-    .get('deps')
-    .engines.openRequest(
-      c.get('session').id,
-      c.get('serverIndex'),
-      c.get('creds'),
-      scope,
-      statementLog(c.get('executed')),
-    )
+  return c.get('deps').engines.openRequest(
+    c.get('session').id,
+    c.get('serverIndex'),
+    c.get('creds'),
+    scope,
+    statementLog(c.get('executed')),
+    // the MySQL pages name the login's connection by it too: one link for a request of both
+    c.get('language').mysqlLocale,
+  )
 }
 
 const scopeKey = (scope: Scope): string =>

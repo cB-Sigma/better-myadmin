@@ -34,8 +34,10 @@ export class LoginFailure extends BmaError {
     message: string,
     errno?: number,
     neutral?: 'unreachable' | 'rejected',
+    /** The server's own words apart from the message: `sqlstate`, `detail`, `hint`, the engine and its error kind. */
+    extra: Record<string, unknown> = {},
   ) {
-    super('FORBIDDEN', message, 403)
+    super('FORBIDDEN', message, 403, extra)
     this.failureType = failureType
     this.errno = errno
     this.neutral = neutral

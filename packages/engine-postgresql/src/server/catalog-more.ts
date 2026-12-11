@@ -66,7 +66,7 @@ function groupNode(parent: ObjectRef, kind: string, label: string, count: number
     ref: { server: parent.server, path: [...parent.path, { kind: GROUP_KIND, name: kind }] },
     kind: GROUP_KIND,
     label,
-    icon: 'b_more',
+    icon: 'object',
     hasChildren: false,
     features: [`list:${kind}`],
     badges: [{ text: String(count) }],

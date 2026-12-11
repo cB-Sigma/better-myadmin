@@ -19,8 +19,15 @@ export class BmaError extends Error {
 }
 
 export class AuthRequiredError extends BmaError {
-  constructor(message = 'Authentication required.') {
-    super('AUTH_REQUIRED', message, 401)
+  constructor(message = 'Authentication required.', extra: BmaError['extra'] = {}) {
+    super('AUTH_REQUIRED', message, 401, extra)
+  }
+}
+
+/** What was asked for cannot be done in the state things are in now (409). */
+export class ConflictError extends BmaError {
+  constructor(message: string) {
+    super('CONFLICT', message, 409)
   }
 }
 

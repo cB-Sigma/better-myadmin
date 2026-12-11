@@ -28,7 +28,13 @@ describe('cookie auth on a PostgreSQL server', () => {
     t = pgApp(pgConfig({ verbose: 'Warehouse' }))
     const state = await t.get('/api/auth/state')
     expect(state.json.servers).toEqual([
-      { index: 1, label: 'Warehouse', authType: 'cookie', engine: { id: 'postgresql', label: 'PostgreSQL' } },
+      {
+        index: 1,
+        label: 'Warehouse',
+        authType: 'cookie',
+        mysqlPages: false,
+        engine: { id: 'postgresql', label: 'PostgreSQL' },
+      },
     ])
     const r = await t.loginAs('test')
     expect(r.status).toBe(200)

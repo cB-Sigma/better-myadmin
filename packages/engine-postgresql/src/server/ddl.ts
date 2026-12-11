@@ -22,6 +22,7 @@ import { PG_SQL } from '../descriptor/index.ts'
 import { run, runAll } from './admin/run.ts'
 import { definition } from './definitions.ts'
 import { PgEngineError } from './errors.ts'
+import { READ_KIND_SPECS, readAddress, readFacts } from './object-facts.ts'
 import { cellBoolean, flag, optionText, readOptions } from './options.ts'
 import { type PgSession, pg } from './session.ts'
 import { atLeast, major } from './version.ts'
@@ -596,7 +597,12 @@ export function createDdlPort(): DdlPort {
     texts.map((text) => ({ language: PG_SQL, text }))
 
   return {
-    kinds: (s) => kindSpecs(pg(s)),
+    // the kinds with a form, then the kinds that are only read (no action)
+    // a kind that has a form of its own is that one: the read-only description stands in until then
+    kinds: (s) => {
+      const own = kindSpecs(pg(s))
+      return [...own, ...READ_KIND_SPECS.filter((r) => !own.some((k) => k.kind === r.kind))]
+    },
 
     async list(session, parent, kind): Promise<ObjectSummary[]> {
       const s = pg(session)
@@ -670,14 +676,31 @@ export function createDdlPort(): DdlPort {
       return refuse(`There is no list of "${kind}" objects`)
     },
 
+    async facts(session, ref) {
+      const s = pg(session)
+      const a = readAddress(s, ref)
+      if (a === null) {
+        throw new PgEngineError('other', 'There are no facts to read for this kind of object', {
+          sqlState: '0A000',
+        })
+      }
+      const spec = READ_KIND_SPECS.find((k) => k.kind === a.kind) as ObjectKindSpec
+      return { kind: a.kind, properties: spec.properties, values: await readFacts(s, a) }
+    },
+
     async properties(session, ref): Promise<ObjectProperties> {
       const s = pg(session)
+      const read_ = readAddress(s, ref)
+      if (read_ !== null && !kindSpecs(s).some((k) => k.kind === read_.kind)) {
+        return { kind: read_.kind, values: await readFacts(s, read_) }
+      }
       const a = addressOf(s, ref)
       return { kind: a.kind, values: await read(s, a) }
     },
 
     async definition(session, ref) {
       const s = pg(session)
+      if (readAddress(s, ref) !== null) return [{ language: PG_SQL, text: (await definition(s, ref)).sql }]
       const a = addressOf(s, ref)
       if (a.kind === 'schema' || a.kind === 'sequence') {
         return [{ language: PG_SQL, text: (await definition(s, ref)).sql }]

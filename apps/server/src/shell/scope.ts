@@ -143,6 +143,7 @@ export async function serverScope(ctx: ShellCtx): Promise<ServerScope> {
     },
     tabs: tabs.map((key) => ({ key })),
     appVersion: APP_VERSION,
+    mysqlPages: true,
   }
 }
 

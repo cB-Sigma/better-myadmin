@@ -24,6 +24,7 @@ import { createPostgresqlEngine } from '@bettermyadmin/engine-postgresql'
 import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
 import { ConsoleSessions } from './console-sessions.ts'
 import { mysqlNeutralEngine } from './mysql-neutral.ts'
+import { TransferSlots } from './transfer-slots.ts'
 
 /**
  * The engine of a MySQL-family server as far as phase 1 has built it: identity, connections and
@@ -69,6 +70,8 @@ export class ServerEngines {
   readonly #logins = new Map<string, { sessionId: string; serverIndex: number }>()
   /** The sticky sessions of console tabs (capability `query.session`). */
   readonly consoles: ConsoleSessions
+  /** The connections of downloads and imports, bounded per login and for the process. */
+  readonly transfers = new TransferSlots()
 
   constructor(cfg: AppConfig, pools: PoolManager) {
     this.#cfg = cfg
@@ -96,7 +99,10 @@ export class ServerEngines {
         },
       ],
     ])
-    this.consoles = new ConsoleSessions()
+    this.consoles = new ConsoleSessions({
+      idleMs: cfg.ConsoleIdleTimeout * 1000,
+      openIdleMs: cfg.ConsoleTransactionIdleTimeout * 1000,
+    })
   }
 
   /** the configuration the engines were made for */
@@ -222,10 +228,13 @@ export class ServerEngines {
     creds: Credentials,
     scope: Scope,
     log: StatementLog = { record: () => {} },
+    locale?: string,
   ): OpenRequest {
     const key = loginKey(sessionId, serverIndex)
     this.#logins.set(key, { sessionId, serverIndex })
     return {
+      // the language of the request: the MySQL connection layer names a login's link by it
+      ...(locale !== undefined && this.#entry(serverIndex).mysqlPages ? { locale } : {}),
       loginKey: key,
       server: this.server(serverIndex, creds),
       // the MySQL connection layer reads the login's own settings (its collation, the server it
@@ -246,7 +255,7 @@ export class ServerEngines {
       if (login.sessionId !== sessionId) continue
       if (serverIndex !== undefined && login.serverIndex !== serverIndex) continue
       this.#logins.delete(key)
-      this.consoles.dropLogin(key)
+      await this.consoles.dropLogin(key)
       await this.#entry(login.serverIndex)
         .connector.dropLogin(key)
         .catch(() => {})

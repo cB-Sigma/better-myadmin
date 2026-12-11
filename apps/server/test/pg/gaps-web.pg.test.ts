@@ -70,8 +70,8 @@ describe('one tree node per kind that has objects', () => {
       await t.get(`/api/servers/1/tree${q({ parent: [{ kind: 'database', name: db }], limit: 1 })}`)
     ).json.nodes as Json[]
     expect(first).toHaveLength(1)
-    expect(first[0].kind).toBe('schema')
-    expect(first[0].page.total).toBe(all.length)
+    expect(first[0]?.kind).toBe('schema')
+    expect(first[0]?.page.total).toBe(all.length)
     const rest = (
       await t.get(`/api/servers/1/tree${q({ parent: [{ kind: 'database', name: db }], limit: 50, pos: 1 })}`)
     ).json.nodes as Json[]
@@ -90,6 +90,27 @@ describe('one tree node per kind that has objects', () => {
     expect(app.at(-1)?.kind).toBe('object-group')
     const bare = (await t.get(`/api/servers/1/tree${parent(['schema', 'bare'])}`)).json.nodes as Json[]
     expect(bare).toEqual([])
+  })
+
+  it('is one more heading of a grouped schema, which opens onto the kinds', async () => {
+    const app = (await t.get(`/api/servers/1/tree${parent(['schema', 'app'])}&grouped=1`)).json
+      .nodes as Json[]
+    expect(app.every((n) => n.kind === 'group')).toBe(true)
+    expect(app.at(-1)).toMatchObject({
+      label: 'More objects',
+      hasChildren: true,
+      group: { kinds: ['object-group'], count: 2 },
+    })
+    const below = (await t.get(`/api/servers/1/tree${parent(['schema', 'app'])}&kinds=object-group`)).json
+      .nodes as Json[]
+    expect(groups(below)).toEqual([
+      ['collation', '1'],
+      ['statistics', '1'],
+    ])
+    expect(below[0]?.page.total).toBe(2)
+    const bare = (await t.get(`/api/servers/1/tree${parent(['schema', 'bare'])}&grouped=1`)).json
+      .nodes as Json[]
+    expect(bare.map((n) => n.label)).not.toContain('More objects')
   })
 
   it('leaves them out when the list is asked for by kind or by name', async () => {

@@ -3,6 +3,7 @@ import type { DefinitionsPort, Session } from '@bettermyadmin/engine-api/server'
 import {
   MIN_VERSION as DDL_MIN_VERSION,
   type ScriptOptions,
+  schemaObjectScript,
   scriptWithReport,
   snapshot,
 } from '@bettermyadmin/pg-ddl'
@@ -24,6 +25,8 @@ export interface Definition {
   /** What could not be written as it is in the source. */
   warnings: string[]
 }
+
+const RELATION_KINDS = new Set(['table', 'view', 'matview', 'foreign-table', 'sequence'])
 
 const ddlConnection = (s: PgSession) => ({
   query: (text: string, values: Array<string | null> = []) => s.rows(text, values, 'definition'),
@@ -67,6 +70,51 @@ export async function definition(
       throw new PgEngineError('not-found', `There is no schema "${a.schema}"`, { sqlState: '3F000' })
     }
     return scriptWithReport(await snapshot(conn, { schemas: [a.schema] }), options)
+  }
+  if (a.kind === 'function' || a.kind === 'procedure' || a.kind === 'type') {
+    // a routine is listed as `name(identity arguments)`; a bare name means every overload
+    const open = a.kind === 'type' ? -1 : a.name.indexOf('(')
+    const name = open < 0 ? a.name : a.name.slice(0, open)
+    const args = open < 0 || !a.name.endsWith(')') ? undefined : a.name.slice(open + 1, -1)
+    // The routine is found here, by the name this session's tree gave it: the argument types of
+    // that name are printed as this session's search_path has them, the snapshot's with none.
+    const oids =
+      a.kind === 'type'
+        ? undefined
+        : (
+            await s.rows(
+              `SELECT p.oid FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = $1::pg_catalog.name AND p.proname = $2::pg_catalog.name
+                  AND (p.prokind = 'p') = $3::pg_catalog.bool
+                  AND ($4::pg_catalog.text IS NULL
+                       OR pg_catalog.pg_get_function_identity_arguments(p.oid) = $4::pg_catalog.text)`,
+              [a.schema, name, a.kind === 'procedure' ? 't' : 'f', args ?? null],
+              'definition',
+            )
+          ).map((r) => r[0] as string)
+    const found =
+      oids !== undefined && oids.length === 0
+        ? null
+        : await schemaObjectScript(
+            conn,
+            {
+              schema: a.schema,
+              kind: a.kind === 'type' ? 'type' : 'routine',
+              name,
+              ...(oids !== undefined ? { oids } : {}),
+            },
+            options,
+          )
+    if (found === null) {
+      throw new PgEngineError('not-found', `There is no ${a.kind} "${a.schema}"."${a.name}"`, {
+        sqlState: a.kind === 'type' ? '42704' : '42883',
+      })
+    }
+    return found
+  }
+  if (!RELATION_KINDS.has(a.kind ?? '')) {
+    // feature_not_supported: the caller answers that there is nothing to show, not that it failed
+    throw new PgEngineError('other', `A ${a.kind} has no definition of its own`, { sqlState: '0A000' })
   }
   // the kind of the reference must be the relation's: a table is not answered under /views/
   const rel = await relation(s, ref)

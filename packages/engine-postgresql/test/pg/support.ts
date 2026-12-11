@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import type { EngineError, NativeQuery, ResultItem } from '@bettermyadmin/engine-api'
 import type {
   Credentials,
@@ -22,9 +23,17 @@ export const SUPER: Credentials = {
  * worktrees, two jobs) must not share it: set BMA_PG_PREFIX to tell them apart.
  */
 export const PREFIX = process.env.BMA_PG_PREFIX ?? 'bma_core'
-export const named = (suffix: string): string => `${PREFIX}_${suffix}`
+/**
+ * A name of this test process alone. Two worktrees running the same file against one server
+ * would otherwise drop and create each other's database, so the process id and a random token
+ * are part of every name a file creates and drops.
+ */
+const RUN = `${process.pid}_${randomBytes(3).toString('hex')}`
+export const named = (suffix: string): string => `${PREFIX}_${RUN}_${suffix}`
+/** A name every run shares: for what is created once per server and never dropped. */
+export const shared = (suffix: string): string => `${PREFIX}_${suffix}`
 /** A role with no attributes: what catalogue and data tests connect as. */
-export const PLAIN: Credentials = { user: named('plain'), password: 'plain-secret' }
+export const PLAIN: Credentials = { user: shared('plain'), password: 'plain-secret' }
 
 export const server = (extra: Record<string, unknown> = {}): ServerConfig => ({
   index: 1,

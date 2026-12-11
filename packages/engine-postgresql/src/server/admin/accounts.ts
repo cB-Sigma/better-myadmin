@@ -423,6 +423,98 @@ export function createAccountsPort(): PgAccountsPort {
     },
 
     changeKinds: ACCOUNT_CHANGE_KINDS,
+    async changeKindsFor(session) {
+      const s = pg(session)
+      // CREATEROLE (or a superuser) makes, alters and drops roles; the option to admit members is
+      // per role from 16 on, and before it a role may admit members of itself
+      const row = (
+        await run(
+          s,
+          `SELECT r.rolsuper OR r.rolcreaterole,
+                  EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m
+                           WHERE m.member = r.oid AND m.admin_option)
+             FROM pg_catalog.pg_roles r WHERE r.rolname = CURRENT_USER`,
+          [],
+          'accounts',
+        )
+      ).rows[0]
+      const manages = isTrue(row?.[0] ?? null)
+      const admits = manages || isTrue(row?.[1] ?? null)
+      return ACCOUNT_CHANGE_KINDS.filter((kind) => {
+        if (kind === 'create-role' || kind === 'drop-roles') return manages
+        if (kind === 'membership') return admits
+        // its own password and settings, grants on what it owns, what it owns itself
+        return true
+      })
+    },
+    targetOf(ref) {
+      const names = ref.path.map((p) => p.name)
+      const last = ref.path[ref.path.length - 1]
+      if (last === undefined) return null
+      if (ref.path.length === 1)
+        return last.kind === 'database' ? { kind: 'database', name: last.name } : null
+      const schema = names[1] as string
+      if (ref.path.length === 2) return last.kind === 'schema' ? { kind: 'schema', schema } : null
+      if (ref.path.length === 4)
+        return last.kind === 'column'
+          ? { kind: 'column', schema, table: names[2] as string, column: last.name }
+          : null
+      if (ref.path.length !== 3) return null
+      switch (last.kind) {
+        case 'table':
+        case 'view':
+        case 'matview':
+        case 'materialized-view':
+        case 'foreign-table':
+        case 'partitioned-table':
+          return { kind: 'table', schema, name: last.name }
+        case 'sequence':
+          return { kind: 'sequence', schema, name: last.name }
+        case 'type':
+        case 'domain':
+          return { kind: 'type', schema, name: last.name }
+        case 'function':
+        case 'procedure':
+        case 'aggregate': {
+          // a routine is named with its identity arguments: name(args)
+          const open = last.name.indexOf('(')
+          if (open <= 0 || !last.name.endsWith(')')) return null
+          return {
+            kind: 'function',
+            schema,
+            name: last.name.slice(0, open),
+            args: last.name.slice(open + 1, -1),
+          }
+        }
+        default:
+          return null
+      }
+    },
+    defaultPrivilegeClasses(session) {
+      const version = pg(session).identity.versionInt
+      const LABELS: Record<DefaultAclKind, string> = {
+        tables: 'Tables',
+        sequences: 'Sequences',
+        functions: 'Functions',
+        types: 'Types',
+        schemas: 'Schemas',
+      }
+      const TARGET: Record<DefaultAclKind, AclObjectKind> = {
+        tables: 'table',
+        sequences: 'sequence',
+        functions: 'function',
+        types: 'type',
+        schemas: 'schema',
+      }
+      return (Object.keys(LABELS) as DefaultAclKind[]).map((key) => ({
+        key,
+        label: LABELS[key],
+        targetKind: TARGET[key],
+        privileges: privilegesOf(TARGET[key], version),
+        // the default privileges of schemas are of the database: no schema holds another
+        perNamespace: key !== 'schemas',
+      }))
+    },
     async get(s, name) {
       const r = (await loadRoles(s, name))[0]
       return r === undefined

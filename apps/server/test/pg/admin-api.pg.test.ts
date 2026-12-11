@@ -532,7 +532,8 @@ describe('databases', () => {
     const name = unique('db')
     databases.push(name)
     const kinds = await t.get(`${S}/objects/kinds`)
-    expect((kinds.json.kinds as Json[]).map((k) => k.kind)).toEqual([
+    // the kinds of the first port come first; the object kinds of a database follow
+    expect((kinds.json.kinds as Json[]).slice(0, 4).map((k) => k.kind)).toEqual([
       'database',
       'schema',
       'extension',

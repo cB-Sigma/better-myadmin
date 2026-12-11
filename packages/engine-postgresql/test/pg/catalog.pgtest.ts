@@ -557,6 +557,26 @@ describe('what the role cannot use', () => {
     expect(dbs.some((d) => (d.badges ?? []).some((b) => b.text === 'no access'))).toBe(false)
   })
 
+  it('is not counted under the headings of the grouped tree', async () => {
+    const nodes = await catalog.children(s, at(['schema', 'shop']), page)
+    const groups = await catalog.children(s, at(['schema', 'shop']), { ...page, grouped: true })
+    for (const g of groups) {
+      const kind = g.group?.kinds[0]
+      expect(g.group?.count, g.label).toBe(nodes.filter((n) => n.kind === kind).length)
+    }
+    const shown = await every()
+    try {
+      const all = await catalog.children(shown, at(['schema', 'shop']), { ...page, grouped: true })
+      const sum = (list: typeof all) => list.reduce((n, g) => n + (g.group?.count ?? 0), 0)
+      expect(sum(all)).toBeGreaterThan(sum(groups))
+      expect(await catalog.children(s, at(['schema', 'hidden']), { ...page, grouped: true })).toSatisfy(
+        (list: typeof all) => sum(list) === 0,
+      )
+    } finally {
+      shown.release()
+    }
+  })
+
   it('is not found by the search, nor offered by the completion', async () => {
     const found = names(await catalog.search(s, at(), { text: 'no', limit: 200 }))
     for (const hidden of ['nogrant', 'noseq', 'noexec()', 'notype'])

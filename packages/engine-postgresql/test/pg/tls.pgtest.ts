@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { createPostgresqlEngine } from '../../src/server/index.ts'
-import { HOST, SUPER, collect, named, request, rowsOf, sql } from './support.ts'
+import { HOST, SUPER, collect, request, rowsOf, shared, sql } from './support.ts'
 
-const MD5 = named('md5')
-const SCRAM = named('scram')
+const MD5 = shared('md5')
+const SCRAM = shared('scram')
 
 /**
  * Needs a second server with TLS on (a self-signed certificate) and `md5` as its host

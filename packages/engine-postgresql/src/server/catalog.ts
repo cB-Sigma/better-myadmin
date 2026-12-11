@@ -6,20 +6,26 @@ import {
   type FieldDescription,
   type IndexDescription,
   type KeyDescription,
+  type NodeFacts,
   type ObjectRef,
+  type PartitioningDescription,
   type RelationDescription,
+  type ScopeSummary,
+  type SearchRequest,
+  type TreeIcon,
   type TreeNode,
+  type TriggerDescription,
   ref,
   refChild,
 } from '@bettermyadmin/engine-api'
 import type { Catalog, Session } from '@bettermyadmin/engine-api/server'
 import { PG_CONTAINER_KINDS } from '../descriptor/index.ts'
 import { likeEscape } from '../like.ts'
-import { databaseGroups, schemaGroups } from './catalog-more.ts'
+import { GROUP_KIND, databaseGroups, schemaGroups as moreSchemaGroups } from './catalog-more.ts'
 import { serverSettings } from './connector.ts'
 import { PgEngineError } from './errors.ts'
 import { type PgSession, RELKIND_KIND, pg } from './session.ts'
-import { repOfOid } from './types.ts'
+import { qualifiedTypeName, repOfOid, typeRefMember } from './types.ts'
 import { atLeast, major } from './version.ts'
 
 const t = (v: string | null | undefined): boolean => v === 't'
@@ -95,7 +101,7 @@ export async function relation(s: PgSession, r: ObjectRef): Promise<RelationId> 
   return { oid: row[0] as string, relkind: row[1] as string, schema: a.schema, name: a.name }
 }
 
-const ICONS: Record<string, string> = {
+const ICONS: Record<string, TreeIcon> = {
   database: 'database',
   schema: 'schema',
   table: 'table',
@@ -109,7 +115,20 @@ const ICONS: Record<string, string> = {
   column: 'column',
   index: 'index',
   trigger: 'trigger',
+  group: 'group',
 }
+
+/** The headings of a schema's objects, in the order of the tree. */
+const GROUPS: readonly (readonly [kind: string, label: string])[] = [
+  ['table', 'Tables'],
+  ['view', 'Views'],
+  ['matview', 'Materialized views'],
+  ['foreign-table', 'Foreign tables'],
+  ['sequence', 'Sequences'],
+  ['function', 'Functions'],
+  ['procedure', 'Procedures'],
+  ['type', 'Types'],
+]
 
 const like = (text: string | undefined): string | null =>
   text === undefined || text === '' ? null : `%${likeEscape(text)}%`
@@ -133,10 +152,7 @@ SELECT * FROM (
             JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
            WHERE x.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND x.objid = c.oid AND x.deptype = 'e'
              AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1) AS extension,
-         pg_catalog.has_schema_privilege(n.oid, 'USAGE') AND CASE WHEN c.relkind = 'S'
-           THEN pg_catalog.has_sequence_privilege(c.oid, 'USAGE, SELECT, UPDATE')
-           ELSE pg_catalog.has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
-                OR pg_catalog.has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES') END AS usable
+         c.oid AS oid, 'pg_class'::pg_catalog.text AS cat, pg_catalog.pg_get_userbyid(c.relowner) AS owner
     FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
    WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND NOT c.relispartition
   UNION ALL
@@ -149,7 +165,7 @@ SELECT * FROM (
             JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
            WHERE x.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass AND x.objid = p.oid AND x.deptype = 'e'
              AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1),
-         pg_catalog.has_schema_privilege(n.oid, 'USAGE') AND pg_catalog.has_function_privilege(p.oid, 'EXECUTE')
+         p.oid, 'pg_proc', pg_catalog.pg_get_userbyid(p.proowner)
     FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
    -- not the functions a type brings with it (the constructors of a range type)
    WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend dep
@@ -163,7 +179,7 @@ SELECT * FROM (
             JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
            WHERE x.classid = 'pg_catalog.pg_type'::pg_catalog.regclass AND x.objid = ty.oid AND x.deptype = 'e'
              AND x.refclassid = 'pg_catalog.pg_extension'::pg_catalog.regclass LIMIT 1),
-         pg_catalog.has_schema_privilege(n.oid, 'USAGE') AND pg_catalog.has_type_privilege(ty.oid, 'USAGE')
+         ty.oid, 'pg_type', pg_catalog.pg_get_userbyid(ty.typowner)
     FROM pg_catalog.pg_type ty JOIN pg_catalog.pg_namespace n ON n.oid = ty.typnamespace
    WHERE ty.typtype IN ('e', 'd', 'r')
       OR (ty.typtype = 'c' AND EXISTS (SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = ty.typrelid AND c.relkind = 'c'))
@@ -176,6 +192,16 @@ SELECT * FROM (
  */
 const every = (s: PgSession): string => (s.server.show_inaccessible === true ? 't' : 'f')
 
+const REL_USABLE = (oid: string) =>
+  `(pg_catalog.has_table_privilege(${oid}, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+    OR pg_catalog.has_any_column_privilege(${oid}, 'SELECT, INSERT, UPDATE, REFERENCES'))`
+/** Whether the signed-in role can use a row of SCHEMA_OBJECTS (or of PARTITIONS): a condition. */
+const usable = (o: string) => `(pg_catalog.has_schema_privilege(${o}.schema, 'USAGE') AND CASE
+    WHEN ${o}.cat = 'pg_proc' THEN pg_catalog.has_function_privilege(${o}.oid, 'EXECUTE')
+    WHEN ${o}.cat = 'pg_type' THEN pg_catalog.has_type_privilege(${o}.oid, 'USAGE')
+    WHEN ${o}.kind = 'sequence' THEN pg_catalog.has_sequence_privilege(${o}.oid, 'USAGE, SELECT, UPDATE')
+    ELSE ${REL_USABLE(`${o}.oid`)} END)`
+
 interface ObjRow {
   kind: string
   name: string
@@ -186,7 +212,31 @@ interface ObjRow {
   schema: string
   /** The extension the object is a member of: it is dropped and altered with the extension only. */
   extension: string | null
+  owner: string | null
+  facts?: NodeFacts
 }
+
+/** Partitions, which the list of a schema leaves to their parent: in the shape of SCHEMA_OBJECTS. */
+const PARTITIONS = `
+  SELECT 'table', c.relname::pg_catalog.text, 1, c.relkind = 'p', pg_catalog.has_table_privilege(c.oid, 'SELECT'),
+         pg_catalog.pg_has_role(c.relowner, 'USAGE'), 'partition', n.nspname::pg_catalog.text,
+         NULL::pg_catalog.text, c.oid, 'pg_class'::pg_catalog.text, pg_catalog.pg_get_userbyid(c.relowner)
+    FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+   WHERE c.relispartition AND c.relkind IN ('r', 'p', 'f')`
+
+/** Comment, row estimate and size of a row of SCHEMA_OBJECTS: three more columns. */
+const objectFacts = (o: string) => `
+  pg_catalog.obj_description(${o}.oid, ${o}.cat),
+  (SELECT CASE WHEN c.relkind IN ('r', 'p', 'm') AND c.reltuples >= 0 THEN c.reltuples::pg_catalog.int8 END
+     FROM pg_catalog.pg_class c WHERE ${o}.cat = 'pg_class' AND c.oid = ${o}.oid),
+  CASE WHEN ${o}.kind IN ('table', 'matview') AND ${o}.can_select THEN pg_catalog.pg_total_relation_size(${o}.oid) END`
+const objFacts = (r: (string | null)[], at: number): NodeFacts => ({
+  owner: r[11] ?? null,
+  comment: r[at] ?? null,
+  ...((PG_CONTAINER_KINDS as readonly string[]).includes(r[0] as string)
+    ? { rows: r[at + 1] == null ? null : Number(r[at + 1]), bytes: r[at + 2] ?? null }
+    : {}),
+})
 const objRow = (r: (string | null)[]): ObjRow => ({
   kind: r[0] as string,
   name: r[1] as string,
@@ -196,6 +246,7 @@ const objRow = (r: (string | null)[]): ObjRow => ({
   badge: r[6] ?? null,
   schema: r[7] as string,
   extension: r[8] ?? null,
+  owner: r[11] ?? null,
 })
 
 function objNode(s: PgSession, o: ObjRow, page?: TreeNode['page']): TreeNode {
@@ -218,8 +269,23 @@ function objNode(s: PgSession, o: ObjRow, page?: TreeNode['page']): TreeNode {
     features,
     ...(badges.length > 0 ? { badges } : {}),
     ...(page ? { page } : {}),
+    ...(o.facts !== undefined ? { facts: o.facts } : {}),
   }
 }
+
+/** Owner, encoding, collation, comment and size of a database: five more columns. */
+const DATABASE_FACTS = `
+  pg_catalog.pg_get_userbyid(d.datdba), pg_catalog.pg_encoding_to_char(d.encoding), d.datcollate,
+  pg_catalog.shobj_description(d.oid, 'pg_database'),
+  CASE WHEN d.datallowconn AND pg_catalog.has_database_privilege(d.oid, 'CONNECT')
+       THEN pg_catalog.pg_database_size(d.oid) END`
+const databaseFacts = (r: (string | null)[], at: number): NodeFacts => ({
+  owner: r[at] ?? null,
+  encoding: r[at + 1] ?? null,
+  collation: r[at + 2] ?? null,
+  comment: r[at + 3] ?? null,
+  bytes: r[at + 4] ?? null,
+})
 
 async function databases(s: PgSession, req: ChildrenRequest): Promise<TreeNode[]> {
   // templates and databases that refuse connections only when asked for by kind
@@ -228,7 +294,7 @@ async function databases(s: PgSession, req: ChildrenRequest): Promise<TreeNode[]
     `SELECT d.datname, d.datistemplate, d.datallowconn,
             pg_catalog.has_database_privilege(d.oid, 'CONNECT'),
             pg_catalog.pg_has_role(d.datdba, 'USAGE'),
-            pg_catalog.count(*) OVER ()
+            pg_catalog.count(*) OVER ()${req.facts === true ? `, ${DATABASE_FACTS}` : ''}
        FROM pg_catalog.pg_database d
       WHERE ($1::pg_catalog.bool OR (d.datallowconn AND NOT d.datistemplate))
         AND ($2::pg_catalog.text IS NULL OR d.datname ILIKE $2)
@@ -256,22 +322,37 @@ async function databases(s: PgSession, req: ChildrenRequest): Promise<TreeNode[]
       ],
       ...(badges.length > 0 ? { badges } : {}),
       page: { pos: req.pos, total: Number(r[5]) },
+      ...(req.facts === true ? { facts: databaseFacts(r, 6) } : {}),
     }
   })
 }
 
-async function schemas(s: PgSession, parent: ObjectRef, req: ChildrenRequest): Promise<TreeNode[]> {
+async function schemas(
+  s: PgSession,
+  parent: ObjectRef,
+  req: ChildrenRequest & { comments?: boolean },
+): Promise<TreeNode[]> {
   const system = serverSettings(s.server).showSystemSchemas || req.kinds?.includes('system-schema') === true
   const rows = await s.rows(
     `SELECT n.nspname, pg_catalog.pg_has_role(n.nspowner, 'USAGE'),
             pg_catalog.has_schema_privilege(n.oid, 'CREATE'), pg_catalog.has_schema_privilege(n.oid, 'USAGE'),
-            ${SYSTEM_SCHEMA}, pg_catalog.count(*) OVER ()
+            ${SYSTEM_SCHEMA}, pg_catalog.count(*) OVER (),
+            pg_catalog.pg_get_userbyid(n.nspowner), pg_catalog.obj_description(n.oid, 'pg_namespace'),
+            $2::pg_catalog.text IS NULL OR n.nspname ILIKE $2
        FROM pg_catalog.pg_namespace n
       WHERE ($1::pg_catalog.bool OR NOT ${SYSTEM_SCHEMA})
-        AND ($2::pg_catalog.text IS NULL OR n.nspname ILIKE $2)
-        AND ($5::pg_catalog.bool OR pg_catalog.has_schema_privilege(n.oid, 'USAGE'))
+        AND ($2::pg_catalog.text IS NULL OR n.nspname ILIKE $2
+             OR ($5::pg_catalog.bool AND pg_catalog.obj_description(n.oid, 'pg_namespace') ILIKE $2))
+        AND ($6::pg_catalog.bool OR pg_catalog.has_schema_privilege(n.oid, 'USAGE'))
       ORDER BY ${SYSTEM_SCHEMA}, n.nspname LIMIT $3 OFFSET $4`,
-    [system ? 't' : 'f', like(req.search), String(req.limit), String(req.pos), every(s)],
+    [
+      system ? 't' : 'f',
+      like(req.search),
+      String(req.limit),
+      String(req.pos),
+      req.comments === true ? 't' : 'f',
+      every(s),
+    ],
     'schemas',
   )
   // what lies in the database beside its schemas (foreign servers, publications, casts of its own,
@@ -301,6 +382,10 @@ async function schemas(s: PgSession, parent: ObjectRef, req: ChildrenRequest): P
     ],
     ...(t(r[4]) ? { badges: [{ text: 'system' }] } : {}),
     page: { pos: req.pos, total },
+    ...(req.facts === true || req.comments === true
+      ? { facts: { owner: r[6] ?? null, comment: r[7] ?? null } }
+      : {}),
+    ...(t(r[8]) ? {} : { match: 'comment' as const }),
   }))
   return last ? [...nodes, ...groups.map((g) => ({ ...g, page: { pos: req.pos, total } }))] : nodes
 }
@@ -311,24 +396,73 @@ async function schemaObjects(
   schema: string,
   req: ChildrenRequest,
 ): Promise<TreeNode[]> {
+  if (req.grouped === true) {
+    // the kinds few schemas have are one more heading, shown only where there are any; below it,
+    // one node per kind (./catalog-more.ts)
+    const more = await moreSchemaGroups(s, parent, schema, req)
+    const headings = await schemaGroups(s, schema, req)
+    if (more.length === 0) return headings
+    return [
+      ...headings,
+      {
+        ref: parent,
+        kind: 'group',
+        label: 'More objects',
+        icon: ICONS.group as string,
+        hasChildren: true,
+        features: [],
+        group: { kinds: [GROUP_KIND], count: more.length },
+      },
+    ]
+  }
   const rows = await s.rows(
-    `${SCHEMA_OBJECTS}
-      WHERE o.schema = $1::pg_catalog.text
-        AND ($2::pg_catalog.text IS NULL OR o.kind IN (SELECT pg_catalog.json_array_elements_text($2::pg_catalog.json)))
-        AND ($3::pg_catalog.text IS NULL OR o.name ILIKE $3)
-        AND ($4::pg_catalog.bool OR o.usable)
-      ORDER BY o.ord, o.name`,
-    [schema, kindsParam(req.kinds), like(req.search), every(s)],
+    `SELECT x.*${req.facts === true ? `, ${objectFacts('x')}` : ''} FROM (
+       SELECT o.*, pg_catalog.count(*) OVER () AS total FROM (${SCHEMA_OBJECTS}) o
+        WHERE o.schema = $1::pg_catalog.text
+          AND ($2::pg_catalog.text IS NULL OR o.kind IN (SELECT pg_catalog.json_array_elements_text($2::pg_catalog.json)))
+          AND ($3::pg_catalog.text IS NULL OR o.name ILIKE $3)
+          AND ($6::pg_catalog.bool OR ${usable('o')})
+        ORDER BY o.ord, o.name LIMIT $4 OFFSET $5) x
+      ORDER BY x.ord, x.name`,
+    [schema, kindsParam(req.kinds), like(req.search), String(req.limit), String(req.pos), every(s)],
     'schema objects',
   )
-  // the kinds few schemas have come last, one node per kind that has any (./catalog-more.ts)
-  const groups = await schemaGroups(s, parent, schema, req)
-  // paged here: the total is needed and a schema's object list is small next to its data
-  const total = rows.length + groups.length
-  const page = { pos: req.pos, total }
-  return [...rows.map((r) => objNode(s, objRow(r), page)), ...groups.map((g) => ({ ...g, page }))].slice(
-    req.pos,
-    req.pos + req.limit,
+  // the kinds few schemas have come last, one node per kind that has any (./catalog-more.ts): the
+  // page that ends the objects carries them, and the total counts them from the first page on
+  const groups = await moreSchemaGroups(s, parent, schema, req)
+  const objects = rows.length > 0 ? Number(rows[0]?.[12]) : req.pos
+  const page = { pos: req.pos, total: objects + groups.length }
+  const nodes = rows.map((r) =>
+    objNode(s, { ...objRow(r), ...(req.facts === true ? { facts: objFacts(r, 13) } : {}) }, page),
+  )
+  return req.pos + rows.length >= objects ? [...nodes, ...groups.map((g) => ({ ...g, page }))] : nodes
+}
+
+/** One heading per kind of object a schema holds, with the number of objects under it. */
+async function schemaGroups(s: PgSession, schema: string, req: ChildrenRequest): Promise<TreeNode[]> {
+  const rows = await s.rows(
+    `SELECT o.kind, pg_catalog.count(*) FROM (${SCHEMA_OBJECTS}) o
+      WHERE o.schema = $1::pg_catalog.text AND ($2::pg_catalog.text IS NULL OR o.name ILIKE $2)
+        AND ($3::pg_catalog.bool OR ${usable('o')})
+      GROUP BY o.kind`,
+    [schema, like(req.search), every(s)],
+    'schema groups',
+  )
+  const counts = new Map(rows.map((r) => [r[0] as string, Number(r[1])]))
+  const parent = ref(s.serverIndex, ['database', s.database], ['schema', schema])
+  return GROUPS.filter(([kind]) => req.kinds === undefined || req.kinds.includes(kind)).map(
+    ([kind, label]): TreeNode => {
+      const count = counts.get(kind) ?? 0
+      return {
+        ref: parent,
+        kind: 'group',
+        label,
+        icon: ICONS.group as string,
+        hasChildren: count > 0,
+        features: [],
+        group: { kinds: [kind], count },
+      }
+    },
   )
 }
 
@@ -476,7 +610,8 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
             CASE WHEN c.relkind IN ('r', 'm', 'p') AND pg_catalog.has_table_privilege(c.oid, 'SELECT')
                  THEN pg_catalog.pg_table_size(c.oid) END,
             CASE WHEN c.relkind IN ('r', 'm', 'p') AND pg_catalog.has_table_privilege(c.oid, 'SELECT')
-                 THEN pg_catalog.pg_indexes_size(c.oid) END
+                 THEN pg_catalog.pg_indexes_size(c.oid) END,
+            (SELECT pt.partstrat FROM pg_catalog.pg_partitioned_table pt WHERE pt.partrelid = c.oid)
        FROM pg_catalog.pg_class c
        LEFT JOIN pg_catalog.pg_tablespace ts ON ts.oid = c.reltablespace
        LEFT JOIN pg_catalog.pg_am am ON am.oid = c.relam
@@ -507,13 +642,17 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
     const generated = c[6] === 's' ? 'stored' : c[6] === 'v' ? 'virtual' : null
     return {
       path: [c[0] as string],
-      nativeType: c[1] as string,
+      nativeType: qualifiedTypeName(s, types, Number(c[2]), c[1] as string),
       rep: repOfOid(types, Number(c[2])),
       nullable: !t(c[3]),
-      // a generated column's expression is not a default: it is in native.generationExpression
+      // a generated column's expression is not a default: it is `generationExpression`
       default: generated === null ? (c[4] ?? null) : null,
       generated: generated !== null,
       comment: c[8] ?? null,
+      identity: c[5] === 'a' ? 'always' : c[5] === 'd' ? 'by-default' : null,
+      generatedKind: generated,
+      generationExpression: generated !== null ? (c[4] ?? null) : null,
+      ...typeRefMember(s, types, Number(c[2])),
       native: {
         attnum: Number(c[9]),
         typeOid: Number(c[2]),
@@ -638,6 +777,66 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
     }
   })
 
+  // triggers; the tables below it (partitions and heirs) and above it
+  const trgRows = await s.rows(
+    `SELECT tg.tgname, tg.tgtype, tg.tgenabled, tg.tgfoid::pg_catalog.regprocedure::pg_catalog.text,
+            pg_catalog.pg_get_triggerdef(tg.oid, true), pg_catalog.obj_description(tg.oid, 'pg_trigger'),
+            tg.tgconstraint <> 0
+       FROM pg_catalog.pg_trigger tg
+      WHERE tg.tgrelid = $1::pg_catalog.oid AND NOT tg.tgisinternal
+      ORDER BY tg.tgname`,
+    oid,
+    'relation triggers',
+  )
+  const triggers: TriggerDescription[] = trgRows.map((g) => {
+    const bits = Number(g[1])
+    const events = [
+      ...((bits & 4) !== 0 ? ['insert'] : []),
+      ...((bits & 16) !== 0 ? ['update'] : []),
+      ...((bits & 8) !== 0 ? ['delete'] : []),
+      ...((bits & 32) !== 0 ? ['truncate'] : []),
+    ]
+    return {
+      name: g[0] as string,
+      timing: (bits & 64) !== 0 ? 'instead of' : (bits & 2) !== 0 ? 'before' : 'after',
+      events,
+      forEachRow: (bits & 1) !== 0,
+      // 'D' is disabled; 'R' and 'A' fire depending on session_replication_role
+      enabled: g[2] !== 'D',
+      routine: g[3] ?? null,
+      definition: g[4] ?? null,
+      comment: g[5] ?? null,
+      native: { enabledMode: g[2], constraint: t(g[6]) },
+    }
+  })
+  const heritable = 'rpf'.includes(rel.relkind)
+  const below = heritable
+    ? await s.rows(
+        `SELECT n.nspname, c.relname, c.relkind, c.relispartition, pg_catalog.pg_get_expr(c.relpartbound, c.oid)
+           FROM pg_catalog.pg_inherits i
+           JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
+           JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+          WHERE i.inhparent = $1::pg_catalog.oid
+          ORDER BY n.nspname, c.relname`,
+        oid,
+        'relation children',
+      )
+    : []
+  const isPartition = info[10] != null
+  const above =
+    heritable && !isPartition
+      ? await s.rows(
+          `SELECT n.nspname, c.relname, c.relkind
+             FROM pg_catalog.pg_inherits i
+             JOIN pg_catalog.pg_class c ON c.oid = i.inhparent
+             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            WHERE i.inhrelid = $1::pg_catalog.oid
+            ORDER BY i.inhseqno`,
+          oid,
+          'relation parents',
+        )
+      : []
+
   const updatable = Number(info[13])
   const priv = { select: t(info[15]), insert: t(info[16]), update: t(info[17]), delete: t(info[18]) }
   const features: string[] = []
@@ -648,6 +847,22 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
   if (t(info[19])) features.push('alter', 'rename', 'drop', 'comment')
   const reltuples = Number(info[5])
   const parent = json<[string, string] | null>(info[11], null)
+  const partitioning: PartitioningDescription | null =
+    rel.relkind === 'p' || isPartition
+      ? {
+          strategy: { h: 'hash', l: 'list', r: 'range' }[info[23] ?? ''] ?? null,
+          key: info[9] ?? null,
+          parent: parent === null ? null : relRef(parent[0], parent[1], 'p'),
+          bound: info[10] ?? null,
+          children: below
+            .filter((c) => t(c[3]))
+            .map((c) => ({
+              ref: relRef(c[0] as string, c[1] as string, c[2] as string),
+              bound: c[4] ?? null,
+            })),
+        }
+      : null
+  const persistence = info[1] === 'u' ? 'unlogged' : info[1] === 't' ? 'temporary' : 'permanent'
   return {
     ref: r,
     kind: RELKIND_KIND[rel.relkind] as string,
@@ -665,11 +880,29 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
         ? { value: Math.round(reltuples), quality: 'estimated' }
         : null,
     features,
+    triggers,
+    partitioning,
+    inheritance: {
+      parents: above.map((c) => relRef(c[0] as string, c[1] as string, c[2] as string)),
+      children: below
+        .filter((c) => !t(c[3]))
+        .map((c) => relRef(c[0] as string, c[1] as string, c[2] as string)),
+    },
+    storage: {
+      owner: info[0] ?? null,
+      persistence,
+      tablespace: info[2] ?? null,
+      method: info[3] ?? null,
+      totalBytes: info[20] ?? null,
+      dataBytes: info[21] ?? null,
+      indexBytes: info[22] ?? null,
+      options: json<string[]>(info[4], []),
+    },
     native: {
       oid: Number(rel.oid),
       relkind: rel.relkind,
       owner: info[0] as string,
-      persistence: info[1] === 'u' ? 'unlogged' : info[1] === 't' ? 'temporary' : 'permanent',
+      persistence,
       tablespace: info[2] ?? null,
       accessMethod: info[3] ?? null,
       options: json<string[]>(info[4], []),
@@ -718,7 +951,7 @@ async function exists(s: PgSession, r: ObjectRef): Promise<boolean> {
       (await s.value(
         `${SCHEMA_OBJECTS} WHERE o.schema = $1::pg_catalog.text AND o.kind = $2::pg_catalog.text AND o.name = $3::pg_catalog.text
          UNION ALL
-         SELECT 'table', c.relname, 1, false, true, true, NULL, n.nspname, NULL, true
+         SELECT 'table', c.relname, 1, false, true, true, NULL, n.nspname, NULL, c.oid, 'pg_class', NULL
            FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
           WHERE n.nspname = $1::pg_catalog.text AND $2::pg_catalog.text = 'table' AND c.relname = $3::pg_catalog.text AND c.relispartition`,
         [a.schema, a.kind, a.name],
@@ -746,69 +979,182 @@ async function exists(s: PgSession, r: ObjectRef): Promise<boolean> {
   return sql === undefined ? false : (await s.value(sql, [rel.oid, a.subName], 'exists')) !== null
 }
 
-async function search(
-  s: PgSession,
-  scope: ObjectRef,
-  req: { text: string; kinds?: string[]; limit: number },
-): Promise<TreeNode[]> {
+/**
+ * Names (and, when asked, comments) below a scope: databases at the server, schemas in a database,
+ * every object a schema lists and the partitions the list leaves to their parents; with `parts`
+ * or the kinds 'column', 'index' and 'trigger', the parts of relations too. Each source answers at
+ * most `pos + limit` matches, which are then paged as one list.
+ */
+async function search(s: PgSession, scope: ObjectRef, req: SearchRequest): Promise<TreeNode[]> {
   const a = address(s, scope)
   const system = serverSettings(s.server).showSystemSchemas
   const pattern = like(req.text) ?? '%'
   const kinds = kindsParam(req.kinds)
+  const pos = req.pos ?? 0
+  const take = String(pos + req.limit)
+  const comments = req.comments === true
+  const want = (kind: string) => req.kinds === undefined || req.kinds.includes(kind)
+  const part = (kind: string) => req.parts === true || req.kinds?.includes(kind) === true
   const nodes: TreeNode[] = []
-  const wantSchemas = a.schema === null && (req.kinds === undefined || req.kinds.includes('schema'))
-  if (wantSchemas) {
+  if (a.database === null && want('database')) {
+    nodes.push(...(await databases(s, { search: req.text, pos: 0, limit: pos + req.limit })))
+  }
+  if (a.schema === null && want('schema')) {
     nodes.push(
-      ...(await schemas(s, scope, { search: req.text, pos: 0, limit: req.limit, kinds: ['schema'] })),
+      ...(await schemas(s, scope, {
+        search: req.text,
+        pos: 0,
+        limit: pos + req.limit,
+        comments,
+        kinds: ['schema'],
+      })),
     )
   }
   const rows = await s.rows(
-    `${SCHEMA_OBJECTS} JOIN pg_catalog.pg_namespace n ON n.nspname = o.schema
+    `SELECT o.*, o.name ILIKE $4::pg_catalog.text, ${objectFacts('o')}
+       FROM (${SCHEMA_OBJECTS} UNION ALL ${PARTITIONS}) o JOIN pg_catalog.pg_namespace n ON n.nspname = o.schema
       WHERE ($1::pg_catalog.text IS NULL OR o.schema = $1)
         AND ($1::pg_catalog.text IS NOT NULL OR $2::pg_catalog.bool OR NOT ${SYSTEM_SCHEMA})
         AND ($3::pg_catalog.text IS NULL OR o.kind IN (SELECT pg_catalog.json_array_elements_text($3::pg_catalog.json)))
-        AND o.name ILIKE $4::pg_catalog.text
-        AND ($7::pg_catalog.bool OR o.usable)
-      ORDER BY o.name ILIKE $5::pg_catalog.text DESC, pg_catalog.length(o.name), o.name, o.schema
+        AND (o.name ILIKE $4::pg_catalog.text
+             OR ($7::pg_catalog.bool AND pg_catalog.obj_description(o.oid, o.cat) ILIKE $4::pg_catalog.text))
+        AND ($8::pg_catalog.bool OR ${usable('o')})
+      ORDER BY o.name ILIKE $4::pg_catalog.text DESC, o.name ILIKE $5::pg_catalog.text DESC,
+               pg_catalog.length(o.name), o.name, o.schema
       LIMIT $6`,
-    [a.schema, system ? 't' : 'f', kinds, pattern, `${likeEscape(req.text)}%`, String(req.limit), every(s)],
+    [
+      a.schema,
+      system ? 't' : 'f',
+      kinds,
+      pattern,
+      `${likeEscape(req.text)}%`,
+      take,
+      comments ? 't' : 'f',
+      every(s),
+    ],
     'search',
   )
-  nodes.push(...rows.map((r) => objNode(s, objRow(r))))
-  if (req.kinds?.includes('column') === true) {
-    const cols = await s.rows(
-      `SELECT n.nspname, c.relname, c.relkind, a.attname
-         FROM pg_catalog.pg_attribute a
-         JOIN pg_catalog.pg_class c ON c.oid = a.attrelid AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+  nodes.push(
+    ...rows.map((r) => ({
+      ...objNode(s, { ...objRow(r), facts: objFacts(r, 13) }),
+      ...(t(r[12]) ? {} : { match: 'comment' as const }),
+    })),
+  )
+  const inRelations = `JOIN pg_catalog.pg_class c ON c.oid = x.rel AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-        WHERE a.attnum > 0 AND NOT a.attisdropped AND a.attname ILIKE $3::pg_catalog.text
-          AND ($1::pg_catalog.text IS NULL OR n.nspname = $1::pg_catalog.name)
+        WHERE ($1::pg_catalog.text IS NULL OR n.nspname = $1::pg_catalog.name)
           AND ($1::pg_catalog.text IS NOT NULL OR $2::pg_catalog.bool OR NOT ${SYSTEM_SCHEMA})
-          AND ($5::pg_catalog.bool OR (pg_catalog.has_schema_privilege(n.oid, 'USAGE')
-               AND pg_catalog.has_column_privilege(c.oid, a.attnum, 'SELECT, INSERT, UPDATE, REFERENCES')))
-        ORDER BY pg_catalog.length(a.attname), a.attname, n.nspname, c.relname LIMIT $4`,
-      [a.schema, system ? 't' : 'f', pattern, String(req.limit), every(s)],
-      'search columns',
+          AND (x.name ILIKE $3::pg_catalog.text OR ($5::pg_catalog.bool AND x.comment ILIKE $3::pg_catalog.text))
+          AND ($6::pg_catalog.bool OR (pg_catalog.has_schema_privilege(n.oid, 'USAGE') AND x.usable))
+        ORDER BY x.name ILIKE $3::pg_catalog.text DESC, pg_catalog.length(x.name), x.name, n.nspname, c.relname
+        LIMIT $4`
+  const PARTS: Record<string, string> = {
+    column: `SELECT a.attrelid AS rel, a.attname::pg_catalog.text AS name,
+                    pg_catalog.col_description(a.attrelid, a.attnum) AS comment,
+                    pg_catalog.has_column_privilege(a.attrelid, a.attnum, 'SELECT, INSERT, UPDATE, REFERENCES') AS usable
+               FROM pg_catalog.pg_attribute a WHERE a.attnum > 0 AND NOT a.attisdropped`,
+    index: `SELECT i.indrelid, ic.relname::pg_catalog.text, pg_catalog.obj_description(ic.oid, 'pg_class'),
+                   ${REL_USABLE('i.indrelid')}
+              FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid`,
+    trigger: `SELECT tg.tgrelid, tg.tgname::pg_catalog.text, pg_catalog.obj_description(tg.oid, 'pg_trigger'),
+                     ${REL_USABLE('tg.tgrelid')}
+                FROM pg_catalog.pg_trigger tg WHERE NOT tg.tgisinternal`,
+  }
+  for (const [kind, source] of Object.entries(PARTS)) {
+    if (!part(kind)) continue
+    const found = await s.rows(
+      `SELECT n.nspname, c.relname, c.relkind, x.name, x.comment, x.name ILIKE $3::pg_catalog.text
+         FROM (${source}) x(rel, name, comment, usable) ${inRelations}`,
+      [a.schema, system ? 't' : 'f', pattern, take, comments ? 't' : 'f', every(s)],
+      `search ${kind}s`,
     )
-    for (const c of cols) {
-      const kind = RELKIND_KIND[c[2] as string] ?? 'table'
+    for (const c of found) {
+      const relKind = RELKIND_KIND[c[2] as string] ?? 'table'
       nodes.push({
         ref: ref(
           s.serverIndex,
           ['database', s.database],
           ['schema', c[0] as string],
-          [kind, c[1] as string],
-          ['column', c[3] as string],
+          [relKind, c[1] as string],
+          [kind, c[3] as string],
         ),
-        kind: 'column',
+        kind,
         label: `${c[1]}.${c[3]}`,
-        icon: ICONS.column as string,
+        icon: ICONS[kind] as string,
         hasChildren: false,
         features: [],
+        ...(c[4] != null ? { facts: { comment: c[4] } } : {}),
+        ...(t(c[5]) ? {} : { match: 'comment' as const }),
       })
     }
   }
-  return nodes.slice(0, req.limit)
+  return nodes.slice(pos, pos + req.limit)
+}
+
+/** A database, a schema or an object of a schema as a page scope. */
+async function summary(s: PgSession, r: ObjectRef): Promise<ScopeSummary> {
+  const missing = (what: string, sqlState: string) =>
+    new PgEngineError('not-found', `There is no ${what}`, { sqlState })
+  const [db] = r.path
+  if (db === undefined || db.kind !== 'database') {
+    throw new PgEngineError('other', 'The reference does not name a database or what is in one')
+  }
+  if (r.path.length === 1) {
+    const row = await s.row(
+      `SELECT d.datallowconn AND pg_catalog.has_database_privilege(d.oid, 'CONNECT'),
+              pg_catalog.pg_has_role(d.datdba, 'USAGE'), pg_catalog.has_database_privilege(d.oid, 'CREATE'),
+              ${DATABASE_FACTS}
+         FROM pg_catalog.pg_database d WHERE d.datname = $1::pg_catalog.name`,
+      [db.name],
+      'database summary',
+    )
+    if (row === null) throw missing(`database "${db.name}"`, '3D000')
+    return {
+      ref: r,
+      kind: 'database',
+      label: db.name,
+      features: [
+        ...(t(row[0]) ? ['open'] : []),
+        ...(t(row[1]) ? ['alter', 'rename', 'drop', 'comment'] : []),
+        ...(t(row[2]) ? ['create-child:schema'] : []),
+      ],
+      facts: databaseFacts(row, 3),
+    }
+  }
+  const a = address(s, r)
+  if (a.schema === null) throw new PgEngineError('other', 'The reference does not name a schema')
+  if (a.kind === null) {
+    const node = (
+      await schemas(s, r, { kinds: ['system-schema'], pos: 0, limit: 100_000, facts: true })
+    ).find((n) => n.label === a.schema)
+    if (node === undefined) throw missing(`schema "${a.schema}"`, '3F000')
+    return { ref: r, kind: 'schema', label: node.label, features: node.features, facts: node.facts ?? {} }
+  }
+  if (a.subKind !== null) throw new PgEngineError('other', 'A part of a relation is not a scope')
+  if ((PG_CONTAINER_KINDS as readonly string[]).includes(a.kind)) {
+    const d = await describeRelation(s, r)
+    return {
+      ref: r,
+      kind: d.kind,
+      label: a.name as string,
+      features: d.features,
+      facts: {
+        owner: d.native.owner,
+        comment: d.comment,
+        rows: d.rowEstimate?.value ?? null,
+        bytes: d.native.totalBytes,
+      },
+    }
+  }
+  const row = await s.row(
+    `SELECT o.*, ${objectFacts('o')} FROM (${SCHEMA_OBJECTS}) o
+      WHERE o.schema = $1::pg_catalog.text AND o.kind = $2::pg_catalog.text AND o.name = $3::pg_catalog.text`,
+    [a.schema, a.kind, a.name],
+    'object summary',
+  )
+  if (row === null) throw missing(`${a.kind} "${a.schema}"."${a.name}"`, '42704')
+  const node = objNode(s, { ...objRow(row), facts: objFacts(row, 12) })
+  return { ref: r, kind: node.kind, label: node.label, features: node.features, facts: node.facts ?? {} }
 }
 
 /** At most this many relations are sent to the editor for completion. */
@@ -899,6 +1245,7 @@ export function createCatalog(): Catalog {
     },
     describe: (session, r) => describeRelation(pg(session), r),
     search: (session, scope, req) => search(pg(session), scope, req),
+    summary: (session, r) => summary(pg(session), r),
     completion: (session, scope) => completion(pg(session), scope),
   }
 }
