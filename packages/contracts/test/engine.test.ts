@@ -140,6 +140,7 @@ describe('console and definition requests', () => {
       count: false,
       offset: 0,
       onError: 'stop',
+      truncate: 1048576,
     })
     expect(EngineExecuteRequest.safeParse({ query: { language: 'sql', text: '' }, tab: 'a b' }).success).toBe(
       false,

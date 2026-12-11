@@ -473,6 +473,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `This destroys the object and cannot be undone:`
 - `This format describes the schema only.`
 - `This is not available for this server's database engine.`
+- `This object has no privileges of its own.`
 - `This page is not available for this kind of database server.`
 - `This row cannot be addressed, so it cannot be edited.`
 - `This row has changed or was deleted. Reload the page.`
@@ -614,4 +615,4 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 314 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3071 tests.
+Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 314 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3075 tests.

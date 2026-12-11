@@ -24,6 +24,13 @@ export class AuthRequiredError extends BmaError {
   }
 }
 
+/** What was asked for cannot be done in the state things are in now (409). */
+export class ConflictError extends BmaError {
+  constructor(message: string) {
+    super('CONFLICT', message, 409)
+  }
+}
+
 export class AuthExpiredError extends BmaError {
   constructor(message: string) {
     super('AUTH_EXPIRED', message, 401)

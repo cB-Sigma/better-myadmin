@@ -35,7 +35,7 @@ import {
   uploadBody,
 } from '../engines/transfer.ts'
 import { PROCESS_TIME_ZONE } from '../export/service.ts'
-import { BmaError, NotFoundError, ValidationError } from '../http/errors.ts'
+import { ConflictError, NotFoundError, ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
 import type { ServerEnv } from './server.ts'
 
@@ -102,13 +102,11 @@ async function dedicated(c: Ctx, scope: Scope) {
   const request = openRequest(c, scope)
   const free = c.get('deps').engines.transfers.take(request.loginKey)
   if (free === null) {
-    throw new BmaError(
-      'CONFLICT',
+    throw new ConflictError(
       // i18n-new: API error of the engine-neutral API (phpMyAdmin runs one transfer per request and has no such limit)
       c
         .get('tr')
         .gettext('Too many exports and imports are running. Wait for one to finish.'),
-      409,
     )
   }
   let session: Session
