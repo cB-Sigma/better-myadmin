@@ -43,6 +43,7 @@ export function GisEditor({
   value,
   onCopy,
   onClose,
+  onCloseAutoFocus,
 }: {
   field: string
   /** the row's column type (span.column_type) */
@@ -50,6 +51,8 @@ export function GisEditor({
   value: string
   onCopy: (v: string) => void
   onClose: () => void
+  /** Where focus goes when the editor closes; absent: back to what opened it. */
+  onCloseAutoFocus?: (e: Event) => void
 }) {
   const init = initialValue(columnType, value)
   const [v, setV] = useState<GisValue>(init.value)
@@ -75,7 +78,13 @@ export function GisEditor({
   )
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="xl" id="gisEditorModal" aria-describedby={undefined} modal="static">
+      <DialogContent
+        size="xl"
+        id="gisEditorModal"
+        aria-describedby={undefined}
+        modal="static"
+        {...(onCloseAutoFocus !== undefined ? { onCloseAutoFocus } : {})}
+      >
         <DialogHeader>
           <DialogTitle>{t('Value for the column "%s"', field)}</DialogTitle>
         </DialogHeader>

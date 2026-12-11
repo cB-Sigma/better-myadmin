@@ -1,5 +1,5 @@
 import { type Cell, type Filter, type ObjectRef, ref } from '@bettermyadmin/engine-api'
-import type { Session } from '@bettermyadmin/engine-api/server'
+import type { BulkExportRequest, Session } from '@bettermyadmin/engine-api/server'
 import pgDriver from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createPostgresqlEngine } from '../../src/server/index.ts'
@@ -165,6 +165,143 @@ describe.skipIf(!HAS_POSTGIS)('PostGIS', () => {
       dimensions: 'XY',
       geodetic: false,
     })
+  })
+
+  it('shows rasters and topology elements without an editor, and says why', async () => {
+    await admin(
+      DB,
+      `CREATE EXTENSION postgis_raster;
+       CREATE EXTENSION postgis_topology;
+       CREATE TABLE grids (id integer PRIMARY KEY, r raster, tg topology.topogeometry, g geometry);
+       INSERT INTO grids (id, r) VALUES (1, ST_MakeEmptyRaster(2, 2, 0, 0, 1));`,
+    )
+    // a new type in the database: the session reads the catalogue again
+    s.release()
+    s = await connector.open(request(dbScope(DB)))
+    const page = await data.browse(s, {
+      container: tbl('grids'),
+      filter: null,
+      sort: [],
+      page: { offset: 0, limit: 10 },
+    })
+    const cols = new Map(page.columns?.map((c) => [c.name, c]))
+    expect(cols.get('r')?.readOnly).toMatch(/raster functions/)
+    expect(cols.get('tg')?.readOnly).toMatch(/topology functions/)
+    expect(cols.get('g')?.readOnly).toBeUndefined()
+    const form = new Map((await data.insertForm(s, tbl('grids'))).fields.map((f) => [f.path[0], f]))
+    expect(form.get('r')?.editable).toBe(false)
+    expect(form.get('tg')?.editable).toBe(false)
+    expect(form.get('g')?.editable).toBe(true)
+    expect((await engine.types.describe(s, dbRef, 'raster')).readOnly).toMatch(/raster functions/)
+    expect((await engine.types.describe(s, dbRef, 'geometry')).readOnly).toBeUndefined()
+    // the result of a statement says the same
+    const result = await collect(s.execute(sql('SELECT r, tg FROM grids')))
+    const columns = result.find((x) => x.kind === 'columns')
+    expect(columns?.kind === 'columns' && columns.columns.map((c) => c.readOnly !== undefined)).toEqual([
+      true,
+      true,
+    ])
+  })
+
+  it('exports GeoJSON in WGS 84, and writes values without a reference system as stored, with a warning', async () => {
+    await admin(
+      DB,
+      `CREATE TABLE export_shapes (id integer PRIMARY KEY, label text, g geometry, extra jsonb);
+       INSERT INTO export_shapes VALUES
+         (1, 'merc', 'SRID=3857;POINT(111319.49079327357 0)', '{"a":"line\\nbreak"}'),
+         (2, 'plain', 'POINT(10 20)', NULL),
+         (3, 'ring', 'SRID=4326;POLYGON((0 0,0 1,1 1,1 0,0 0))', NULL),
+         (4, 'arc', 'SRID=4326;CIRCULARSTRING(0 0,1 1,2 0)', NULL),
+         (5, 'none', NULL, NULL),
+         (6, 'odd', 'SRID=999999;POINT(1 2)', NULL);`,
+    )
+    const port = engine.feature('nativeDump')
+    expect(port?.bulkFormats?.(s).find((f) => f.id === 'geojson')).toMatchObject({
+      exportOnly: true,
+      needs: 'types.spatial',
+      extension: 'geojson',
+      mimeType: 'application/geo+json',
+    })
+    const run = async (source: BulkExportRequest['source'], options = {}) => {
+      const dedicated = await connector.open(request(dbScope(DB)))
+      const pieces: string[] = []
+      const decoder = new TextDecoder()
+      try {
+        await port?.bulkExport?.(
+          dedicated,
+          { source, format: 'geojson', options },
+          {
+            write: async (c) => void pieces.push(typeof c === 'string' ? c : decoder.decode(c)),
+          },
+        )
+      } finally {
+        dedicated.release()
+      }
+      return JSON.parse(pieces.join('')) as {
+        type: string
+        features: {
+          type: string
+          geometry: { type: string; coordinates: unknown } | null
+          properties: Record<string, unknown>
+        }[]
+        warnings?: string[]
+      }
+    }
+    const file = await run({ container: tbl('export_shapes') })
+    expect(file.type).toBe('FeatureCollection')
+    const byId = new Map(file.features.map((f) => [f.properties.id, f]))
+    expect(file.features).toHaveLength(6)
+    const merc = byId.get(1)
+    expect(merc?.geometry?.type).toBe('Point')
+    const [lon, lat] = merc?.geometry?.coordinates as number[]
+    expect(lon).toBeCloseTo(1, 6)
+    expect(lat).toBeCloseTo(0, 6)
+    expect(merc?.properties).toEqual({ id: 1, label: 'merc', extra: { a: 'line\nbreak' } })
+    expect(byId.get(2)?.geometry).toEqual({ type: 'Point', coordinates: [10, 20] })
+    // RFC 7946: an exterior ring counterclockwise
+    expect(byId.get(3)?.geometry?.coordinates).toEqual([
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+        [0, 0],
+      ],
+    ])
+    expect(byId.get(4)?.geometry?.type).toBe('LineString')
+    expect(byId.get(5)?.geometry).toBeNull()
+    expect(byId.get(6)?.geometry).toEqual({ type: 'Point', coordinates: [1, 2] })
+    expect(file.warnings).toHaveLength(2)
+    expect(file.warnings?.[0]).toMatch(/^1 geometry has no reference system \(SRID 0\)/)
+    expect(file.warnings?.[1]).toMatch(/^1 geometry is in a reference system PostGIS does not know/)
+    // the stored values did not change
+    expect(await truth('SELECT ST_SRID(g) FROM export_shapes WHERE id = 1')).toEqual([['3857']])
+
+    // a query, the geometry named, a geography; an empty result is an empty collection
+    const q = await run(
+      { query: sql("SELECT name, spot, at FROM places WHERE name <> 'Nowhere' ORDER BY id") },
+      { geometry: 'spot' },
+    )
+    expect(q.features.map((f) => f.properties)).toEqual([
+      expect.objectContaining({ name: 'Greenwich' }),
+      expect.objectContaining({ name: 'Paris' }),
+      expect.objectContaining({ name: 'Sydney' }),
+    ])
+    expect(q.features[1]?.geometry).toEqual({ type: 'Point', coordinates: [2.35, 48.85] })
+    expect(q.warnings).toBeUndefined()
+    expect((await run({ query: sql('SELECT at FROM places WHERE false') })).features).toEqual([])
+    await expect(run({ container: tbl('export_shapes') }, { geometry: 'label' })).rejects.toThrow(
+      /not a geometry/,
+    )
+    await expect(run({ query: sql('SELECT 1 AS n') })).rejects.toThrow(/needs a geometry/)
+    await expect(run({ query: sql('DELETE FROM places RETURNING at') })).rejects.toThrow(/reads/)
+    // an import does not take it
+    await expect(
+      port?.bulkImport?.(s, (async function* () {})(), {
+        container: tbl('export_shapes'),
+        format: 'geojson',
+      }) ?? Promise.reject(new Error('no import')),
+    ).rejects.toThrow(/no format/)
   })
 
   it('reads a declaration without a connection', () => {

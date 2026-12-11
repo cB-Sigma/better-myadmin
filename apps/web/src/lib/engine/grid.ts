@@ -46,6 +46,8 @@ export interface NeutralColumn {
   nullable: boolean | null
   /** The value comes from a field of a container: the grid may offer to edit it. */
   editable: boolean
+  /** Why values of the column's type are not typed (a raster, a topology element); null: they are. */
+  readOnly: string | null
 }
 
 const END_ALIGNED: ReadonlySet<Representation> = new Set(['integer', 'decimal', 'float'])
@@ -84,6 +86,8 @@ export function neutralColumn(
   // a representation this build does not know edits as text (a newer server)
   let editor: GridEditor = Object.hasOwn(EDITORS, meta.rep) ? EDITORS[meta.rep] : 'text'
   if (meta.rep === 'geometry' && opts.spatialText === true) editor = 'text'
+  // values made by the engine's functions are shown, never typed
+  if (meta.readOnly !== undefined) editor = null
   return {
     index,
     name: meta.name,
@@ -93,6 +97,7 @@ export function neutralColumn(
     editor,
     nullable: meta.nullable,
     editable: meta.source !== null && editor !== null,
+    readOnly: meta.readOnly ?? null,
   }
 }
 
@@ -282,7 +287,17 @@ export function neutralGrid(
   }
   const cols: NeutralColumn[] = names.map((name, index) => {
     const rep = reps.get(name) ?? 'opaque'
-    return { index, name, nativeType: '', rep, align: 'start', editor: null, nullable: null, editable: false }
+    return {
+      index,
+      name,
+      nativeType: '',
+      rep,
+      align: 'start',
+      editor: null,
+      nullable: null,
+      editable: false,
+      readOnly: null,
+    }
   })
   return {
     columns: cols,

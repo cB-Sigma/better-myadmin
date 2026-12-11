@@ -56,6 +56,15 @@ describe('neutral columns', () => {
     })
     expect(neutralColumn(col('s', 'bytes'), 0, { spatialText: true }).editor).toBeNull()
   })
+
+  it('shows a value made by functions of the engine without an editor, and says why', () => {
+    const raster = neutralColumn(col('r', 'opaque', { readOnly: 'made by functions' }), 0)
+    expect(raster).toMatchObject({ editor: null, editable: false, readOnly: 'made by functions' })
+    expect(neutralColumn(col('x', 'opaque'), 0).readOnly).toBeNull()
+    expect(neutralColumn(col('g', 'geometry', { readOnly: 'no' }), 0, { spatialText: true }).editable).toBe(
+      false,
+    )
+  })
 })
 
 describe('spatial cells', () => {

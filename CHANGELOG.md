@@ -6,6 +6,20 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 
 ### New
 
+- **PostGIS on PostgreSQL servers.** In a database with the `postgis` extension, `geometry` and
+  `geography` values are read and edited as text with their reference system
+  (`SRID=4326;POINT(1 2)`) and are stored unchanged, including Z, M, curves and collections.
+  Browse and query results have "Visualize GIS data": the values of the rows shown as a drawing
+  or on OpenStreetMap; values in other reference systems are converted to EPSG:4326 for the
+  drawing only. The insert form opens the geometry editor for two-dimensional points, lines and
+  polygons and writes in the column's reference system. Filters offer intersects, within,
+  contains, within a distance and bounding-box operators.
+  A grid cell of a spatial column opens the geometry editor too, a spatial column of an empty
+  table is typed in the grid, and `raster` and `topogeometry` columns are shown read-only with
+  the reason. Tables and query results export as GeoJSON (RFC 7946): coordinates converted to
+  WGS 84 for the file only, values without a reference system written as stored with a warning
+  in the file.
+
 - **PostgreSQL servers (experimental).** A server whose `engine` is `postgresql` is a PostgreSQL
   server, next to MySQL and MariaDB servers in the same installation (`BMA_ENGINE` / `BMA_ENGINES`
   in the container image). PostgreSQL 15 to 19 are supported.
@@ -102,15 +116,6 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   - Examples: `apps/server/examples/signon-oidc.mjs`, `signon-cloudflare.mjs`, `signon-netbird.mjs`.
 
 ## 1.1.0 (2026-12-09)
-- **PostGIS on PostgreSQL servers.** In a database with the `postgis` extension, `geometry` and
-  `geography` values are read and edited as text with their reference system
-  (`SRID=4326;POINT(1 2)`) and are stored unchanged, including Z, M, curves and collections.
-  Browse and query results have "Visualize GIS data": the values of the rows shown as a drawing
-  or on OpenStreetMap; values in other reference systems are converted to EPSG:4326 for the
-  drawing only. The insert form opens the geometry editor for two-dimensional points, lines and
-  polygons and writes in the column's reference system. Filters offer intersects, within,
-  contains, within a distance and bounding-box operators.
-
 ### New
 
 - **Knowledge graph export.** A new Knowledge graph tab on every database (after Diagram, and linked

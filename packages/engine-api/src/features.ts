@@ -1,3 +1,4 @@
+import type { CapabilityKey } from './capabilities.ts'
 import type { Cell } from './cell.ts'
 import type { Filter } from './filter.ts'
 import type { ContainerDescription, DefinitionParts, PropertySpec, SpatialDisplayItem } from './model.ts'
@@ -794,6 +795,13 @@ export interface BulkFormat {
   label: string
   /** The switches of the format (delimiter, header, null text), as form fields. */
   options: readonly PropertySpec[]
+  /** Records only go out in it (GeoJSON): an import does not take it. */
+  exportOnly?: boolean
+  /** A capability the connection must have for the format (GeoJSON: `types.spatial`); without it the server leaves the format out. */
+  needs?: CapabilityKey
+  /** The file name extension and media type of an export; absent: from the id ('csv', 'txt'). */
+  extension?: string
+  mimeType?: string
 }
 export interface BulkExportRequest {
   source: { container: ObjectRef; fields?: readonly string[] } | { query: NativeQuery }

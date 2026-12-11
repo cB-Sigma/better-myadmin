@@ -67,6 +67,36 @@ function definedType(types: TypeMap, oid: number): PgType | null {
 }
 
 /** `{ typeRef }` for a type the tree lists (enum, domain, range, composite), nothing otherwise. */
+/**
+ * Types whose values are made by the functions of their extension, not typed: their text form is
+ * an internal serialisation (a raster's hex WKB, a topology element's ids), so the forms and the
+ * grid show them without an editor.
+ */
+const READ_ONLY: Readonly<Record<string, { rep: Representation; why: string }>> = {
+  raster: {
+    rep: 'opaque',
+    why: 'A raster is made with the PostGIS raster functions (ST_FromGDALRaster, ST_MakeEmptyRaster, ST_AddBand), not typed',
+  },
+  topogeometry: {
+    rep: 'record',
+    why: 'A topology element is made with the PostGIS topology functions (toTopoGeom, CreateTopoGeom), not typed',
+  },
+}
+
+/** Why values of the type are not typed, or null when they are. */
+export function readOnlyReason(typname: string, rep: Representation): string | null {
+  const entry = Object.hasOwn(READ_ONLY, typname) ? READ_ONLY[typname] : undefined
+  return entry !== undefined && entry.rep === rep ? entry.why : null
+}
+
+/** The `readOnly` member of a column's metadata, by its type OID. */
+export function readOnlyMember(types: TypeMap, oid: number): { readOnly?: string } {
+  const t = types.byOid.get(oid)
+  if (t === undefined) return {}
+  const why = readOnlyReason(baseOf(types, t).typname, repOf(types, t))
+  return why === null ? {} : { readOnly: why }
+}
+
 export function typeRefMember(
   s: { serverIndex: number; database: string },
   types: TypeMap,
@@ -382,6 +412,7 @@ function info(
   if (rep === 'geometry')
     operators = [...(typname === 'geography' ? SPATIAL_GEODETIC : SPATIAL), ...operators]
   const spatial = rep === 'geometry' ? spatialFactsOf(nativeType) : null
+  const readOnly = readOnlyReason(typname, rep)
   let editor = EDITOR[rep]
   if (rep === 'text' && (typname === 'text' || typname === 'xml' || typname === 'citext')) editor = 'textarea'
   let functions = FUNCTIONS[rep] ?? []
@@ -398,6 +429,7 @@ function info(
     ...(enumValues !== null ? { enumValues } : {}),
     alignRight: rep === 'integer' || rep === 'decimal' || rep === 'float' || typname === 'money',
     ...(spatial !== null ? { spatial } : {}),
+    ...(readOnly !== null ? { readOnly } : {}),
   }
 }
 

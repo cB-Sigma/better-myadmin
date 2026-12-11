@@ -60,6 +60,11 @@ export interface ColumnMeta {
   source: { container: ObjectRef; field: string; path?: FieldPath } | null
   /** The object of the column's type (of its elements, for an array), when it is one the user defined. */
   typeRef?: ObjectRef | null
+  /**
+   * The values of this type are not written by typing them (a raster, a topology element): the
+   * grid offers no editor for them, and this says why.
+   */
+  readOnly?: string
   /** Engine-private metadata, read only by that engine's own code. */
   native?: unknown
 }

@@ -40,16 +40,7 @@ export interface DataFormat {
 
 /** The statement that produces the file. */
 export function exportStatement(source: DataSource, format: DataFormat = {}): string {
-  let inner: string
-  if ('query' in source) {
-    const statements = split(source.query)
-    if (statements.length !== 1) throw new Error('an export takes exactly one statement')
-    inner = (statements[0] as (typeof statements)[number]).text
-  } else {
-    const list = source.columns?.length ? source.columns.map(quoteIdent).join(', ') : '*'
-    const where = source.where ? ` WHERE ${source.where}` : ''
-    inner = `SELECT ${list} FROM ${quoteQualified(source.table.schema, source.table.name)}${where}`
-  }
+  const inner = exportQuery(source)
   const kind = format.format ?? 'csv'
   const options = [`FORMAT ${kind}`]
   if (format.header ?? kind === 'csv') options.push('HEADER true')
@@ -63,6 +54,21 @@ export function exportStatement(source: DataSource, format: DataFormat = {}): st
   if (format.encoding !== undefined) options.push(`ENCODING ${quoteLiteral(format.encoding)}`)
   // a comment at the end of the query must not swallow the closing parenthesis
   return `COPY (${inner}\n) TO STDOUT WITH (${options.join(', ')})`
+}
+
+/**
+ * The query whose rows an export writes: the one statement of a query source, or the SELECT of a
+ * table's columns. It may end in a comment: whatever encloses it ends it with a line break first.
+ */
+export function exportQuery(source: DataSource): string {
+  if ('query' in source) {
+    const statements = split(source.query)
+    if (statements.length !== 1) throw new Error('an export takes exactly one statement')
+    return (statements[0] as (typeof statements)[number]).text
+  }
+  const list = source.columns?.length ? source.columns.map(quoteIdent).join(', ') : '*'
+  const where = source.where ? ` WHERE ${source.where}` : ''
+  return `SELECT ${list} FROM ${quoteQualified(source.table.schema, source.table.name)}${where}`
 }
 
 /** The file's bytes as the server sends them. */

@@ -167,12 +167,15 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                 </td>
                 <td className="min-w-72">
                   {!f.editable ? (
-                    <span className="text-fg-muted italic">
+                    <span className="text-fg-muted italic" title={type?.readOnly}>
                       {f.generated
                         ? // i18n-new: in the insert form, a column whose value the server computes from other columns
                           t('computed by the server')
-                        : // i18n-new: in the insert form, an identity column the server numbers itself
-                          t('numbered by the server')}
+                        : f.identity !== null
+                          ? // i18n-new: in the insert form, an identity column the server numbers itself
+                            t('numbered by the server')
+                          : // i18n-new: in the insert form, a column whose values are made by database functions (a raster), not typed
+                            t('made by database functions, not typed')}
                     </span>
                   ) : noValue ? (
                     <code className="text-xs">{e.fn}</code>

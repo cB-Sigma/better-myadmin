@@ -16,7 +16,7 @@ import Cursor from 'pg-cursor'
 import { PG_SQL } from '../descriptor/index.ts'
 import { PgEngineError, normalisePgError } from './errors.ts'
 import type { TypeMap } from './types.ts'
-import { loadTypes, qualifiedTypeName, repOfOid, typeRefMember } from './types.ts'
+import { loadTypes, qualifiedTypeName, readOnlyMember, repOfOid, typeRefMember } from './types.ts'
 
 /** A row as the server sent it: every value its text, NULL as null. */
 export type TextRow = (string | null)[]
@@ -485,6 +485,7 @@ export class PgSession implements Session {
         nativeType: names[i] as string,
         rep: repOfOid(types, f.dataTypeID),
         ...typeRefMember(this, types, f.dataTypeID),
+        ...readOnlyMember(types, f.dataTypeID),
         nullable: src === undefined ? null : !src.notNull,
         source:
           src === undefined

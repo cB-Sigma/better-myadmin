@@ -44,6 +44,7 @@ import {
   hasOrdering,
   infoOfOid,
   qualifiedTypeName,
+  readOnlyMember,
   repOf,
   typeRefMember,
 } from './types.ts'
@@ -145,6 +146,7 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
         nativeType,
         rep,
         ...typeRefMember(s, types, typeOid),
+        ...readOnlyMember(types, typeOid),
         nullable: r[7] !== 't',
         source: { container: containerRef, field: name },
         native: { typeOid, typmod: Number(r[3]), tableOid: Number(rel.oid), attnum: Number(r[1]) },
@@ -577,7 +579,8 @@ export async function insertForm(session: Session, container: ObjectRef): Promis
       identity,
       generated: generated !== null,
       initial: supplied ? 'default' : c.notNull ? 'value' : 'null',
-      editable: generated === null && identity !== 'always',
+      // a raster or topology element is made by functions, not typed
+      editable: generated === null && identity !== 'always' && c.meta.readOnly === undefined,
       ...(c.meta.typeRef != null ? { typeRef: c.meta.typeRef } : {}),
       native: { generatedKind: generated },
     }

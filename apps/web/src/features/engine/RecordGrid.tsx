@@ -16,16 +16,18 @@ import {
   showMessage,
   useConfirm,
 } from '@bettermyadmin/ui'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Expand, Lock } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { engineApi } from '../../lib/engine/api.ts'
 import { type NeutralColumn, cellView, editText, isSpatialHex, neutralColumn } from '../../lib/engine/grid.ts'
 import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
+import { GisEditor } from '../gis/GisEditor'
 import { EngineErrorBox, errorParts, fill } from './common.tsx'
 import { type ChangeOrigin, type SortKey, buildChanges, hexDump, prettyJson, previewText } from './records.ts'
 import { cellExportText, copyText } from './resultExport.ts'
+import { editorInput, editorOutput, editorTakes } from './spatial/spatialEdit.ts'
 
 /** A record of the grid: its identity token (null: it cannot be addressed) and its cells. */
 export interface GridRecord {
@@ -97,21 +99,40 @@ export function RecordGrid({
   cutLocked = false,
   testId = 'engine-grid',
 }: RecordGridProps) {
-  const cols = useMemo(
-    () =>
-      columns.map((c, i) =>
-        // a spatial column whose values came as the text of their bytes is typed and written as text
-        neutralColumn(c, i, {
-          spatialText:
-            c.rep === 'geometry' &&
+  // the declaration of each spatial column's type: whether it is typed as text does not wait for a row
+  const spatialTypes = useMemo(() => {
+    if (container === null) return []
+    const ns = NS(container)
+    const names = new Set(columns.filter((c) => c.rep === 'geometry').map((c) => c.nativeType))
+    return [...names].map((nativeType) => ({ ns, nativeType }))
+  }, [columns, container])
+  const spatialInfo = useQueries({
+    queries: spatialTypes.map(({ ns, nativeType }) => ({
+      queryKey: qk.engineTypeInfo(ns, nativeType),
+      queryFn: () => engineApi.typeInfo(ns, nativeType),
+      staleTime: 300_000,
+    })),
+  })
+  const typedSpatial = spatialTypes
+    .filter((_, i) => spatialInfo[i]?.data?.spatial !== undefined)
+    .map((x) => x.nativeType)
+    .join('\n')
+  const cols = useMemo(() => {
+    const typed = new Set(typedSpatial.split('\n'))
+    return columns.map((c, i) =>
+      // a spatial column the engine reads back from typed text ('SRID=4326;POINT(1 2)') — its type
+      // has spatial facts, or its values came as the text of their bytes — is typed and written as text
+      neutralColumn(c, i, {
+        spatialText:
+          c.rep === 'geometry' &&
+          (typed.has(c.nativeType) ||
             records.some((r) => {
               const v = r.values[i]
               return typeof v === 'string' && isSpatialHex(v)
-            }),
-        }),
-      ),
-    [columns, records],
-  )
+            })),
+      }),
+    )
+  }, [columns, records, typedSpatial])
   const confirm = useConfirm()
   const [updates, setUpdates] = useState<Map<string, Map<string, Cell>>>(new Map())
   const [inserts, setInserts] = useState<Map<string, Cell>[]>([])
@@ -358,6 +379,17 @@ export function RecordGrid({
                       <span className="inline-flex items-center gap-1">{label}</span>
                     )}
                     <div className="font-normal text-[11px] text-fg-muted">{c.nativeType}</div>
+                    {c.readOnly !== null && (
+                      <div
+                        className="inline-flex items-center gap-1 font-normal text-[11px] text-fg-muted"
+                        title={c.readOnly}
+                        data-testid="engine-grid-readonly"
+                      >
+                        <Lock className="size-3" aria-hidden />
+                        {/* i18n-new: under the header of a grid column whose values are made by database functions, not typed */}
+                        {t('read-only')}
+                      </div>
+                    )}
                   </th>
                 )
               })}
@@ -691,13 +723,24 @@ export function CellEditor({
   const [text, setText] = useState(typeof initial === 'string' ? initial : '')
   const [isNull, setIsNull] = useState(initial === null)
   const box = useRef<HTMLDivElement>(null)
+  const valueBox = useRef<HTMLInputElement & HTMLTextAreaElement & HTMLSelectElement>(null)
   const done = useRef(false)
+  // while the geometry editor is open, focus is in its dialog: that is not leaving the cell
+  const [drawing, setDrawing] = useState(false)
+  const drawingRef = useRef(false)
+  const draw = (on: boolean) => {
+    drawingRef.current = on
+    setDrawing(on)
+  }
   const type = useQuery({
     queryKey: qk.engineTypeInfo(ns, column.nativeType),
     queryFn: () => engineApi.typeInfo(ns, column.nativeType),
-    enabled: column.rep === 'enum',
+    enabled: column.rep === 'enum' || column.rep === 'geometry',
     staleTime: 300_000,
   })
+  const facts = column.rep === 'geometry' ? type.data?.spatial : undefined
+  const current = isNull ? '' : text
+  const drawn = facts !== undefined && drawing ? editorInput(facts, current) : null
   const choices =
     column.rep === 'boolean'
       ? BOOL
@@ -733,7 +776,8 @@ export function CellEditor({
       className="flex min-w-40 flex-col gap-1"
       data-testid="engine-cell-editor"
       onBlur={(e) => {
-        // leaving the editor stores the value; moving inside it (to NULL) does not
+        // leaving the editor stores the value; moving inside it (to NULL, to the geometry editor) does not
+        if (drawingRef.current) return
         if (!box.current?.contains(e.relatedTarget as Node | null)) commit()
       }}
     >
@@ -741,6 +785,7 @@ export function CellEditor({
         <select
           // biome-ignore lint/a11y/noAutofocus: the editor opens on the user's double click
           autoFocus
+          ref={valueBox}
           className={control}
           aria-label={column.name}
           value={isNull ? '' : text}
@@ -763,6 +808,7 @@ export function CellEditor({
         <textarea
           // biome-ignore lint/a11y/noAutofocus: the editor opens on the user's double click
           autoFocus
+          ref={valueBox}
           className={`${control} font-mono`}
           aria-label={column.name}
           rows={Math.min(10, Math.max(2, text.split('\n').length, Math.ceil(text.length / 50)))}
@@ -777,6 +823,7 @@ export function CellEditor({
         <input
           // biome-ignore lint/a11y/noAutofocus: the editor opens on the user's double click
           autoFocus
+          ref={valueBox}
           className={control}
           aria-label={column.name}
           value={isNull ? '' : text}
@@ -798,6 +845,43 @@ export function CellEditor({
           />
           NULL
         </label>
+      )}
+      {facts !== undefined && (
+        <Button
+          size="sm"
+          className="self-start"
+          disabled={!editorTakes(facts, current)}
+          onClick={() => draw(true)}
+          data-testid="engine-cell-geometry"
+          title={
+            editorTakes(facts, current)
+              ? undefined
+              : // i18n-new: why the geometry editor button of a spatial field is disabled
+                t(
+                  'The geometry editor draws two-dimensional points, lines and polygons. Type this value as text.',
+                )
+          }
+        >
+          {t('Edit/Insert')}
+        </Button>
+      )}
+      {facts !== undefined && drawn !== null && (
+        <GisEditor
+          field={column.name}
+          columnType={drawn.columnType}
+          value={drawn.value}
+          onClose={() => draw(false)}
+          onCloseAutoFocus={(e) => {
+            // back to the value, where Enter stores it
+            e.preventDefault()
+            valueBox.current?.focus()
+          }}
+          onCopy={(v) => {
+            setText(editorOutput(facts, v))
+            setIsNull(false)
+            draw(false)
+          }}
+        />
       )}
     </div>
   )

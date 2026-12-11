@@ -10,7 +10,7 @@ import {
   type EngineTransferOptions,
 } from '@bettermyadmin/contracts'
 import type { CapabilityKey, Cell, ObjectRef } from '@bettermyadmin/engine-api'
-import type { Scope, Session } from '@bettermyadmin/engine-api/server'
+import type { BulkFormat, NativeDumpPort, Scope, Session } from '@bettermyadmin/engine-api/server'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import {
   type EngineCtx,
@@ -152,6 +152,10 @@ type QueryJob = Extract<ExportJob, { kind: 'bulk' }> & {
   source: { query: { language: string; text: string } }
 }
 
+/** The bulk formats of the connection: those that need a capability it lacks are left out. */
+const formatsOf = (ctx: EngineCtx, port: NativeDumpPort): BulkFormat[] =>
+  (port.bulkFormats?.(ctx.session) ?? []).filter((f) => f.needs === undefined || ctx.caps.has(f.needs))
+
 /** The rows of one statement as JSON: the one result format the server writes itself. */
 const resultAsJson = (job: ExportJob): job is QueryJob =>
   job.kind === 'bulk' && job.format === 'json' && 'query' in job.source
@@ -258,8 +262,8 @@ export function registerTransferRoutes(
           import:
             port !== null && has('import.nativeDump') ? (port.importOptions?.(ctx.session) ?? []) : null,
           bulk:
-            port !== null && (has('export.bulk') || has('import.bulk'))
-              ? (port.bulkFormats?.(ctx.session) ?? null)
+            port !== null && (has('export.bulk') || has('import.bulk')) && port.bulkFormats !== undefined
+              ? formatsOf(ctx, port)
               : null,
           compressions: compressions(c),
           filenameTemplates: {
@@ -269,7 +273,7 @@ export function registerTransferRoutes(
           maxUploadSize: cfg.MaxUploadSize,
           resultFormats: [
             ...(port !== null && has('export.bulk') && port.bulkExport !== undefined
-              ? (port.bulkFormats?.(ctx.session) ?? []).map((f) => f.id)
+              ? formatsOf(ctx, port).map((f) => f.id)
               : []),
             ...(ctx.caps.has('query.native') ? ['json'] : []),
           ],
@@ -306,6 +310,7 @@ export function registerTransferRoutes(
         mimeType =
           job.format === 'csv' ? 'text/csv' : job.format === 'json' ? 'application/json' : 'text/plain'
       }
+      let bulkSpec: BulkFormat | undefined
       await withEngine(c, scope, async (ctx) => {
         if (resultAsJson(job)) {
           // written here from the rows of the statement: the engine needs no bulk path for it
@@ -316,8 +321,9 @@ export function registerTransferRoutes(
         const port = ctx.port('nativeDump')
         if (job.kind === 'bulk') {
           if (port.bulkExport === undefined) throw unsupported(c, 'export.bulk')
-          const formats = port.bulkFormats?.(ctx.session) ?? []
-          if (!formats.some((f) => f.id === job.format)) {
+          const formats = formatsOf(ctx, port)
+          bulkSpec = formats.find((f) => f.id === job.format)
+          if (bulkSpec === undefined) {
             throw notOneOf(
               c,
               'format',
@@ -338,6 +344,9 @@ export function registerTransferRoutes(
           }
         }
       })
+      // a format of the engine names its own file type (GeoJSON: .geojson, application/geo+json)
+      if (bulkSpec?.extension !== undefined) extension = bulkSpec.extension
+      if (bulkSpec?.mimeType !== undefined) mimeType = bulkSpec.mimeType
       const server = engines.configured(c.get('serverIndex'))
       const template =
         job.filename ?? (table === '' ? cfg.Export.file_template_database : cfg.Export.file_template_table)
@@ -591,6 +600,14 @@ export function registerTransferRoutes(
       const port = ctx.port('nativeDump')
       const bulkImport = port.bulkImport?.bind(port)
       if (bulkImport === undefined) throw unsupported(c, 'import.bulk')
+      const takes = formatsOf(ctx, port).filter((f) => f.exportOnly !== true)
+      if (!takes.some((f) => f.id === q.format)) {
+        throw notOneOf(
+          c,
+          'format',
+          takes.map((f) => f.id),
+        )
+      }
       const stored = await bulkImport(run.session, uploadBody(c.req.raw.body, limits), {
         container: at.ref,
         format: q.format,

@@ -52,6 +52,8 @@ export default function ImportPage({ target }: { target: ObjectRef }) {
   if (opts.isPending) return <Loading />
   if (opts.isError) return <EngineErrorBox error={opts.error} />
   const o = opts.data
+  // a format records only go out in (GeoJSON) is not one to import
+  const importable = (o.bulk ?? []).filter((f) => f.exportOnly !== true)
   return (
     <div className="space-y-4" data-testid="engine-import">
       <PageHeader>
@@ -64,8 +66,8 @@ export default function ImportPage({ target }: { target: ObjectRef }) {
             : t('Importing into the database "%s"').replace('%s', leaf?.name ?? '')}
       </PageHeader>
       {isTable ? (
-        o.bulk !== null && o.bulk.length > 0 ? (
-          <BulkImport target={target} formats={o.bulk} maxSize={o.maxUploadSize} />
+        importable.length > 0 ? (
+          <BulkImport target={target} formats={importable} maxSize={o.maxUploadSize} />
         ) : (
           <MessageBox type="notice">
             {
