@@ -13,6 +13,8 @@ import { useServerScope } from '../shell/scope.ts'
 import { SqlEditor } from '../sql/editor/SqlEditor.tsx'
 import type { SqlEditorHandle } from '../sql/editor/types.ts'
 import { ResultPanel } from './ResultPanel.tsx'
+import { ExplainLink } from './admin/ExplainLink.tsx'
+import { sqlDraft } from './admin/sql-draft.ts'
 import { EngineErrorBox, fill } from './common.tsx'
 import { type HistoryEntry, addToHistory, historyKey, loadHistory, saveHistory } from './history.ts'
 import { errorMarks } from './records.ts'
@@ -61,7 +63,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const lastScript = useRef('')
   const search = useLocation({ select: (l) => l.searchStr })
   const initial = useMemo(
-    () => handedOver(search) || starterQuery(language?.id ?? '', container),
+    () => sqlDraft.take() ?? (handedOver(search) || starterQuery(language?.id ?? '', container)),
     [search, language?.id, container],
   )
   const database = ns.path.find((p) => p.kind === 'database')?.name ?? null
@@ -189,6 +191,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
             {t('Stop')}
           </Button>
         )}
+        <ExplainLink ns={ns} text={() => editor.current?.getValue() ?? ''} />
         {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
         <label className="flex items-center gap-1">
           <NativeCheckbox

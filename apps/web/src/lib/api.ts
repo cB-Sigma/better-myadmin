@@ -1295,3 +1295,92 @@ function flags(q: Record<string, unknown>): string {
   const s = p.toString()
   return s === '' ? '' : `?${s}`
 }
+
+/**
+ * POST a raw body (a file, a pasted script) to an API path. The answer is JSON, or, with `onLine`,
+ * one JSON value per line read as it arrives (`application/x-ndjson`: the events of an import).
+ * An error answer is thrown as an ApiError like `call`'s.
+ */
+export async function callBody<T>(
+  path: string,
+  body: Blob | string,
+  opts: { signal?: AbortSignal; onLine?: (value: unknown) => void } = {},
+): Promise<T | null> {
+  const res = await fetch(`/api${path}`, {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      [CSRF_HEADER]: readCookie(CSRF_COOKIE),
+      'content-type': 'application/octet-stream',
+    },
+    credentials: 'same-origin',
+    body,
+    ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
+  })
+  if (!res.ok) {
+    const env = ((await res.json().catch(() => null)) as ErrorEnvelope | null)?.error
+    throw new ApiError(res.status, env ?? { code: 'INTERNAL', message: res.statusText })
+  }
+  if (opts.onLine === undefined) return (await res.json().catch(() => null)) as T | null
+  const reader = res.body?.getReader()
+  if (reader === undefined) return null
+  const decoder = new TextDecoder()
+  let pending = ''
+  const emit = (line: string) => {
+    if (line.trim() === '') return
+    try {
+      opts.onLine?.(JSON.parse(line))
+    } catch {
+      // a line that is not JSON is not one of the answer's events
+    }
+  }
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    pending += decoder.decode(value, { stream: true })
+    let nl = pending.indexOf('\n')
+    while (nl !== -1) {
+      emit(pending.slice(0, nl))
+      pending = pending.slice(nl + 1)
+      nl = pending.indexOf('\n')
+    }
+  }
+  emit(pending + decoder.decode())
+  return null
+}
+
+/**
+ * GET a file of the API as text, at most `limit` characters of it (an export shown on the page).
+ * The answer is read as it arrives: `onProgress` hears how many bytes came, the signal stops it.
+ */
+export async function callText(
+  path: string,
+  opts: { limit?: number; signal?: AbortSignal; onProgress?: (bytes: number) => void } = {},
+): Promise<{ text: string; cut: boolean }> {
+  const limit = opts.limit ?? 2 * 1024 * 1024
+  const res = await fetch(`/api${path}`, {
+    credentials: 'same-origin',
+    ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
+  })
+  if (!res.ok) {
+    const env = ((await res.json().catch(() => null)) as ErrorEnvelope | null)?.error
+    throw new ApiError(res.status, env ?? { code: 'INTERNAL', message: res.statusText })
+  }
+  const reader = res.body?.getReader()
+  if (reader === undefined) return { text: '', cut: false }
+  const decoder = new TextDecoder()
+  let text = ''
+  let bytes = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    bytes += value.byteLength
+    opts.onProgress?.(bytes)
+    text += decoder.decode(value, { stream: true })
+    if (text.length > limit) {
+      await reader.cancel().catch(() => undefined)
+      return { text: text.slice(0, limit), cut: true }
+    }
+  }
+  return { text: text + decoder.decode(), cut: false }
+}
