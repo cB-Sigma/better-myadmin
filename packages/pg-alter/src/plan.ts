@@ -307,8 +307,10 @@ function comments(ctx: Context, cur: DbObject, want: DbObject): void {
 
 /** A comment on a column or constraint that is dropped goes with it. */
 function stillThere(want: DbObject, c: CommentEntry): boolean {
-  if (want.kind !== 'table' || !c.type.endsWith(' column')) return c.type !== 'table constraint' || want.kind !== 'table'
+  if (want.kind !== 'table') return true
   const q = qn(want.schema, want.name)
+  if (c.type === 'table constraint') return want.checks.some((k) => c.identity === `${qi(k.name)} on ${q}`)
+  if (!c.type.endsWith(' column')) return true
   return want.columns.some((col) => c.identity === `${q}.${qi(col.name)}`)
 }
 

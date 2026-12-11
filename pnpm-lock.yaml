@@ -329,6 +329,9 @@ importers:
       '@bettermyadmin/engine-api':
         specifier: workspace:*
         version: link:../engine-api
+      '@bettermyadmin/pg-alter':
+        specifier: workspace:*
+        version: link:../pg-alter
       '@bettermyadmin/pg-ddl':
         specifier: workspace:*
         version: link:../pg-ddl

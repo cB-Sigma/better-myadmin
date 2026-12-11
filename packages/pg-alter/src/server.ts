@@ -4,13 +4,15 @@
  * transaction that is rolled back, the database is read again as it looks after them, and the rest
  * is planned from there. Nothing is changed.
  */
-import { type DbObject, type DdlConnection, type SnapshotScope, snapshot } from '@bettermyadmin/pg-ddl'
+import { type DbObject, type DdlConnection, type Snapshot, type SnapshotScope, snapshot } from '@bettermyadmin/pg-ddl'
 import { Phase } from './context.ts'
 import { plan } from './plan.ts'
 import type { Plan, PlanOptions } from './types.ts'
 
 export interface ServerPlanOptions extends Omit<PlanOptions, 'versionNum'> {
   scope?: SnapshotScope
+  /** the current state, when the caller has just read it (with the same scope) */
+  before?: Snapshot
 }
 
 /**
@@ -18,8 +20,8 @@ export interface ServerPlanOptions extends Omit<PlanOptions, 'versionNum'> {
  * session. The plan's renames come first and are exactly the statements that were tried.
  */
 export async function planOnServer(conn: DdlConnection, desired: DbObject[], options: ServerPlanOptions = {}): Promise<Plan> {
-  const { scope = {}, ...rest } = options
-  const before = await snapshot(conn, scope)
+  const { scope = {}, before: given, ...rest } = options
+  const before = given ?? (await snapshot(conn, scope))
   const opts: PlanOptions = { ...rest, versionNum: before.versionNum }
   const first = plan(before.objects, desired, opts)
   const renames = first.statements.filter((s) => renameStatement(s.sql))
