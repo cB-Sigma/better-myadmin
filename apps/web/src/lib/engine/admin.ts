@@ -7,6 +7,7 @@ import type {
   EngineDefaultPrivileges,
   EngineExplainResponse,
   EngineExportTicket,
+  EngineGrantableObjects,
   EngineImportEvent,
   EngineMaintenanceOperations,
   EngineMaintenanceResult,
@@ -94,6 +95,9 @@ export const adminApi = {
     call<{ ok: true }>('POST', `/servers/${server}/accounts/own-password`, { password }),
   grantsTo: (scope: ObjectRef, account: string | null) =>
     call<ResultTable>('GET', `${dbPrefix(scope)}/accounts/grants${qs({ account: account ?? undefined })}`),
+  /** The objects of a schema a grant on many objects can name, with what each kind can be granted. */
+  grantable: (scope: ObjectRef, schema: string) =>
+    call<EngineGrantableObjects>('GET', `${dbPrefix(scope)}/accounts/grantable${qs({ schema })}`),
   defaultPrivileges: (scope: ObjectRef) =>
     call<EngineDefaultPrivileges>('GET', `${dbPrefix(scope)}/accounts/default-privileges`),
   /** The privileges of an object of the tree; `target` is what the engine made of it, for the changes that follow. */

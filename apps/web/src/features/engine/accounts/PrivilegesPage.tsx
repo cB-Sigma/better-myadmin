@@ -16,6 +16,7 @@ import { adminApi, adminKey, statementsText } from '../../../lib/engine/admin.ts
 import { t } from '../../../lib/i18n'
 import { EngineErrorBox } from '../common.tsx'
 import { ChangeDialog, Section, useChangeDialog } from '../objects/forms.tsx'
+import ManyGrants from './ManyGrants.tsx'
 import {
   type AclEntry,
   type DefaultPrivilegeClass,
@@ -47,6 +48,7 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
   const qc = useQueryClient()
   const dialog = useChangeDialog()
   const [editing, setEditing] = useState<GranteeRow | 'new' | null>(null)
+  const [many, setMany] = useState(false)
   const accounts = useQuery({
     queryKey: adminKey(server, 'accounts'),
     queryFn: () => adminApi.accounts(server),
@@ -58,7 +60,7 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
   })
   // the object as the engine names it in a grant: the server made it of the page's reference
   const what = report.data?.target ?? null
-  const withheld = withheldKinds(accounts.data, ['privilege', 'default-privilege'])
+  const withheld = withheldKinds(accounts.data, ['privilege', 'privilege-many', 'default-privilege'])
   const kinds = new Set(accounts.data?.changeKinds ?? [])
   const canChange = kinds.has('privilege')
   const rows = useMemo(() => granteeRows((report.data?.entries ?? []) as AclEntry[]), [report.data])
@@ -107,11 +109,26 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
                 {t('Nothing was granted explicitly: these are the defaults of the server.')}
               </span>
             )}
+            {leaf?.kind === 'schema' && kinds.has('privilege-many') && (
+              <Button
+                size="sm"
+                className="ms-auto"
+                aria-pressed={many}
+                onClick={() => {
+                  setMany(!many)
+                  dialog.clearError()
+                }}
+                data-testid="privileges-many"
+              >
+                {/* i18n-new: shows or hides the form that grants on many objects of the schema at once */}
+                {t('Grant on many objects')}
+              </Button>
+            )}
             {canChange && (
               <Button
                 size="sm"
                 variant="primary"
-                className="ms-auto"
+                className={leaf?.kind === 'schema' && kinds.has('privilege-many') ? '' : 'ms-auto'}
                 onClick={() => setEditing('new')}
                 data-testid="privileges-add"
               >
@@ -120,7 +137,9 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
               </Button>
             )}
           </div>
-          {dialog.previewError !== null && editing === null && <EngineErrorBox error={dialog.previewError} />}
+          {dialog.previewError !== null && editing === null && !many && (
+            <EngineErrorBox error={dialog.previewError} />
+          )}
           <div className="max-w-full overflow-x-auto">
             <Table zebra data-testid="privileges-matrix">
               <thead>
@@ -236,6 +255,15 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
             if (changes.length === 0) return setEditing(null)
             void run(`${t('Privileges')}: ${grantee ?? 'PUBLIC'}`, changes, false, () => setEditing(null))
           }}
+        />
+      )}
+      {many && leaf?.kind === 'schema' && kinds.has('privilege-many') && (
+        <ManyGrants
+          db={db}
+          schema={leaf.name}
+          accounts={(accounts.data?.accounts ?? []).map((a) => a.name)}
+          ask={dialog.ask}
+          error={dialog.previewError}
         />
       )}
       {(leaf?.kind === 'database' || leaf?.kind === 'schema') && kinds.has('default-privilege') && (

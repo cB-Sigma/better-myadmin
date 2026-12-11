@@ -12,10 +12,11 @@ import { passwordVerifier } from '../password.ts'
 import { pg } from '../session.ts'
 import { atLeast, major } from '../version.ts'
 import { type AclEntry, type AclObjectKind, parseAcl, privilegesOf } from './acl.ts'
-import { ACCOUNT_CHANGE_KINDS, readAccountChange, readPrivilegeTarget } from './check.ts'
+import { ACCOUNT_CHANGE_KINDS, MANY_OBJECTS, readAccountChange, readPrivilegeTarget } from './check.ts'
 import {
   type DefaultAclKind,
   type DefaultPrivilegeChange,
+  type ManyPrivilegeChange,
   type MembershipChange,
   type PrivilegeChange,
   type PrivilegeTarget,
@@ -27,6 +28,7 @@ import {
   defaultPrivilegeSql,
   dropOwnedSql,
   dropRoleSql,
+  manyPrivilegeSql,
   membershipSql,
   privilegeSql,
   reassignOwnedSql,
@@ -102,9 +104,47 @@ export type AccountChange =
   | ({ kind: 'membership' } & MembershipChange)
   | ({ kind: 'setting' } & ScopedSetting)
   | ({ kind: 'privilege' } & PrivilegeChange)
+  | ({ kind: 'privilege-many' } & ManyPrivilegeChange)
   | ({ kind: 'default-privilege' } & DefaultPrivilegeChange)
   | { kind: 'reassign-owned'; from: readonly string[]; to: string }
   | { kind: 'drop-owned'; roles: readonly string[]; cascade?: boolean }
+
+/**
+ * The objects of one schema a grant on many objects can name: the schema itself, its relations,
+ * sequences, routines (with the argument list the server prints, which names one of them) and
+ * types (not the row type of a table, not an array type). $2 is one more than are returned.
+ */
+const GRANTABLE = `
+  SELECT * FROM (
+    SELECT 'schema', n.nspname, NULL, 'schema', 0
+      FROM pg_catalog.pg_namespace n WHERE n.nspname = $1
+    UNION ALL
+    SELECT CASE WHEN c.relkind = 'S' THEN 'sequence' ELSE 'table' END, c.relname, NULL,
+           CASE c.relkind WHEN 'r' THEN 'table' WHEN 'p' THEN 'partitioned table' WHEN 'v' THEN 'view'
+                          WHEN 'm' THEN 'materialized view' WHEN 'f' THEN 'foreign table' ELSE 'sequence' END,
+           CASE WHEN c.relkind = 'S' THEN 2 ELSE 1 END
+      FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = $1 AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+    UNION ALL
+    SELECT 'function', p.proname, pg_catalog.pg_get_function_identity_arguments(p.oid),
+           CASE p.prokind WHEN 'p' THEN 'procedure' WHEN 'a' THEN 'aggregate' WHEN 'w' THEN 'window function'
+                          ELSE 'function' END,
+           3
+      FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = $1
+    UNION ALL
+    SELECT 'type', t.typname, NULL,
+           CASE t.typtype WHEN 'd' THEN 'domain' WHEN 'e' THEN 'enum' WHEN 'r' THEN 'range'
+                          WHEN 'c' THEN 'composite type' ELSE 'type' END,
+           4
+      FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
+      LEFT JOIN pg_catalog.pg_class r ON r.oid = t.typrelid
+     WHERE n.nspname = $1 AND t.typtype IN ('b', 'c', 'd', 'e', 'r')
+       AND (t.typrelid = 0 OR r.relkind = 'c')
+       AND NOT (t.typcategory = 'A' AND t.typelem <> 0)
+  ) o (kind, name, args, type, rank)
+  ORDER BY rank, name COLLATE "C", args COLLATE "C"
+  LIMIT $2`
 
 export interface PgAccountsPort extends Required<Omit<AccountsPort, 'privileges' | 'defaultPrivileges'>> {
   roles(s: Session): Promise<PgRole[]>
@@ -342,6 +382,22 @@ SELECT g.kind, g.schema, g.name, g.col AS "column", x.privilege_type AS privileg
    AND ($1 IS NULL OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname = $1::pg_catalog.name))
  ORDER BY 1, 2 NULLS FIRST, 3, 4 NULLS FIRST, 5`
 
+/** What the person should know before a grant on many objects runs. */
+function manyWarnings(c: ManyPrivilegeChange): string[] {
+  const out: string[] = []
+  if (c.allIn !== undefined && c.allIn.kinds.length > 0) {
+    out.push(
+      'ALL … IN SCHEMA covers the objects there when the statement runs; objects made later are not covered (default privileges do that).',
+    )
+  }
+  if (c.action === 'revoke' && c.grantees.some((g) => g !== null)) {
+    out.push(
+      'A revoke takes away only what was granted directly; a role keeps what it has through PUBLIC, a group or ownership.',
+    )
+  }
+  return out
+}
+
 export function createAccountsPort(): PgAccountsPort {
   /** The statements of a change; `redact` hides password operands. */
   async function statements(session: Session, change: AccountChange, redact: boolean): Promise<string[]> {
@@ -381,6 +437,18 @@ export function createAccountsPort(): PgAccountsPort {
           }
         }
         return privilegeSql(change, v)
+      }
+      case 'privilege-many': {
+        // the argument lists are written into the statement as they are: each must be one the
+        // server printed
+        for (const t of change.objects) {
+          if (t.kind !== 'function') continue
+          const q = aclQuery(t)
+          if ((await run(s, q.text, q.params, 'privileges')).rows.length === 0) {
+            throw new PgEngineError('not-found', `There is no ${q.what}`, { sqlState: '42883' })
+          }
+        }
+        return manyPrivilegeSql(change, v)
       }
       case 'default-privilege':
         return defaultPrivilegeSql(change, v)
@@ -522,7 +590,16 @@ export function createAccountsPort(): PgAccountsPort {
         : { name: r.name, canLogin: r.login, native: r as unknown as Record<string, unknown> }
     },
     async previewChange(s, change) {
-      return (await guarded(s, readAccountChange(change), true)).map((text) => ({ language: PG_SQL, text }))
+      const read = readAccountChange(change)
+      const texts = await guarded(s, read, true)
+      if (read.kind !== 'privilege-many') return texts.map((text) => ({ language: PG_SQL, text }))
+      // a grant changes what roles may do, not what is stored: it takes a short lock on each object
+      const note = 'Changes the access control list of each object named; no data is read or written.'
+      return texts.map((text, i) => ({
+        language: PG_SQL,
+        text,
+        step: { classes: ['metadata'], note, warnings: i === 0 ? manyWarnings(read) : [], statement: text },
+      }))
     },
     async applyChange(s, change) {
       const read = readAccountChange(change)
@@ -562,6 +639,37 @@ export function createAccountsPort(): PgAccountsPort {
     },
 
     grantsTo: (s, role) => adminTable(s, GRANTS_TO, [role], 'grants'),
+
+    async grantable(session, schema) {
+      const s = pg(session)
+      const version = s.identity.versionInt
+      const rows = (await run(s, GRANTABLE, [schema, String(MANY_OBJECTS + 1)], 'grantable objects')).rows
+      const truncated = rows.length > MANY_OBJECTS
+      const objects = rows.slice(0, MANY_OBJECTS).map((r) => {
+        const kind = r[0] as 'schema' | 'table' | 'sequence' | 'function' | 'type'
+        const name = r[1] as string
+        const args = r[2] ?? ''
+        const target =
+          kind === 'schema'
+            ? { kind, schema }
+            : kind === 'function'
+              ? { kind, schema, name, args }
+              : { kind, schema, name }
+        return { target, name: kind === 'function' ? `${name}(${args})` : name, type: r[3] as string }
+      })
+      const KINDS = [
+        { kind: 'schema', label: 'Schema', wholeKind: null },
+        { kind: 'table', label: 'Tables and views', wholeKind: 'tables' },
+        { kind: 'sequence', label: 'Sequences', wholeKind: 'sequences' },
+        { kind: 'function', label: 'Functions and procedures', wholeKind: 'routines' },
+        { kind: 'type', label: 'Types and domains', wholeKind: null },
+      ] as const
+      return {
+        kinds: KINDS.map((k) => ({ ...k, privileges: privilegesOf(k.kind, version) })),
+        objects,
+        truncated,
+      }
+    },
 
     async defaultPrivileges(s) {
       const rows = (

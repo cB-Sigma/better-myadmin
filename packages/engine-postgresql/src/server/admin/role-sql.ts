@@ -319,6 +319,72 @@ export function privilegeSql(c: PrivilegeChange, versionNum: number): string[] {
   ]
 }
 
+// ── privileges on many objects ─────────────────────────────────────────────────────────────────
+
+/** The kinds a grant on many objects takes: those a schema holds, and schemas themselves. */
+export type ManyTargetKind = 'schema' | 'table' | 'sequence' | 'function' | 'type'
+/** A whole kind of a schema, as `ALL … IN SCHEMA` names it: the objects there now, not later ones. */
+export type AllInSchemaKind = 'tables' | 'sequences' | 'routines'
+const ALL_KIND: Record<AllInSchemaKind, AclObjectKind> = {
+  tables: 'table',
+  sequences: 'sequence',
+  routines: 'function',
+}
+/** Objects named in one statement at most: a long list is split, the transaction keeps it one change. */
+export const MANY_PER_STATEMENT = 200
+
+export interface ManyPrivilegeChange {
+  action: 'grant' | 'revoke'
+  /** Single objects; of the kinds of `ManyTargetKind`. */
+  objects: readonly PrivilegeTarget[]
+  /** Every object of a kind in a schema, at the moment the statement runs. */
+  allIn?: { schema: string; kinds: readonly AllInSchemaKind[] }
+  /** Each must be a privilege of every kind named: the intersection of what the kinds have. */
+  privileges: readonly string[] | 'ALL'
+  grantees: readonly (string | null)[]
+  grantOption?: boolean
+  cascade?: boolean
+}
+
+const MANY_ORDER: readonly ManyTargetKind[] = ['schema', 'table', 'sequence', 'function', 'type']
+
+/** The privileges valid for every kind given: what a grant on a mixed selection may name. */
+export function commonPrivileges(kinds: readonly AclObjectKind[], versionNum: number): string[] {
+  if (kinds.length === 0) return []
+  const [first, ...rest] = kinds.map((k) => privilegesOf(k, versionNum))
+  return (first ?? []).filter((p) => rest.every((list) => list.includes(p)))
+}
+
+/** One statement per kind (and per `MANY_PER_STATEMENT` objects), whole kinds of a schema first. */
+export function manyPrivilegeSql(c: ManyPrivilegeChange, versionNum: number): string[] {
+  if (c.grantees.length === 0) throw new RangeError('No grantee is named')
+  const kinds = c.allIn?.kinds ?? []
+  if (c.objects.length === 0 && kinds.length === 0) throw new RangeError('No object is named')
+  const odd = c.objects.find((o) => !MANY_ORDER.includes(o.kind as ManyTargetKind))
+  if (odd !== undefined) throw new RangeError(`A grant on many objects does not take a ${odd.kind}`)
+  const who = c.grantees.map(grantee).join(', ')
+  const by = (kind: AclObjectKind, on: string): string => {
+    const list = privilegeList(kind, c.privileges, versionNum, null)
+    if (c.action === 'grant') {
+      return `GRANT ${list} ON ${on} TO ${who}${c.grantOption === true ? ' WITH GRANT OPTION' : ''}`
+    }
+    return `REVOKE ${c.grantOption === true ? 'GRANT OPTION FOR ' : ''}${list} ON ${on} FROM ${who}${c.cascade === true ? ' CASCADE' : ''}`
+  }
+  const out: string[] = []
+  for (const k of kinds) {
+    if (c.allIn === undefined) break
+    out.push(by(ALL_KIND[k], `ALL ${k.toUpperCase()} IN SCHEMA ${ident(c.allIn.schema)}`))
+  }
+  for (const kind of MANY_ORDER) {
+    const names = c.objects.filter((o) => o.kind === kind).map((o) => targetSql(o).replace(/^\S+ /, ''))
+    for (let i = 0; i < names.length; i += MANY_PER_STATEMENT) {
+      const head = kind === 'function' ? 'ROUTINE' : kind.toUpperCase()
+      out.push(by(kind, `${head} ${names.slice(i, i + MANY_PER_STATEMENT).join(', ')}`))
+    }
+  }
+  return out
+}
+
 // ── default privileges ─────────────────────────────────────────────────────────────────────────
 
 export type DefaultAclKind = 'tables' | 'sequences' | 'functions' | 'types' | 'schemas'

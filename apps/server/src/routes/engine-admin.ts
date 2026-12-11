@@ -7,6 +7,8 @@ import {
   type EngineDefaultPrivileges,
   EngineExplainRequest,
   type EngineExplainResponse,
+  type EngineGrantableObjects,
+  EngineGrantableQuery,
   EngineGrantsQuery,
   type EngineMaintenanceOperations,
   EngineMaintenanceRequest,
@@ -201,6 +203,17 @@ export function registerAdminRoutes(
             entries: [...(await read(ctx.session))],
             classes: [...(port.defaultPrivilegeClasses?.(ctx.session) ?? [])],
           }
+        }),
+      ),
+    )
+
+    routes.get(
+      `${ns}/accounts/grantable`,
+      neutral(
+        guarded('accounts', async (c, ctx): Promise<EngineGrantableObjects> => {
+          const q = parse(EngineGrantableQuery, query(c))
+          const port = ctx.port('accounts')
+          return member(c, port.grantable?.bind(port), 'accounts')(ctx.session, q.schema)
         }),
       ),
     )

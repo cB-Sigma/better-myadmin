@@ -344,6 +344,30 @@ export interface DefaultPrivilegeClass {
   perNamespace: boolean
 }
 
+/**
+ * The objects of one namespace that a single change can grant on together, with what each kind
+ * of object can be granted (PostgreSQL: a grant on many objects at once).
+ */
+export interface GrantableObjects {
+  kinds: {
+    /** The kind of privilege target. */
+    kind: string
+    label: string
+    privileges: string[]
+    /** The value that names every object of the kind in the namespace at once; null when there is none. */
+    wholeKind: string | null
+  }[]
+  objects: {
+    target: PrivilegeTarget
+    /** The name to show: with a routine its argument list. */
+    name: string
+    /** What the object is, in the engine's words (view, procedure, domain, …). */
+    type: string
+  }[]
+  /** True when there were more objects than one change can name. */
+  truncated: boolean
+}
+
 export interface PrivilegeReport {
   owner: string | null
   /** False when the object has no grants of its own and `entries` are the engine's defaults. */
@@ -384,6 +408,8 @@ export interface AccountsPort {
   grantsTo?(s: Session, account: string | null): Promise<ResultTable>
   /** Privileges that objects created later will get, in the engine's shape. */
   defaultPrivileges?(s: Session): Promise<readonly unknown[]>
+  /** The objects of a namespace a grant on many objects can name. */
+  grantable?(s: Session, namespace: string): Promise<GrantableObjects>
 }
 
 export interface ActivityPort {

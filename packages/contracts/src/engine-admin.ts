@@ -157,6 +157,17 @@ export interface EngineDefaultPrivileges {
   }[]
 }
 
+/** The namespace whose objects a grant on many objects can name. */
+export const EngineGrantableQuery = z.object({ schema: z.string().min(1).max(1024) })
+export type EngineGrantableQuery = z.infer<typeof EngineGrantableQuery>
+
+/** The objects of a namespace a grant on many objects can name, with what each kind can be granted. */
+export interface EngineGrantableObjects {
+  kinds: { kind: string; label: string; privileges: string[]; wholeKind: string | null }[]
+  objects: { target: { kind: string } & Record<string, unknown>; name: string; type: string }[]
+  truncated: boolean
+}
+
 // ── activity ───────────────────────────────────────────────────────────────────────────────────
 
 export const EngineSignalRequest = z.object({ id: z.string().min(1).max(64) })
