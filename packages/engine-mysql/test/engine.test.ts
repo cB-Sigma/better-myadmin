@@ -20,7 +20,7 @@ describe('descriptor', () => {
   })
 
   it('quotes identifiers with backticks', () => {
-    expect(mysqlDescriptor.quoteIdentifier('a`b')).toBe('`a``b`')
+    expect(mysqlDescriptor.quoteIdentifier?.('a`b')).toBe('`a``b`')
   })
 
   it('declares only keys of the vocabulary, each once', () => {

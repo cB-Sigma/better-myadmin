@@ -14,6 +14,11 @@ import type { LoginProvisioner } from './signon.ts'
  * loosely here, and that engine's own pages import its own types.
  */
 export interface FeaturePorts {
+  /**
+   * What the console needs of the engine's query language. An engine with `sqlLanguage` answers this
+   * key with the same object without registering it twice.
+   */
+  queryLanguage: QueryLanguagePort
   sqlLanguage: SqlLanguagePort
   ddl: DdlPort
   /** Reverse-engineered definitions, for an engine that can write them before it can alter anything. */
@@ -32,6 +37,7 @@ export interface FeaturePorts {
 }
 export type FeatureKey = keyof FeaturePorts
 export const FEATURE_KEYS: readonly FeatureKey[] = [
+  'queryLanguage',
   'sqlLanguage',
   'ddl',
   'definitions',
@@ -58,7 +64,7 @@ export interface SplitStatement {
 
 export interface StatementInfo {
   /**
-   * The command, in upper case and one word: the statement's first keyword ('SELECT', 'INSERT',
+   * The command's name as the engine spells it. SQL engines: upper case and one word, the statement's first keyword ('SELECT', 'INSERT',
    * 'CREATE', 'VACUUM', and 'WITH' for a statement that begins with a WITH clause), under the name
    * the engine's parser gives a command with several spellings (MySQL: 'EXPLAIN' for DESC). '' when
    * the text is empty. What an engine knows beyond it (the kind of object a CREATE makes, the
@@ -123,15 +129,9 @@ export interface RewriteOptions {
  * `format` and `lint` are members an engine may not have (capabilities `query.format`,
  * `query.lint`): absent, never a function that throws.
  */
-export interface SqlLanguagePort {
-  /**
-   * Any name as one quoted identifier. '*' is the identifier named `*`, not the list of all columns.
-   * An empty name is no identifier: it throws a RangeError, as does a name the engine cannot store.
-   */
-  quoteIdentifier(name: string): string
-  quoteLiteral(value: string, s: Session): string
-  /** The qualified, quoted name of an object. */
-  qualify(ref: ObjectRef): string
+export interface QueryLanguagePort {
+  /** The language this port reads: a `QueryLanguage.id` of the descriptor. Absent: the first one. */
+  readonly language?: string
   /** The statements of a script in order, empty ones left out. */
   split(text: string, s: Session, opts?: SplitOptions): SplitStatement[]
   classify(statement: string, s: Session): StatementInfo
@@ -141,6 +141,26 @@ export interface SqlLanguagePort {
    * or the engine has no rewrite for one of the options). With no option set, the statement itself.
    */
   rewrite(statement: string, opts: RewriteOptions, s: Session): string | null
+  format?(text: string, s: Session, opts?: FormatOptions): string
+  lint?(text: string, s: Session, opts?: LintOptions): LintMessage[]
+  /**
+   * A filter tree as text of this language (a condition, a query document), complete: values are
+   * written as literals with the session's quoting rules. Asynchronous, because what an operator
+   * means for a field is in the connection's type catalogue.
+   */
+  compileFilter(filter: Filter, container: ContainerDescription, s: Session): Promise<string>
+}
+
+/** SQL on top of it: names and literals as text, and results that are rows of a table. */
+export interface SqlLanguagePort extends QueryLanguagePort {
+  /**
+   * Any name as one quoted identifier. '*' is the identifier named `*`, not the list of all columns.
+   * An empty name is no identifier: it throws a RangeError, as does a name the engine cannot store.
+   */
+  quoteIdentifier(name: string): string
+  quoteLiteral(value: string, s: Session): string
+  /** The qualified, quoted name of an object. */
+  qualify(ref: ObjectRef): string
   /**
    * The single container a result's rows come from, with the fields of one of its keys among the
    * columns: the result is editable. The engine reads the container's keys through `catalog`.
@@ -151,14 +171,6 @@ export interface SqlLanguagePort {
     s: Session,
     catalog: Catalog,
   ): Promise<ObjectRef | null>
-  format?(text: string, s: Session, opts?: FormatOptions): string
-  lint?(text: string, s: Session, opts?: LintOptions): LintMessage[]
-  /**
-   * A filter tree as a condition of this language, complete as text: values are written as literals
-   * with the session's quoting rules. Asynchronous, because what an operator means for a field is in
-   * the connection's type catalogue.
-   */
-  compileFilter(filter: Filter, container: ContainerDescription, s: Session): Promise<string>
 }
 
 // ── Object kinds and their definitions ─────────────────────────────────────────────────────────

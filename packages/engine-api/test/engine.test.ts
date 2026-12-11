@@ -127,6 +127,16 @@ describe('defineEngine', () => {
     expect(Object.isFrozen(engine)).toBe(true)
   })
 
+  it('answers the query language port with the SQL language port of an engine that has one', () => {
+    const sqlLanguage = { language: 'sql:x' } as never
+    const sql = defineEngine({ ...core(sqlDescriptor), features: { sqlLanguage } })
+    expect(sql.feature('queryLanguage')).toBe(sqlLanguage)
+    const queryLanguage = { language: 'json' } as never
+    const doc = defineEngine({ ...core(docDescriptor), features: { queryLanguage } })
+    expect(doc.feature('queryLanguage')).toBe(queryLanguage)
+    expect(doc.feature('sqlLanguage')).toBeNull()
+  })
+
   it('defines a document engine from the core alone: nothing mandatory is about a query language', async () => {
     const engine = defineEngine(core(docDescriptor))
     for (const key of [

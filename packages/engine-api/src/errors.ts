@@ -6,6 +6,8 @@ export const ERROR_KINDS = [
   'conflict',
   'syntax',
   'constraint',
+  /** A value that cannot be one of its type, refused by the engine or by the server (not a rule of the schema). */
+  'invalid-value',
   'cancelled',
   'connection',
   'timeout',

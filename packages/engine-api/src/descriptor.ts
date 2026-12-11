@@ -27,8 +27,17 @@ export interface EngineDescriptor {
    * another name is found after it, by `Session.account`.
    */
   readonly rootAccounts?: readonly string[]
-  /** Identifier quoting for previews shown in the editor only; executed statements come from the server. */
-  quoteIdentifier(name: string): string
+  /**
+   * 'key' (the default): a record's identity is the values of a declared key (or, with
+   * `edit.keyless`, of all its fields) and changes when they change. 'intrinsic': every record has
+   * an identity of its own that no change alters.
+   */
+  readonly recordIdentity?: 'key' | 'intrinsic'
+  /**
+   * Identifier quoting for previews shown in the editor only; executed statements come from the
+   * server. Absent for an engine whose language has no quoted identifiers.
+   */
+  quoteIdentifier?(name: string): string
 }
 
 export const EDITOR_LANGUAGES = ['sql-mysql', 'sql-postgresql', 'json', 'javascript'] as const

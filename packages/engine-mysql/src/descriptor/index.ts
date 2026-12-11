@@ -17,6 +17,7 @@ export const MYSQL_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'structure.rename',
   'structure.comments',
   'ddl.preview',
+  'query.native',
   'query.sql',
   'query.multi',
   'query.cancel',

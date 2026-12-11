@@ -17,6 +17,12 @@ describe('capabilities and the ports behind them', () => {
     expect(capabilitiesWithPorts(keys, (port) => port === 'sqlLanguage')).toEqual(['query.sql', 'edit.rows'])
     expect(capabilitiesWithPorts(keys, () => true)).toEqual([...keys])
     expect(capabilitiesWithPorts([], () => true)).toEqual([])
+    // a console in a language that is not SQL: the console and its formatter, not `query.sql`
+    const console = ['query.native', 'query.sql', 'query.format'] as const
+    expect(capabilitiesWithPorts(console, (port) => port === 'queryLanguage')).toEqual([
+      'query.native',
+      'query.format',
+    ])
   })
 })
 

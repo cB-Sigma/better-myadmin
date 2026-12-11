@@ -48,7 +48,9 @@ export function defineEngine(spec: EngineSpec): Engine {
     capabilities: (session: Session) => spec.capabilities(session),
     feature: <K extends FeatureKey>(key: K): FeaturePorts[K] | null => {
       if (!(FEATURE_KEYS as readonly string[]).includes(key)) throw new Error(`Unknown feature port "${key}"`)
-      return (features[key] as FeaturePorts[K] | undefined) ?? null
+      // an SQL language port is the engine's query language port
+      const at = key === 'queryLanguage' && features[key] === undefined ? 'sqlLanguage' : key
+      return (features[at] as FeaturePorts[K] | undefined) ?? null
     },
   })
 }

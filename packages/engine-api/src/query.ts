@@ -1,5 +1,6 @@
 import type { Cell, CellMap } from './cell.ts'
 import type { EngineError } from './errors.ts'
+import type { FieldPath } from './filter.ts'
 import type { ObjectRef } from './ref.ts'
 
 /** A statement in one of the engine's query languages (docs/architecture/18-multi-engine.md#queries-and-results). */
@@ -39,7 +40,11 @@ export interface ColumnMeta {
   rep: Representation
   nullable: boolean | null
   /** Where the value comes from, when the engine knows: decides whether the result is editable. */
-  source: { container: ObjectRef; field: string } | null
+  /**
+   * `field` is the top-level field; `path` the whole path when the value comes from inside it
+   * (['address', 'city']), absent for a top-level field.
+   */
+  source: { container: ObjectRef; field: string; path?: FieldPath } | null
   /** Engine-private metadata, read only by that engine's own code. */
   native?: unknown
 }

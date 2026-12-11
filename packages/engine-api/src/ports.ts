@@ -189,6 +189,11 @@ export interface Catalog {
   /** The children of a node; `parent` null is the server itself. */
   children(s: Session, parent: ObjectRef | null, req: ChildrenRequest): Promise<TreeNode[]>
   exists(s: Session, ref: ObjectRef): Promise<boolean>
+  /**
+   * The record container of this name in a namespace, whatever its kind; null when there is none.
+   * Without it a caller asks `exists` for each container kind of the descriptor.
+   */
+  resolveContainer?(s: Session, namespace: ObjectRef, name: string): Promise<ObjectRef | null>
   /** Fields, keys, indexes and relations of a record container. */
   describe(s: Session, ref: ObjectRef): Promise<ContainerDescription>
   /** Names for the object search. */

@@ -32,7 +32,7 @@ export interface MysqlEngineOptions {
 }
 
 /** The feature ports this build has. */
-const PORTS: ReadonlySet<FeatureKey> = new Set(['sqlLanguage', 'provisioning'])
+const PORTS: ReadonlySet<FeatureKey> = new Set(['queryLanguage', 'sqlLanguage', 'provisioning'])
 
 /** The connector with the engine's own errors added to what it can put in neutral form. */
 function withEngineErrors(connector: Connector): Connector {

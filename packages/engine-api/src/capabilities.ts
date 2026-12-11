@@ -17,6 +17,8 @@ export const CAPABILITIES = [
   'ddl.transactional',
   'ddl.preview',
   // queries
+  /** A console exists, in whatever language; `query.sql`: the language is SQL. */
+  'query.native',
   'query.sql',
   'query.multi',
   'query.cancel',

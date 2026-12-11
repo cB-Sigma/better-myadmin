@@ -47,6 +47,11 @@ export interface ContainerDescription {
   kind: string
   /** 'declared': from the engine's catalogue. 'inferred': sampled from records. 'none'. */
   provenance: 'declared' | 'inferred' | 'none'
+  /**
+   * No field beyond `fields` can exist; false for a container that takes any field. Absent: true
+   * when `provenance` is 'declared', false otherwise.
+   */
+  closed?: boolean
   comment: string | null
   fields: FieldDescription[]
   /** Primary and unique keys. */
@@ -82,6 +87,8 @@ export interface KeyDescription {
   name: string | null
   primary: boolean
   fields: FieldPath[]
+  /** The engine's own key of every container, not a declaration of this one (`_id`, a row id). */
+  system?: boolean
 }
 
 export interface IndexDescription {
@@ -148,6 +155,8 @@ export interface RecordData {
    * is the beginning of the real one and must not be written back: the whole value comes from `get`.
    */
   truncated?: readonly FieldPath[]
+  /** A tabular page: the fields this record does not have (their cells are null); absent when it has all. */
+  absent?: readonly FieldPath[]
 }
 
 export const COUNT_MODES = ['auto', 'exact', 'estimate'] as const

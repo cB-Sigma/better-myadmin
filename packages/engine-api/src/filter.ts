@@ -19,7 +19,12 @@ export interface FilterOr {
 export interface FilterNot {
   not: Filter
 }
-/** `op` is one the field's type declares in the type catalogue. */
+/**
+ * `op` is one the field's type declares in the type catalogue. A bare text value is read as the
+ * type the field is described with. Where the description gives no single type (provenance
+ * 'inferred' with several types, or no description), bare text is text and a value of another type
+ * is a tagged cell of that type.
+ */
 export interface FilterTest {
   field: FieldPath
   op: string

@@ -713,6 +713,34 @@ What an engine had to change for revision 1 is small where the port was already 
 | `DdlPort.script` takes `DdlChange` (with `options`), `apply`; `ObjectKindSpec.createOptions`, `dropOptions` | CASCADE on a drop, a template on a database: values of the action, not properties of the object. `apply` exists because some statements cannot run in a transaction (CREATE DATABASE) and the engine knows which. |
 | `NativeDumpPort.importOptions`, `bulkFormats`, `bulkExport`, `bulkImport`; `signal` on export and import; `ImportOptions.onProgress`; `line` on an error item | COPY in both directions is the engine's own format with the engine's own options; an import over HTTP has to report where it is and be stoppable. |
 
+From the document-engine spike ([20](20-document-engine-spike.md); the numbers are its findings), the changes that are additive for the SQL engines:
+
+| Change | Reason |
+|---|---|
+| `QueryLanguagePort` and the feature key `queryLanguage`; `SqlLanguagePort` extends it (I1) | The console needs `split`, `classify`, `rewrite`, `compileFilter` and the optional `format` and `lint` of any language; quoting, `qualify` and `editableSource` are SQL. `engine.feature('queryLanguage')` answers the SQL port of an engine that has one, so the SQL engines register nothing new. `language` names the `QueryLanguage.id` and is optional (absent: the descriptor's first). |
+| Capability `query.native`; `query.format` and `query.lint` are served by `queryLanguage` (I2) | "Has a console" was spelled `query.sql`. `query.sql` keeps its meaning (the language is SQL); the SQL engines declare both, and the console tab follows `query.native`. `structure.definitions` is now in the capability-to-port map as well. |
+| `EngineDescriptor.quoteIdentifier` optional (I3) | A language without quoted identifiers has no answer. Callers outside the SQL engines use the SQL language port. |
+| `EngineDescriptor.recordIdentity?: 'key' \| 'intrinsic'`, `KeyDescription.system?` (I6) | Whether a record's identity is its key values or its own, and which key is the engine's rather than a declaration. Absent means `'key'`, which is what both SQL engines do. |
+| `ContainerDescription.closed?` (I9) | A container that takes any field cannot refuse an unknown one. Absent: closed when `provenance` is `declared`. |
+| `ColumnMeta.source.path?` (I5) | A column of a flattened document comes from a path. `field` stays the top-level name, so every reader of it is unchanged; the spike asked for `field` itself to become a path, which would have changed the web grid and both engines for no gain to them. |
+| `RecordData.absent?` (I7) | In a tabular page a missing field and a null are the same cell; written back whole, the record would gain nulls. Same pattern as `truncated`. |
+| Error kind `invalid-value` (I13) | A value that cannot be one of its type is the input's fault, not a rule of the schema. Status 400. PostgreSQL's class 22 (data exception) is mapped to it; it was `other`. |
+| `Catalog.resolveContainer?` (W1) | A page address does not carry the container's kind. Without the member the server asks `exists` per kind. |
+| Comments: `FilterTest` value typing, `StatementInfo.type` (I8, I15) | Rules the contract did not state. |
+
+In the HTTP API (same findings): the container routes are registered at both namespace depths (S1), `GET :ns/containers/:name` resolves a name to its container (W1), and a console result has `documents` beside `rows` (S2).
+
+**Requested for revision 3:**
+
+| Request | Why not in revision 2 |
+|---|---|
+| `EngineDescriptor.recordShapes`, `BrowseRequest.shape` (I4) | A second shape of every browse answer: the data port of each engine, the browse contract and the grid all read the page, and the conformance suite has to run the fixture per shape. Not additive in effect. |
+| Conformance suite: `native.yields`, a documents fixture, `namespacesExplicit`, the unknown-field refusals conditional on `closed`, the key tests branching on `recordIdentity` (I9, I10, I11, I19, I6) | The members are there; the suite changes need a document engine to run against, and none is in the tree. |
+| `ColumnMeta.source.field` as a path instead of a name (I5) | See `source.path` above: decide when the grid edits nested fields. |
+| `TypeInfo.valueTags` (I8), an `identifier` representation (I18), `TypeCatalog.literal` (W4) | Optional in the spike; no second user yet. |
+| Engines out of process: where a bridge program is configured, an engine that is "not available" (S9) | Registry and configuration work with no engine to use it. |
+| The statement log entry and the error envelope named after SQL (`{ sql }`, `sqlstate`) (S7, S8) | Renames across the contracts and the web app; cosmetic. |
+
 Requested with revision 2 and not done:
 
 | Request | State |
