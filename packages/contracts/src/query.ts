@@ -116,6 +116,8 @@ export const Executed = z.object({
   label: z.string().optional(),
   /** the statement's warning count (DBG/sqllog) */
   warnings: z.number().optional(),
+  /** the text is not what was sent: a secret in it (a password) is masked */
+  redacted: z.boolean().optional(),
 })
 export type Executed = z.infer<typeof Executed>
 

@@ -1,0 +1,267 @@
+import { type Cell as EngineCell, type EngineError, isCell } from '@bettermyadmin/engine-api'
+import { z } from 'zod'
+import { EngineNativeQuery, RefPath } from './engine.ts'
+
+/**
+ * The engine-neutral API, second part: administration (accounts and privileges, activity,
+ * settings, status, maintenance, query plans, replication) and the object kinds an engine has a
+ * create, alter and drop form for. See engine.ts for the first part and engine-transfer.ts for
+ * export and import.
+ *
+ * Every route is guarded by a capability of the connection; without it the answer is UNSUPPORTED.
+ * Whatever changes something has a preview route that returns the statements and runs nothing; the
+ * route that applies returns the statements it ran. A secret (a password) is masked in both.
+ *
+ * The shapes of the answers are those of packages/engine-api (AccountSummary, PrivilegeReport,
+ * ResultTable, SettingRow, StatusSnapshot, MaintenanceOperation, ExplainResult, ObjectKindSpec, …),
+ * which the web app imports from there; what is engine-specific in them is under `native` or is
+ * described by the `PropertySpec`s the same API returns.
+ *
+ * Paths (below /api/servers/:s; `[db]` is an optional `databases/:db/` prefix that chooses the
+ * database the statements run in):
+ *
+ *   GET  accounts                                                             → EngineAccountsResponse
+ *   GET  accounts/one?name=                              EngineAccountQuery   → EngineAccountResponse
+ *   POST accounts/changes/preview                        EngineAccountChangeRequest → EngineStatements
+ *   POST accounts/changes                                EngineAccountChangeRequest → EngineStatements
+ *   POST accounts/own-password                           EngineOwnPasswordRequest → { ok: true }
+ *   GET  [db]accounts/grants?account=                    EngineGrantsQuery    → ResultTable
+ *   GET  [db]accounts/default-privileges                                      → EngineDefaultPrivileges
+ *   POST [db]privileges                                  EnginePrivilegesRequest → PrivilegeReport
+ *   GET  activity                                                             → EngineActivityResponse
+ *   GET  activity/locks                                                       → ResultTable
+ *   POST activity/cancel | activity/terminate            EngineSignalRequest  → { ok: true }
+ *   GET  [db]settings                                                         → EngineSettingsResponse
+ *   GET  settings/stored                                                      → EngineStoredSettings
+ *   POST [db]settings/preview                            EngineSettingRequest → EngineStatements
+ *   POST [db]settings/apply                              EngineSettingRequest → EngineStatements
+ *   POST settings/reload                                                      → { ok: true }
+ *   GET  status                                                               → StatusSnapshot
+ *   GET  status/databases                                                     → ResultTable
+ *   GET  [db]status/statements                           EngineStatementsQuery → EngineTopStatements
+ *   GET  databases/:db[/schemas/:schema]/maintenance                          → ResultTable
+ *   POST databases/:db/maintenance/operations            EngineRefRequest     → EngineMaintenanceOperations
+ *   POST databases/:db/maintenance/preview               EngineMaintenanceRequest → EngineStatements
+ *   POST databases/:db/maintenance/run                   EngineMaintenanceRequest → EngineMaintenanceResult
+ *   GET  [db]explain/options                                                  → EngineOptionSpecs
+ *   POST [databases/:db[/schemas/:schema]/]explain       EngineExplainRequest → EngineExplainResponse
+ *   GET  [db]replication                                                      → ReplicationReport
+ *   GET  [db]objects/kinds                                                    → EngineObjectKinds
+ *   POST [db]objects/list                                EngineObjectListRequest → EngineObjectList
+ *   POST [db]objects/properties                          EngineRefRequest     → ObjectProperties
+ *   POST [db]objects/definition                          EngineRefRequest     → EngineStatements
+ *   POST [db]objects/dependencies                        EngineRefRequest     → EngineObjectDependencies
+ *   POST [db]objects/changes/preview                     EngineObjectChangeRequest → EngineStatements
+ *   POST [db]objects/changes                             EngineObjectChangeRequest → EngineStatements
+ */
+
+/** A cell of the engine's data model (text, null, or a tagged object). */
+export const EngineCellValue = z.custom<EngineCell>((v) => isCell(v), { message: 'not a cell' })
+
+/** Values of the fields a `PropertySpec[]` described, by name. */
+export const EngineOptionValues = z
+  .record(z.string().min(1).max(128), EngineCellValue)
+  .refine((v) => Object.keys(v).length <= 256, { message: 'too many options' })
+export type EngineOptionValues = z.infer<typeof EngineOptionValues>
+
+/** The statements of a change: what a preview shows and what an apply ran. */
+export interface EngineStatements {
+  statements: EngineNativeQuery[]
+}
+
+export const EngineRefRequest = z.object({ ref: RefPath })
+export type EngineRefRequest = z.infer<typeof EngineRefRequest>
+
+// ── accounts and privileges ────────────────────────────────────────────────────────────────────
+
+/** An object of the engine's own shape, with the member that names its kind. Checked by the engine. */
+const tagged = z
+  .record(z.string().max(128), z.unknown())
+  .refine((v) => typeof v.kind === 'string' && v.kind !== '' && v.kind.length <= 64, {
+    message: 'kind: a name is needed',
+  })
+  // the engine reads every member; the limit is on what is parsed at all
+  .refine((v) => JSON.stringify(v).length <= 1024 * 1024, { message: 'too large' })
+
+const AccountName = z.string().min(1).max(1024)
+
+export const EngineAccountQuery = z.object({ name: AccountName })
+export type EngineAccountQuery = z.infer<typeof EngineAccountQuery>
+
+/** A change of accounts, memberships or privileges; `kind` is one of `changeKinds`. */
+export const EngineAccountChangeRequest = z.object({ change: tagged })
+export type EngineAccountChangeRequest = z.infer<typeof EngineAccountChangeRequest>
+
+export const EngineOwnPasswordRequest = z.object({ password: z.string().min(1).max(4096) })
+export type EngineOwnPasswordRequest = z.infer<typeof EngineOwnPasswordRequest>
+
+/** Without `account`: the grants to everyone (PostgreSQL: PUBLIC). */
+export const EngineGrantsQuery = z.object({ account: AccountName.optional() })
+export type EngineGrantsQuery = z.infer<typeof EngineGrantsQuery>
+
+export const EnginePrivilegesRequest = z.object({ target: tagged })
+export type EnginePrivilegesRequest = z.infer<typeof EnginePrivilegesRequest>
+
+export interface EngineAccountsResponse {
+  accounts: { name: string; canLogin: boolean | null; native: Record<string, unknown> }[]
+  /** The kinds of change the engine takes; empty when its account pages only read. */
+  changeKinds: string[]
+  /** The account of the connection. */
+  current: string
+}
+export interface EngineAccountResponse {
+  account: { name: string; canLogin: boolean | null; native: Record<string, unknown> } | null
+}
+export interface EngineDefaultPrivileges {
+  entries: unknown[]
+}
+
+// ── activity ───────────────────────────────────────────────────────────────────────────────────
+
+export const EngineSignalRequest = z.object({ id: z.string().min(1).max(64) })
+export type EngineSignalRequest = z.infer<typeof EngineSignalRequest>
+
+export interface EngineActivityResponse {
+  columns: unknown[]
+  rows: EngineCell[][]
+  /** The column whose value `activity/cancel` and `activity/terminate` take. */
+  idColumn: number
+  /** Which of the two the connection may ask for. */
+  can: { cancel: boolean; terminate: boolean; locks: boolean }
+}
+
+// ── settings ───────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Where a value is written: the server's configuration, or stored for a database and/or an account.
+ * A session's own settings belong to a console tab (`SET`), not to this API: a pooled connection
+ * keeps nothing.
+ */
+export const EngineSettingScope = z.discriminatedUnion('level', [
+  z.object({ level: z.literal('system') }),
+  z.object({
+    level: z.literal('stored'),
+    database: z.string().min(1).max(1024).nullable(),
+    account: AccountName.nullable(),
+  }),
+])
+export type EngineSettingScope = z.infer<typeof EngineSettingScope>
+
+/** `value` null: back to what the scope would have without the change. */
+export const EngineSettingRequest = z.object({
+  name: z.string().min(1).max(256),
+  value: z.string().max(65_536).nullable(),
+  scope: EngineSettingScope.optional(),
+})
+export type EngineSettingRequest = z.infer<typeof EngineSettingRequest>
+
+export interface EngineSettingsResponse {
+  settings: unknown[]
+  /** The scopes `settings/apply` takes on this server, the default first; empty: read only. */
+  scopes: ('system' | 'stored')[]
+  canReload: boolean
+}
+export interface EngineStoredSettings {
+  stored: { database: string | null; account: string | null; name: string; value: string }[]
+}
+
+// ── status ─────────────────────────────────────────────────────────────────────────────────────
+
+export const EngineStatementsQuery = z.object({
+  orderBy: z.string().min(1).max(64).optional(),
+  limit: z.preprocess(
+    (v) => (v === undefined || v === '' ? 50 : Number(v)),
+    z.number().int().min(1).max(500),
+  ),
+})
+export type EngineStatementsQuery = z.infer<typeof EngineStatementsQuery>
+
+export interface EngineTopStatements {
+  /** What `orderBy` takes. */
+  orders: string[]
+  /** Null when the server does not collect statement statistics. */
+  table: { columns: unknown[]; rows: EngineCell[][] } | null
+}
+
+// ── maintenance ────────────────────────────────────────────────────────────────────────────────
+
+export const EngineMaintenanceRequest = z.object({
+  ref: RefPath,
+  operation: z.string().min(1).max(64),
+  options: EngineOptionValues.optional(),
+})
+export type EngineMaintenanceRequest = z.infer<typeof EngineMaintenanceRequest>
+
+export interface EngineMaintenanceOperations {
+  operations: { id: string; label: string; options?: unknown[] }[]
+}
+export interface EngineMaintenanceResult {
+  statement: EngineNativeQuery | null
+  ok: boolean
+  /** What the server said while it worked (VACUUM VERBOSE prints its report as notices). */
+  notices: { level: 'info' | 'warning'; message: string; code?: string }[]
+  /** A table the operation answered with, when it did. */
+  table: { columns: unknown[]; rows: EngineCell[][] } | null
+  message: string | null
+  ms: number
+  error: EngineError | null
+}
+
+// ── query plans ────────────────────────────────────────────────────────────────────────────────
+
+/** The form fields of a set of options (`PropertySpec[]` of packages/engine-api). */
+export interface EngineOptionSpecs {
+  options: unknown[]
+}
+
+export const EngineExplainRequest = z.object({
+  query: EngineNativeQuery.omit({ params: true }),
+  /** Run the statement and report what happened; a statement that changes data leaves nothing behind. */
+  analyze: z.boolean().default(false),
+  options: EngineOptionValues.optional(),
+  /** Only the statement that would be sent. */
+  preview: z.boolean().default(false),
+})
+export type EngineExplainRequest = z.infer<typeof EngineExplainRequest>
+
+export interface EngineExplainResponse {
+  /** The statement that was (or would be) sent; null when the engine cannot say. */
+  statement: EngineNativeQuery | null
+  /** `ExplainResult` of packages/engine-api; null for a preview. */
+  result: unknown | null
+}
+
+// ── object kinds ───────────────────────────────────────────────────────────────────────────────
+
+const Properties = z.object({
+  kind: z.string().min(1).max(64),
+  values: EngineOptionValues,
+})
+
+export const EngineObjectListRequest = z.object({ parent: RefPath, kind: z.string().min(1).max(64) })
+export type EngineObjectListRequest = z.infer<typeof EngineObjectListRequest>
+
+/** create (`before` null), alter, or drop (`after` null). */
+export const EngineObjectChangeRequest = z
+  .object({
+    ref: RefPath.min(1),
+    before: Properties.nullable(),
+    after: Properties.nullable(),
+    /** Values of the kind's `createOptions` or `dropOptions`. */
+    options: EngineOptionValues.optional(),
+  })
+  .refine((v) => v.before !== null || v.after !== null, { message: 'a change creates, alters or drops' })
+export type EngineObjectChangeRequest = z.infer<typeof EngineObjectChangeRequest>
+
+export interface EngineObjectKinds {
+  /** `ObjectKindSpec[]` of packages/engine-api. */
+  kinds: unknown[]
+}
+export interface EngineObjectList {
+  /** `ObjectSummary[]` of packages/engine-api. */
+  objects: unknown[]
+}
+export interface EngineObjectDependencies {
+  dependsOn: { server: number; path: RefPath }[]
+  dependents: { server: number; path: RefPath }[]
+}
