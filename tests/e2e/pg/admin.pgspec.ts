@@ -51,7 +51,8 @@ test('status: the server snapshot, one row per database, and the top statements'
   await page.locator('#topmenu [data-tab="status"]').click()
   const status = page.getByTestId('engine-status')
   await expect(status.getByTestId('status-tiles')).toContainText('max connections')
-  await expect(status.locator('[data-tile="version"]')).toContainText('19')
+  // the dev servers listen on 54<major>: any major is a two-digit number at the start
+  await expect(status.locator('[data-tile="version"]')).toContainText(/version\s*\d{2}[.\w]/)
   await status.locator('[data-pill="databases"]').click()
   await expect(page.getByTestId('status-databases')).toContainText(DBA)
   await status.locator('[data-pill="statements"]').click()
