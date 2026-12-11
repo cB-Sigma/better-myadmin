@@ -192,7 +192,7 @@ for (const [who, creds] of [
       expect(await canLogin(name, 'pässwörd-ß')).toBe(true)
     })
 
-    it('refuses privileged roles, group roles and unknown roles', async () => {
+    it('treats a privileged role like any other; refuses group roles and unknown roles', async () => {
       const priv = `${PREFIX}${tag}_priv`
       const group = `${PREFIX}${tag}_group`
       await admin(
@@ -200,18 +200,17 @@ for (const [who, creds] of [
         `CREATE ROLE "${priv}" LOGIN CREATEROLE PASSWORD 'keep-me';
          CREATE ROLE "${group}" NOLOGIN; GRANT "${group}" TO "${name}"`,
       )
-      for (const call of [
-        () => provision.ensureLogin(s, { name: priv, password: 'taken-over' }),
-        () => provision.lockLogin(s, priv),
-        () => provision.unlockLogin(s, priv),
-        () => provision.ensureLogin(s, { name: 'postgres', password: 'taken-over' }),
-      ]) {
-        const err = await call().catch((e: unknown) => e)
-        expect(err).toBeInstanceOf(LoginProvisionError)
-        expect(err).toMatchObject({ reason: 'privileged-role' })
+      if (who === 'a superuser') {
+        // as MySQL sign-on does: the password of an existing role of that name is set
+        expect((await provision.ensureLogin(s, { name: priv, password: 'taken-over' })).outcome).toBe('updated')
+        expect(await canLogin(priv, 'taken-over')).toBe(true)
+        expect(await provision.lockLogin(s, priv)).toMatchObject({ changed: true })
+        expect(await provision.unlockLogin(s, priv)).toEqual({ changed: true })
+      } else {
+        // whether the server lets a CREATEROLE role alter it depends on the major (16+: only its own roles)
+        const err = await provision.ensureLogin(s, { name: priv, password: 'taken-over' }).catch((e: unknown) => e)
+        if (err instanceof Error) expect(err).not.toBeInstanceOf(LoginProvisionError)
       }
-      expect(await canLogin(priv, 'keep-me')).toBe(true)
-      expect(await canLogin(SUPER.user, SUPER.password)).toBe(true)
       await expect(provision.ensureLogin(s, { name: group, password: 'x-Secret-1' })).rejects.toMatchObject({
         reason: 'not-a-login',
       })

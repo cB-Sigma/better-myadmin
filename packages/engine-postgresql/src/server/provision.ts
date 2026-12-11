@@ -7,9 +7,10 @@
  * may only alter the roles it has ADMIN OPTION on, which it gets for every role it creates: one
  * creator account must therefore own all provisioned logins of a server.
  *
- * What it never does: give a role any attribute other than LOGIN / NOLOGIN and a password, grant a
- * membership or a privilege, or touch a role that is a superuser or has CREATEROLE, REPLICATION or
- * BYPASSRLS.
+ * What it never does: give a role any attribute other than LOGIN / NOLOGIN and a password, or grant
+ * a membership or a privilege. Like the MySQL provisioner it does not single out privileged roles:
+ * an existing role of that name has its password set, whatever its attributes, when the server lets
+ * the creator account do so.
  */
 import { createHash, createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Cell, EngineError } from '@bettermyadmin/engine-api'
@@ -32,7 +33,6 @@ const SCRAM_ITERATIONS = 4096
 export type ProvisionRefusal =
   | 'invalid-name'
   | 'invalid-password'
-  | 'privileged-role'
   | 'not-a-login'
   | 'not-found'
 
@@ -191,14 +191,6 @@ function checkName(name: string): void {
   }
 }
 
-function refusePrivileged(name: string, facts: RoleFacts, what: string): void {
-  if (facts.privileged.length === 0) return
-  throw new LoginProvisionError(
-    'privileged-role',
-    `Refusing to ${what} the role ${quoteIdent(name)}: it has ${facts.privileged.join(', ')}. Sign-on only manages roles without these attributes.`,
-  )
-}
-
 /** The PASSWORD operand: a verifier computed here when the server stores SCRAM, else the clear text. */
 function passwordLiteral(password: string, encryption: string): string {
   if (password.includes('\0'))
@@ -227,7 +219,6 @@ export function createLoginProvisioner(): PgLoginProvisioner {
     login: ProvisionLogin,
     facts: RoleFacts,
   ): Promise<EnsureLoginResult> {
-    refusePrivileged(login.name, facts, 'change the password of')
     if (!facts.canLogin) {
       throw new LoginProvisionError(
         'not-a-login',
@@ -274,7 +265,6 @@ export function createLoginProvisioner(): PgLoginProvisioner {
       checkName(name)
       const facts = await roleFacts(s, name)
       if (facts === null) throw new LoginProvisionError('not-found', `There is no role ${quoteIdent(name)}`)
-      refusePrivileged(name, facts, 'lock')
       if (facts.canLogin) await run(s, `ALTER ROLE ${quoteIdent(name)} NOLOGIN`, [], 'signon.lock')
       let terminated: number | null = null
       try {
@@ -296,7 +286,6 @@ export function createLoginProvisioner(): PgLoginProvisioner {
       checkName(name)
       const facts = await roleFacts(s, name)
       if (facts === null) throw new LoginProvisionError('not-found', `There is no role ${quoteIdent(name)}`)
-      refusePrivileged(name, facts, 'unlock')
       if (facts.canLogin) return { changed: false }
       // from PostgreSQL 16 the creator holds ADMIN OPTION on each role it made: that is not a member
       const members = await run(
