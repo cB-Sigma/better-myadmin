@@ -22,6 +22,8 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type TouchEvent as ReactTouchEvent,
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -41,7 +43,6 @@ import { CreateViewDialog } from '../table/view/ViewForm'
 import { NodeControls, QuickWarp } from './NavExtras'
 import { NavTree, PagerRow } from './NavTree'
 import { logoTarget } from './check-link.ts'
-import { EngineTree } from './engine/EngineTree.tsx'
 import { engineBadges, serverEngine } from './engine/servers.ts'
 import { currentScope, navHref } from './links'
 import { legacyRows } from './rows'
@@ -82,6 +83,9 @@ function saveWidth(width: number, server: number): void {
     if (!r.success && r.message !== null) showMessage(r.message.text, false, 'error')
   })
 }
+
+// the generic tree of a non-MySQL server: a chunk of its own, never loaded for MySQL
+const EngineTree = lazy(() => import('./engine/EngineTree.tsx').then((m) => ({ default: m.EngineTree })))
 
 /**
  * The left navigation panel (pma: navigation/main.twig + navigation.ts): header links, server
@@ -300,7 +304,9 @@ export function NavigationPanel({ server, quickWarp, nodeControls }: NavigationP
           />
         )}
         {!pma && (
-          <EngineTree key={engineTreeRun} server={server} current={scopeRef(server, db, schema, table)} />
+          <Suspense fallback={null}>
+            <EngineTree key={engineTreeRun} server={server} current={scopeRef(server, db, schema, table)} />
+          </Suspense>
         )}
         {settings !== undefined && (
           <NavTree

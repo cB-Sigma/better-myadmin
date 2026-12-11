@@ -1,4 +1,4 @@
-import { MySQL, PostgreSQL } from '@codemirror/lang-sql'
+import { MySQL } from '@codemirror/lang-sql'
 import { describe, expect, it } from 'vitest'
 import { MYSQL_LANGUAGE, editorLanguageOf, queryLanguagesOf } from '../../../lib/engine/language.ts'
 import { highlightSql } from './highlight.ts'
@@ -40,7 +40,6 @@ describe('editor dialects', () => {
   it('PostgreSQL loads on demand and brings its dialect, quoting and splitter', async () => {
     expect(editorDialectNow('sql-postgresql')).toBeUndefined()
     const pg = await loadEditorDialect('sql-postgresql')
-    expect(pg?.dialect).toBe(PostgreSQL)
     expect(editorDialectNow('sql-postgresql')).toBe(pg)
     expect(pg?.quoteIdentifier('orders')).toBe('orders')
     expect(pg?.quoteIdentifier('Order Items')).toBe('"Order Items"')
@@ -72,6 +71,13 @@ describe('editor dialects', () => {
     // dollar quoting is a string in PostgreSQL only
     expect(spans.find((s) => s.text.startsWith('$tag$'))?.cls).toBe('cm-string')
     expect(highlightSql(sql).find((s) => s.text.startsWith('$tag$'))?.cls).not.toBe('cm-string')
+    // the server's keywords and types, not MySQL's
+    const cls = (word: string) => highlightSql(`${word} `, pg).find((s) => s.text === word)?.cls
+    expect(cls('ILIKE')).toBe('cm-keyword')
+    expect(cls('returning')).toBe('cm-keyword')
+    expect(cls('jsonb')).toBe('cm-builtin')
+    expect(cls('timestamptz')).toBe('cm-builtin')
+    expect(cls('orders')).not.toBe('cm-keyword')
     // MySQL keeps its links
     expect(highlightSql('SELECT 1').some((s) => s.doc !== undefined)).toBe(true)
   })
