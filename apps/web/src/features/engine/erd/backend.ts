@@ -1,47 +1,12 @@
-import type {
-  DesignerActionResponse,
-  DesignerPagesResponse,
-  DesignerSavePageResponse,
-  DesignerTable,
-  EngineDesignerRelationRequest,
-  EngineDesignerResponse,
-  EngineStatements,
-} from '@bettermyadmin/contracts'
+import type { DesignerActionResponse, EngineDesignerResponse } from '@bettermyadmin/contracts'
 import type { ObjectRef } from '@bettermyadmin/engine-api'
-import type { z } from 'zod'
-import { call } from '../../../lib/api'
+import { type RelationAsk, designerApi } from '../../../lib/engine/designer.ts'
 import { refHref, refNames, scopeRef } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
 import type { DesignerBackend, DesignerHandle } from '../../database/designer/backend'
 import { saveFile } from '../../database/diagram/exportImage.ts'
 import { autoLayout } from './layout'
-import { type DiagramTheme, snapshotBounds, snapshotSvg } from './svg'
-
-/** A relation change as the server takes it, without whether it is to be run. */
-export type RelationAsk = z.input<typeof EngineDesignerRelationRequest> extends infer R
-  ? R extends unknown
-    ? Omit<R, 'apply'>
-    : never
-  : never
-
-const enc = encodeURIComponent
-const qs = (q: Record<string, string | undefined>): string => {
-  const p = new URLSearchParams()
-  for (const [k, v] of Object.entries(q)) if (v !== undefined) p.set(k, v)
-  const s = p.toString()
-  return s === '' ? '' : `?${s}`
-}
-
-/** The calls of the Designer of an engine-neutral server (packages/contracts/src/engine-designer.ts). */
-export const erdApi = {
-  designer: (server: number, db: string, q: { page?: string; schema?: string }) =>
-    call<EngineDesignerResponse>('GET', `/servers/${server}/databases/${enc(db)}/designer${qs(q)}`),
-  relation: (server: number, db: string, apply: boolean, ask: RelationAsk) =>
-    call<EngineStatements>('POST', `/servers/${server}/databases/${enc(db)}/designer/relation`, {
-      ...ask,
-      apply,
-    }),
-}
+import { type DiagramTheme, PLAIN_THEME, snapshotBounds, snapshotSvg } from './svg'
 
 const unsupported = (): Promise<never> => Promise.reject(new Error('unsupported'))
 
@@ -92,11 +57,11 @@ const themeOf = (): DiagramTheme => {
   const css = getComputedStyle(document.documentElement)
   const v = (name: string, or: string) => css.getPropertyValue(name).trim() || or
   return {
-    bg: v('--bg', '#ffffff'),
-    fg: v('--fg', '#1f2328'),
-    muted: v('--fg-muted', '#59636e'),
-    border: v('--border', '#b6bcc4'),
-    head: v('--bg-subtle', '#eef1f4'),
+    bg: v('--bg', PLAIN_THEME.bg),
+    fg: v('--fg', PLAIN_THEME.fg),
+    muted: v('--fg-muted', PLAIN_THEME.muted),
+    border: v('--border', PLAIN_THEME.border),
+    head: v('--bg-subtle', PLAIN_THEME.head),
     font: getComputedStyle(document.body).fontFamily || 'sans-serif',
   }
 }
@@ -117,7 +82,6 @@ export function engineDesigner(o: {
   onError(e: unknown): void
 }): DesignerBackend {
   const { server, db, schema } = refNames(o.ns)
-  const base = `/servers/${server}/databases/${enc(db)}/designer`
   const scoped = schema === '' ? {} : { schema }
   const lost = (): DesignerActionResponse => ({
     success: false,
@@ -128,22 +92,19 @@ export function engineDesigner(o: {
     keys: ['engine', schema],
     api: {
       designer: async (_r, q) => {
-        const got = await erdApi.designer(server, db, {
+        const got = await designerApi.load(server, db, {
           ...(q.page !== undefined ? { page: q.page } : {}),
           ...scoped,
         })
         o.loaded.current = got
         return got
       },
-      designerPages: () => call<DesignerPagesResponse>('GET', `${base}/pages`),
-      designerTable: (_r, owner, table) =>
-        call<DesignerTable[]>('GET', `${base}/table${qs({ db: owner, table })}`),
-      designerSavePage: (_r, body) => call<DesignerSavePageResponse>('POST', `${base}/save-page`, body),
-      designerDeletePage: (_r, selectedPage) =>
-        call<{ success: boolean }>('POST', `${base}/delete-page`, { selected_page: selectedPage }),
-      designerSetting: (_r, index, value) =>
-        call<{ success: boolean }>('POST', `${base}/setting`, { index, value }),
-      exportAliasNames: (_server, owner) => call<{ names: string[] }>('GET', `${base}/names${qs({ owner })}`),
+      designerPages: () => designerApi.pages(server, db),
+      designerTable: (_r, owner, table) => designerApi.table(server, db, owner, table),
+      designerSavePage: (_r, body) => designerApi.savePage(server, db, body),
+      designerDeletePage: (_r, selectedPage) => designerApi.deletePage(server, db, selectedPage),
+      designerSetting: (_r, index, value) => designerApi.setting(server, db, index, value),
+      exportAliasNames: (_server, owner) => designerApi.names(server, db, owner),
       designerAddRelation: (_r, body) => o.confirm(addAsk(body)),
       designerRemoveRelation: (_r, body) => {
         const ask = dropAsk(o.loaded.current, body)
@@ -165,6 +126,7 @@ export function engineDesigner(o: {
     addTables: {
       // i18n-new: Designer of a server with schemas: the button and dialog that add tables of another schema to the canvas
       title: () => t('Add tables from other schemas'),
+      // i18n-new: Designer of a server with schemas: label of the list of schemas in the add-tables dialog
       from: () => t('Schema'),
     },
     extras: (handle) => [
@@ -181,12 +143,14 @@ export function engineDesigner(o: {
       {
         id: 'erdZoomIn',
         icon: 'b_plus',
+        // i18n-new: Designer: button that enlarges the diagram
         text: t('Zoom in'),
         onClick: () => handle.setZoom(handle.zoom * 1.25),
       },
       {
         id: 'erdZoomOut',
         icon: 'b_minus',
+        // i18n-new: Designer: button that shrinks the diagram
         text: t('Zoom out'),
         onClick: () => handle.setZoom(handle.zoom / 1.25),
       },

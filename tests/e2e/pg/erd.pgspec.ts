@@ -120,7 +120,7 @@ test('a foreign key is drawn from column to column and runs after its statement 
   await page.locator('[id="shop.tags.customer_id"]').click()
   await page.locator('#ok_new_rel_panel').click()
   const dialog = page.getByTestId('erd-relation-dialog')
-  await expect(dialog).toContainText('ALTER TABLE shop.tags')
+  await expect(dialog).toContainText('ALTER TABLE ONLY shop.tags')
   await expect(dialog).toContainText('FOREIGN KEY (customer_id) REFERENCES shop.customers (id)')
   // nothing ran yet
   expect(await fks(page, 'shop.tags')).toBe('')

@@ -52,7 +52,7 @@ import {
   HistoryPanel,
   OptionsPane,
 } from './QueryBuilder'
-import { type DesignerHandle, useDesignerBackend } from './backend'
+import { type DesignerHandle, backendKey, useDesignerBackend } from './backend'
 import { type Line, colorByTarget, dragTo, hitsStart, line2, line3, relationLine, rgb } from './designer'
 import {
   type ContrRelation,
@@ -96,7 +96,7 @@ export function DesignerPage({
   }
   const be = useDesignerBackend()
   const res = useQuery({
-    queryKey: [...qk.dbPage(r, 'designer', q), ...be.keys],
+    queryKey: backendKey(be, qk.dbPage(r, 'designer', q)),
     queryFn: () => be.api.designer(r, q),
     gcTime: 0,
   })
@@ -828,8 +828,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
     setTables((ts) => ts.map((x) => (related.has(x.key) ? x : { ...x, visible: next === 'v' })))
   }
 
-  const openStructure = (x: TState) =>
-    void navigate({ to: be.hrefs.structure(r.server, x.db, x.table) })
+  const openStructure = (x: TState) => void navigate({ to: be.hrefs.structure(r.server, x.db, x.table) })
 
   /** selectTab: flash the table's header and scroll to it */
   const selectTab = (key: string) => {
@@ -1317,9 +1316,7 @@ function Designer({ r, data }: { r: DbRef; data: DesignerResponse }) {
                 }}
                 onDragStart={() => setDragging(x.key)}
                 onSmall={() => smallTab(x.key)}
-                onStructure={() =>
-                  void navigate({ to: be.hrefs.structure(r.server, x.db, x.table) })
-                }
+                onStructure={() => void navigate({ to: be.hrefs.structure(r.server, x.db, x.table) })}
                 onField={(col, e) => clickTableField(x, col, e)}
                 checked={(col) => checkedCols.has(`${x.key}\u0000${col}`)}
                 allChecked={allChecked.has(x.key)}

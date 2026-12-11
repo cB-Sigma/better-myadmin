@@ -5,7 +5,7 @@ import type { DbRef } from '../../../lib/api'
 import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys'
 import { PluginOptions } from '../../export/PluginOptions'
-import { useDesignerBackend } from './backend'
+import { backendKey, useDesignerBackend } from './backend'
 import { offlinePageList } from './offlineDb'
 
 /**
@@ -86,7 +86,10 @@ export function PromptModal({
 
 function usePages(r: DbRef) {
   const be = useDesignerBackend()
-  return useQuery({ queryKey: [...qk.dbPage(r, 'designer-pages'), ...be.keys], queryFn: () => be.api.designerPages(r) })
+  return useQuery({
+    queryKey: backendKey(be, qk.dbPage(r, 'designer-pages')),
+    queryFn: () => be.api.designerPages(r),
+  })
 }
 
 /** page_selector.twig, plus the IndexedDB pages (DesignerPage.createPageList) without pdf pages */
@@ -401,11 +404,11 @@ export function AddTablesModal({
   const be = useDesignerBackend()
   // pma: `SHOW databases;` / `SHOW tables;` through /sql
   const dbs = useQuery({
-    queryKey: [...qk.exportAliasNames(server, ''), ...be.keys],
+    queryKey: backendKey(be, qk.exportAliasNames(server, '')),
     queryFn: () => be.api.exportAliasNames(server, ''),
   })
   const tables = useQuery({
-    queryKey: [...qk.exportAliasNames(server, db), ...be.keys],
+    queryKey: backendKey(be, qk.exportAliasNames(server, db)),
     queryFn: () => be.api.exportAliasNames(server, db),
     enabled: db !== '',
   })

@@ -92,7 +92,7 @@ const snapshot: DesignerSnapshot = {
   ],
   lines: [
     {
-      color: '#f00',
+      color: 'red',
       segments: [
         [220, 60, 300, 60],
         [300, 60, 400, 210],

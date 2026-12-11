@@ -10,12 +10,13 @@ export interface DiagramTheme {
   font: string
 }
 
-export const LIGHT_THEME: DiagramTheme = {
-  bg: '#ffffff',
-  fg: '#1f2328',
-  muted: '#59636e',
-  border: '#b6bcc4',
-  head: '#eef1f4',
+/** Colours by name, for where the page has none to read. */
+export const PLAIN_THEME: DiagramTheme = {
+  bg: 'white',
+  fg: 'black',
+  muted: 'dimgray',
+  border: 'silver',
+  head: 'whitesmoke',
   font: 'sans-serif',
 }
 
@@ -51,7 +52,7 @@ export function snapshotBounds(s: DesignerSnapshot): { x: number; y: number; wid
 }
 
 /** The diagram as a standalone SVG document: tables with their columns and the relation lines. */
-export function snapshotSvg(s: DesignerSnapshot, theme: DiagramTheme = LIGHT_THEME): string {
+export function snapshotSvg(s: DesignerSnapshot, theme: DiagramTheme = PLAIN_THEME): string {
   const b = snapshotBounds(s)
   const out: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${n(b.width)}" height="${n(b.height)}" viewBox="${n(b.x)} ${n(b.y)} ${n(b.width)} ${n(b.height)}" font-family="${esc(theme.font)}" font-size="12">`,

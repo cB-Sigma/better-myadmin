@@ -2,7 +2,7 @@ import type { PmaIconName } from '@bettermyadmin/ui'
 import { createContext, useContext } from 'react'
 import { type DbRef, api } from '../../../lib/api'
 import { t } from '../../../lib/i18n'
-import { dbBase, path, tableBase } from '../common'
+import { path, dbBase, tableBase } from '../common'
 import type { Segment } from './designer'
 
 /**
@@ -106,6 +106,10 @@ export const mysqlDesigner: DesignerBackend = {
   owner: (db) => db,
   addTables: { title: () => t('Add tables from other databases'), from: () => t('Database') },
 }
+
+/** A query key of the Designer for this backend: the MySQL one's are the keys they always were. */
+export const backendKey = (be: DesignerBackend, key: readonly unknown[]): readonly unknown[] =>
+  be.keys.length === 0 ? key : [...key, ...be.keys]
 
 const Ctx = createContext<DesignerBackend>(mysqlDesigner)
 export const DesignerBackendProvider = Ctx.Provider

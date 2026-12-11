@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
 import { errorMessage } from '../../../lib/api'
 import { adminKey, statementsText } from '../../../lib/engine/admin.ts'
+import { type RelationAsk, designerApi } from '../../../lib/engine/designer.ts'
 import { editorLanguageOf } from '../../../lib/engine/language.ts'
 import { refNames } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
@@ -16,7 +17,7 @@ import { EngineCode, EngineErrorBox } from '../common.tsx'
 import { PlanView } from '../designer/PlanView.tsx'
 import { isDestructive, parsePlan } from '../designer/plan.ts'
 import { useRefreshServer } from '../objects/ObjectActions.tsx'
-import { type RelationAsk, engineDesigner, erdApi } from './backend'
+import { engineDesigner } from './backend'
 
 interface Pending {
   ask: RelationAsk
@@ -97,7 +98,7 @@ function RelationDialog({
   const preview = useQuery({
     queryKey: adminKey(server, 'designer-relation', db, ask),
     queryFn: async () => {
-      const got = await erdApi.relation(server, db, false, ask)
+      const got = await designerApi.relation(server, db, false, ask)
       return { sql: statementsText(got), plan: parsePlan(got.statements) }
     },
     retry: false,
@@ -105,16 +106,16 @@ function RelationDialog({
   })
   const drop = ask.action === 'drop'
   const cancel = () =>
-    // i18n-new: Designer: a relation change was closed without running it
     onDone({
       success: false,
+      // i18n-new: Designer: a relation change was closed without running it
       message: { type: 'notice', text: escapeHtml(t('The relation was not changed.')) },
     })
   const go = async () => {
     setBusy(true)
     setError(null)
     try {
-      await erdApi.relation(server, db, true, ask)
+      await designerApi.relation(server, db, true, ask)
       refresh()
       onDone({
         success: true,
@@ -145,7 +146,7 @@ function RelationDialog({
             {t('Cancel')}
           </Button>
           <Button
-            variant={drop ? 'destructive' : 'default'}
+            variant={drop ? 'destructive' : 'primary'}
             disabled={busy || !preview.isSuccess || (isDestructive(preview.data.plan) && !understood)}
             onClick={() => void go()}
             data-testid="erd-relation-go"

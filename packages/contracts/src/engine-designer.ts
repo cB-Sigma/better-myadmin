@@ -3,7 +3,7 @@ import type { DesignerResponse } from './designer.ts'
 
 /**
  * The engine-neutral API, fifth part: the Designer of a database of an engine-neutral server
- * (capability `metadata.designer`). The canvas is the one of the MySQL pages, so the answers have
+ * (offered where the connection has `objects.foreignKey`). The canvas is the one of the MySQL pages, so the answers have
  * its shapes (./designer.ts): a table's `db` is its owner on the canvas, the schema where the
  * engine has schemas below a database and the database itself otherwise.
  *
