@@ -481,7 +481,7 @@ const serverNoSql: Rule = {
  * Database drivers and the directories whose sources may import each
  * (docs/architecture/18-multi-engine.md#convention-rules). Tests are exempt.
  */
-const PG_HOMES = ['packages/engine-postgresql/', 'packages/pg-ddl/']
+const PG_HOMES = ['packages/engine-postgresql/', 'packages/pg-ddl/', 'packages/pg-dump/']
 export const DRIVERS: ReadonlyArray<{ module: string; homes: readonly string[] }> = [
   { module: 'mysql2', homes: ['packages/engine-mysql/src/server/'] },
   { module: 'pg', homes: PG_HOMES },
@@ -626,8 +626,8 @@ export const SQL_PACKAGE_OWNERS: ReadonlyArray<{
   },
   {
     engine: 'PostgreSQL',
-    packages: ['@bettermyadmin/pg-sql', '@bettermyadmin/pg-ddl'],
-    owners: ['packages/pg-sql/', 'packages/pg-ddl/', 'packages/engine-postgresql/'],
+    packages: ['@bettermyadmin/pg-sql', '@bettermyadmin/pg-ddl', '@bettermyadmin/pg-dump'],
+    owners: ['packages/pg-sql/', 'packages/pg-ddl/', 'packages/pg-dump/', 'packages/engine-postgresql/'],
   },
 ]
 
@@ -639,7 +639,7 @@ const foreignSqlPackages: Rule = {
   doc: 'convention-rules',
   docFile: ENGINE_DOC,
   summary:
-    "one engine's SQL packages (sql-gen, sql-lexer, mysql-types, kbs; pg-sql, pg-ddl) are imported only by that engine's code",
+    "one engine's SQL packages (sql-gen, sql-lexer, mysql-types, kbs; pg-sql, pg-ddl, pg-dump) are imported only by that engine's code",
   check(files) {
     const out: Violation[] = []
     for (const f of files) {
