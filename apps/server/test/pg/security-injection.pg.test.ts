@@ -464,14 +464,8 @@ describe('hostile names of roles', () => {
           `preview ${at}: ${preview.status} ${JSON.stringify(preview.json).slice(0, 200)}`,
         )
         const applied = await t.post('/api/servers/1/accounts/changes', { change: create })
-        if (/[\r\n]/.test(role)) {
-          // the server itself takes no line break in a role name: its refusal, not a broken statement
-          check(
-            applied.status === 400 && errorOf(applied)?.sqlstate === '22023',
-            `create ${at}: ${applied.status}`,
-          )
-          continue
-        }
+        // newer servers take no line break in a role name: their refusal, not a broken statement
+        if (/[\r\n]/.test(role) && applied.status === 400 && errorOf(applied)?.sqlstate === '22023') continue
         check(
           applied.status === 200,
           `create ${at}: ${applied.status} ${JSON.stringify(applied.json).slice(0, 200)}`,
