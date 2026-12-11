@@ -16,7 +16,9 @@ import {
   type RoutineFacts,
   type SequenceFacts,
   type TypeFacts,
+  callProblems,
   callStatement,
+  initialCallValue,
   readRoutine,
   readSequence,
   readType,
@@ -327,8 +329,10 @@ function CallForm({
   editor,
 }: { target: ObjectRef; ns: ObjectRef; facts: RoutineFacts; editor: string }) {
   const inputs = facts.args.filter((a) => a.mode === 'i' || a.mode === 'b' || a.mode === 'v')
-  const [values, setValues] = useState<CallValue[]>(() => inputs.map(() => ({ mode: 'value', text: '' })))
+  const [values, setValues] = useState<CallValue[]>(() => inputs.map(initialCallValue))
   const statement = callStatement(target, facts, values)
+  const problems = callProblems(facts, values)
+  const ready = problems.every((p) => p === null)
   const set = (i: number, patch: Partial<CallValue>) =>
     setValues((prev) => prev.map((v, k) => (k === i ? { ...v, ...patch } : v)))
   return (
@@ -336,10 +340,11 @@ function CallForm({
       {/* i18n-new: heading of the form that writes the statement calling a function or procedure */}
       <PageHeader className="mb-2 text-base">{t('Execute')}</PageHeader>
       {inputs.length > 0 && (
-        <div className="mb-2 grid max-w-3xl grid-cols-[minmax(6rem,auto)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-[13px]">
+        <div className="mb-2 grid max-w-3xl grid-cols-[minmax(6rem,auto)_auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 text-[13px]">
           {inputs.map((a, i) => {
-            const v = values[i] ?? { mode: 'value', text: '' }
+            const v = values[i] ?? initialCallValue(a)
             const id = `engine_call_${i}`
+            const problem = problems[i] ?? null
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: arguments are positional
               <div key={i} className="contents" data-arg={i}>
@@ -357,9 +362,13 @@ function CallForm({
                   data-testid="engine-call-mode"
                 >
                   <option value="value">{t('Value')}</option>
+                  {/* i18n-new: give an argument the empty string, as opposed to NULL or nothing typed */}
+                  <option value="empty">{t('Empty string')}</option>
                   <option value="null">NULL</option>
-                  {/* i18n-new: leave an argument out so that its declared default applies */}
-                  <option value="default">{t('Default')}</option>
+                  {a.hasDefault === true && (
+                    // i18n-new: leave an argument out so that its declared default applies
+                    <option value="default">{t('Default')}</option>
+                  )}
                 </NativeSelect>
                 <input
                   id={id}
@@ -369,9 +378,28 @@ function CallForm({
                   disabled={v.mode !== 'value'}
                   onChange={(e) => set(i, { text: e.target.value })}
                   data-testid="engine-call-value"
+                  aria-invalid={problem !== null ? true : undefined}
+                  aria-describedby={problem !== null ? `${id}_problem` : undefined}
                   autoComplete="off"
                   spellCheck={false}
                 />
+                <span
+                  id={`${id}_problem`}
+                  className="text-error text-xs"
+                  data-testid={problem !== null ? 'engine-call-problem' : undefined}
+                  data-problem={problem ?? undefined}
+                >
+                  {problem === 'missing'
+                    ? // i18n-new: an argument of a routine call has no value typed
+                      t('Type a value, or choose Empty string or NULL.')
+                    : problem === 'no-default'
+                      ? // i18n-new: an argument of a routine call was left out but declares no default
+                        t('This argument has no default.')
+                      : problem === 'gap'
+                        ? // i18n-new: an unnamed argument of a routine call was left out before one that is given
+                          t('Arguments without names can only be left out at the end.')
+                        : ''}
+                </span>
               </div>
             )
           })}
@@ -379,15 +407,26 @@ function CallForm({
       )}
       <CodeBlock text={statement} editor={editor} testId="engine-call-statement" />
       <p className="mt-2 flex flex-wrap items-center gap-3 text-[13px]">
-        <Link
-          to={sqlPageHref(ns, statement) as never}
-          className="inline-flex items-center gap-1"
-          data-testid="engine-call-open"
-        >
-          <PmaIcon name="b_sql" />
-          {/* i18n-new: opens the query page with the statement that calls the routine, to read and run it there */}
-          {t('Open in the query page')}
-        </Link>
+        {ready ? (
+          <Link
+            to={sqlPageHref(ns, statement) as never}
+            className="inline-flex items-center gap-1"
+            data-testid="engine-call-open"
+          >
+            <PmaIcon name="b_sql" />
+            {/* i18n-new: opens the query page with the statement that calls the routine, to read and run it there */}
+            {t('Open in the query page')}
+          </Link>
+        ) : (
+          <span
+            className="inline-flex items-center gap-1 text-fg-muted"
+            aria-disabled="true"
+            data-testid="engine-call-open-disabled"
+          >
+            <PmaIcon name="b_sql" />
+            {t('Open in the query page')}
+          </span>
+        )}
         <span className="text-fg-muted text-xs">
           {/* i18n-new: under the form that writes a routine call: nothing runs from this page */}
           {t('Nothing is run from here: the statement is put in the editor for you to send.')}
