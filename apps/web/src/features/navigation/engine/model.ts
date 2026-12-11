@@ -178,6 +178,20 @@ export function ancestorsToOpen(current: ObjectRef): ObjectRef[] {
   return out
 }
 
+/**
+ * The headings over the ancestors of the shown object, as keys: where a level mixes kinds (the
+ * schemas of a database beside its other objects), the heading an ancestor stands under opens too.
+ */
+export function headingsToOpen(current: ObjectRef): string[] {
+  const out: string[] = []
+  for (let i = 1; i < current.path.length - 1; i++) {
+    const kind = current.path[i]?.kind
+    if (kind !== undefined)
+      out.push(groupKey({ server: current.server, path: current.path.slice(0, i) }, kind))
+  }
+  return out
+}
+
 /** Adds a fetched page of children to a level (a first page replaces what was there). */
 export function mergeLevel(
   prev: LoadedLevel | undefined,

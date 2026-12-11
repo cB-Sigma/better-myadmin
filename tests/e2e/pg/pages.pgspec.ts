@@ -57,8 +57,8 @@ test('the shell of a PostgreSQL server asks for nothing MySQL-only and shows no 
 }) => {
   const bad = watchFailures(page)
   await login(page)
-  // Databases and SQL, then the administration tabs of a superuser's connection
-  await expect(page.locator('#topmenu [data-tab]')).toHaveCount(7)
+  // Databases and SQL, then the administration tabs of a superuser's connection, Export the last
+  await expect(page.locator('#topmenu [data-tab]')).toHaveCount(8)
   await page.locator('#topmenu [data-tab]').first().click()
   await expect(page.getByTestId('engine-object-list')).toContainText(DB)
   await page.goto(shop)

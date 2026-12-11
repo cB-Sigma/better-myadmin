@@ -9,6 +9,7 @@ import {
   ancestorsToOpen,
   buildEngineRows,
   groupKey,
+  headingsToOpen,
   kindsOf,
   listedKind,
   mergeLevel,
@@ -72,6 +73,13 @@ describe('engine tree rows', () => {
     // a column of a table opens nothing even if it says so: there is no route below a table
     expect(nodeAddress(n(below(orders, 'column', 'id'), { features: ['open'] }))).toBeNull()
     expect(nodeHref(n(scopeRef(1, 'a/b', 'c d', 'e?')))).toBe('/s/1/db/a%2Fb/schema/c%20d/t/e%3F/')
+  })
+
+  it('opens the headings the ancestors of the shown object stand under', () => {
+    // the schema of a table stands under "Schemas" where the database lists other kinds beside them
+    expect(headingsToOpen(orders)).toEqual([groupKey(shop, 'schema')])
+    expect(headingsToOpen(pub)).toEqual([])
+    expect(headingsToOpen(shop)).toEqual([])
   })
 
   it('opens the list of a kind for a row that stands for all of that kind', () => {

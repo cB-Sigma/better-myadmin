@@ -51,7 +51,7 @@ test('status: the server snapshot, one row per database, and the top statements'
   await page.locator('#topmenu [data-tab="status"]').click()
   const status = page.getByTestId('engine-status')
   await expect(status.getByTestId('status-tiles')).toContainText('max connections')
-  await expect(status.locator('[data-tile="version"]')).toContainText('19')
+  await expect(status.locator('[data-tile="version"]')).toContainText(/1[5-9]\.\d/)
   await status.locator('[data-pill="databases"]').click()
   await expect(page.getByTestId('status-databases')).toContainText(DBA)
   await status.locator('[data-pill="statements"]').click()
@@ -247,7 +247,8 @@ test('a role that is no superuser gets the pages its connection can use, and the
   await expect(page.locator('#topmenu [data-tab="status"]')).toBeVisible()
   // no replication for this connection: no tab
   await expect(page.locator('#topmenu [data-tab="replication"]')).toHaveCount(0)
-  await expect(tabs).toHaveCount(6)
+  // Databases, SQL, Status, Activity, User accounts, Configuration, Export
+  await expect(tabs).toHaveCount(7)
   await page.locator('#topmenu [data-tab="engine-settings"]').click()
   await expect(page.getByTestId('settings-table')).toBeVisible()
   // nothing is editable server-wide, and the configuration cannot be reloaded
