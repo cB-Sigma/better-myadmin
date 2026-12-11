@@ -9,6 +9,7 @@ import type {
   EngineDefinitionResponse,
   EngineExecuteRequest,
   EngineExecuteResponse,
+  EngineKeepAliveResponse,
   EngineRecordResponse,
   EngineTreeResponse,
   EngineTypesResponse,
@@ -162,6 +163,9 @@ export const engineApi = {
     call<EngineExecuteResponse>('POST', `${nsPath(ns)}/execute`, req, signal),
   cancel: (server: number, target: { tab?: string; runId?: string }) =>
     call<EngineCancelResponse>('POST', `/servers/${server}/execute/cancel`, target),
+  /** POST execute/keep-alive: counts as use of the tab's session; opens none. */
+  keepAlive: (server: number, tab: string, signal?: AbortSignal) =>
+    call<EngineKeepAliveResponse>('POST', `/servers/${server}/execute/keep-alive`, { tab }, signal),
   closeTab: (server: number, tab: string) =>
     call<{ ok: true }>('POST', `/servers/${server}/execute/close`, { tab }),
 }

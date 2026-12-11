@@ -1,14 +1,14 @@
 import type { EngineStatementResult } from '@bettermyadmin/contracts'
 import type { Cell, ColumnMeta, ObjectRef } from '@bettermyadmin/engine-api'
 import { Button, MessageBox, NativeSelect, Panel, PanelBody, showMessage } from '@bettermyadmin/ui'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
+import { adminApi, adminKey } from '../../lib/engine/admin.ts'
 import { engineApi } from '../../lib/engine/api.ts'
 import { ngettext, pgettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { type AppliedChanges, type GridRecord, RecordGrid } from './RecordGrid.tsx'
 import { EngineCode, EngineErrorBox, fill } from './common.tsx'
-import { countStatement, speaksPostgres } from './pgCatalog.ts'
 import { type SortKey, nextSort } from './records.ts'
 import { copyText, resultCsv, resultJson, resultTsv, saveTextFile } from './resultExport.ts'
 import {
@@ -17,6 +17,7 @@ import {
   RESULT_PAGE_SIZES,
   type ResultView,
   canPage,
+  cutFields,
   mergeApplied,
   resultFileName,
   sortableColumns,
@@ -74,11 +75,28 @@ export function ResultPanel({
   }, [s])
 
   const columns = s.columns
+  // a result is exported by the server through its database's route
+  const dbAt = session.ns.path.findIndex((p) => p.kind === 'database')
+  const database: ObjectRef | null =
+    dbAt === -1 ? null : { server: session.ns.server, path: session.ns.path.slice(0, dbAt + 1) }
+  const transfer = useQuery({
+    queryKey: adminKey(session.ns.server, 'transfer-options', database?.path ?? []),
+    queryFn: () => adminApi.transferOptions(database as ObjectRef),
+    enabled: database !== null && columns !== null && s.effect === 'read' && s.error === null,
+    staleTime: 300_000,
+    retry: false,
+  })
+  const serverFormats = s.effect === 'read' && s.error === null ? (transfer.data?.resultFormats ?? []) : []
   const pageable = canPage(s)
   const sortable = useMemo(() => (columns === null ? new Set<string>() : sortableColumns(columns)), [columns])
   const records: GridRecord[] = useMemo(
-    () => view.rows.map((values, i) => ({ id: view.ids[i] ?? null, values })),
-    [view],
+    () =>
+      view.rows.map((values, i) => ({
+        id: view.ids[i] ?? null,
+        values,
+        truncated: columns === null ? undefined : cutFields(view, i, columns),
+      })),
+    [view, columns],
   )
 
   /** Sends the statement alone again; null when it failed (the failure is shown). */
@@ -113,20 +131,45 @@ export function ResultPanel({
     }
   }
 
+  // The server counts: the statement is sent again with `count`, and the engine writes the
+  // counting query around it (`EngineStatementResult.total`).
   const count = async () => {
     setBusy(true)
     setFailure(null)
     try {
       const r = await engineApi.execute(session.ns, {
-        query: { language: session.language, text: countStatement(s.text) },
+        query: { language: session.language, text: s.text },
         limit: 1,
+        count: true,
         onError: 'stop',
         ...session.target,
       })
       const st = r.statements[0]
       if (st === undefined || st.error !== null) throw st?.error ?? new Error(t('No data'))
-      const n = Number(st.rows[0]?.[0])
-      if (Number.isFinite(n)) setTotal(n)
+      if (st.totalError != null) throw st.totalError
+      if (typeof st.total === 'number') setTotal(st.total)
+      // i18n-new: the server has no way to count the rows of this query result
+      else showMessage(t('The rows of this result cannot be counted.'), null, 'warning')
+    } catch (e) {
+      setFailure(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // The whole result as a file the server writes: the statement is run again there, read-only,
+  // and the browser saves the download without the page holding the rows.
+  const exportResult = async (format: string) => {
+    if (database === null) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      const ticket = await adminApi.exportBulk(database, {
+        source: { query: { language: session.language, text: s.text } },
+        format,
+        compression: 'none',
+      })
+      window.location.assign(adminApi.downloadUrl(session.ns.server, ticket.id))
     } catch (e) {
       setFailure(e)
     } finally {
@@ -349,7 +392,7 @@ export function ResultPanel({
                   </NativeSelect>
                 </label>
               )}
-              {pageable && total === null && view.hasMore && speaksPostgres(session.language) && (
+              {pageable && total === null && view.hasMore && (
                 <Button
                   size="sm"
                   variant="link"
@@ -375,7 +418,8 @@ export function ResultPanel({
                   data-testid="engine-result-export"
                   onChange={(e) => {
                     const [format, scope] = e.target.value.split(':')
-                    if (format === 'csv' || format === 'json') void save(format, scope === 'all')
+                    if (scope === 'server' && format !== undefined) void exportResult(format)
+                    else if (format === 'csv' || format === 'json') void save(format, scope === 'all')
                   }}
                 >
                   {/* i18n-new: the closed state of the menu that saves a query result as a file */}
@@ -384,7 +428,13 @@ export function ResultPanel({
                   <option value="csv:page">{t('CSV — this page')}</option>
                   {/* i18n-new: saves the rows the page shows as a JSON file */}
                   <option value="json:page">{t('JSON — this page')}</option>
-                  {pageable && (
+                  {serverFormats.map((f) => (
+                    <option key={f} value={`${f}:server`}>
+                      {/* i18n-new: the server runs the query again and sends every row as a file; %s is the format (CSV, JSON) */}
+                      {t('%s — export this result (the server runs the query again)', f.toUpperCase())}
+                    </option>
+                  ))}
+                  {pageable && serverFormats.length === 0 && (
                     <>
                       {/* i18n-new: runs the query again without the page limit and saves every row as CSV */}
                       <option value="csv:all">{t('CSV — all rows (runs the query again)')}</option>
@@ -402,6 +452,7 @@ export function ResultPanel({
                 container={s.editable?.container ?? null}
                 can={{ update: s.editable !== null, delete: s.editable !== null, insert: false }}
                 returning={session.returning}
+                cutLocked
                 onApplied={(a) => void applied(a)}
                 sort={sort}
                 {...(pageable
