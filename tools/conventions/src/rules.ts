@@ -481,7 +481,7 @@ const serverNoSql: Rule = {
  * Database drivers and the directories whose sources may import each
  * (docs/architecture/18-multi-engine.md#convention-rules). Tests are exempt.
  */
-const PG_HOMES = ['packages/engine-postgresql/', 'packages/pg-ddl/', 'packages/pg-dump/']
+const PG_HOMES = ['packages/engine-postgresql/', 'packages/pg-ddl/', 'packages/pg-dump/', 'packages/pg-alter/']
 export const DRIVERS: ReadonlyArray<{ module: string; homes: readonly string[] }> = [
   { module: 'mysql2', homes: ['packages/engine-mysql/src/server/'] },
   { module: 'pg', homes: PG_HOMES },
@@ -626,11 +626,12 @@ export const SQL_PACKAGE_OWNERS: ReadonlyArray<{
   },
   {
     engine: 'PostgreSQL',
-    packages: ['@bettermyadmin/pg-sql', '@bettermyadmin/pg-ddl', '@bettermyadmin/pg-dump'],
+    packages: ['@bettermyadmin/pg-sql', '@bettermyadmin/pg-ddl', '@bettermyadmin/pg-dump', '@bettermyadmin/pg-alter'],
     owners: [
       'packages/pg-sql/',
       'packages/pg-ddl/',
       'packages/pg-dump/',
+      'packages/pg-alter/',
       'packages/engine-postgresql/',
       // the PostgreSQL dialect of the SQL editor (a chunk loaded on demand)
       'apps/web/src/features/sql/editor/dialects/postgresql.ts',
