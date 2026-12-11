@@ -60,6 +60,8 @@ describe('object kinds of the change planner', () => {
       'schema',
       'extension',
       'sequence',
+      // read only: its form is the function's
+      'procedure',
       ...PG_OBJECT_KINDS,
     ])
     for (const k of kinds.filter((x) => PG_OBJECT_KINDS.includes(x.kind))) {
