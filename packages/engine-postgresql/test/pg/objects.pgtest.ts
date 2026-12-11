@@ -60,10 +60,10 @@ describe('object kinds of the change planner', () => {
       'schema',
       'extension',
       'sequence',
-      // read only: its form is the function's
-      'procedure',
       ...PG_OBJECT_KINDS,
     ])
+    // a procedure has the function's form, which says so: it is not listed again as read only
+    expect(kinds.find((k) => k.kind === 'function')?.covers).toContain('procedure')
     // a user mapping is named by its role and server
     for (const k of kinds.filter((x) => PG_OBJECT_KINDS.includes(x.kind) && x.kind !== 'user-mapping')) {
       expect(k.properties.find((p) => p.name === 'name')?.required, k.kind).toBe(true)
