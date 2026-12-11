@@ -40,13 +40,21 @@ export type MysqlServerFacts =
   | { vendor: MysqlFlavor; version: number }
 
 /** The identity behind either shape; no connection yet reads as MySQL of version 0, as the callers always did. */
-export function mysqlIdentityOf(facts: MysqlServerFacts | null | undefined): Identity {
+export function mysqlIdentityOf(facts: MysqlServerFacts | null | undefined): {
+  flavor: MysqlFlavor
+  versionInt: number
+} {
   if (facts === null || facts === undefined) return { flavor: 'mysql', versionInt: 0 }
   if ('vendor' in facts) return { flavor: facts.vendor, versionInt: facts.version }
   return {
     flavor: facts.isMariaDb ? 'mariadb' : facts.isPercona === true ? 'percona' : 'mysql',
     versionInt: facts.versionInt,
   }
+}
+
+/** MariaDB or not: Percona Server counts as MySQL, as it does wherever only the two are told apart. */
+export function mysqlFamilyOf(facts: MysqlServerFacts | null | undefined): 'mysql' | 'mariadb' {
+  return mysqlIdentityOf(facts).flavor === 'mariadb' ? 'mariadb' : 'mysql'
 }
 
 const SETS = new Map<string, CapabilitySet>()

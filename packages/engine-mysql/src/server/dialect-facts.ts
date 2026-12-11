@@ -24,6 +24,22 @@ const FACTS = {
   defaultStorageEngineVariable: since({ mysql: 50503, mariadb: 50503 }),
   /** utf8mb4 is the character set to prefer: after 5.5.3 (pma compares with `>`) */
   utf8mb4Preferred: since({ mysql: 50504, mariadb: 50504 }),
+  /** `PROCEDURE ANALYSE()`: removed in MySQL 8.0, kept by MariaDB */
+  procedureAnalyse: (identity) => identity.flavor === 'mariadb' || identity.versionInt < 80000,
+  /** comments of 1024 characters on columns and indexes (255 before): 5.5.3 */
+  longComments: since({ mysql: 50503, mariadb: 50503 }),
+  /** a column bound in a foreign key can be renamed: 5.6.6 */
+  renameForeignKeyColumns: since({ mysql: 50606, mariadb: 50606 }),
+  /** SPATIAL indexes on storage engines other than MyISAM: 5.7.5 */
+  spatialIndexAnyEngine: since({ mysql: 50705, mariadb: 50705 }),
+  /** FULLTEXT indexes on InnoDB: 5.6.4 */
+  innodbFulltext: since({ mysql: 50604, mariadb: 50604 }),
+  /** partitioning is always there, with no plugin and no variable to ask: 8.0 */
+  partitioningBuiltIn: since({ mysql: 80000, mariadb: 80000 }),
+  /** partitioning is a plugin listed by SHOW PLUGINS (`@@have_partitioning` before): 5.6.0 */
+  partitioningPlugin: since({ mysql: 50600, mariadb: 50600 }),
+  /** JSON is LONGTEXT with a json_valid() check constraint: MariaDB */
+  jsonAsCheckedText: since({ mysql: null, mariadb: 0 }),
 } satisfies Record<string, Has>
 
 export type MysqlDialectFact = keyof typeof FACTS

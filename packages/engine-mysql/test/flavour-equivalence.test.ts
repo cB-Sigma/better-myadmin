@@ -5,6 +5,7 @@ import {
   type MysqlDialectFact,
   mysqlCapabilitiesOf,
   mysqlDialectFact,
+  mysqlFamilyOf,
   mysqlIdentityOf,
 } from '../src/server/index.ts'
 
@@ -43,11 +44,25 @@ const FACTS: Record<MysqlDialectFact, Old> = {
   defaultStorageEngineVariable: (_maria, v) => v >= 50503,
   // shell/home.ts, import/service.ts
   utf8mb4Preferred: (_maria, v) => v > 50503,
+  // table/structure-page.ts
+  procedureAnalyse: (maria, v) => v < 80000 || maria,
+  // table/forms.ts
+  longComments: (_maria, v) => v >= 50503,
+  // table/forms.ts: the foreign keys were read when version < 50606
+  renameForeignKeyColumns: (_maria, v) => !(v < 50606),
+  // table/structure-page.ts
+  spatialIndexAnyEngine: (_maria, v) => v >= 50705,
+  innodbFulltext: (_maria, v) => v >= 50604,
+  // table/read.ts: havePartitioning
+  partitioningBuiltIn: (_maria, v) => v >= 80000,
+  partitioningPlugin: (_maria, v) => !(v < 50600),
+  // database/knowledge-graph.ts
+  jsonAsCheckedText: (maria) => maria,
 }
 
 const BOUNDARIES = [
-  0, 50037, 50106, 50200, 50503, 50504, 50507, 50600, 50622, 50706, 50708, 80000, 80001, 80011, 90000, 100002,
-  100100, 100200, 100300, 100402, 100500, 101000, 110400, 120000,
+  0, 50037, 50604, 50606, 50705, 50106, 50200, 50503, 50504, 50507, 50600, 50622, 50706, 50708, 80000, 80001,
+  80011, 90000, 100002, 100100, 100200, 100300, 100402, 100500, 101000, 110400, 120000,
 ]
 const VERSIONS = [...new Set(BOUNDARIES.flatMap((b) => [b - 1, b, b + 1]).filter((v) => v >= 0))]
 const FLAVOURS = [
@@ -79,6 +94,16 @@ describe('capabilities and dialect facts equal the comparisons they replaced', (
           FACTS[fact](flavour.isMariaDb, versionInt),
         )
       }
+  })
+
+  it('tells MariaDB from the rest as the call sites did', () => {
+    for (const flavour of FLAVOURS)
+      expect(mysqlFamilyOf({ ...flavour, versionInt: 100000 })).toBe(flavour.isMariaDb ? 'mariadb' : 'mysql')
+    expect(mysqlFamilyOf(null)).toBe('mysql')
+    // table/read.ts: vendor = isMariaDb ? 'mariadb' : isPercona ? 'percona' : 'mysql'
+    expect(mysqlIdentityOf({ isMariaDb: false, isPercona: true, versionInt: 80036 }).flavor).toBe('percona')
+    expect(mysqlIdentityOf({ isMariaDb: true, isPercona: true, versionInt: 100500 }).flavor).toBe('mariadb')
+    expect(mysqlIdentityOf({ isMariaDb: false, versionInt: 80036 }).flavor).toBe('mysql')
   })
 
   it('reads a missing connection as MySQL of version 0, the defaults the call sites had', () => {
