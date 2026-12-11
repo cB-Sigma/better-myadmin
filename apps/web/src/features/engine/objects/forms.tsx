@@ -7,7 +7,8 @@ import { useServerScope } from '../../shell/scope.ts'
 import { EngineCode, EngineErrorBox } from '../common.tsx'
 import { PlanView } from '../designer/PlanView.tsx'
 import { RecordList } from '../designer/RecordList.tsx'
-import { TYPE_LIST_ID, useFormMode, useTypeNames } from '../designer/context.tsx'
+import { builderFor } from '../designer/builders/DefinitionBuilder.tsx'
+import { TYPE_LIST_ID, useFormContext, useFormMode, useTypeNames } from '../designer/context.tsx'
 import { type ChangePlan, isDestructive } from '../designer/plan.ts'
 import { sizeText } from '../structureFacts.ts'
 
@@ -73,6 +74,7 @@ export function PropertyControl({
 }) {
   const types = useTypeNames()
   const mode = useFormMode()
+  const form = useFormContext()
   const text = typeof value === 'string' ? value : ''
   const width = compact ? 'w-full min-w-28' : 'max-w-md'
   let control: ReactNode
@@ -158,8 +160,8 @@ export function PropertyControl({
       )
       break
     case 'textarea':
-    case 'expression':
-      control = (
+    case 'expression': {
+      const plain = (
         <Textarea
           id={id}
           rows={compact ? 1 : spec.type === 'expression' ? 2 : spec.name === 'definition' ? 12 : 3}
@@ -172,7 +174,16 @@ export function PropertyControl({
           data-field={spec.name}
         />
       )
+      // a definition the page has a structured editor for, on a server whose definitions it reads
+      const Builder = form.structured && !compact ? builderFor(form.kind, spec.name) : null
+      control =
+        Builder === null ? (
+          plain
+        ) : (
+          <Builder value={text} onChange={onChange} disabled={disabled} sql={plain} />
+        )
       break
+    }
     case 'type':
       control = (
         <Input
@@ -212,22 +223,33 @@ export function PropertyField({
   value,
   onChange,
   disabled = false,
+  fixed = false,
 }: {
   spec: PropertySpec
   value: Cell | undefined
   onChange: (value: Cell) => void
   disabled?: boolean
+  /** Shown and not editable because it was set for good when the object was created. */
+  fixed?: boolean
 }) {
   const id = useId()
   const control = (
     <PropertyControl spec={spec} value={value} onChange={onChange} disabled={disabled} id={id} />
   )
-  // a list of records takes the width of the form: its label is a heading above it
-  if (spec.type === 'list' && spec.item !== undefined)
+  const form = useFormContext()
+  // a list of records, and a definition edited in parts, take the width of the form: the label is
+  // a heading above
+  if (
+    (spec.type === 'list' && spec.item !== undefined) ||
+    (form.structured && builderFor(form.kind, spec.name) !== null)
+  )
     return (
       <tr>
         <td colSpan={2} className="!px-0">
-          <div className="mb-1 font-medium">{spec.label}</div>
+          <div className="mb-1 font-medium">
+            {spec.label}
+            {spec.required === true && <span className="text-error"> *</span>}
+          </div>
           {control}
           {spec.help !== undefined && <div className="mt-0.5 text-xs text-fg-muted">{spec.help}</div>}
         </td>
@@ -243,6 +265,12 @@ export function PropertyField({
       </th>
       <td>
         {control}
+        {fixed && (
+          <div className="mt-0.5 text-xs text-fg-muted" data-fixed={spec.name}>
+            {/* i18n-new: under a field of a form that was set when the object was created and cannot be changed */}
+            {t('Set when it was created; it cannot be changed.')}
+          </div>
+        )}
         {spec.help !== undefined && <div className="mt-0.5 text-xs text-fg-muted">{spec.help}</div>}
       </td>
     </tr>
@@ -283,6 +311,7 @@ export function PropertyForm({
                   spec={s}
                   value={values[s.name]}
                   disabled={disabled === true || locked?.has(s.name) === true}
+                  fixed={locked?.has(s.name) === true && s.fixed === true}
                   onChange={(v) => onChange({ ...values, [s.name]: v })}
                 />
               ))}
