@@ -5,6 +5,15 @@ import type { DbRef, TableRef } from './api.ts'
  * invalidating a prefix (`qk.srv(s)`, `qk.tbl(ref)`) refreshes the subtree; the arguments mirror
  * the `api` call (docs/architecture/03-frontend-architecture.md#query-keys, 16-golden-path.md#data).
  */
+/**
+ * The database part of a key. A schema (an engine with a schema level) adds two elements, so the
+ * same name in two schemas never shares an entry; without one the keys are what they always were.
+ */
+const dbKey = (r: DbRef) =>
+  r.schema === undefined || r.schema === ''
+    ? (['db', r.db] as const)
+    : (['db', r.db, 'schema', r.schema] as const)
+
 export const qk = {
   /** every server's data (logout) */
   allServers: ['srv'] as const,
@@ -46,17 +55,17 @@ export const qk = {
   columnNames: (s: number, db: string, t: string) => ['srv', s, 'db', db, 'tbl', t, 'columnNames'] as const,
   importPage: (s: number, db: string, t: string, q: string) =>
     ['srv', s, 'db', db, 'tbl', t, 'import', q] as const,
-  db: (r: DbRef) => ['srv', r.server, 'db', r.db] as const,
+  db: (r: DbRef) => ['srv', r.server, ...dbKey(r)] as const,
   /** suggested relations of a database, or of one of its tables (X66) */
   relationSuggestions: (r: DbRef, table: string | null) =>
-    ['srv', r.server, 'db', r.db, 'relation-suggestions', table] as const,
+    ['srv', r.server, ...dbKey(r), 'relation-suggestions', table] as const,
   /** "a database was opened" (X66): outside qk.db, so invalidating the database does not repeat it */
   suggestTouch: (r: DbRef) => ['srv', r.server, 'suggest-touch', r.db] as const,
-  dbScope: (r: DbRef) => ['srv', r.server, 'db', r.db, 'scope'] as const,
+  dbScope: (r: DbRef) => ['srv', r.server, ...dbKey(r), 'scope'] as const,
   /** a database page (structure, operations, routines, …) with its query */
-  dbPage: (r: DbRef, page: string, q: object = {}) => ['srv', r.server, 'db', r.db, page, q] as const,
-  tbl: (r: TableRef) => ['srv', r.server, 'db', r.db, 'tbl', r.table] as const,
-  tableScope: (r: TableRef) => ['srv', r.server, 'db', r.db, 'tbl', r.table, 'scope'] as const,
+  dbPage: (r: DbRef, page: string, q: object = {}) => ['srv', r.server, ...dbKey(r), page, q] as const,
+  tbl: (r: TableRef) => ['srv', r.server, ...dbKey(r), 'tbl', r.table] as const,
+  tableScope: (r: TableRef) => ['srv', r.server, ...dbKey(r), 'tbl', r.table, 'scope'] as const,
   // SQL tab, bookmarks
   defaultFkCheck: (s: number) => ['srv', s, 'defaultFkCheck'] as const,
   bookmarks: (s: number, db: string | null) => ['srv', s, 'bookmarks', db] as const,

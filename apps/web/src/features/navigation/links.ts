@@ -1,11 +1,16 @@
 import type { NavParams } from '@bettermyadmin/contracts'
+import type { ObjectRef } from '@bettermyadmin/engine-api'
+import { refFromPathname, refNames } from '../../lib/engine/ref.ts'
 
 /**
  * Maps a phpMyAdmin route + parameters (as the navigation nodes carry them) onto the SPA URL that
  * replaces it (docs/reference/pma-route-map.md): `/database/*` → `/s/:s/db/:db/*`,
  * `/table/*` → `/s/:s/db/:db/t/:table/*`. The default tabs open the scope index routes.
+ *
+ * `schema` (a server whose engine has a schema level, docs/architecture/18-multi-engine.md) adds the
+ * `/schema/:schema` segment after the database; MySQL never passes one.
  */
-export function navHref(server: number, route: string, params: NavParams): string {
+export function navHref(server: number, route: string, params: NavParams, schema?: string): string {
   const rest = new URLSearchParams()
   let db: string | undefined
   let table: string | undefined
@@ -17,7 +22,12 @@ export function navHref(server: number, route: string, params: NavParams): strin
   }
   const e = encodeURIComponent
   const srv = `/s/${server}`
-  const dbBase = db === undefined ? srv : `${srv}/db/${e(db)}`
+  const dbBase =
+    db === undefined
+      ? srv
+      : schema === undefined || schema === ''
+        ? `${srv}/db/${e(db)}`
+        : `${srv}/db/${e(db)}/schema/${e(schema)}`
   const tblBase = table === undefined ? `${dbBase}/table` : `${dbBase}/t/${e(table)}`
   let path: string
   if (route === '/' || route === '') path = srv
@@ -49,16 +59,30 @@ export function navHref(server: number, route: string, params: NavParams): strin
   return qs === '' ? path : `${path}?${qs}`
 }
 
-/** The database and table of the main panel, read from the URL (`Current::$database` / `$table`). */
-export function currentScope(pathname: string): { db: string; table: string } {
-  const m = pathname.match(/^\/s\/[^/]+\/db\/([^/]+)(?:\/t\/([^/]+))?/)
-  const d = (s: string | undefined) => {
-    if (s === undefined) return ''
-    try {
-      return decodeURIComponent(s)
-    } catch {
-      return s
-    }
-  }
-  return { db: d(m?.[1]), table: d(m?.[2]) }
+/**
+ * The page of a phpMyAdmin-style route for an object: the ref gives the server, database, schema and
+ * table; `params` the rest of the query. `refNavHref(ref, '/table/structure')`.
+ */
+export function refNavHref(ref: ObjectRef, route: string, params: NavParams = {}): string {
+  const { server, db, schema, table } = refNames(ref)
+  return navHref(
+    server,
+    route,
+    { ...(db !== '' ? { db } : {}), ...(table !== '' ? { table } : {}), ...params },
+    schema,
+  )
+}
+
+/**
+ * The database and table of the main panel, read from the URL (`Current::$database` / `$table`).
+ * `schema` is only read where the server has a schema level (`opts.schemas`), else it is ''.
+ */
+export function currentScope(
+  pathname: string,
+  opts: { schemas?: boolean } = {},
+): { db: string; table: string; schema: string } {
+  const at = refFromPathname(pathname, opts)
+  if (at === null) return { db: '', table: '', schema: '' }
+  const { db, table, schema } = refNames(at.ref)
+  return { db, table, schema }
 }

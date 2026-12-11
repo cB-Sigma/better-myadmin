@@ -13,8 +13,10 @@
   },
   "dependencies": {
     "@bettermyadmin/contracts": "workspace:*",
+    "@bettermyadmin/engine-api": "workspace:*",
     "@bettermyadmin/i18n": "workspace:*",
     "@bettermyadmin/mysql-types": "workspace:*",
+    "@bettermyadmin/pg-sql": "workspace:*",
     "@bettermyadmin/sql-gen": "workspace:*",
     "@bettermyadmin/sql-lexer": "workspace:*",
     "@bettermyadmin/ui": "workspace:*",

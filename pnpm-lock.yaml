@@ -145,12 +145,18 @@ importers:
       '@bettermyadmin/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@bettermyadmin/engine-api':
+        specifier: workspace:*
+        version: link:../../packages/engine-api
       '@bettermyadmin/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
       '@bettermyadmin/mysql-types':
         specifier: workspace:*
         version: link:../../packages/mysql-types
+      '@bettermyadmin/pg-sql':
+        specifier: workspace:*
+        version: link:../../packages/pg-sql
       '@bettermyadmin/sql-gen':
         specifier: workspace:*
         version: link:../../packages/sql-gen
