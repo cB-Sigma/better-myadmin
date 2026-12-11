@@ -52,9 +52,13 @@ export interface SignonPageContext {
 export const RETURN_COOKIE = 'bma_signon_return'
 
 /** A same-host path that is not the signon page itself, else '/'. */
-function safeReturn(value: string | undefined, base: string): string {
+export function safeReturn(value: string | undefined, base: string): string {
   if (value === undefined || !value.startsWith('/') || value.startsWith('//') || value.includes('\\'))
     return '/'
+  // a control character (a tab or a line break is dropped by a browser's URL parser, so "/\t/host"
+  // would be read as "//host") is never part of a path the application redirected from
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is refused
+  if (/[\u0000-\u001f\u007f]/.test(value)) return '/'
   const path = value.split(/[?#]/)[0] ?? ''
   return path === base || path.startsWith(`${base}/`) ? '/' : value
 }

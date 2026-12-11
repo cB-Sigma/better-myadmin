@@ -25,6 +25,11 @@ export interface AppIdentitySource extends IdentitySource {
    * id, the one an identity names in `source`. Undefined: that source has no such page.
    */
   logoutUrlOf?(sourceId: string): string | undefined
+  /**
+   * Several sources as one: the id of the source whose login page `loginRedirect` leads to, the
+   * one its identities name in `source`.
+   */
+  interactiveId?: string
 }
 
 export type { CallbackResult, IdentifyContext, Identity, IdentitySource }

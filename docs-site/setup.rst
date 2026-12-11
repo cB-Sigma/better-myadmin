@@ -810,6 +810,9 @@ what somebody without an identity sees:
 
 * ``landing: 'choose'`` shows a page with a link to the provider instead of
   redirecting there at once (``providerName`` is the name on the link).
+  Somebody who is signed on to another server of the page through the
+  provider is sent to the provider without the page in between, so that
+  switching servers does not ask again; ``?form`` still shows the page.
 * ``passwordForm: true`` adds a user name and password form for a database
   login that exists already, next to single sign-on. The form carries a
   token bound to a cookie of its own (``bma_signon_form``,
@@ -818,6 +821,18 @@ what somebody without an identity sees:
   to the provider.
 * With several sources, logging out leads to the log-out page of the source
   that identified the person.
+
+What the page answers when nobody is signed on is told apart by its status
+and the ``X-Signon-Status`` header: an approval that is waited for is ``403``
+with ``pending`` and ``Retry-After`` (heading ``pendingTitle``, "Waiting for
+approval"), a refusal of the gate is ``403`` with ``denied`` (heading
+``deniedTitle``, "No access"), and a login the database server cannot have (a
+name that is too long, say) is ``403`` with ``unprovisionable`` and the
+reason. Any other failure is ``502`` and only the server log has the details.
+
+``signon.features`` lists what the helper can do (``'gates.sources'``,
+``'page.silent-switch'``, …), for a module that also has to run on an older
+version: ``signon.features?.includes('gates.sources')``.
 
 A module that decides something before signing on (which server, which page)
 asks ``signon.identify(request, { sources })``: it answers the identity, or
