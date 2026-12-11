@@ -1,9 +1,10 @@
 import { type ObjectRef, refLeaf } from '@bettermyadmin/engine-api'
 import { Loading, TabBar } from '@bettermyadmin/ui'
-import { useLocation } from '@tanstack/react-router'
-import { type ReactNode, useMemo } from 'react'
+import { useLocation, useRouter } from '@tanstack/react-router'
+import { type ReactNode, useEffect, useMemo } from 'react'
 import { engineInfoOf } from '../../lib/engine/caps.ts'
-import { refFromPathname, refHref } from '../../lib/engine/ref.ts'
+import { markNeutralServer } from '../../lib/engine/neutralServers.ts'
+import { objectFromRest, refFromPathname, refHref } from '../../lib/engine/ref.ts'
 import { TabLink } from '../shell/ScopeTabBars.tsx'
 import { Sticky } from '../shell/layout/ScopeLayouts.tsx'
 import { useServerScope } from '../shell/scope.ts'
@@ -14,8 +15,11 @@ import { ContainerStructure } from './ContainerStructurePage.tsx'
 import { DefinitionPage } from './DefinitionPage.tsx'
 import { InsertPage } from './InsertPage.tsx'
 import { ObjectListPage } from './ObjectListPage.tsx'
+import { ObjectPage } from './ObjectPage.tsx'
+import { ObjectSearchPage } from './ObjectSearchPage.tsx'
 import { ServerHomePage } from './ServerHomePage.tsx'
 import { SqlConsolePage } from './SqlConsolePage.tsx'
+import { TableSearchPage } from './TableSearchPage.tsx'
 import { EngineErrorBox, NotAvailable, useContainer } from './common.tsx'
 
 // The Definition tab: the statements that recreate an object. Only the neutral pages have it.
@@ -36,15 +40,63 @@ export default function EnginePages({ server }: { server: number }) {
   const at = useMemo(() => {
     const parsed = refFromPathname(pathname, { schemas: hasSchemas })
     if (parsed === null) return null
-    return { ref: parsed.ref, rest: decodeURIComponent(parsed.rest).replace(/\/+$/, '') }
+    return {
+      ref: parsed.ref,
+      rest: decodeURIComponent(parsed.rest).replace(/\/+$/, ''),
+      // an object's name is one encoded segment (a function's has commas, spaces, maybe a slash)
+      object: refLeaf(parsed.ref)?.kind === 'table' ? null : objectFromRest(parsed.ref, parsed.rest),
+    }
   }, [pathname, hasSchemas])
+  // the ported page at `/s/N/databases` has search parameters with defaults; this server's page at
+  // that address has none: once the server is known as neutral they are taken out of the address
+  const router = useRouter()
+  const isNeutral = scope.data?.neutral !== undefined
+  const search = useLocation({ select: (l) => l.searchStr })
+  useEffect(() => {
+    if (!isNeutral) return
+    markNeutralServer(server)
+    if (/^\/s\/\d+\/databases\/?$/.test(pathname) && search !== '') router.history.replace(pathname)
+  }, [isNeutral, server, pathname, search, router])
   if (scope.isPending) return <Loading />
   if (scope.isError) return <EngineErrorBox error={scope.error} />
   if (at === null || scope.data.neutral === undefined) return <NotAvailable />
-  const { ref, rest } = at
+  const { ref, rest, object } = at
   const leaf = refLeaf(ref)
   const key = `${pathname}`
   if (leaf === null) return <ServerLevel server={server} rest={rest} />
+  // `o/<kind>/<name>`: a record container the tree could not link as one opens as one; anything
+  // else has the object page
+  if (object !== null) {
+    const objectLeaf = refLeaf(object.ref)
+    if (objectLeaf !== null && scope.data.neutral.containers.includes(objectLeaf.kind)) {
+      const asTable: ObjectRef = {
+        server,
+        path: [...ref.path, { kind: 'table', name: objectLeaf.name }],
+      }
+      const base = refHref(asTable)
+      return (
+        <ContainerLevel
+          key={base}
+          pageRef={asTable}
+          rest={object.page}
+          pathname={object.page === '' ? base : `${base}/${object.page}`}
+          kinds={scope.data.neutral.containers}
+          definitions={scope.data.neutral.definitions}
+        />
+      )
+    }
+    return (
+      <NamespaceLevel
+        key={refHref(ref)}
+        ns={ref}
+        rest={rest}
+        pathname={key}
+        level={leaf.kind === 'schema' ? 'schema' : 'database'}
+        definitions={scope.data.neutral.definitions && (leaf.kind === 'schema' || !hasSchemas)}
+        object={object.ref}
+      />
+    )
+  }
   if (leaf.kind === 'table')
     return (
       <ContainerLevel
@@ -106,21 +158,27 @@ function NamespaceLevel({
   pathname,
   level,
   definitions,
+  object,
 }: {
   ns: ObjectRef
   rest: string
   pathname: string
   level: 'database' | 'schema'
   definitions: boolean
+  /** The object of an `o/<kind>/<name>` address: its page shows below the namespace's tabs. */
+  object?: ObjectRef
 }) {
-  const keys = ['structure', 'sql', ...(definitions ? ['definition'] : [])]
+  const keys = ['structure', 'sql', 'search', ...(definitions ? ['definition'] : [])]
   let page: ReactNode
-  if (rest === '' || rest === 'structure') page = <ObjectListPage parent={ns} />
+  if (object !== undefined) page = <ObjectPage key={pathname} target={object} />
+  else if (rest === '' || rest === 'structure') page = <ObjectListPage parent={ns} />
+  else if (rest === 'search') page = <ObjectSearchPage scope={ns} />
   else if (rest === 'sql') page = <SqlConsolePage ns={ns} />
   else if (rest === 'definition' && definitions) page = <DefinitionPage target={ns} of="namespace" />
   else page = <NotAvailable />
-  // without a page of its own the address still shows Structure as the tab in use
-  const shown = rest === '' ? `${refHref(ns)}/structure` : pathname
+  // without a page of its own the address still shows Structure as the tab in use; so does the
+  // page of an object, which is reached from that list
+  const shown = rest === '' || object !== undefined ? `${refHref(ns)}/structure` : pathname
   return (
     <>
       <LevelTabBar
@@ -156,6 +214,7 @@ function ContainerLevel({
     ...(browsable ? ['browse'] : []),
     'structure',
     'sql',
+    ...(browsable ? ['search'] : []),
     ...(features.includes('insert') ? ['insert'] : []),
     ...(definitions ? ['definition'] : []),
   ]
@@ -167,6 +226,8 @@ function ContainerLevel({
   else if (page === 'browse' && browsable) body = <BrowsePage description={q.data} base={refHref(pageRef)} />
   else if (page === 'structure') body = <ContainerStructure d={q.data} />
   else if (page === 'sql') body = <SqlConsolePage ns={ns} container={q.data} />
+  else if (page === 'search' && browsable)
+    body = <TableSearchPage description={q.data} base={refHref(pageRef)} />
   else if (page === 'insert' && features.includes('insert'))
     body = <InsertPage description={q.data} base={refHref(pageRef)} />
   else if (page === 'definition' && definitions) body = <DefinitionPage target={q.data.ref} of="container" />
