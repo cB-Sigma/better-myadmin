@@ -188,6 +188,28 @@ export const adminApi = {
     ).objects as ObjectSummary[],
   objectProperties: (ref: ObjectRef) =>
     call<ObjectProperties>('POST', `${dbPrefix(ref)}/objects/properties`, { ref: ref.path }),
+  /** What a routine, a type or a table is, described by the server itself. */
+  objectFacts: (ref: ObjectRef) =>
+    call<{ kind: string; properties: PropertySpec[]; values: Record<string, Cell> }>(
+      'POST',
+      `${dbPrefix(ref)}/objects/facts`,
+      { ref: ref.path },
+    ),
+  /** A statement about an object, written by the server and not run: the text of its first statement. */
+  objectStatement: async (
+    ref: ObjectRef,
+    action: 'invoke' | 'refresh' | 'select',
+    values?: readonly ({ value: string | null } | { default: true })[],
+  ): Promise<string> =>
+    (
+      await call<EngineStatements>('POST', `${dbPrefix(ref)}/objects/statement`, {
+        ref: ref.path,
+        action,
+        ...(values !== undefined ? { values } : {}),
+      })
+    ).statements
+      .map((q) => q.text)
+      .join('\n'),
   objectDependencies: (ref: ObjectRef) =>
     call<EngineObjectDependencies>('POST', `${dbPrefix(ref)}/objects/dependencies`, { ref: ref.path }),
   /**

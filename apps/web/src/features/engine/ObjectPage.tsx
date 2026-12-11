@@ -17,13 +17,13 @@ import {
   type SequenceFacts,
   type TypeFacts,
   callProblems,
-  callStatement,
   initialCallValue,
   readRoutine,
   readSequence,
   readType,
-  speaksPostgres,
-} from './pgCatalog.ts'
+  readsObjectFacts,
+  useCallStatement,
+} from './objectFacts.ts'
 import { copyText } from './resultExport.ts'
 
 /** The query page of a namespace with a statement put in its editor (not run). */
@@ -77,9 +77,8 @@ export function CodeBlock({ text, editor, testId }: { text: string; editor: stri
  * the catalog says of the object and the statements that recreate it. A routine has a form that
  * writes the statement calling it; the statement goes to the query page, nothing is run from here.
  *
- * What the neutral API answers for every engine is the definition; the facts above it are read
- * with catalog queries where the server's language is one this build writes them in
- * (`pgCatalog.ts`).
+ * What the neutral API answers for every engine is the definition; the facts above it are the
+ * server's own (`objectFacts.ts`), where its engine reads objects.
  */
 export function ObjectPage({ target }: { target: ObjectRef }) {
   const scope = useServerScope(target.server)
@@ -92,7 +91,7 @@ export function ObjectPage({ target }: { target: ObjectRef }) {
   if (leaf === undefined) return <NotAvailable />
   const kind = leaf.kind
   const known = kind === 'sequence' || kind === 'function' || kind === 'procedure' || kind === 'type'
-  const pg = speaksPostgres(language?.id)
+  const pg = readsObjectFacts(scope.data)
   const editor = language?.editor ?? 'sql'
   return (
     <div className="space-y-4" data-testid="engine-object" data-kind={kind} data-name={leaf.name}>
@@ -117,10 +116,10 @@ export function ObjectPage({ target }: { target: ObjectRef }) {
 }
 
 /** The loading, error and "it is not there" states every body shares. */
-function useFacts<T>(target: ObjectRef, read: (ref: ObjectRef, signal?: AbortSignal) => Promise<T | null>) {
+function useFacts<T>(target: ObjectRef, read: (ref: ObjectRef) => Promise<T | null>) {
   return useQuery({
     queryKey: qk.engineObject(target),
-    queryFn: ({ signal }) => read(target, signal),
+    queryFn: () => read(target),
     staleTime: 15_000,
     retry: false,
   })
@@ -336,9 +335,9 @@ function CallForm({
 }: { target: ObjectRef; ns: ObjectRef; facts: RoutineFacts; editor: string }) {
   const inputs = facts.args.filter((a) => a.mode === 'i' || a.mode === 'b' || a.mode === 'v')
   const [values, setValues] = useState<CallValue[]>(() => inputs.map(initialCallValue))
-  const statement = callStatement(target, facts, values)
   const problems = callProblems(facts, values)
   const ready = problems.every((p) => p === null)
+  const statement = useCallStatement(target, values, ready)
   const set = (i: number, patch: Partial<CallValue>) =>
     setValues((prev) => prev.map((v, k) => (k === i ? { ...v, ...patch } : v)))
   return (
@@ -413,7 +412,7 @@ function CallForm({
       )}
       <CodeBlock text={statement} editor={editor} testId="engine-call-statement" />
       <p className="mt-2 flex flex-wrap items-center gap-3 text-[13px]">
-        {ready ? (
+        {ready && statement !== '' ? (
           <Link
             to={sqlPageHref(ns, statement) as never}
             className="inline-flex items-center gap-1"

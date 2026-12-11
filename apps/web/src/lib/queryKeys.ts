@@ -49,9 +49,9 @@ export const qk = {
   engineContainer: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'container', refKey(ref)] as const,
   engineRecords: (ref: ObjectRef, req: object) =>
     ['srv', ref.server, 'engine', 'container', refKey(ref), 'records', req] as const,
-  /** what the catalog adds to a container's description (triggers, partitions, inheritance) */
-  engineContainerExtras: (ref: ObjectRef) =>
-    ['srv', ref.server, 'engine', 'container', refKey(ref), 'extras'] as const,
+  /** a statement the server writes about an object (a routine's call with `values`, a refresh, a select) */
+  engineObjectStatement: (ref: ObjectRef, action: string, values?: string) =>
+    ['srv', ref.server, 'engine', 'statement', refKey(ref), action, values ?? null] as const,
   /** the field order of a container, to read a stored record answered as a list of values */
   engineContainerFields: (ref: ObjectRef) =>
     ['srv', ref.server, 'engine', 'container', refKey(ref), 'fields'] as const,

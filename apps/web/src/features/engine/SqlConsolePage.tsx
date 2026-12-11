@@ -17,6 +17,7 @@ import { ExplainLink } from './admin/ExplainLink.tsx'
 import { sqlDraft } from './admin/sql-draft.ts'
 import { EngineErrorBox, fill } from './common.tsx'
 import { type HistoryEntry, addToHistory, historyKey, loadHistory, saveHistory } from './history.ts'
+import { readsObjectFacts, useObjectStatement } from './objectFacts.ts'
 import { errorMarks } from './records.ts'
 import { RESULT_PAGE_DEFAULT } from './results.ts'
 import {
@@ -30,14 +31,6 @@ import {
 } from './sessionLost.ts'
 
 const newTabId = () => `t${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`
-
-/** A starting query for a record container, where the language is one this page can write it in. */
-function starterQuery(language: string, container: ContainerDescription | undefined): string {
-  if (container === undefined || language !== 'sql:postgresql') return ''
-  const quote = (n: string) => `"${n.replaceAll('"', '""')}"`
-  const names = container.ref.path.filter((s) => s.kind !== 'database').map((s) => quote(s.name))
-  return `SELECT * FROM ${names.join('.')}`
-}
 
 /** The statement another page handed over in the address (`?sql=`): shown, never run by itself. */
 const handedOver = (search: string): string => new URLSearchParams(search).get('sql') ?? ''
@@ -75,10 +68,15 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const limits = scope.data?.neutral?.console ?? null
   const lastScript = useRef('')
   const search = useLocation({ select: (l) => l.searchStr })
-  const initial = useMemo(
-    () => sqlDraft.take() ?? (handedOver(search) || starterQuery(language?.id ?? '', container)),
-    [search, language?.id, container],
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what the editor starts with is read once
+  const given = useMemo(() => sqlDraft.take() ?? handedOver(search), [])
+  // on a table's page with nothing handed over, the editor starts with the query the server writes for it
+  const starter = useObjectStatement(
+    container?.ref ?? ns,
+    'select',
+    container !== undefined && given === '' && readsObjectFacts(scope.data),
   )
+  const initial = given !== '' ? given : (starter.text ?? '')
   const database = ns.path.find((p) => p.kind === 'database')?.name ?? null
   const storeKey = historyKey(ns.server, database)
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory(storeKey))
@@ -242,6 +240,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
     <div className="space-y-3" data-testid="engine-console">
       <div className="rounded-(--radius) border border-border">
         <SqlEditor
+          key={starter.waiting ? 'waiting' : 'ready'}
           handleRef={editor}
           id="engine_sqlquery"
           autoFocus
