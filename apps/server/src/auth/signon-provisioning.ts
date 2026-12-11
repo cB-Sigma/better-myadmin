@@ -251,7 +251,10 @@ export interface SignonHelper extends SignonProvisioning {
    * `IdentityRejected` for a credential that is present and not valid. For a page that wants to
    * greet or route the user before signing on; pass the result to `signOn` as `identity`.
    */
-  identify(request: Request, opts: Pick<SignonPipeline, 'sources' | 'requireVerified'>): Promise<Identity | null>
+  identify(
+    request: Request,
+    opts: Pick<SignonPipeline, 'sources' | 'requireVerified'>,
+  ): Promise<Identity | null>
   /**
    * Makes the access gate be asked again at the next sign-on: for one identity (on every server),
    * or for everybody. For a module that learns that a grant was withdrawn.
@@ -714,7 +717,12 @@ export function createSignonHelper(
     server: PageServer,
     opts: PageOptions,
     interactive: boolean,
-    extra: { error?: string; notice?: string; link?: { href: string; label: string }; cookies?: string[] } = {},
+    extra: {
+      error?: string
+      notice?: string
+      link?: { href: string; label: string }
+      cookies?: string[]
+    } = {},
   ): Response {
     const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
     for (const c of extra.cookies ?? []) headers.append('Set-Cookie', c)
@@ -749,7 +757,9 @@ export function createSignonHelper(
 <h1 style="font-size: 1.25rem">${esc(title)}</h1>${
         extra.error === undefined ? '' : `<p role="alert" id="signon_error">${esc(extra.error)}</p>`
       }${extra.notice === undefined ? '' : `<p>${esc(extra.notice)}</p>`}${sso}${form}${
-        extra.link === undefined ? '' : `<p><a href="${esc(extra.link.href)}">${esc(extra.link.label)}</a></p>`
+        extra.link === undefined
+          ? ''
+          : `<p><a href="${esc(extra.link.href)}">${esc(extra.link.label)}</a></p>`
       }</body></html>`,
       { status, headers },
     )

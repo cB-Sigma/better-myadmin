@@ -30,6 +30,8 @@ function settings(signon) {
       suffix: env('PASSWORD_STATIC_SUFFIX'),
       host: env('SSO_USER_HOST', '%'),
     }),
+    // service tokens of this list only (people pass this gate):
+    // gate: signon.gates.allowClients(['reporting-job']),
     admin: { user: env('CREATOR_USERNAME'), password: env('CREATOR_PASSWORD') },
   }
 }

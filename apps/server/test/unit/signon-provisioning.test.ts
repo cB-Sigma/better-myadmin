@@ -639,7 +639,10 @@ describe('the gate decision of agent requests', () => {
       PMA_single_signon_user: creds?.user ?? '',
       PMA_single_signon_password: creds?.password ?? '',
     })
-    await helper.page(get('/signon/?logout', { cookie: `SignonSession=${encodeURIComponent(session)}` }), opts)
+    await helper.page(
+      get('/signon/?logout', { cookie: `SignonSession=${encodeURIComponent(session)}` }),
+      opts,
+    )
     await ask()
     expect(asked).toHaveLength(2)
 
@@ -866,7 +869,9 @@ describe('the page options', () => {
     expect(res.headers.get('Location')).toBe('/s/1/db/shop')
     const set = cookiesOf(res)
     expect(set[0]).toMatch(/^bma_signon_form=; Max-Age=0/)
-    const value = decodeURIComponent((set[1] as string).slice('SignonPg='.length, (set[1] as string).indexOf(';')))
+    const value = decodeURIComponent(
+      (set[1] as string).slice('SignonPg='.length, (set[1] as string).indexOf(';')),
+    )
     expect(decodeSignonSession(SECRET, value)).toEqual({
       PMA_single_signon_user: 'report',
       PMA_single_signon_password: 'p&ss word',
@@ -897,7 +902,9 @@ describe('the page options', () => {
     ]) {
       const res = await helper.page(request, opts)
       expect(res.status).toBe(403)
-      expect(cookiesOf(res).some((c) => c.startsWith('SignonSession=') || c.startsWith('SignonPg='))).toBe(false)
+      expect(cookiesOf(res).some((c) => c.startsWith('SignonSession=') || c.startsWith('SignonPg='))).toBe(
+        false,
+      )
       expect(await res.text()).toContain('The form has expired')
     }
     // an empty user name shows the form again
@@ -914,8 +921,13 @@ describe('the page options', () => {
       admin,
       passwordForm: true,
     }
-    const failed = encodeSignonSession(SECRET, { PMA_single_signon_error_message: 'Access denied for <report>' })
-    const res = await helper.page(get('/signon/', { cookie: `SignonSession=${encodeURIComponent(failed)}` }), opts)
+    const failed = encodeSignonSession(SECRET, {
+      PMA_single_signon_error_message: 'Access denied for <report>',
+    })
+    const res = await helper.page(
+      get('/signon/', { cookie: `SignonSession=${encodeURIComponent(failed)}` }),
+      opts,
+    )
     expect(res.status).toBe(403)
     const html = await res.text()
     expect(html).toContain('id="signon_error">Access denied for &#60;report&#62;')
@@ -944,18 +956,22 @@ describe('gates', () => {
   const service: Identity = { subject: 'reporting-job', kind: 'service', verified: true, source: 'oidc' }
 
   it('allow-lists judge their kind of identity and let the other pass', async () => {
+    const bare: Identity = { subject: 'u-123', kind: 'person', verified: true, source: 'fixed' }
     expect(await allowGroups(['dba'])(person, server)).toEqual({ allow: true })
     expect(await allowGroups(['ops'])(person, server)).toMatchObject({ allow: false })
-    expect(await allowGroups(['ops'])({ ...person, groups: undefined }, server)).toMatchObject({ allow: false })
+    expect(await allowGroups(['ops'])(bare, server)).toMatchObject({ allow: false })
     expect(await allowGroups(['ops'])(service, server)).toEqual({ allow: true })
-    expect(await allowGroups(['ops'], { message: 'no' })(person, server)).toEqual({ allow: false, message: 'no' })
+    expect(await allowGroups(['ops'], { message: 'no' })(person, server)).toEqual({
+      allow: false,
+      message: 'no',
+    })
 
     expect(await allowEmailDomains(['Example.com'])(person, server)).toEqual({ allow: true })
     expect(await allowEmailDomains(['example.org'])(person, server)).toMatchObject({ allow: false })
     expect(
       await allowEmailDomains(['example.com'])({ ...person, email: 'ada@example.com@evil.org' }, server),
     ).toMatchObject({ allow: false })
-    expect(await allowEmailDomains(['example.com'])({ ...person, email: undefined }, server)).toMatchObject({
+    expect(await allowEmailDomains(['example.com'])(bare, server)).toMatchObject({
       allow: false,
     })
     expect(await allowEmailDomains(['example.org'])(service, server)).toEqual({ allow: true })
@@ -967,7 +983,9 @@ describe('gates', () => {
   })
 
   it('allOf needs every gate and keeps the earliest end; anyOf needs one', async () => {
-    const until = (ms: number): AccessGate => () => ({ allow: true, until: new Date(NOW + ms) })
+    const until =
+      (ms: number): AccessGate =>
+      () => ({ allow: true, until: new Date(NOW + ms) })
     const no: AccessGate = () => ({ allow: false, message: 'no' })
     const wait: AccessGate = () => ({ allow: false, pending: true })
     const calls: string[] = []
@@ -985,7 +1003,10 @@ describe('gates', () => {
     expect(calls).toEqual([])
 
     expect(await anyOf()(person, server)).toEqual({ allow: false })
-    expect(await anyOf(no, until(5000), spy)(person, server)).toEqual({ allow: true, until: new Date(NOW + 5000) })
+    expect(await anyOf(no, until(5000), spy)(person, server)).toEqual({
+      allow: true,
+      until: new Date(NOW + 5000),
+    })
     expect(await anyOf(no, wait)(person, server)).toEqual({ allow: false, pending: true })
     expect(await anyOf(no)(person, server)).toEqual({ allow: false, message: 'no' })
   })
@@ -1051,7 +1072,9 @@ describe('gates', () => {
         allow: false,
         message: 'Your access to this server has ended.',
       })
-      expect(await make({ allow: false, pending: true, message: 'Ask your lead.' }).gate(person, server)).toEqual({
+      expect(
+        await make({ allow: false, pending: true, message: 'Ask your lead.' }).gate(person, server),
+      ).toEqual({
         allow: false,
         pending: true,
         message: 'Ask your lead.',

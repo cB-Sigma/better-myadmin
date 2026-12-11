@@ -1028,6 +1028,19 @@ The pipeline has the seam and nothing behind it: `signOn` takes `gate`, and with
 
 Where grants come from is the gate's business. It may be a few lines in the module (a group in `identity.groups`), a call to an external system that owns requests and approvals (an API or webhook; the gate maps its answer to the three outcomes), or a workflow built into BetterMyAdmin. Timed access ("request with a reason, an administrator approves for some hours, the login is locked at the end") is the case in view. **The whole workflow is parked** ([open decision 14](#open-decisions)): who stores grants, the request and approval pages, notifications, the expiry sweep that locks logins and ends sessions, and the audit trail are not designed here and nothing of them is built. A gate that returns `until` today limits the sign-on cookie and the page gate; it does not lock the database login at expiry.
 
+
+### Sign-on, second pass
+
+What the first deployment of the pipeline asked for, all in `apps/server/src/auth` and none of it engine-specific:
+
+- **Gates to compose** (`auth/gates.ts`, `signon.gates`): `allowGroups`, `allowEmailDomains`, `allowClients`, `allOf`, `anyOf` and `httpGate`. The HTTP gate lets nobody in when its service does not answer, unless `failOpen` is set.
+- **The gate's answer is kept** for agent requests (`reuse: true`): `gateCacheMs` (30 s), a grant never beyond its `until`, a refusal 3 s, at most 2000 answers, keyed by server and by everything of the identity a gate can read. Dropped on log out, on `lockLogin` and by `signon.forgetAccess`.
+- **Log out with several sources** leads to the page of the source that identified the session: `firstOf` answers `logoutUrlOf(sourceId)`, and the session carries `BMA_signon_source`. A page with one source writes the same cookie as before.
+- **The ready-made page** can show a choice instead of redirecting (`landing: 'choose'`) and a user name / password form (`passwordForm`), with a token bound to a `SameSite=Strict` cookie and an origin check.
+- **`signon.identify`** answers the identity or the rejection before the gate; `signon.request` has `clientIp` and `peerIp`.
+- **Key rotation**: an unknown key id refetches the JWKS at once, at most twice in 10 s and once per key id in 10 s.
+- **The agent API stays MySQL and MariaDB only.** Porting it is the work of the neutral API, not of sign-on. A machine client of a PostgreSQL server signs on at the `SignonURL` with its token (it becomes `svc-<client>` like on MySQL) and uses `/api/servers/N` with the cookie; the refusal says so (`apps/server/test/pg/auth.pg.test.ts`).
+
 ## PostgreSQL engine notes
 
 These are the decisions the design above depends on. The feature list and page designs belong to feature documents written with phases 3 to 5. What pgAdmin offers per object and tool, and which phase owns each item, is in [PostgreSQL coverage against pgAdmin](19-postgresql-coverage.md).

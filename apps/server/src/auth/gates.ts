@@ -144,8 +144,7 @@ export function httpGate(opts: HttpGateOptions): AccessGate {
       : {
           allow: false,
           message:
-            opts.message ??
-            'The access service could not be asked whether you may sign on. Try again later.',
+            opts.message ?? 'The access service could not be asked whether you may sign on. Try again later.',
         }
   }
   return async (identity: Identity, server) => {
@@ -198,8 +197,7 @@ export function httpGate(opts: HttpGateOptions): AccessGate {
           ? new Date(answer.until)
           : new Date(Number.NaN)
     if (Number.isNaN(until.getTime())) return unanswered('"until" is not a time')
-    if (until.getTime() <= now())
-      return { allow: false, message: 'Your access to this server has ended.' }
+    if (until.getTime() <= now()) return { allow: false, message: 'Your access to this server has ended.' }
     return { allow: true, until }
   }
 }

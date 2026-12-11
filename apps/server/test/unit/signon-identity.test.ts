@@ -137,9 +137,11 @@ describe('Cloudflare Access', () => {
     const s = cloudflareAccess({ teamDomain: TEAM, audience: AUD, fetch: served.fetch, now: () => now })
     await s.identify(req({ 'Cf-Access-Jwt-Assertion': signJwt(key, claims()) }), ctx)
     expect(served.calls).toHaveLength(1)
-    const forged = (kid: string) => ({ 'Cf-Access-Jwt-Assertion': signJwt(makeKey(kid), claims()) })
+    const other = makeKey('other')
+    const forged = (kid: string) => ({ 'Cf-Access-Jwt-Assertion': signJwt(other, claims(), { kid }) })
     // the same unknown key id asks once in ten seconds
-    for (let i = 0; i < 5; i++) expect(await rejected(s.identify(req(forged('x1')), ctx))).toBe('unknown signing key')
+    for (let i = 0; i < 5; i++)
+      expect(await rejected(s.identify(req(forged('x1')), ctx))).toBe('unknown signing key')
     expect(served.calls).toHaveLength(2)
     // and all key ids together twice
     for (let i = 2; i < 40; i++) await rejected(s.identify(req(forged(`x${i}`)), ctx))
@@ -151,7 +153,9 @@ describe('Cloudflare Access', () => {
     await rejected(s.identify(req(forged('y2')), ctx))
     expect(served.calls).toHaveLength(4)
     // the real key was never in doubt
-    expect((await s.identify(req({ 'Cf-Access-Jwt-Assertion': signJwt(key, claims()) }), ctx))?.verified).toBe(true)
+    expect(
+      (await s.identify(req({ 'Cf-Access-Jwt-Assertion': signJwt(key, claims()) }), ctx))?.verified,
+    ).toBe(true)
     expect(served.calls).toHaveLength(4)
   })
 

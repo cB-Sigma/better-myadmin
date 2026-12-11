@@ -734,6 +734,95 @@ What to know before using it:
 * A gate that answers ``{ allow: true, until }`` ends the sign-on at that
   time. Requesting and approving timed access is not part of BetterMyAdmin.
 
+Access gates
+^^^^^^^^^^^^
+
+A gate is a function of the identity and the server. ``signon.gates`` has the
+common ones ready, and two ways to combine them:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Gate
+     - Who it lets in
+   * - ``allowGroups(['dba', …])``
+     - People who are in one of the groups. Services pass; judge them with
+       ``allowClients``.
+   * - ``allowEmailDomains(['example.com'])``
+     - People whose email is of one of the domains. Services pass.
+   * - ``allowClients(['reporting-job'])``
+     - Services (machine clients) of the list; ``'*'`` is every service.
+       People pass.
+   * - ``allOf(a, b, …)``
+     - Those every gate lets in. The earliest ``until`` holds.
+   * - ``anyOf(a, b, …)``
+     - Those one of the gates lets in.
+   * - ``httpGate({ url, token, timeoutMs, failOpen })``
+     - Those a service of yours lets in.
+
+``httpGate`` sends ``POST <url>`` with ``Authorization: Bearer <token>`` (when
+a token is given) and the JSON body ``{ "identity": { "subject", "email",
+"displayName", "groups", "kind", "source", "verified" }, "server": { "index",
+"name", "engine" } }``. The service answers ``{ "allow": true }``,
+``{ "allow": true, "until": "2026-01-31T17:00:00Z" }`` (or seconds since
+1970), or ``{ "allow": false, "pending": true, "message": "…" }``. When the
+service cannot be reached within ``timeoutMs`` (5000 by default), answers
+with an error or with something else, **nobody is let in**. Set
+``failOpen: true`` only where being locked out is worse than letting in
+somebody the service would have refused.
+
+With ``reuse: true``, the agent API signs on for every request. The gate's
+answer is then kept for ``gateCacheMs`` milliseconds (30000 by default, ``0``
+asks every time): a grant never beyond its ``until``, a refusal for three
+seconds at most. Logging out, locking the login and
+``signon.forgetAccess(identity)`` drop the kept answer.
+
+The page
+^^^^^^^^
+
+``signon.page(request, options)`` is the whole page. Three options change
+what somebody without an identity sees:
+
+* ``landing: 'choose'`` shows a page with a link to the provider instead of
+  redirecting there at once (``providerName`` is the name on the link).
+* ``passwordForm: true`` adds a user name and password form for a database
+  login that exists already, next to single sign-on. The form carries a
+  token bound to a cookie of its own (``bma_signon_form``,
+  ``SameSite=Strict``) and is refused from another origin. ``?form`` opens
+  the page with the form even when the landing is a redirect, ``?sso`` goes
+  to the provider.
+* With several sources, logging out leads to the log-out page of the source
+  that identified the person.
+
+A module that decides something before signing on (which server, which page)
+asks ``signon.identify(request, { sources })``: it answers the identity, or
+``null`` when no source knows the request, and throws for a credential that
+is present and not valid. No gate is asked and no database is touched; pass
+the identity on as ``signon.signOn(request, { identity, … })``.
+``signon.request`` has the address of the client (``clientIp``) and of the
+connection (``peerIp``).
+
+Keys of the provider
+^^^^^^^^^^^^^^^^^^^^
+
+The signing keys of a provider are fetched and kept for an hour. A token
+signed with a key that is not among them makes BetterMyAdmin fetch the keys
+again at once, so a key the provider has just rotated in works without a
+wait. Forged key ids cannot make it fetch more than twice in ten seconds,
+and the same unknown key id once in ten seconds.
+
+Machine clients and PostgreSQL
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A machine client (a bearer token of the provider, a Cloudflare service
+token) becomes a login named ``svc-<client>`` on every engine that can make
+logins. The agent API and MCP serve MySQL and MariaDB servers only; on a
+PostgreSQL server they answer ``UNSUPPORTED``. A machine client of a
+PostgreSQL server requests the ``SignonURL`` with its token, keeps the
+``SignonSession`` cookie of the answer, and uses the API of the application
+(``/api/servers/N/…``) with it.
+
 :file:`apps/server/examples/signon-oidc.mjs` is a complete module for OpenID
 Connect:
 

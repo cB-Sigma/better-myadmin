@@ -137,6 +137,8 @@ describe('cookie auth on a PostgreSQL server', () => {
     const agent = await t.get('/api/agent/v1/servers/1/databases', basic('bma_test', 'bma_test'))
     expect(agent.status).toBe(404)
     expect((agent.json.error as { code: string }).code).toBe('UNSUPPORTED')
+    // and says where a client of this server goes instead
+    expect((agent.json.error as { message: string }).message).toContain('/api/servers/1')
   })
 })
 
@@ -246,6 +248,62 @@ describe('the other auth types on a PostgreSQL server', () => {
       expect(locked.changed).toBe(true)
     } finally {
       await admin(`DROP ROLE IF EXISTS ${name}`)
+    }
+  })
+
+  it('signon: a machine client signs on at the page with its bearer token and works through the neutral API', async () => {
+    const client = unique('job')
+    const cfg = pgConfig({ auth_type: 'signon', SignonSession: 'SignonPg', SignonURL: '/signon' })
+    const engines = { postgresql: postgresqlProvisioning() }
+    const helper = createSignonHelper(
+      { cfg, engines },
+      signonServers(cfg, '/signon', signonPagePath, engines),
+      {
+        clientIp: '203.0.113.9',
+        peerIp: '203.0.113.9',
+        defaultServer: 1,
+        base: '/signon',
+        returnTo: '/s/1/',
+      },
+    )
+    // stands for signon.sources.oidc({ bearer: true }): the token's client is a service identity
+    const bearer = {
+      id: 'oidc',
+      identify: async (request: Request) => {
+        const token = /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1]
+        return token === undefined
+          ? null
+          : { subject: token, kind: 'service' as const, verified: true, source: 'oidc' }
+      },
+    }
+    const opts = {
+      sources: [bearer],
+      gate: helper.gates.allowClients([client]),
+      policy: helper.policies.hmac({ secret: 'h'.repeat(32) }),
+      admin: { user: PG_ROLES.managed.user, password: PG_ROLES.managed.password },
+    }
+    const at = (token: string) =>
+      new Request('https://db.example/signon/?server=1', { headers: { authorization: `Bearer ${token}` } })
+    let login = ''
+    try {
+      expect((await helper.page(at('somebody-else'), opts)).status).toBe(403)
+      const res = await helper.page(at(client), opts)
+      expect(res.status).toBe(302)
+      const [name, value] = (res.headers.getSetCookie()[0] as string).split(';')[0]?.split('=') ?? []
+      expect(name).toBe('SignonPg')
+      t = pgApp(cfg)
+      t.jar.set('SignonPg', decodeURIComponent(value ?? ''))
+      await t.get('/s/1/')
+      const state = (await t.get('/api/auth/state')).json
+      login = state.user as string
+      expect(state.authenticated).toBe(true)
+      expect(login.startsWith('svc-')).toBe(true)
+      expect((await t.get('/api/servers/1')).json).toMatchObject({
+        engine: 'postgresql',
+        neutral: { user: login },
+      })
+    } finally {
+      if (login.startsWith('svc-')) await admin(`DROP ROLE IF EXISTS "${login}"`)
     }
   })
 })
