@@ -1,0 +1,13 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@bettermyadmin/engine-api": ["../../../packages/engine-api/src/index.ts"],
+      "@bettermyadmin/engine-api/server": ["../../../packages/engine-api/src/server.ts"],
+      "@bettermyadmin/engine-api/conformance": ["../../../packages/engine-api/src/conformance/index.ts"]
+    }
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}

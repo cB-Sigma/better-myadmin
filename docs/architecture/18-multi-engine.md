@@ -1019,7 +1019,7 @@ Rules for borrowed files:
 3. A borrowed query is read before it is used. One of pgAdmin's dashboard templates (`locks.sql`) returns `virtualxid` under the name `transactionid` because of a missing comma.
 4. The compatibility of the PostgreSQL Licence with GPL version 2 follows from the licence's text (it is a short permissive licence of the MIT/BSD family). It is confirmed against the FSF's licence list before the first borrowed file is merged ([open decision 1](#open-decisions)).
 
-**MongoDB.** Its Node.js driver and BSON library are Apache-2.0, which the FSF does not consider compatible with GPL version 2, and no maintained driver under a permissive licence was found. A MongoDB engine therefore runs as a separate program (a bridge) that embeds the driver and speaks the engine ports as JSON over a local socket; the GPL server contains only the client side of that protocol. This is why principle 8 exists. Connecting to an SSPL-licensed MongoDB server does not affect the tool's licence.
+**MongoDB.** Its Node.js driver and BSON library are Apache-2.0, which the FSF does not consider compatible with GPL version 2, and no maintained driver under a permissive licence was found. A MongoDB engine therefore runs as a separate program (a bridge) that embeds the driver and speaks the engine ports as JSON over a local socket; the GPL server contains only the client side of that protocol. This is why principle 8 exists. Connecting to an SSPL-licensed MongoDB server does not affect the tool's licence. The spike of this bridge, with what it found in the interfaces and the licence questions a lawyer has to answer, is in [Document engine spike](20-document-engine-spike.md).
 
 ## Convention rules
 

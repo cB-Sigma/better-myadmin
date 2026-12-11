@@ -8,6 +8,7 @@
 .claude
 coverage
 docs
+spikes
 tests
 test-results
 playwright-report

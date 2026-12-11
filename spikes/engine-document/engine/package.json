@@ -1,0 +1,8 @@
+{
+  "name": "bma-spike-engine-document",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Throwaway spike: a document engine written against @bettermyadmin/engine-api, talking to the bridge next to it. Not a workspace package, never shipped.",
+  "license": "GPL-2.0-only",
+  "type": "module"
+}

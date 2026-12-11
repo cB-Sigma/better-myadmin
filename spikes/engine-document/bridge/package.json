@@ -1,0 +1,12 @@
+{
+  "name": "bma-spike-document-bridge",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Throwaway spike: a separate program that embeds the MongoDB driver and speaks JSON lines on stdio. Not part of the BetterMyAdmin workspace, never shipped.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "bridge.mjs",
+  "dependencies": {
+    "mongodb": "7.9.0"
+  }
+}
