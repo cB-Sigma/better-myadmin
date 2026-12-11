@@ -168,6 +168,51 @@ export interface EngineGrantableObjects {
   truncated: boolean
 }
 
+// ── scheduled jobs ─────────────────────────────────────────────────────────────────────────────
+
+export interface EngineJobsResponse {
+  jobs: {
+    id: string
+    name: string | null
+    schedule: string
+    /** What runs, with any password hidden. */
+    command: string
+    database: string
+    user: string
+    active: boolean
+  }[]
+  /** The kinds of change the engine takes. */
+  changeKinds: string[]
+}
+
+export const EngineJobRunsQuery = z.object({
+  job: z
+    .string()
+    .regex(/^[1-9][0-9]{0,18}$/)
+    .optional(),
+  offset: z.coerce.number().int().min(0).max(1_000_000_000).default(0),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
+})
+export type EngineJobRunsQuery = z.infer<typeof EngineJobRunsQuery>
+
+export interface EngineJobRunsResponse {
+  runs: {
+    job: string
+    run: string
+    status: string
+    start: string | null
+    end: string | null
+    message: string | null
+    database: string | null
+    user: string | null
+  }[]
+  total: number
+}
+
+/** A change of scheduled jobs; `kind` is one of `changeKinds`. */
+export const EngineJobChangeRequest = z.object({ change: tagged })
+export type EngineJobChangeRequest = z.infer<typeof EngineJobChangeRequest>
+
 // ── activity ───────────────────────────────────────────────────────────────────────────────────
 
 export const EngineSignalRequest = z.object({ id: z.string().min(1).max(64) })

@@ -90,6 +90,8 @@ export const CAPABILITIES = [
   'charsets',
   'plugins',
   'maintenance',
+  /** Jobs the server runs on a schedule can be listed, scheduled, changed and removed. */
+  'jobs',
   // transfer
   'export.nativeDump',
   /** What belongs to the server and not to one namespace (accounts, storage locations) can be exported as a script. */

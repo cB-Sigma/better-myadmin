@@ -12,8 +12,9 @@
 # - postgres15 … postgres19 (:5415 … :5419, postgres/postgres): the PostgreSQL targets of tests/pg
 #   (roles in seed/pg/10-roles.sql). Not needed by the MySQL suites: start the majors you test, e.g.
 #   `docker compose -f docker/dev.compose.yml up -d --wait postgres17`
-# - profiles (never started by a plain `up`): `postgis` (:5420, PostGIS on PostgreSQL 17) and
-#   `pgbouncer` (:6432, transaction pooling in front of postgres17)
+# - profiles (never started by a plain `up`): `postgis` (:5420, PostGIS on PostgreSQL 17),
+#   `pgcron` (:5421, pg_cron on PostgreSQL 17, built from ./pgcron) and `pgbouncer` (:6432,
+#   transaction pooling in front of postgres17)
 # the reference commit, passed as a build arg to every phpmyadmin-ref* image so the Dockerfile ARG
 # default and this stay together (docs/reference/reference-commit.txt; bump on an upstream sync).
 # Override with the PMA_COMMIT env var.
@@ -161,6 +162,31 @@ services:
     profiles: [postgis]
     image: "${POSTGIS_IMAGE:-postgis/postgis}:17-3.5"
     ports: ["5420:5432"]
+  # pg_cron preloaded, its jobs in the postgres database (the Jobs page; packages/engine-postgresql
+  # test/pg/admin/cron.pgtest.ts with BMA_PG_PORT=5421)
+  pgcron:
+    <<: *postgres
+    profiles: [pgcron]
+    build: { context: ./pgcron, args: { POSTGRES_IMAGE: "${POSTGRES_IMAGE:-postgres}" } }
+    image: bettermyadmin-dev/pgcron:17
+    ports: ["5421:5432"]
+    command:
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      - -c
+      - max_connections=200
+      - -c
+      - shared_preload_libraries=pg_stat_statements,pg_cron
+      - -c
+      - cron.database_name=postgres
+      - -c
+      - max_prepared_transactions=10
   # a pooler in transaction mode: no session state survives a statement, as on many managed services
   pgbouncer:
     profiles: [pgbouncer]

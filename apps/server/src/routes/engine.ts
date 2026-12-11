@@ -465,12 +465,14 @@ function adminTabs(ctx: EngineCtx, level: 'server' | 'database' | 'schema' | 'co
         ...(has('settings') && port('settings') ? ['engine-settings'] : []),
         ...(has('replication') && port('replication') ? ['replication'] : []),
         ...(has('export.globals') && port('nativeDump') ? ['export'] : []),
+        ...(has('jobs') && port('jobs') ? ['engine-jobs'] : []),
       ]
     case 'database':
       return [
         ...operations,
         ...privileges,
         ...(has('objects.extension') && port('ddl') ? ['engine-extensions'] : []),
+        ...(has('jobs') && port('jobs') ? ['engine-jobs'] : []),
         ...compare,
       ]
     case 'schema':

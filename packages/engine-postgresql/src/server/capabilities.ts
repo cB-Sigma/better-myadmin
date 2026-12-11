@@ -119,6 +119,8 @@ export function deriveCapabilities(facts: ConnectionFacts, ports: ReadonlySet<Fe
   if (ports.has('replication') && (facts.superuser || facts.replication || facts.monitor))
     keys.add('replication')
   if (ports.has('maintenance')) keys.add('maintenance')
+  // pg_cron lives in one database (cron.database_name): its jobs are on a connection to that one
+  if (ports.has('jobs') && 'pg_cron' in facts.extensions) keys.add('jobs')
   // reading the catalogs is all a comparison does; applying its statements is the caller's
   if (ports.has('compare')) keys.add('structure.compare')
   // COPY in both directions belongs to the dump port

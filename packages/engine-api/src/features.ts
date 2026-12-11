@@ -36,6 +36,8 @@ export interface FeaturePorts {
   replication: unknown
   /** The statements that make one namespace look like another (capability `structure.compare`). */
   compare: ComparePort
+  /** Jobs the server runs on a schedule (capability `jobs`; PostgreSQL: pg_cron). */
+  jobs: JobsPort
 }
 export type FeatureKey = keyof FeaturePorts
 export const FEATURE_KEYS: readonly FeatureKey[] = [
@@ -53,6 +55,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'nativeDump',
   'replication',
   'compare',
+  'jobs',
 ]
 
 // ── SQL as a query language ────────────────────────────────────────────────────────────────────
@@ -410,6 +413,51 @@ export interface AccountsPort {
   defaultPrivileges?(s: Session): Promise<readonly unknown[]>
   /** The objects of a namespace a grant on many objects can name. */
   grantable?(s: Session, namespace: string): Promise<GrantableObjects>
+}
+
+// ── Scheduled jobs ─────────────────────────────────────────────────────────────────────────────
+
+/** A job the server runs on a schedule. */
+export interface ScheduledJob {
+  id: string
+  name: string | null
+  /** The schedule as the engine writes it (cron syntax, or an interval). */
+  schedule: string
+  /** What runs, with any password in it hidden. */
+  command: string
+  database: string
+  user: string
+  active: boolean
+}
+
+/** One run of a job. */
+export interface JobRun {
+  job: string
+  run: string
+  /** The engine's word for how the run went (PostgreSQL: starting, running, succeeded, failed). */
+  status: string
+  start: string | null
+  end: string | null
+  /** What the server answered, with any password hidden. */
+  message: string | null
+  database: string | null
+  user: string | null
+}
+
+/** A change of scheduled jobs. `kind` is one of `JobsPort.changeKinds`; the engine checks the rest. */
+export type JobChange = { readonly kind: string } & Readonly<Record<string, unknown>>
+
+export interface JobsPort {
+  readonly changeKinds: readonly string[]
+  list(s: Session): Promise<ScheduledJob[]>
+  /** The runs, newest first; of one job with `job`. */
+  runs(
+    s: Session,
+    q: { job: string | null; offset: number; limit: number },
+  ): Promise<{ runs: JobRun[]; total: number }>
+  /** The statements of a change, with what each costs; nothing runs. */
+  previewChange(s: Session, change: JobChange): Promise<NativeQuery[]>
+  applyChange(s: Session, change: JobChange): Promise<NativeQuery[]>
 }
 
 export interface ActivityPort {
