@@ -1,0 +1,299 @@
+import { type ObjectRef, refLeaf } from '@bettermyadmin/engine-api'
+import type { MaintenanceOperation, ObjectKindSpec } from '@bettermyadmin/engine-api/server'
+import {
+  Button,
+  Loading,
+  MessageBox,
+  NativeSelect,
+  PageHeader,
+  PmaIcon,
+  Table,
+  showMessage,
+} from '@bettermyadmin/ui'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
+import { capsOf } from '../../../lib/engine/caps.ts'
+import { editorLanguageOf } from '../../../lib/engine/language.ts'
+import { refHref } from '../../../lib/engine/ref.ts'
+import { t } from '../../../lib/i18n'
+import { useServerScope } from '../../shell/scope.ts'
+import { EngineCode, EngineErrorBox } from '../common.tsx'
+import { DropDialog, ObjectEditor, useObjectKinds } from '../objects/ObjectActions.tsx'
+import {
+  CellTable,
+  CellText,
+  PropertyForm,
+  Section,
+  type Values,
+  cleanValues,
+  defaultValues,
+} from '../objects/forms.tsx'
+import { creatableBelow, parentOf } from '../objects/model.ts'
+import { type EngineMaintenanceRun, adminApi, adminKey, statementsText } from './api.ts'
+
+/**
+ * Operations on the object of the page: its own properties (owner, name, comment) and its drop
+ * where the engine has a form for its kind, what can be created below it, and the maintenance
+ * operations the server offers for it, each with its switches and its statement.
+ */
+export default function OperationsPage({ target, actual }: { target: ObjectRef; actual: ObjectRef }) {
+  const server = target.server
+  const scope = useServerScope(server)
+  const caps = capsOf(scope.data)
+  const ports = scope.data?.neutral?.ports ?? []
+  const leaf = refLeaf(target)
+  const kinds = useObjectKinds(target)
+  const navigate = useNavigate()
+  const [dialog, setDialog] = useState<'edit' | 'drop' | ObjectKindSpec | null>(null)
+  // the page of a record container has one address for tables, views and the rest: only a kind the engine has a form for is offered
+  const spec = kinds.data?.find((k) => k.kind === leaf?.kind)
+  const properties = useQuery({
+    queryKey: adminKey(server, 'properties', target),
+    queryFn: () => adminApi.objectProperties(target),
+    enabled: spec !== undefined,
+    retry: false,
+  })
+  const below = creatableBelow(kinds.data ?? [], leaf?.kind ?? null)
+  const listed = (kinds.data ?? []).filter((k) => leaf !== null && k.parentKinds.includes(leaf.kind))
+  const maintenance = caps.has('maintenance') && ports.includes('maintenance')
+  return (
+    <div className="space-y-5" data-testid="engine-operations">
+      <PageHeader>
+        <PmaIcon name="b_tblops" /> {t('Operations')}
+      </PageHeader>
+      {kinds.isError && <EngineErrorBox error={kinds.error} />}
+      {spec !== undefined && (
+        <Section
+          title={`${spec.label}: ${leaf?.name ?? ''}`}
+          testId="operations-object"
+          actions={
+            <>
+              {spec.actions.includes('alter') && (
+                <Button size="sm" onClick={() => setDialog('edit')} data-testid="operations-edit">
+                  {t('Edit')}
+                </Button>
+              )}
+              {spec.actions.includes('drop') && (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => setDialog('drop')}
+                  data-testid="operations-drop"
+                >
+                  {t('Drop')}
+                </Button>
+              )}
+            </>
+          }
+        >
+          {properties.isPending ? (
+            <Loading />
+          ) : properties.isError ? (
+            <EngineErrorBox error={properties.error} />
+          ) : (
+            <Table zebra data-testid="operations-properties">
+              <tbody>
+                {Object.entries(properties.data.values)
+                  .filter(([, v]) => v !== null && !(typeof v === 'object' && 'list' in v))
+                  .map(([name, value]) => (
+                    <tr key={name} data-property={name}>
+                      <th scope="row" className="font-normal">
+                        {spec.properties.find((p) => p.name === name)?.label ?? name}
+                      </th>
+                      <td>
+                        <CellText cell={value} max={400} />
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </Table>
+          )}
+        </Section>
+      )}
+      {listed.length > 0 && (
+        <Section
+          // i18n-new: heading of the kinds of object that live in the database or schema of the page
+          title={t('Objects in it')}
+          testId="operations-children"
+        >
+          <div className="flex flex-wrap items-center gap-3 text-[13px]">
+            {listed.map((k) => (
+              <span key={k.kind} className="flex items-center gap-2">
+                <Link to={`${refHref(target)}/objects/${k.kind}` as never} data-manage={k.kind}>
+                  {k.label}
+                </Link>
+                {below.includes(k) && (
+                  <Button size="sm" onClick={() => setDialog(k)} data-create={k.kind}>
+                    {t('Create: %s').replace('%s', k.label)}
+                  </Button>
+                )}
+              </span>
+            ))}
+          </div>
+        </Section>
+      )}
+      {maintenance && <Maintenance target={actual} />}
+      {dialog === 'edit' && spec !== undefined && (
+        <ObjectEditor
+          kind={spec}
+          parent={parentOf(target)}
+          object={target}
+          onClose={() => setDialog(null)}
+          onDone={(ref) => {
+            // a new name is a new address
+            if (refLeaf(ref)?.name !== leaf?.name)
+              void navigate({ to: `${refHref(ref)}/operations` as never })
+          }}
+        />
+      )}
+      {dialog === 'drop' && spec !== undefined && (
+        <DropDialog
+          kind={spec}
+          object={target}
+          onClose={() => setDialog(null)}
+          onDone={() => void navigate({ to: `${refHref(parentOf(target))}/` as never })}
+        />
+      )}
+      {dialog !== null && typeof dialog === 'object' && (
+        <ObjectEditor kind={dialog} parent={target} onClose={() => setDialog(null)} />
+      )}
+    </div>
+  )
+}
+
+/** The maintenance operations of an object: choose one, set its switches, see its statement, run it. */
+function Maintenance({ target }: { target: ObjectRef }) {
+  const server = target.server
+  const scope = useServerScope(server)
+  const leaf = refLeaf(target)
+  const operations = useQuery({
+    queryKey: adminKey(server, 'maintenance-operations', target),
+    queryFn: () => adminApi.maintenanceOperations(target),
+    retry: false,
+  })
+  const overview = useQuery({
+    queryKey: adminKey(server, 'maintenance-overview', target),
+    queryFn: () => adminApi.maintenanceOverview(target),
+    enabled: leaf?.kind === 'database' || leaf?.kind === 'schema',
+    retry: false,
+  })
+  const [id, setId] = useState('')
+  const [options, setOptions] = useState<Values>({})
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [result, setResult] = useState<EngineMaintenanceRun | null>(null)
+  const ops: MaintenanceOperation[] = operations.data ?? []
+  const op = ops.find((o) => o.id === id) ?? ops[0]
+  // the switches start at their defaults whenever another operation is chosen
+  const opId = op?.id
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on the operation only
+  useEffect(() => {
+    setOptions(defaultValues(op?.options ?? []))
+    setResult(null)
+    setError(null)
+  }, [opId])
+  const sent = cleanValues(op?.options ?? [], options)
+  const preview = useQuery({
+    queryKey: adminKey(server, 'maintenance-preview', target, opId, sent),
+    queryFn: async () => statementsText(await adminApi.maintenancePreview(target, opId ?? '', sent)),
+    enabled: opId !== undefined,
+    retry: false,
+  })
+  const run = async () => {
+    if (op === undefined) return
+    setBusy(true)
+    setError(null)
+    setResult(null)
+    try {
+      const r = await adminApi.maintenanceRun(target, op.id, sent)
+      setResult(r)
+      if (r.ok) showMessage(r.message ?? t('Your SQL query has been executed successfully.'), null, 'success')
+      void overview.refetch()
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (operations.isError) return <EngineErrorBox error={operations.error} />
+  return (
+    <Section
+      // i18n-new: heading of the operations that keep tables healthy (vacuum, analyze, reindex)
+      title={t('Maintenance')}
+      testId="operations-maintenance"
+    >
+      {operations.isPending ? (
+        <Loading />
+      ) : ops.length === 0 ? (
+        // i18n-new: the server has no maintenance operation for the object of the page
+        <p className="text-[13px] text-fg-muted">{t('No maintenance operation applies to this object.')}</p>
+      ) : (
+        <div className="space-y-2">
+          {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
+          <label className="flex items-center gap-2 text-[13px]">
+            {/* i18n-new: label of the list of maintenance operations */}
+            {t('Operation')}
+            <NativeSelect
+              value={op?.id ?? ''}
+              onChange={(e) => setId(e.target.value)}
+              data-testid="maintenance-operation"
+            >
+              {ops.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+          {op?.options !== undefined && op.options.length > 0 && (
+            <div className="max-w-3xl columns-1 md:columns-2" data-testid="maintenance-options">
+              <PropertyForm specs={op.options} values={options} onChange={setOptions} />
+            </div>
+          )}
+          {preview.isSuccess && (
+            <EngineCode
+              text={preview.data}
+              editor={editorLanguageOf(scope.data)}
+              className="max-w-3xl rounded-(--radius) border border-border bg-bg-subtle p-2"
+            />
+          )}
+          {preview.isError && <EngineErrorBox error={preview.error} />}
+          <Button
+            variant="primary"
+            disabled={busy || !preview.isSuccess}
+            onClick={() => void run()}
+            data-testid="maintenance-run"
+          >
+            {t('Go')}
+          </Button>
+          {error !== null && <EngineErrorBox error={error} />}
+          {result !== null && (
+            <div className="space-y-2" data-testid="maintenance-result" data-ok={result.ok}>
+              {result.message !== null && !result.ok && (
+                <MessageBox type="error">{result.message}</MessageBox>
+              )}
+              {result.notices.length > 0 && (
+                <pre className="max-h-72 max-w-full overflow-auto rounded-(--radius) border border-border bg-bg-subtle p-2 text-xs whitespace-pre-wrap">
+                  {result.notices.map((n) => n.message).join('\n')}
+                </pre>
+              )}
+              {result.table !== null && <CellTable columns={result.table.columns} rows={result.table.rows} />}
+            </div>
+          )}
+        </div>
+      )}
+      {overview.isSuccess && overview.data.rows.length > 0 && (
+        <div className="pt-2">
+          {/* i18n-new: heading of the table of sizes, row estimates and the last maintenance of each table */}
+          <h4 className="mb-1 text-[13px] font-medium">{t('Tables: sizes and last maintenance')}</h4>
+          <CellTable
+            columns={overview.data.columns}
+            rows={overview.data.rows}
+            testId="maintenance-overview"
+          />
+        </div>
+      )}
+    </Section>
+  )
+}

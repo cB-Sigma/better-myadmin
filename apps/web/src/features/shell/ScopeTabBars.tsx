@@ -1,7 +1,9 @@
 import { TabBar, type TabItem, type TabLinkComponent } from '@bettermyadmin/ui'
 import { Link, useLocation } from '@tanstack/react-router'
+import { capsOf } from '../../lib/engine/caps.ts'
 import { refHref, scopeRef } from '../../lib/engine/ref.ts'
 import { parsePhpQuery } from '../../lib/search'
+import { adminTabKeys } from '../engine/admin/tabs.ts'
 import { useDatabaseScope, useServerScope, useTableScope } from './scope.ts'
 import { TABLE_TAB_SEARCH, tabItems } from './tab-items.ts'
 
@@ -19,7 +21,10 @@ export const TabLink: TabLinkComponent = ({ href, className, children, ...rest }
 export function ServerTabBar({ server }: { server: number }) {
   const scope = useServerScope(server)
   const { pathname } = useLocation()
-  const keys = scope.data?.tabs.map((t) => t.key) ?? []
+  const keys: string[] = scope.data?.tabs.map((t) => t.key) ?? []
+  // a server of the engine-neutral pages: its administration tabs follow the connection's capabilities
+  const neutral = scope.data?.neutral
+  if (neutral !== undefined) keys.push(...adminTabKeys('server', capsOf(scope.data), neutral.ports))
   return (
     <TabBar
       ariaLabel="Server menu"

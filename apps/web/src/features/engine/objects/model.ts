@@ -1,0 +1,99 @@
+import type { Cell, ObjectRef, PropertySpec } from '@bettermyadmin/engine-api'
+import type { ObjectKindSpec, ObjectProperties, ObjectSummary } from '@bettermyadmin/engine-api/server'
+import { type Values, cleanValues, defaultValues, fieldsFor } from './forms.tsx'
+
+/** The reference a new object of a kind will have below its parent. */
+export const childRef = (parent: ObjectRef, kind: string, name: string): ObjectRef => ({
+  server: parent.server,
+  path: [...parent.path, { kind, name }],
+})
+
+export const parentOf = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
+
+/** What the form of an object starts with: its values when it exists, else the defaults. */
+export function startValues(
+  kind: ObjectKindSpec,
+  existing: ObjectProperties | null,
+  preset: Values = {},
+): Values {
+  if (existing === null) return { ...defaultValues(kind.properties, 'create'), ...preset }
+  const out: Values = {}
+  for (const s of fieldsFor(kind.properties, 'alter')) {
+    const v = existing.values[s.name]
+    if (v !== undefined) out[s.name] = v
+  }
+  return out
+}
+
+const nameOf = (values: Values, fallback: string): string =>
+  typeof values.name === 'string' && values.name !== '' ? values.name : fallback
+
+/**
+ * The change a filled form asks for. Creating: `before` is null and the ref is the one the object
+ * will have. Altering: `before` is what the server said, `after` the same with the form's values
+ * over it, so only what the form changed differs (a new name is a rename).
+ */
+export function buildChange(
+  kind: ObjectKindSpec,
+  parent: ObjectRef,
+  existing: { ref: ObjectRef; properties: ObjectProperties } | null,
+  values: Values,
+): { ref: ObjectRef; before: ObjectProperties | null; after: ObjectProperties } {
+  if (existing === null) {
+    const fields = fieldsFor(kind.properties, 'create')
+    return {
+      ref: childRef(parent, kind.kind, nameOf(values, '')),
+      before: null,
+      after: { kind: kind.kind, values: cleanValues(fields, values) },
+    }
+  }
+  const fields = fieldsFor(kind.properties, 'alter')
+  const after: Record<string, Cell> = { ...existing.properties.values }
+  for (const s of fields) {
+    const v = values[s.name]
+    if (v === undefined) continue
+    // an emptied optional field is "none" (a comment taken away), as the server reads a null
+    after[s.name] = typeof v === 'string' && v === '' && s.required !== true ? null : v
+  }
+  return { ref: existing.ref, before: existing.properties, after: { kind: kind.kind, values: after } }
+}
+
+/** True when the form differs from what the object has. */
+export function hasChanges(existing: ObjectProperties, after: ObjectProperties): boolean {
+  const norm = (c: Cell | undefined) => (c === undefined || c === '' ? null : c)
+  return Object.keys(after.values).some(
+    (k) => JSON.stringify(norm(after.values[k])) !== JSON.stringify(norm(existing.values[k])),
+  )
+}
+
+/**
+ * The columns of a list of objects: the summary's keys in their order, without the name (the first
+ * column is the object's label) and without values that are lists; a column nothing has a value
+ * for is left out. The heading is the property's label where the kind describes one.
+ */
+export function listColumns(
+  kind: ObjectKindSpec | undefined,
+  objects: readonly ObjectSummary[],
+): { key: string; label: string }[] {
+  const keys: string[] = []
+  for (const o of objects)
+    for (const [k, v] of Object.entries(o.summary)) {
+      if (k === 'name' || keys.includes(k)) continue
+      if (v === null || (typeof v === 'object' && 'list' in v)) continue
+      keys.push(k)
+    }
+  const labels = new Map<string, string>((kind?.properties ?? []).map((p: PropertySpec) => [p.name, p.label]))
+  return keys.map((key) => ({ key, label: labels.get(key) ?? key }))
+}
+
+/** The kinds that can be created directly below an object of `parentKind` (null: below the server). */
+export function creatableBelow(
+  kinds: readonly ObjectKindSpec[],
+  parentKind: string | null,
+): ObjectKindSpec[] {
+  return kinds.filter(
+    (k) =>
+      k.actions.includes('create') &&
+      (parentKind === null ? k.parentKinds.length === 0 : k.parentKinds.includes(parentKind)),
+  )
+}

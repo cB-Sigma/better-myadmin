@@ -1,0 +1,291 @@
+import type {
+  EngineAccountResponse,
+  EngineAccountsResponse,
+  EngineActivityResponse,
+  EngineBulkImportResponse,
+  EngineCompression,
+  EngineDefaultPrivileges,
+  EngineExplainResponse,
+  EngineExportTicket,
+  EngineImportEvent,
+  EngineMaintenanceOperations,
+  EngineMaintenanceResult,
+  EngineObjectDependencies,
+  EngineSettingsResponse,
+  EngineStatements,
+  EngineStoredSettings,
+  EngineTransferOptions,
+} from '@bettermyadmin/contracts'
+import {
+  type Cell,
+  type ColumnMeta,
+  type ObjectRef,
+  type PropertySpec,
+  refDatabase,
+} from '@bettermyadmin/engine-api'
+import type {
+  BulkFormat,
+  ExplainResult,
+  MaintenanceOperation,
+  ObjectKindSpec,
+  ObjectProperties,
+  ObjectSummary,
+  PrivilegeReport,
+  ReplicationReport,
+  ResultTable,
+  SettingRow,
+  StatusSnapshot,
+} from '@bettermyadmin/engine-api/server'
+import { call, callBody, callText } from '../../../lib/api.ts'
+import { containerPath, engineApi, nsPath } from '../../../lib/engine/api.ts'
+
+/**
+ * The administration and transfer parts of the engine-neutral API
+ * (packages/contracts/src/engine-admin.ts, engine-transfer.ts): accounts and privileges, activity,
+ * settings, status, maintenance, query plans, replication, the object kinds an engine has forms
+ * for, export and import. The answers are the engine ports' shapes.
+ */
+
+const enc = encodeURIComponent
+
+/** `/servers/1[/databases/shop]`: the database a statement runs in, when the ref names one. */
+export function dbPrefix(ref: ObjectRef): string {
+  const db = refDatabase(ref)
+  return `/servers/${ref.server}${db === null ? '' : `/databases/${enc(db)}`}`
+}
+
+const qs = (params: Record<string, string | number | undefined>): string => {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p.set(k, String(v))
+  const s = p.toString()
+  return s === '' ? '' : `?${s}`
+}
+
+export type OptionValues = Record<string, Cell>
+export interface Statement {
+  language: string
+  text: string
+}
+export interface CellTable {
+  columns: ColumnMeta[]
+  rows: Cell[][]
+}
+/** `EngineMaintenanceResult` with its table typed. */
+export type EngineMaintenanceRun = Omit<EngineMaintenanceResult, 'table'> & { table: CellTable | null }
+export type Account = EngineAccountsResponse['accounts'][number]
+export type SettingScopeValue =
+  | { level: 'system' }
+  | { level: 'stored'; database: string | null; account: string | null }
+
+export const adminApi = {
+  // accounts and privileges
+  accounts: (server: number) => call<EngineAccountsResponse>('GET', `/servers/${server}/accounts`),
+  account: (server: number, name: string) =>
+    call<EngineAccountResponse>('GET', `/servers/${server}/accounts/one${qs({ name })}`),
+  previewAccountChange: (server: number, change: object) =>
+    call<EngineStatements>('POST', `/servers/${server}/accounts/changes/preview`, { change }),
+  applyAccountChange: (server: number, change: object) =>
+    call<EngineStatements>('POST', `/servers/${server}/accounts/changes`, { change }),
+  /**
+   * A change of privileges on objects of a database. The account routes run on the connection's
+   * own database, where another database's objects do not exist: for those the statements of the
+   * preview are run in the database itself, through the query route.
+   */
+  applyAccountChangeIn: async (db: ObjectRef, change: object): Promise<EngineStatements> => {
+    if (refDatabase(db) === null)
+      return call<EngineStatements>('POST', `/servers/${db.server}/accounts/changes`, { change })
+    const preview = await call<EngineStatements>('POST', `/servers/${db.server}/accounts/changes/preview`, {
+      change,
+    })
+    for (const q of preview.statements) {
+      const r = await engineApi.execute(db, { query: { language: q.language, text: q.text } } as never)
+      const failed = r.statements.find((st) => st.error !== null)
+      if (failed !== undefined) throw failed.error
+    }
+    return preview
+  },
+  ownPassword: (server: number, password: string) =>
+    call<{ ok: true }>('POST', `/servers/${server}/accounts/own-password`, { password }),
+  grantsTo: (scope: ObjectRef, account: string | null) =>
+    call<ResultTable>('GET', `${dbPrefix(scope)}/accounts/grants${qs({ account: account ?? undefined })}`),
+  defaultPrivileges: (scope: ObjectRef) =>
+    call<EngineDefaultPrivileges>('GET', `${dbPrefix(scope)}/accounts/default-privileges`),
+  privileges: (scope: ObjectRef, target: object) =>
+    call<PrivilegeReport>('POST', `${dbPrefix(scope)}/privileges`, { target }),
+
+  // activity
+  activity: (server: number) => call<EngineActivityResponse>('GET', `/servers/${server}/activity`),
+  locks: (server: number) => call<ResultTable>('GET', `/servers/${server}/activity/locks`),
+  signal: (server: number, what: 'cancel' | 'terminate', id: string) =>
+    call<{ ok: true }>('POST', `/servers/${server}/activity/${what}`, { id }),
+
+  // settings
+  settings: async (scope: ObjectRef) => {
+    const r = await call<EngineSettingsResponse>('GET', `${dbPrefix(scope)}/settings`)
+    return { ...r, settings: r.settings as SettingRow[] }
+  },
+  storedSettings: (server: number) => call<EngineStoredSettings>('GET', `/servers/${server}/settings/stored`),
+  previewSetting: (
+    scope: ObjectRef,
+    req: { name: string; value: string | null; scope?: SettingScopeValue },
+  ) => call<EngineStatements>('POST', `${dbPrefix(scope)}/settings/preview`, req),
+  applySetting: (scope: ObjectRef, req: { name: string; value: string | null; scope?: SettingScopeValue }) =>
+    call<EngineStatements>('POST', `${dbPrefix(scope)}/settings/apply`, req),
+  reloadSettings: (server: number) => call<{ ok: true }>('POST', `/servers/${server}/settings/reload`, {}),
+
+  // status
+  status: (server: number) => call<StatusSnapshot>('GET', `/servers/${server}/status`),
+  statusDatabases: (server: number) => call<ResultTable>('GET', `/servers/${server}/status/databases`),
+  topStatements: (scope: ObjectRef, orderBy?: string, limit = 50) =>
+    call<{ orders: string[]; table: CellTable | null }>(
+      'GET',
+      `${dbPrefix(scope)}/status/statements${qs({ orderBy, limit })}`,
+    ),
+  replication: (scope: ObjectRef) => call<ReplicationReport>('GET', `${dbPrefix(scope)}/replication`),
+
+  // maintenance (always inside a database)
+  maintenanceOverview: (ns: ObjectRef) => call<ResultTable>('GET', `${nsPath(ns)}/maintenance`),
+  maintenanceOperations: async (ref: ObjectRef) => {
+    const r = await call<EngineMaintenanceOperations>('POST', `${dbPrefix(ref)}/maintenance/operations`, {
+      ref: ref.path,
+    })
+    return r.operations as MaintenanceOperation[]
+  },
+  maintenancePreview: (ref: ObjectRef, operation: string, options: OptionValues) =>
+    call<EngineStatements>('POST', `${dbPrefix(ref)}/maintenance/preview`, {
+      ref: ref.path,
+      operation,
+      options,
+    }),
+  maintenanceRun: (ref: ObjectRef, operation: string, options: OptionValues) =>
+    call<EngineMaintenanceRun>('POST', `${dbPrefix(ref)}/maintenance/run`, {
+      ref: ref.path,
+      operation,
+      options,
+    }),
+
+  // query plans
+  explainOptions: async (scope: ObjectRef) =>
+    (await call<{ options: unknown[] }>('GET', `${dbPrefix(scope)}/explain/options`))
+      .options as PropertySpec[],
+  explain: async (
+    ns: ObjectRef,
+    req: { query: Statement; analyze: boolean; options?: OptionValues; preview?: boolean },
+  ) => {
+    const r = await call<EngineExplainResponse>('POST', `${nsPath(ns)}/explain`, req)
+    return { statement: r.statement as Statement | null, result: r.result as ExplainResult | null }
+  },
+
+  // object kinds
+  objectKinds: async (scope: ObjectRef) =>
+    (await call<{ kinds: unknown[] }>('GET', `${dbPrefix(scope)}/objects/kinds`)).kinds as ObjectKindSpec[],
+  objectList: async (parent: ObjectRef, kind: string) =>
+    (
+      await call<{ objects: unknown[] }>('POST', `${dbPrefix(parent)}/objects/list`, {
+        parent: parent.path,
+        kind,
+      })
+    ).objects as ObjectSummary[],
+  objectProperties: (ref: ObjectRef) =>
+    call<ObjectProperties>('POST', `${dbPrefix(ref)}/objects/properties`, { ref: ref.path }),
+  objectDependencies: (ref: ObjectRef) =>
+    call<EngineObjectDependencies>('POST', `${dbPrefix(ref)}/objects/dependencies`, { ref: ref.path }),
+  /**
+   * `via`: the database the statements run in. Creating or dropping a database runs outside it, so
+   * the caller names another one (or none: the connection's own).
+   */
+  objectChange: (
+    via: ObjectRef,
+    apply: boolean,
+    change: {
+      ref: ObjectRef
+      before: ObjectProperties | null
+      after: ObjectProperties | null
+      options?: OptionValues
+    },
+  ) =>
+    call<EngineStatements>('POST', `${dbPrefix(via)}/objects/changes${apply ? '' : '/preview'}`, {
+      ...change,
+      ref: change.ref.path,
+    }),
+
+  // export and import
+  transferOptions: async (db: ObjectRef) => {
+    const r = await call<EngineTransferOptions>('GET', `${dbPrefix(db)}/transfer/options`)
+    return {
+      ...r,
+      dump: r.dump as PropertySpec[] | null,
+      import: r.import as PropertySpec[] | null,
+      bulk: r.bulk as BulkFormat[] | null,
+    }
+  },
+  exportDump: (
+    db: ObjectRef,
+    req: { objects: ObjectRef[]; options: OptionValues; compression: EngineCompression; filename?: string },
+  ) =>
+    call<EngineExportTicket>('POST', `${dbPrefix(db)}/export`, {
+      kind: 'dump',
+      ...req,
+      objects: req.objects.map((o) => o.path),
+    }),
+  exportBulk: (
+    db: ObjectRef,
+    req: {
+      source: { container: ObjectRef; fields?: string[] } | { query: Statement }
+      format: string
+      options?: OptionValues
+      compression: EngineCompression
+      filename?: string
+    },
+  ) =>
+    call<EngineExportTicket>('POST', `${dbPrefix(db)}/export`, {
+      kind: 'bulk',
+      ...req,
+      source:
+        'container' in req.source ? { ...req.source, container: req.source.container.path } : req.source,
+    }),
+  downloadUrl: (server: number, id: string) => `/api/servers/${server}/transfer/download/${enc(id)}`,
+  downloadText: (
+    server: number,
+    id: string,
+    opts: { signal?: AbortSignal; onProgress?: (bytes: number) => void } = {},
+  ) => callText(`/servers/${server}/transfer/download/${enc(id)}`, opts),
+  importScript: (
+    db: ObjectRef,
+    body: Blob | string,
+    q: { onError: 'stop' | 'continue'; options?: OptionValues },
+    onEvent: (e: EngineImportEvent) => void,
+    signal?: AbortSignal,
+  ) =>
+    callBody<null>(
+      `${dbPrefix(db)}/import${qs({
+        onError: q.onError,
+        options: q.options !== undefined ? JSON.stringify(q.options) : undefined,
+      })}`,
+      body,
+      { onLine: (v) => onEvent(v as EngineImportEvent), ...(signal !== undefined ? { signal } : {}) },
+    ),
+  importBulk: (
+    container: ObjectRef,
+    body: Blob | string,
+    q: { format: string; fields?: string[]; options?: OptionValues },
+    signal?: AbortSignal,
+  ) =>
+    callBody<EngineBulkImportResponse>(
+      `${containerPath(container)}/import${qs({
+        format: q.format,
+        fields: q.fields !== undefined ? JSON.stringify(q.fields) : undefined,
+        options: q.options !== undefined ? JSON.stringify(q.options) : undefined,
+      })}`,
+      body,
+      signal !== undefined ? { signal } : {},
+    ),
+}
+
+/** Query keys of the administration pages: below the server's, so a logout drops them. */
+export const adminKey = (server: number, ...rest: unknown[]) =>
+  ['srv', server, 'engine', 'admin', ...rest] as const
+
+/** The statements of a preview as one text. */
+export const statementsText = (s: EngineStatements): string =>
+  s.statements.map((q) => (/;\s*$/.test(q.text) ? q.text : `${q.text};`)).join('\n')

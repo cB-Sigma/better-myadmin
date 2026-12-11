@@ -12,6 +12,8 @@ import { useServerScope } from '../shell/scope.ts'
 import { SqlEditor } from '../sql/editor/SqlEditor.tsx'
 import type { SqlEditorHandle } from '../sql/editor/types.ts'
 import { type GridRecord, RecordGrid } from './RecordGrid.tsx'
+import { ExplainLink } from './admin/ExplainLink.tsx'
+import { sqlDraft } from './admin/sql-draft.ts'
 import { EngineCode, EngineErrorBox, fill } from './common.tsx'
 import { errorMarks } from './records.ts'
 
@@ -49,7 +51,10 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const [failure, setFailure] = useState<unknown>(null)
   const [transaction, setTransaction] = useState<EngineExecuteResponse['transaction']>(null)
   const lastScript = useRef('')
-  const initial = useMemo(() => starterQuery(language?.id ?? '', container), [language?.id, container])
+  const initial = useMemo(
+    () => sqlDraft.take() ?? starterQuery(language?.id ?? '', container),
+    [language?.id, container],
+  )
 
   const completion = useQuery({
     queryKey: qk.engineCompletion(ns),
@@ -153,6 +158,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
             {t('Stop')}
           </Button>
         )}
+        <ExplainLink ns={ns} text={() => editor.current?.getValue() ?? ''} />
         {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
         <label className="flex items-center gap-1">
           <NativeCheckbox
