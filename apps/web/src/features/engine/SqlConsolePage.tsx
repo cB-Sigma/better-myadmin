@@ -1,7 +1,8 @@
-import type { EngineExecuteResponse, EngineStatementResult } from '@bettermyadmin/contracts'
-import type { Cell, ContainerDescription, ObjectRef } from '@bettermyadmin/engine-api'
-import { Button, MessageBox, NativeCheckbox, Panel, PanelBody, showMessage } from '@bettermyadmin/ui'
+import type { EngineExecuteResponse } from '@bettermyadmin/contracts'
+import type { ContainerDescription, ObjectRef } from '@bettermyadmin/engine-api'
+import { Button, MessageBox, NativeCheckbox, showMessage } from '@bettermyadmin/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useLocation } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { engineApi } from '../../lib/engine/api.ts'
 import { capsOf } from '../../lib/engine/caps.ts'
@@ -11,9 +12,11 @@ import { qk } from '../../lib/queryKeys.ts'
 import { useServerScope } from '../shell/scope.ts'
 import { SqlEditor } from '../sql/editor/SqlEditor.tsx'
 import type { SqlEditorHandle } from '../sql/editor/types.ts'
-import { type GridRecord, RecordGrid } from './RecordGrid.tsx'
-import { EngineCode, EngineErrorBox, fill } from './common.tsx'
+import { ResultPanel } from './ResultPanel.tsx'
+import { EngineErrorBox, fill } from './common.tsx'
+import { type HistoryEntry, addToHistory, historyKey, loadHistory, saveHistory } from './history.ts'
 import { errorMarks } from './records.ts'
+import { RESULT_PAGE_DEFAULT } from './results.ts'
 
 const newTabId = () => `t${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`
 
@@ -25,6 +28,9 @@ function starterQuery(language: string, container: ContainerDescription | undefi
   return `SELECT * FROM ${names.join('.')}`
 }
 
+/** The statement another page handed over in the address (`?sql=`): shown, never run by itself. */
+const handedOver = (search: string): string => new URLSearchParams(search).get('sql') ?? ''
+
 /**
  * The query page (docs/architecture/18-multi-engine.md#queries-and-results): an editor in the
  * server's query language and, per statement of the script that was run, its rows, its message
@@ -32,6 +38,10 @@ function starterQuery(language: string, container: ContainerDescription | undefi
  * (capability `query.session`) SET, temporary tables and an open transaction stay between runs: the
  * page shows the transaction's state and offers to commit it or roll it back. The session ends
  * with the page.
+ *
+ * A statement another page built (a function call, a REFRESH) arrives in the address as `?sql=` and
+ * is put in the editor for the user to read and run. What was run is kept in this browser per
+ * server and database (`history.ts`) and can be put back in the editor.
  */
 export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: ContainerDescription }) {
   const scope = useServerScope(ns.server)
@@ -49,7 +59,28 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const [failure, setFailure] = useState<unknown>(null)
   const [transaction, setTransaction] = useState<EngineExecuteResponse['transaction']>(null)
   const lastScript = useRef('')
-  const initial = useMemo(() => starterQuery(language?.id ?? '', container), [language?.id, container])
+  const search = useLocation({ select: (l) => l.searchStr })
+  const initial = useMemo(
+    () => handedOver(search) || starterQuery(language?.id ?? '', container),
+    [search, language?.id, container],
+  )
+  const database = ns.path.find((p) => p.kind === 'database')?.name ?? null
+  const storeKey = historyKey(ns.server, database)
+  const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory(storeKey))
+  useEffect(() => setHistory(loadHistory(storeKey)), [storeKey])
+  const remember = (text: string, failed: boolean) => {
+    // other pages of this browser may have run something since: theirs is kept too
+    const next = addToHistory(loadHistory(storeKey), { text, at: Date.now(), failed })
+    saveHistory(storeKey, next)
+    setHistory(next)
+  }
+  // a statement handed over while the page is open replaces what the editor holds
+  const handed = useRef(handedOver(search))
+  useEffect(() => {
+    const text = handedOver(search)
+    if (text !== '' && text !== handed.current) editor.current?.setValue(text)
+    handed.current = text
+  }, [search])
 
   const completion = useQuery({
     queryKey: qk.engineCompletion(ns),
@@ -89,7 +120,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
     try {
       const r = await engineApi.execute(ns, {
         query: { language: language.id, text },
-        limit: 250,
+        limit: RESULT_PAGE_DEFAULT,
         onError: continueOnError ? 'continue' : 'stop',
         ...(session ? { tab: tab.current } : { runId: tab.current }),
       })
@@ -102,6 +133,10 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
       } else {
         setResult(r)
         editor.current?.markErrors?.(errorMarks(text, r.statements))
+        remember(
+          text,
+          r.statements.some((s) => s.error !== null),
+        )
       }
       if (r.statements.some((s) => s.reloads && s.error === null))
         void qc.invalidateQueries({ queryKey: qk.engineNav(ns.server) })
@@ -109,6 +144,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
         void qc.invalidateQueries({ queryKey: qk.engineAll(ns.server) })
     } catch (e) {
       setFailure(e)
+      if (opts.keep !== true) remember(text, true)
     } finally {
       setRunning(false)
     }
@@ -220,15 +256,33 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
           </span>
         )}
       </div>
+      <HistoryList
+        entries={history}
+        onPick={(text) => {
+          editor.current?.setValue(text)
+          editor.current?.focus()
+        }}
+        onClear={() => {
+          saveHistory(storeKey, [])
+          setHistory([])
+        }}
+      />
       {failure !== null && <EngineErrorBox error={failure} />}
       {result !== null && (
         <div className="space-y-4" data-testid="engine-results">
           {result.statements.map((s) => (
-            <StatementResult
+            <ResultPanel
               key={s.index}
               s={s}
               editorLanguage={language.editor}
-              onApplied={() => {
+              session={{
+                ns,
+                language: language.id,
+                target: session ? { tab: tab.current } : { runId: tab.current },
+                returning: caps.has('edit.returning'),
+              }}
+              onChanged={() => void qc.invalidateQueries({ queryKey: qk.engineAll(ns.server) })}
+              onStale={() => {
                 if (allRead) void run(lastScript.current)
                 // i18n-new: after rows of a query result were saved and the query is not run again by itself
                 else showMessage(t('Saved. Run the query again to see the stored rows.'), null, 'success')
@@ -256,84 +310,81 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   )
 }
 
-/** One statement of a run: what it was, then its error, or its message, notices and rows. */
-function StatementResult({
-  s,
-  editorLanguage,
-  onApplied,
+/**
+ * What was run on this server and database from this browser, newest first: a click puts a script
+ * back in the editor (it is not run). Closed until asked for.
+ */
+function HistoryList({
+  entries,
+  onPick,
+  onClear,
 }: {
-  s: EngineStatementResult
-  editorLanguage: string
-  onApplied: () => void
+  entries: readonly HistoryEntry[]
+  onPick: (text: string) => void
+  onClear: () => void
 }) {
-  const records: GridRecord[] = useMemo(
-    () => s.rows.map((values, i) => ({ id: s.editable?.ids[i] ?? null, values: values as Cell[] })),
-    [s],
-  )
-  const ms = s.ms >= 1000 ? `${(s.ms / 1000).toFixed(2)} s` : `${s.ms.toFixed(1)} ms`
+  const [open, setOpen] = useState(false)
   return (
-    <Panel
-      data-testid="engine-statement"
-      data-index={s.index}
-      data-error={s.error !== null ? 'true' : undefined}
-      title={
-        <span className="flex items-start gap-3 font-normal">
-          <span className="text-fg-muted text-xs tabular-nums">#{s.index + 1}</span>
-          <EngineCode
-            text={s.text.length > 600 ? `${s.text.slice(0, 600)}…` : s.text}
-            editor={editorLanguage}
-            className="min-w-0 flex-1"
-            mark={s.error?.position ?? null}
-          />
-          <span className="whitespace-nowrap text-fg-muted text-xs">{ms}</span>
-        </span>
-      }
+    <details
+      className="rounded-(--radius) border border-border text-[13px]"
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      data-testid="engine-history"
     >
-      <PanelBody className="space-y-2">
-        {s.error !== null && <EngineErrorBox error={s.error} />}
-        {s.notices.map((n, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: notices are positional
-          <MessageBox key={i} type={n.level === 'warning' ? 'error' : 'notice'}>
-            <span data-testid="engine-notice">
-              {n.message}
-              {n.code !== undefined && <span className="ml-2 font-mono text-xs opacity-80">[{n.code}]</span>}
-            </span>
-          </MessageBox>
-        ))}
-        {s.error === null && s.columns === null && (
-          <MessageBox type="success">
-            <span data-testid="engine-message">
-              {s.message ?? s.type}
-              {s.affected !== null && s.message === null
-                ? ` — ${fill(ngettext('%1$d row affected.', '%1$d rows affected.', s.affected), s.affected)}`
-                : ''}
-            </span>
-          </MessageBox>
-        )}
-        {s.columns !== null && (
-          <>
-            <RecordGrid
-              columns={s.columns}
-              records={records}
-              container={s.editable?.container ?? null}
-              can={{ update: s.editable !== null, delete: s.editable !== null, insert: false }}
-              onApplied={onApplied}
-              testId="engine-result-grid"
-            />
-            <p className="text-fg-muted text-xs" data-testid="engine-result-count">
-              {/* i18n-new: how many rows a query result shows */}
-              {fill(ngettext('%1$d row', '%1$d rows', s.rows.length), s.rows.length)}
-              {s.hasMore && (
-                <>
-                  {' — '}
-                  {/* i18n-new: under a query result that was cut at the page's row limit */}
-                  {t('more rows exist; narrow the query or add a LIMIT to see others')}
-                </>
-              )}
+      <summary className="cursor-pointer select-none px-3 py-1.5 text-fg-muted">
+        {/* i18n-new: heading of the list of queries run before on the query page, with their number */}
+        {t('History')} ({entries.length})
+      </summary>
+      {open && (
+        <div className="border-border border-t">
+          {entries.length === 0 ? (
+            <p className="px-3 py-2 text-fg-muted" data-testid="engine-history-empty">
+              {/* i18n-new: the query page's history holds nothing yet */}
+              {t('Nothing has been run here from this browser yet.')}
             </p>
-          </>
-        )}
-      </PanelBody>
-    </Panel>
+          ) : (
+            <>
+              <ul className="max-h-64 divide-y divide-border overflow-y-auto">
+                {entries.map((e) => (
+                  <li key={`${e.at}:${e.text.length}`}>
+                    <button
+                      type="button"
+                      className="flex w-full items-baseline gap-3 px-3 py-1.5 text-start hover:bg-hover focus-visible:bg-hover"
+                      onClick={() => onPick(e.text)}
+                      title={e.text.length > 400 ? `${e.text.slice(0, 400)}…` : e.text}
+                      data-testid="engine-history-entry"
+                      data-failed={e.failed ? 'true' : undefined}
+                    >
+                      <span className="shrink-0 whitespace-nowrap text-fg-muted text-xs tabular-nums">
+                        {new Date(e.at).toLocaleString()}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                        {e.text.replace(/\s+/g, ' ')}
+                      </span>
+                      {e.failed && (
+                        <span className="shrink-0 text-error text-xs">
+                          {/* i18n-new: marks a query of the history that ended with an error */}
+                          {t('failed')}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex items-center gap-3 border-border border-t px-3 py-1.5">
+                <Button size="sm" onClick={onClear} data-testid="engine-history-clear">
+                  {/* i18n-new: empties the query page's history */}
+                  {t('Clear history')}
+                </Button>
+                <span className="text-fg-muted text-xs">
+                  {/* i18n-new: under the query page's history: where it is kept */}
+                  {t('Kept in this browser only.')}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </details>
   )
 }
