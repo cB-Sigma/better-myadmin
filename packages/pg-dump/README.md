@@ -158,6 +158,30 @@ The server writes the file (`COPY (…) TO STDOUT WITH (…)`); the bytes are pa
 `format`: `'csv'` (default, with a header line) or `'text'`; `header`, `delimiter`, `nullString`,
 `quote`, `escape`, `forceQuote`, `encoding`. `exportStatement` returns the COPY statement alone.
 
+## dumpGlobals(conn, options): Promise<GlobalsResult>
+
+```ts
+const { script, warnings } = await dumpGlobals(conn)
+await dumpGlobals(conn, { tablespaces: false, passwords: false, only: (name) => name.startsWith('app_') })
+```
+
+What belongs to the server and not to one database, as `pg_dumpall --globals-only` writes it: every
+role (`CREATE ROLE`, then `ALTER ROLE … WITH` every attribute, connection limit, password hash and
+expiry), role settings, memberships (with `ADMIN`, `INHERIT`, `SET` and `GRANTED BY`, in an order in
+which each grantor already holds the ADMIN option), privileges on configuration parameters, and
+tablespaces with owner, location, options, privileges and comment. Roles and tablespaces named
+`pg_…` are the server's own and are left out.
+
+Options: `roles`, `tablespaces`, `passwords`, `comments`, `privileges` (all default true) and `only`,
+a filter on role and tablespace names. Password hashes are in pg_authid, which only a superuser can
+read: any other role gets the script without them and a line in `warnings`. Everything is read in
+one read-only transaction. The script creates every role it lists, the bootstrap superuser
+included, as pg_dumpall's does; loading it where a role exists fails on that line.
+
+`oracle/globals.pg.test.ts` compares the statements with pg_dumpall's for the same roles and
+tablespaces, loads the script under other names through psql and compares what pg_dumpall then
+prints, on every supported major.
+
 ## Guarantees, and how they are checked
 
 `oracle/*.pg.test.ts` (the `pg` vitest project) runs against the server's own tools on PostgreSQL
@@ -184,8 +208,8 @@ kind of quoting:
 ## Not covered
 
 - Large objects, and the rows of an extension's configuration tables.
-- Database-level settings, roles and tablespaces (what `pg_dumpall` adds); a dump of some `tables`
-  does not include what they need.
+- Database-level settings, settings a role has in one database (`ALTER ROLE … IN DATABASE`) and
+  security labels on roles and tablespaces; a dump of some `tables` does not include what they need.
 - Whatever pg-ddl leaves out of its script is named at the end in `-- Not included:` lines.
 - `load` reads UTF-8 only, has no psql variables (`:name`) and no `\if`; a script in another
   `client_encoding` must be converted first.
