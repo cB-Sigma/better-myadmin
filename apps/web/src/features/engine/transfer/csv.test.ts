@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byteSize, guessMapping, mappingProblem, parseDelimited } from './csv.ts'
+import { byteSize, guessMapping, importFields, mappingProblem, parseDelimited } from './csv.ts'
 
 const csv = { delimiter: ',', quote: '"', escape: '"' }
 
@@ -40,9 +40,16 @@ describe('column mapping', () => {
     expect(guessMapping(null, 4, fields)).toEqual(['id', 'Name', 'email', ''])
   })
   it('says what is wrong', () => {
-    expect(mappingProblem(['id', ''])).toBe('unmapped')
+    expect(mappingProblem(['', ''])).toBe('unmapped')
     expect(mappingProblem(['id', 'id'])).toBe('duplicate')
     expect(mappingProblem(['id', 'Name'])).toBeNull()
+    // a column of the file may be left out
+    expect(mappingProblem(['id', '', ''])).toBeNull()
+  })
+  it('sends a left-out column as null, and nothing when the file is the table', () => {
+    expect(importFields(['id', 'Name', 'email'], fields)).toBeUndefined()
+    expect(importFields(['id', '', 'email'], fields)).toEqual(['id', null, 'email'])
+    expect(importFields(['Name', 'id'], fields)).toEqual(['Name', 'id'])
   })
 })
 

@@ -281,13 +281,15 @@ export const adminApi = {
   importBulk: (
     container: ObjectRef,
     body: Blob | string,
-    q: { format: string; fields?: string[]; options?: OptionValues },
+    /** `fields`: per column of the file its field, null for one left out. `onConflict: 'skip'`: records already there are passed over. */
+    q: { format: string; fields?: (string | null)[]; onConflict?: 'skip'; options?: OptionValues },
     signal?: AbortSignal,
   ) =>
     callBody<EngineBulkImportResponse>(
       `${containerPath(container)}/import${qs({
         format: q.format,
         fields: q.fields !== undefined ? JSON.stringify(q.fields) : undefined,
+        onConflict: q.onConflict,
         options: q.options !== undefined ? JSON.stringify(q.options) : undefined,
       })}`,
       body,
