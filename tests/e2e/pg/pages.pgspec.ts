@@ -111,7 +111,7 @@ test('structure: columns, indexes, references, checks; a view has its own', asyn
   await expect(s).toContainText('customers_pkey')
   await expect(s).toContainText('orders_customer_id_fkey')
   await expect(s).toContainText('customers_name_check')
-  await expect(page.getByTestId('engine-native')).toContainText('owner')
+  await expect(page.getByTestId('engine-native')).toContainText('Owner')
   await page.goto(`${shop}/t/big_orders/structure`)
   await expect(page.getByTestId('engine-structure')).toHaveAttribute('data-kind', 'view')
 })

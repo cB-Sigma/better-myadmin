@@ -56,3 +56,27 @@ INSERT INTO shop.events VALUES ('2026-01-01 10:00','start',1),('2026-01-02 11:00
 GRANT USAGE ON SCHEMA shop TO ${plain};
 GRANT SELECT ON shop.customers TO ${plain};
 `
+
+/**
+ * What the second slice of pages shows, on top of FIXTURE: types of every sort, a materialized
+ * view, overloaded functions, a procedure, a trigger, a partitioned table and inheritance.
+ */
+export const FIXTURE_MORE = `
+CREATE TYPE shop.address AS (street text, city text, zip varchar(10));
+CREATE DOMAIN shop.posint AS integer NOT NULL DEFAULT 1 CHECK (VALUE > 0);
+CREATE TYPE shop.price_range AS RANGE (subtype = numeric);
+COMMENT ON COLUMN shop.customers.email IS 'Where receipts go';
+CREATE MATERIALIZED VIEW shop.order_totals AS SELECT customer_id, sum(total) AS total FROM shop.orders GROUP BY customer_id;
+CREATE SEQUENCE shop.counter_seq START 100 INCREMENT 5;
+CREATE FUNCTION shop.add(a numeric, b numeric) RETURNS numeric LANGUAGE sql AS 'select a+b';
+COMMENT ON FUNCTION shop.add(integer, integer) IS 'Adds two integers';
+CREATE FUNCTION shop.touch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.note := coalesce(NEW.note, 'touched'); RETURN NEW; END $$;
+CREATE PROCEDURE shop.archive(before date, INOUT moved integer DEFAULT 0) LANGUAGE plpgsql AS $$ BEGIN moved := 0; END $$;
+CREATE TRIGGER orders_touch BEFORE INSERT OR UPDATE ON shop.orders FOR EACH ROW EXECUTE FUNCTION shop.touch();
+CREATE TABLE shop.measure (id integer NOT NULL, at date NOT NULL, v numeric) PARTITION BY RANGE (at);
+CREATE TABLE shop.measure_2026 PARTITION OF shop.measure FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+CREATE TABLE shop.measure_2027 PARTITION OF shop.measure FOR VALUES FROM ('2027-01-01') TO ('2028-01-01');
+CREATE TABLE shop.base_item (id integer, label text);
+CREATE TABLE shop.special_item (extra text) INHERITS (shop.base_item);
+CREATE SCHEMA empty_one;
+`
