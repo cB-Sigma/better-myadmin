@@ -661,6 +661,72 @@ describe('schemas and sequences', () => {
   })
 })
 
+describe('definitions as the parts of a form', () => {
+  const body = { kind: 'constraint', property: 'definition' }
+  it('says which fields have parts, takes a definition apart and puts the parts together', async () => {
+    const kinds = (await t.get(`${dbPath}/objects/kinds`)).json.kinds as Json[]
+    const field = (kind: string, name: string) =>
+      ((kinds.find((k) => k.kind === kind)?.properties ?? []) as Json[]).find((p) => p.name === name)
+    expect(field('constraint', 'definition')?.parts).toMatchObject({ shape: 'constraint' })
+    expect(field('index', 'columns')?.parts).toMatchObject({ shape: 'index-key' })
+    expect(field('function', 'definition')?.parts).toMatchObject({ shape: 'routine' })
+    expect(field('view', 'definition')?.parts).toBeUndefined()
+
+    const text = 'FOREIGN KEY (customer) REFERENCES app."Customer"(id) ON DELETE SET NULL'
+    const apart = await t.post(`${dbPath}/objects/parts`, { ...body, text })
+    expect(apart.status, JSON.stringify(apart.json)).toBe(200)
+    expect(apart.json).toEqual({
+      parts: {
+        type: 'foreign',
+        columns: ['customer'],
+        refSchema: 'app',
+        refTable: 'Customer',
+        refColumns: ['id'],
+        matchFull: false,
+        onUpdate: 'none',
+        onDelete: 'null',
+        deferrable: '',
+        notValid: false,
+      },
+    })
+    const together = await t.post(`${dbPath}/objects/parts`, { ...body, parts: apart.json.parts })
+    expect(together.json).toEqual({ text })
+    // what the parts cannot carry whole stays text
+    const whole = await t.post(`${dbPath}/objects/parts`, { ...body, text: 'EXCLUDE USING gist (c WITH &&)' })
+    expect(whole.json).toEqual({ parts: null })
+  })
+
+  it('names a new routine as the form does, and refuses what is no definition', async () => {
+    const routine = { kind: 'function', property: 'definition' }
+    const kinds = (await t.get(`${dbPath}/objects/kinds`)).json.kinds as Json[]
+    const spec = ((kinds.find((k) => k.kind === 'function')?.properties ?? []) as Json[]).find(
+      (p) => p.name === 'definition',
+    )
+    const blank = ((spec?.parts as Json).blank as Json).function as Json
+    const named = await t.post(`${dbPath}/objects/parts`, {
+      ...routine,
+      parts: blank,
+      named: { name: 'Sum', namespace: 'app' },
+    })
+    expect(named.status, JSON.stringify(named.json)).toBe(200)
+    expect(String(named.json.text)).toMatch(/^CREATE OR REPLACE FUNCTION app\."Sum"\(\)/)
+    // parts with no name are no routine
+    expect((await t.post(`${dbPath}/objects/parts`, { ...routine, parts: blank })).status).toBe(400)
+    expect(
+      (await t.post(`${dbPath}/objects/parts`, { ...body, parts: { type: 'unique', columns: [] } })).status,
+    ).toBe(400)
+    expect(
+      (await t.post(`${dbPath}/objects/parts`, { kind: 'view', property: 'definition', text: 'x' })).status,
+    ).toBe(400)
+    expect((await t.post(`${dbPath}/objects/parts`, { ...body })).status).toBe(400)
+    expect((await t.post(`${dbPath}/objects/parts`, { ...body, text: 'x', parts: {} })).status).toBe(400)
+    // signed out: refused before anything is read
+    const out = await pgApp().post(`${dbPath}/objects/parts`, { ...body, text: 'UNIQUE (a)' })
+    expect(out.status).toBe(403)
+    expect(out.json.parts).toBeUndefined()
+  })
+})
+
 describe('extensions', () => {
   it('lists what is installed and what can be, and installs, updates and drops with a preview', async () => {
     // a database of its own: nothing else depends on what is installed here

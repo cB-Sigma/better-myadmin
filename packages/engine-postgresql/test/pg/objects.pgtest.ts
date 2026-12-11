@@ -60,6 +60,7 @@ describe('object kinds of the change planner', () => {
       'schema',
       'extension',
       'sequence',
+      // no procedure of its own: the function's kind covers it
       ...PG_OBJECT_KINDS,
     ])
     // a procedure has the function's form, which says so: it is not listed again as read only
@@ -72,6 +73,7 @@ describe('object kinds of the change planner', () => {
     }
     const table = kinds.find((k) => k.kind === 'table')
     expect(table?.properties.find((p) => p.name === 'columns')?.item?.map((p) => p.name)).toContain('type')
+    expect(kinds.find((k) => k.kind === 'function')?.covers).toContain('procedure')
   })
 
   it('creates a table from the form and reads it back', async () => {

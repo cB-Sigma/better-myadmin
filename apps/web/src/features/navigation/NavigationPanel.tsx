@@ -160,7 +160,7 @@ export function NavigationPanel({ server, quickWarp, nodeControls }: NavigationP
     if (window.innerWidth >= 768) setWidth(settings.NavigationWidth)
   }, [settings])
 
-  // the generic tree reloads by starting over (its levels are cached under qk.nav)
+  // the generic tree reloads in place: it reads its open levels again (they are cached under qk.nav)
   const [engineTreeRun, setEngineTreeRun] = useState(0)
   const reload = useCallback(async () => {
     qc.removeQueries({ queryKey: qk.nav(server), predicate: (q) => q.queryKey[3] !== 'reload-signal' })
@@ -306,7 +306,11 @@ export function NavigationPanel({ server, quickWarp, nodeControls }: NavigationP
         )}
         {!pma && (
           <Suspense fallback={null}>
-            <EngineTree key={engineTreeRun} server={server} current={scopeRef(server, db, schema, table)} />
+            <EngineTree
+              reloads={engineTreeRun}
+              server={server}
+              current={scopeRef(server, db, schema, table)}
+            />
           </Suspense>
         )}
         {settings !== undefined && (

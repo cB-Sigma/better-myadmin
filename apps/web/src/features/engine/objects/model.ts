@@ -1,7 +1,6 @@
 import type { Cell, ObjectRef, PropertySpec } from '@bettermyadmin/engine-api'
 import type { ObjectKindSpec, ObjectProperties, ObjectSummary } from '@bettermyadmin/engine-api/server'
 import { cleanRows, recordsCell, rowsOf } from '../designer/plan.ts'
-import { newObjectName } from '../designer/workarounds.ts'
 import { type Values, cleanValues, defaultValues, fieldsFor } from './forms.tsx'
 
 /** The reference a new object of a kind will have below its parent. */
@@ -45,7 +44,8 @@ export function buildChange(
       if (s.item !== undefined && clean[s.name] !== undefined)
         clean[s.name] = recordsCell(cleanRows(s.item, rowsOf(clean[s.name])))
     return {
-      ref: childRef(parent, kind.kind, newObjectName(kind.kind, values)),
+      // the engine gives a new object the rest of its reference (the arguments of a routine)
+      ref: childRef(parent, kind.kind, typeof values.name === 'string' ? values.name : ''),
       before: null,
       after: { kind: kind.kind, values: clean },
     }

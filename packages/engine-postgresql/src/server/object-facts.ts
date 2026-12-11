@@ -189,8 +189,10 @@ async function routine(
          JOIN pg_catalog.pg_language l ON l.oid = p.prolang
         WHERE n.nspname = $1::pg_catalog.name
           AND (p.prokind = 'p') = $3::pg_catalog.bool
-          AND p.proname::pg_catalog.text || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')'
-              = $2::pg_catalog.text`,
+          AND pg_catalog.regexp_replace(
+                p.proname::pg_catalog.text || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')',
+                '([(,]\\s*)IN\\s+', '\\1', 'g')
+              = pg_catalog.regexp_replace($2::pg_catalog.text, '([(,]\\s*)IN\\s+', '\\1', 'gi')`,
       [schema, name, kind === 'procedure' ? 't' : 'f'],
       'routine',
     )

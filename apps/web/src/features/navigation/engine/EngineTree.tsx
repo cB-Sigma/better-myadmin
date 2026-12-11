@@ -15,6 +15,7 @@ import { ApiError } from '../../../lib/api.ts'
 import { engineApi } from '../../../lib/engine/api.ts'
 import { kindIcon, kindPlural } from '../../../lib/engine/kinds.ts'
 import { objectFromRest, refHref } from '../../../lib/engine/ref.ts'
+import { takeTreeChanges } from '../../../lib/engine/treeChanges.ts'
 import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys.ts'
 import { type TreeAction, headingActions, nodeActions, parentOf } from './actions.ts'
@@ -53,7 +54,16 @@ const message = (e: unknown): string => (e instanceof ApiError || e instanceof E
  * nodes, one level per request, with whatever levels the engine has (a schema level included).
  * It looks like the MySQL tree (NavTree.tsx): the same row height, indent, chevrons and selection.
  */
-export function EngineTree({ server, current: scopeCurrent }: { server: number; current: ObjectRef | null }) {
+export function EngineTree({
+  server,
+  current: scopeCurrent,
+  reloads = 0,
+}: {
+  server: number
+  current: ObjectRef | null
+  /** Counts the reloads asked of the tree: each reads again what changed, and the tree stays open. */
+  reloads?: number
+}) {
   const qc = useQueryClient()
   // an object page (`o/<kind>/<name>` below a namespace) shows that object, not only its namespace
   const pathname = useLocation({ select: (l) => l.pathname })
@@ -71,6 +81,8 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
   // answers of a server the panel no longer shows are dropped
   const live = useRef(server)
   live.current = server
+  // what each loaded level was asked with, to ask it again
+  const sources = useRef(new Map<string, { parent: ObjectRef; kinds?: readonly string[] }>())
 
   const load = useCallback(
     async (parent: ObjectRef, pos = 0, kinds?: readonly string[]): Promise<boolean> => {
@@ -83,6 +95,7 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
           return next
         })
       flag(true)
+      sources.current.set(key, kinds === undefined ? { parent } : { parent, kinds })
       try {
         const page = await qc.fetchQuery({
           queryKey: qk.engineTreeChildren(parent, levelQuery(pos, kinds)),
@@ -114,8 +127,20 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
   useEffect(() => {
     setLevels(new Map())
     setExpanded(new Set())
+    sources.current = new Map()
     void load(root)
   }, [root, load])
+
+  // a reload reads again the levels below the parents a page said it changed, or every loaded level
+  // when none was named; what is open stays open
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each reload once
+  useEffect(() => {
+    if (reloads === 0) return
+    const changed = takeTreeChanges(server)
+    const below = changed === null ? null : new Set(changed.map(refKey))
+    for (const { parent, kinds } of [...sources.current.values()])
+      if (below === null || below.has(refKey(parent))) void load(parent, 0, kinds)
+  }, [reloads])
 
   // link with the main panel: the ancestors of the shown object open
   const currentKey = current === null ? '' : refKey(current)
@@ -191,15 +216,8 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
     if (!levels.has(key)) void load(node.ref)
   }
 
-  // what a node's menu opened, and the levels to read again when it is done
+  // what a node's menu opened; its form or dialog says what it changed, and the reload reads it
   const [action, setAction] = useState<TreeAction | null>(null)
-  const afterAction = (done: TreeAction) => {
-    const parent = parentOf(done)
-    void qc.invalidateQueries({ queryKey: qk.engineTreeChildren(parent).slice(0, 5) }).then(() => {
-      void load(parent)
-      if (levelsRef.current.has(groupKey(parent, done.kind))) void load(parent, 0, [done.kind])
-    })
-  }
 
   const rows = buildEngineRows({ root, levels, expanded, loading, current })
   const rootLevel = levels.get(refKey(root))
@@ -252,11 +270,7 @@ export function EngineTree({ server, current: scopeCurrent }: { server: number; 
       )}
       {action !== null && (
         <Suspense fallback={null}>
-          <TreeActionDialog
-            action={action}
-            onClose={() => setAction(null)}
-            onDone={() => afterAction(action)}
-          />
+          <TreeActionDialog action={action} onClose={() => setAction(null)} onDone={() => undefined} />
         </Suspense>
       )}
     </>

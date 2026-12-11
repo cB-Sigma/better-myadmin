@@ -443,6 +443,8 @@ export interface PropertySpec {
   hidden?: boolean
   /** Set when the object is created; shown afterwards, and cannot be changed. */
   fixed?: boolean
+  /** A text field the engine can take apart into the fields of a form and put together again. */
+  parts?: DefinitionPartsSpec
 }
 
 // ── Spatial values ─────────────────────────────────────────────────────────────────────────────
@@ -473,3 +475,20 @@ export interface SpatialDisplayItem {
   type: string | null
   notes: SpatialNote[]
 }
+
+/**
+ * How a definition kept as text is offered in parts. The page shows the fields of the shape; the
+ * engine reads the text into them (`DdlPort.takeApart`) and writes it from them (`putTogether`, or
+ * the parts sent as the field's value, a record, in a change).
+ */
+export interface DefinitionPartsSpec {
+  /** What the definition is of, which says the fields: 'constraint', 'index-key', 'routine'. */
+  shape: string
+  /** The choices of the fields that have a fixed set, by field. */
+  choices: Readonly<Record<string, readonly { value: string; label: string }[]>>
+  /** The parts a new definition starts from, by variant ('' where the shape has one). */
+  blank: Readonly<Record<string, DefinitionParts>>
+}
+
+/** The parts of a definition: plain data, by field. */
+export type DefinitionParts = { readonly [field: string]: unknown }

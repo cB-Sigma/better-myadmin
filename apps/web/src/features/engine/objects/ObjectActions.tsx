@@ -7,13 +7,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { adminApi, adminKey, dbPrefix, statementsText } from '../../../lib/engine/admin.ts'
 import { editorLanguageOf } from '../../../lib/engine/language.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
+import { noteTreeChange } from '../../../lib/engine/treeChanges.ts'
 import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys.ts'
 import { useLockPage } from '../../shell/page-chrome.tsx'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineCode, EngineErrorBox } from '../common.tsx'
 import { PlanView } from '../designer/PlanView.tsx'
-import { sqlName } from '../designer/builders/sqltext.ts'
 import { FormContextProvider, type FormFocus } from '../designer/context.tsx'
 import { blankRow, parsePlan, recordsCell, rowsIncomplete, rowsOf } from '../designer/plan.ts'
 import {
@@ -49,10 +49,17 @@ export function useObjectKinds(scope: ObjectRef) {
   })
 }
 
-/** Everything the server said about this server is asked for again (the tree, lists, scopes). */
+/**
+ * Everything the server said about this server is asked for again (lists, scopes). The tree is told
+ * which parent's children changed, where the caller knows: it reads that level again and stays
+ * open as it is; without one it reads again every level it has open.
+ */
 export function useRefreshServer(server: number) {
   const qc = useQueryClient()
-  return () => void qc.invalidateQueries({ queryKey: qk.srv(server) })
+  return (changedBelow?: ObjectRef) => {
+    if (changedBelow !== undefined) noteTreeChange(changedBelow)
+    void qc.invalidateQueries({ queryKey: qk.srv(server) })
+  }
 }
 
 const safeHref = (ref: ObjectRef): string | null => {
@@ -141,7 +148,7 @@ function useObjectForm({ kind, parent, object = null, preset, addTo, onClose, on
           null,
           'success',
         )
-        refresh()
+        refresh(parentOf(change.ref))
         const name = typeof change.after.values.name === 'string' ? change.after.values.name : null
         onDone?.(
           name === null
@@ -162,15 +169,9 @@ function useObjectForm({ kind, parent, object = null, preset, addTo, onClose, on
   const missing =
     fields.some((s) => s.required === true && (values?.[s.name] ?? '') === '') ||
     fields.some((s) => s.item !== undefined && rowsIncomplete(s.item, rowsOf(values?.[s.name])))
-  // the name a new object's statement writes: its schema and the Name field
-  const schema = parent.path.find((p) => p.kind === 'schema')?.name
+  // the name a new object will have: the Name field, as typed
   const typed = typeof values?.name === 'string' ? values.name.trim() : ''
-  const newName =
-    !creating || typed === ''
-      ? null
-      : schema === undefined
-        ? sqlName(typed)
-        : `${sqlName(schema)}.${sqlName(typed)}`
+  const newName = !creating || typed === '' ? null : typed
   return {
     server,
     creating,
@@ -383,7 +384,7 @@ export function DropDialog({
       await adminApi.objectChange(via, true, body)
       // i18n-new: an object was dropped; %s is its kind and name
       showMessage(t('%s was dropped.').replace('%s', `${kind.label} ${name}`), null, 'success')
-      refresh()
+      refresh(parentOf(object))
       onDone?.()
       onClose()
     } catch (e) {

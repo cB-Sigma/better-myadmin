@@ -51,6 +51,7 @@ import { EngineNativeQuery, RefPath } from './engine.ts'
  *   POST [db]objects/properties                          EngineRefRequest     → ObjectProperties
  *   POST [db]objects/definition                          EngineRefRequest     → EngineStatements
  *   POST [db]objects/statement                           EngineObjectStatementRequest → EngineStatements
+ *   POST [db]objects/parts                               EngineObjectPartsRequest → EngineObjectParts
  *   POST [db]objects/dependencies                        EngineRefRequest     → EngineObjectDependencies
  *   POST [db]objects/changes/preview                     EngineObjectChangeRequest → EngineStatements
  *   POST [db]objects/changes                             EngineObjectChangeRequest → EngineStatements
@@ -93,6 +94,42 @@ export const EngineObjectStatementRequest = z.object({
     .optional(),
 })
 export type EngineObjectStatementRequest = z.infer<typeof EngineObjectStatementRequest>
+
+/**
+ * A definition kept as text and the parts of its form (`PropertySpec.parts`), one way or the other:
+ * with `text`, the answer has its `parts`, or null when the engine could not write the same text
+ * back from parts; with `parts`, the answer has the `text` they make. Nothing is run.
+ */
+export const EngineObjectPartsRequest = z.union([
+  z
+    .object({
+      kind: z.string().min(1).max(64),
+      property: z.string().min(1).max(128),
+      text: z.string().max(4 * 1024 * 1024),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.string().min(1).max(64),
+      property: z.string().min(1).max(128),
+      parts: z
+        .record(z.string().max(128), z.unknown())
+        .refine((v) => JSON.stringify(v).length <= 4 * 1024 * 1024, { message: 'too large' }),
+      /** What the form calls a new object whose text names it, and the namespace it is made in. */
+      named: z
+        .object({ name: z.string().max(1024), namespace: z.string().max(1024).optional() })
+        .strict()
+        .optional(),
+    })
+    .strict(),
+])
+export type EngineObjectPartsRequest = z.infer<typeof EngineObjectPartsRequest>
+export interface EngineObjectParts {
+  /** With a request that sent `text`. */
+  parts?: Record<string, unknown> | null
+  /** With a request that sent `parts`. */
+  text?: string
+}
 
 // ── accounts and privileges ────────────────────────────────────────────────────────────────────
 

@@ -26,6 +26,7 @@ import type {
 } from '@bettermyadmin/pg-ddl'
 import { quoteIdent, quoteQualified } from '@bettermyadmin/pg-sql'
 import { PgEngineError } from '../errors.ts'
+import { partsSpec } from './parts/index.ts'
 
 const refuse = (message: string): never => {
   throw new PgEngineError('other', message)
@@ -430,6 +431,7 @@ const constraint: Kind = {
       NAME,
       p('textarea', 'definition', 'Definition', {
         required: true,
+        parts: partsSpec('constraint'),
         help: 'What follows ADD CONSTRAINT name: PRIMARY KEY (id), UNIQUE (a, b), CHECK (qty > 0), FOREIGN KEY (a) REFERENCES t (id) ON DELETE CASCADE, EXCLUDE USING gist (…). End with NOT VALID to check new rows only; take NOT VALID away to validate.',
       }),
       COMMENT,
@@ -563,6 +565,7 @@ const index: Kind = {
       }),
       p('expression', 'columns', 'Columns', {
         required: true,
+        parts: partsSpec('index-key'),
         help: 'Columns or expressions in parentheses, each with an optional collation, operator class, ASC / DESC and NULLS FIRST / LAST: name, lower(email) text_pattern_ops DESC.',
       }),
       p('text', 'include', 'Include', { help: 'Columns stored in the index without being part of its key.' }),
@@ -910,6 +913,7 @@ const routine: Kind = {
       OWNER,
       p('textarea', 'definition', 'Definition', {
         required: true,
+        parts: partsSpec('routine'),
         help: 'CREATE OR REPLACE FUNCTION or PROCEDURE …, as the server prints it: arguments, result, language, volatility, STRICT, SECURITY DEFINER, PARALLEL, COST, ROWS, SET and the body. A change of the result type or of argument names drops the routine and creates it again.',
       }),
       COMMENT,

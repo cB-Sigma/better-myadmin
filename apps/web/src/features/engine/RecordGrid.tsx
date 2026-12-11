@@ -50,7 +50,11 @@ export interface RecordGridProps {
    * After changes were stored: the page reloads its records, or, with `returning`, puts the stored
    * records it is handed in place.
    */
-  onApplied?: (applied: AppliedChanges) => void
+  /**
+   * After a save stored something: the page reads its records again. The grid waits for what this
+   * returns, so nothing is typed into rows that are about to be replaced.
+   */
+  onApplied?: (applied: AppliedChanges) => Promise<unknown>
   /** Ask the server for each stored record (capability `edit.returning`). */
   returning?: boolean
   /** Texts longer than this are cut for display. */
@@ -135,6 +139,8 @@ export function RecordGrid({
   const editableCol = (c: NeutralColumn) => writable && c.editor !== null
 
   const startEdit = async (record: GridRecord, rowKey: string, c: NeutralColumn) => {
+    // while a save and the reload after it are under way the rows are about to be replaced
+    if (busy) return
     if (!can.update || !editableCol(c) || record.id === null || container === null) return
     const pending = updates.get(record.id)?.get(c.name)
     let initial: Cell = pending !== undefined ? pending : (record.values[c.index] ?? null)
@@ -224,10 +230,13 @@ export function RecordGrid({
           null,
           'success',
         )
-        onApplied?.({ response: r, origins })
+        await onApplied?.({ response: r, origins })
+        // everything was stored: nothing is pending, whether or not the reload brought other records
+        setUpdates(new Map())
+        setInserts([])
       } else if (r.atomicity === 'each' && r.results.some((res) => res.error === undefined)) {
         // some were stored: the page shows them, the refusals stay on their rows until then
-        onApplied?.({ response: r, origins })
+        await onApplied?.({ response: r, origins })
       }
     } catch (e) {
       setFailure(e)
@@ -291,7 +300,7 @@ export function RecordGrid({
   const span = cols.length + (selectable ? 1 : 0) + 1
 
   return (
-    <div data-testid={testId}>
+    <div data-testid={testId} aria-busy={busy}>
       {failure !== null && <EngineErrorBox error={failure} className="mb-2" />}
       {writable && keyless && (can.update || can.delete) && records.length > 0 && (
         <MessageBox type="notice" className="mb-2">

@@ -212,6 +212,8 @@ test('browse: edit in place with a preview, a refusal on its row, insert and del
   await page.getByTestId('engine-cell-null').check()
   await page.keyboard.press('Enter')
   await page.getByTestId('engine-save').click()
+  // stored and read again: a pending NULL reads the same, so the pending mark is what says so
+  await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   await expect(cell(page, 1, 'email')).toHaveText('NULL')
 
   // what the server refuses stays on the row, with the server's code

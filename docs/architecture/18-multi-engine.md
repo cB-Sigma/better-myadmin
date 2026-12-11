@@ -1087,6 +1087,7 @@ Additions to the neutral API made for the pages of single objects; every one is 
 | Administration tabs from the server | `ServerScope.neutral.adminTabs` (server level) and the same keys at the end of `EngineScope.tabs` (database, schema, container), from the connection's capabilities and the engine's ports. |
 | What can be done with a tree node | `TreeNode.actions`: the actions of the node's object kind (`create` on a group heading, the others on an object); a member of an extension has none. |
 | What a table, routine or type is, read only | `POST [ns]/objects/facts {ref}` → `{kind, properties, values}`: the `PropertySpec[]` and the values in one answer. The kinds with a form of their own (`objects/kinds`) are not repeated there. An argument of a routine says whether it has a default (`args[].hasDefault`). |
+| A definition as the parts of a form | `POST [ns]/objects/parts {kind, property, text}` → `{parts}` (`DdlPort.takeApart`; `null`: the definition stays text), or `{kind, property, parts, named?}` → `{text}` (`DdlPort.putTogether`; parts that are no definition are `400`). `named` is what the form calls a new object the text has to name (`{name, namespace?}`). Nothing is run; a field without parts is `400`, an engine without the methods `404 UNSUPPORTED`. |
 | A statement about an object, for the query page | `POST [ns]/objects/statement {ref, action, values?}` → `EngineStatements` (`DdlPort.statement`): `invoke` a function or a procedure with the values of a form, `refresh` a materialized view, `select` the records of a record container. The engine writes it and runs nothing; an action the object has none for is `404 UNSUPPORTED`. |
 | A marker comment after a statement | `execute` sends a trailing comment with the statement, limited or not; the position of an error is still the statement's. |
 | Privileges of the object a page shows | `POST [db]/privileges {ref}` in place of `{target}`: the engine names the target (`AccountsPort.targetOf`) and the report carries it as `target` for the changes that follow. A reference without privileges of its own is a `VALIDATION` error. |
@@ -1258,7 +1259,7 @@ The pages of a server that the scope marks with a `neutral` block are in `apps/w
 
 **Browse.** The page, the order and the filter are in the query string (`pos`, `limit`, `sort=-total,name`, `match`, `filter=<rows as JSON>`; `records.ts` parses and formats it), so a reload or a link shows the same rows. A click on a heading orders ascending, then descending, then not; Shift adds a column to the order. The filter builder offers, per column, the operators `types/describe` declares for its type; an operator with two operands or a list sends `values`. The count is the server's `auto` count, labelled exact or estimated; an estimate has "Count exactly", which calls `count` with `mode: 'exact'`. Values are asked cut at 200 characters (`truncate`); a cut, binary or JSON cell has a viewer that fetches the whole record through `record` (bytes as a hex dump, JSON indented).
 
-**Editing.** A double click edits a cell (a choice for booleans and enumerations, text otherwise, NULL for a nullable column); a cut value is fetched whole first. "Add row" adds a line whose untouched cells take their defaults; ticked rows are deleted after a confirmation. Nothing is written until Save: the pending edits become one change set (`buildChanges`: updates, inserts, deletes), `changes/preview` shows its statements, and `changes` applies it. A refusal comes back as `ok: false` with an error per change; the grid shows each under the row it belongs to, with the server's SQLSTATE, detail and hint. A row whose `id` is null has a lock and is not edited; a table without a key says that its rows are addressed by place and content.
+**Editing.** A double click edits a cell (a choice for booleans and enumerations, text otherwise, NULL for a nullable column); a cut value is fetched whole first. "Add row" adds a line whose untouched cells take their defaults; ticked rows are deleted after a confirmation. Nothing is written until Save: the pending edits become one change set (`buildChanges`: updates, inserts, deletes), `changes/preview` shows its statements, and `changes` applies it. A refusal comes back as `ok: false` with an error per change; the grid shows each under the row it belongs to, with the server's SQLSTATE, detail and hint. A row whose `id` is null has a lock and is not edited; a table without a key says that its rows are addressed by place and content. After a save that stored something the page reads its records again, and the grid waits for that (`aria-busy`, `onApplied` returns the reload): until the new records are there no cell is opened, so an edit is never started on a row that is about to be replaced and then thrown away with it.
 
 **SQL.** The editor runs the server's language (`neutral.languages[0]`), completes from `…/completion`, and sends the whole script to `execute` with the page's `tab` when the connection has `query.session` (a `runId` otherwise). Each statement of the answer is a panel: its text, time, then its error (with a caret under a one-line statement), its notices, its message, or its rows in the same grid — editable when the server sent `editable`. The places of errors are marked in the editor (`SqlEditorHandle.markErrors`, CodeMirror diagnostics) from `scriptPosition`. "Continue after an error" sends `onError: 'continue'`. The transaction state of the session is shown after every run, with Commit and Rollback while one is open; Stop calls `execute/cancel`; leaving the page calls `execute/close`.
 
@@ -1345,7 +1346,7 @@ More pages over the routes the first slice used; no server route was added for t
 
 **Structure.** Next to what `describe` gives, a PostgreSQL table shows its triggers (definition, function linked to its page, enabled or not), the partitions of a partitioned table with their bounds, and the tables it inherits from or that inherit from it (`readRelationExtras`). The engine's `native` facts are shown by what they are (`structureFacts.ts`): keys as words, byte counts as sizes, a reference (`partitionOf`) as a link, a multi-line text (a view's query) as highlighted code. The column list has a filter over name, type and comment and "Copy column names"; a column of a foreign key shows its target as a link, and "Referenced by" links back.
 
-**Navigation.** The breadcrumb names the kind of a record container from its description ("Materialized view: order_totals") and has a crumb for an object page (`features/shell/neutralCrumb.ts`; it reads the query cache and asks nothing, and returns nothing on a MySQL or MariaDB server). The tree marks the object of an object page as current, and is one stop of the Tab order with the arrow keys, Home, End, Enter and Space of the ARIA tree pattern (`features/navigation/engine/keys.ts`). Recent and favourite tables are not on a neutral server: the existing implementation is a MySQL route over `(db, table)` pairs in the configuration storage.
+**Navigation.** The breadcrumb names the kind of a record container from its description ("Materialized view: order_totals") and has a crumb for an object page (`features/shell/neutralCrumb.ts`; it reads the query cache and asks nothing, and returns nothing on a MySQL or MariaDB server). The tree marks the object of an object page as current, and is one stop of the Tab order with the arrow keys, Home, End, Enter and Space of the ARIA tree pattern (`features/navigation/engine/keys.ts`). Recent and favourite tables are not on a neutral server: the existing implementation is a MySQL route over `(db, table)` pairs in the configuration storage. When a page changes what a tree level shows (a form made or renamed an object, a drop took one away), the tree reads again in place: the form or dialog notes the parent whose children changed (`lib/engine/treeChanges.ts`) and only the levels below that parent are asked again; a reload nothing was noted for reads every loaded level again. Either way what is open stays open.
 
 **Tests.** `features/engine/secondSlice.test.ts`, `features/navigation/engine/keys.test.ts`, the object-page cases of `lib/engine/ref.test.ts`; `tests/e2e/pg/more.pgspec.ts` (12 tests, its own database). The catalog queries were run against PostgreSQL 15 and 19.
 
@@ -1551,23 +1552,31 @@ Creating and altering objects is one form, drawn from the object kinds an engine
 - `PropertySpec.hidden` is carried and never shown; `PropertySpec.fixed` is set at creation and shown
   locked afterwards, with the reason (a partition key). `ObjectKindSpec.covers` names the tree kinds
   a form serves besides its own (`function` covers `procedure`, `type` covers `domain`).
-- Structured builders (`designer/builders/`): where the language is PostgreSQL's, a constraint's
-  definition, an index's key and a routine's definition are edited as parts (`constraint.ts`,
-  `indexColumns.ts`, `routine.ts`) and written back as the text the kind expects. A definition is
-  shown as parts only when composing its parts gives the same text again (`lossless` in
-  `sqltext.ts`); anything else — `EXCLUDE`, `WITHOUT OVERLAPS`, `NOT ENFORCED`, `TRANSFORM FOR TYPE` —
-  stays text, and "Edit as SQL" is always there. The round trip is tested over definitions printed by
-  a PostgreSQL 19 regression database (`builders/fixtures.json`). This is knowledge of one language
-  in the web client; the request that removes it is for a kind to describe the parts of a definition
-  (a `parts` property type with its own item fields and a server-side compose/parse).
-
-What the pages still work out themselves is in one file, `designer/workarounds.ts`, each with the
-request that removes it:
-
-| Workaround | Request |
-| --- | --- |
-| The reference of a new routine is built from its name and the arguments of its definition | The engine derives the reference of a new object from its properties |
-| A routine is matched to the kinds list with or without the `IN` of its arguments | The tree and the object kinds name a routine alike |
+- Definitions as forms (`designer/builders/`). An engine keeps some definitions as one text (a
+  constraint, the key of an index, a routine). Where a kind says a field has parts
+  (`PropertySpec.parts`: a `shape`, the `choices` of its fields in the engine's own words, and what
+  a new definition of each variant starts with), the page shows the parts as fields. The engine does
+  the reading and the writing: `POST [ns]/objects/parts {kind, property, text}` answers the parts of
+  a definition, or `null` when it could not write the same text back from them (the field then
+  stays text, with the reason shown); the same route with `{kind, property, parts, named?}` answers
+  the text the parts make ("Edit as SQL"); and a change may carry the parts as the value of the
+  field (a map cell), which the change planner puts together before it plans (`DdlPort.takeApart`,
+  `DdlPort.putTogether`). The page holds no definition text and asks no query language: which form
+  a field gets is decided by `parts.shape` alone (`constraint`, `index-key`, `routine`), and a shape
+  the page has no form for stays text. A row of an index key that is the name of a column is sent
+  as the column, so the engine writes the name its way.
+  In the PostgreSQL engine the parts are in `packages/engine-postgresql/src/server/objects/parts/`
+  (`constraint.ts`, `indexColumns.ts`, `routine.ts`; `lossless` in `sqltext.ts` is the test that a
+  definition round-trips). Keys can be deferrable; the clauses of newer servers (`WITHOUT OVERLAPS`,
+  `PERIOD`, `NOT ENFORCED`) are parts only of a definition that has them. What stays text:
+  `EXCLUDE`, a routine with `TRANSFORM FOR TYPE`. The round trip is tested over fixed definitions
+  (`test/parts.test.ts`) and over every constraint, index key and routine of the server's own
+  `regression` database where a server has one (`test/pg/parts.pgtest.ts`; 19: constraints 266 of
+  266, index keys 302 of 302, routines 289 of 290; 15: 205 of 205, 248 of 248, 264 of 265).
+- A new routine. Its form has a name and a definition; the engine writes the name of the form into
+  the definition, gives the reference the arguments the definition says, finds a routine under
+  either way its arguments are printed (with the default `IN` or without), and under its name alone
+  while no other routine of the schema shares it. The pages work none of that out.
 
 Removed by contract changes: the hidden record field (`PropertySpec.hidden`), the table of tree kinds
 per form (`ObjectKindSpec.covers`), and the classes read out of statement comments

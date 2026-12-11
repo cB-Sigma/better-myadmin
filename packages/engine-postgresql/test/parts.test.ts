@@ -1,9 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import { blankConstraint, composeConstraint, constraintComplete, parseConstraint } from './constraint.ts'
-import fixtures from './fixtures.json' with { type: 'json' }
-import { composeIndexColumns, parseIndexColumns } from './indexColumns.ts'
-import { blankRoutine, composeRoutine, parseRoutine, routineComplete, routineIdentity } from './routine.ts'
-import { canon, closing, lossless, plainName, splitTop, sqlName } from './sqltext.ts'
+import {
+  blankConstraint,
+  composeConstraint,
+  constraintComplete,
+  parseConstraint,
+} from '../src/server/objects/parts/constraint.ts'
+import {
+  definitionText,
+  partsSpec,
+  putTogether,
+  shapeOf,
+  takeApart,
+} from '../src/server/objects/parts/index.ts'
+import { composeIndexColumns, parseIndexColumns } from '../src/server/objects/parts/indexColumns.ts'
+import {
+  blankRoutine,
+  composeRoutine,
+  identityArguments,
+  parseRoutine,
+  routineComplete,
+  routineIdentity,
+  routineKey,
+} from '../src/server/objects/parts/routine.ts'
+import {
+  canon,
+  closing,
+  lossless,
+  plainName,
+  splitTop,
+  sqlName,
+} from '../src/server/objects/parts/sqltext.ts'
+import fixtures from './fixtures/definitions.json' with { type: 'json' }
 
 // definitions as PostgreSQL 19 prints them for the objects of its own regression database
 
@@ -41,23 +68,31 @@ describe('a constraint as parts', () => {
     expect(p).toEqual({
       type: 'foreign',
       columns: ['customer_id', 'Region'],
-      table: 'shop.customers',
+      refSchema: 'shop',
+      refTable: 'customers',
       refColumns: ['id', 'region'],
       matchFull: true,
-      onUpdate: 'CASCADE',
-      onDelete: 'SET NULL',
-      deferrable: 'DEFERRABLE INITIALLY DEFERRED',
+      onUpdate: 'cascade',
+      onDelete: 'null',
+      deferrable: 'deferred',
       notValid: true,
     })
     expect(composeConstraint(p as never)).toBe(def)
   })
   it('reads keys and checks', () => {
-    expect(parseConstraint('PRIMARY KEY (id)')).toEqual({ type: 'primary', columns: ['id'], include: [] })
+    expect(parseConstraint('PRIMARY KEY (id)')).toEqual({
+      type: 'primary',
+      columns: ['id'],
+      include: [],
+      deferrable: '',
+    })
+    expect(parseConstraint('PRIMARY KEY (a) DEFERRABLE')).toMatchObject({ deferrable: 'deferrable' })
     expect(parseConstraint('UNIQUE NULLS NOT DISTINCT (a, b) INCLUDE (c)')).toEqual({
       type: 'unique',
       columns: ['a', 'b'],
       include: ['c'],
       nullsNotDistinct: true,
+      deferrable: '',
     })
     expect(parseConstraint('CHECK ((qty > 0)) NO INHERIT')).toEqual({
       type: 'check',
@@ -66,17 +101,42 @@ describe('a constraint as parts', () => {
       notValid: false,
     })
   })
+  it('keeps the clauses of newer servers where a definition has them', () => {
+    const key = 'PRIMARY KEY (id, valid_at WITHOUT OVERLAPS)'
+    expect(parseConstraint(key)).toEqual({
+      type: 'primary',
+      columns: ['id', 'valid_at'],
+      include: [],
+      deferrable: '',
+      overlaps: true,
+    })
+    const fk = 'FOREIGN KEY (parent_id, PERIOD valid_at) REFERENCES temporal_rng(id, PERIOD valid_at)'
+    expect(parseConstraint(fk)).toMatchObject({ columns: ['parent_id', 'valid_at'], period: true })
+    expect(parseConstraint('CHECK ((x > 3)) NOT ENFORCED')).toMatchObject({
+      notEnforced: true,
+      notValid: false,
+    })
+    for (const def of [
+      key,
+      fk,
+      'CHECK ((x > 3)) NOT ENFORCED',
+      'FOREIGN KEY (a) REFERENCES t(id) NOT ENFORCED',
+    ]) {
+      const parts = takeApart('constraint', def)
+      expect(parts).not.toBeNull()
+      expect(putTogether('constraint', JSON.parse(JSON.stringify(parts)))).toBe(def)
+    }
+    expect(blankConstraint('primary')).not.toHaveProperty('overlaps')
+  })
   it('leaves as text what it could not write back the same', () => {
     expect(parseConstraint('EXCLUDE USING gist (room WITH =, during WITH &&)')).toBeNull()
-    expect(parseConstraint('PRIMARY KEY (a) DEFERRABLE')).toBeNull()
     expect(parseConstraint('FOREIGN KEY (a) REFERENCES t(id) ON DELETE SET NULL (a)')).toBeNull()
-    expect(parseConstraint('CHECK ((x > 3)) NOT ENFORCED')).toBeNull()
     expect(parseConstraint('primary key (id)')).toBeNull()
   })
   it('knows when the parts are enough', () => {
     expect(constraintComplete(blankConstraint('primary'))).toBe(false)
     expect(constraintComplete({ ...blankConstraint('check'), expression: 'a > 0' } as never)).toBe(true)
-    const fk = { ...blankConstraint('foreign'), columns: ['a'], table: 't' }
+    const fk = { ...blankConstraint('foreign'), columns: ['a'], refTable: 't' }
     expect(constraintComplete(fk as never)).toBe(false)
     expect(constraintComplete({ ...fk, refColumns: ['id'] } as never)).toBe(true)
   })
@@ -98,7 +158,7 @@ describe('the key of an index as rows', () => {
     const text = 'lower(email) text_pattern_ops DESC NULLS LAST, name COLLATE "C", id DESC'
     const rows = parseIndexColumns(text)
     expect(rows).toEqual([
-      { expression: 'lower(email) text_pattern_ops', descending: true, nulls: 'LAST' },
+      { expression: 'lower(email) text_pattern_ops', descending: true, nulls: 'last' },
       { expression: 'name COLLATE "C"', descending: false, nulls: '' },
       { expression: 'id', descending: true, nulls: '' },
     ])
@@ -108,7 +168,7 @@ describe('the key of an index as rows', () => {
   it('leaves out a row nothing was typed into', () => {
     expect(
       composeIndexColumns([
-        { expression: 'a', descending: false, nulls: 'FIRST' },
+        { expression: 'a', descending: false, nulls: 'first' },
         { expression: ' ', descending: true, nulls: '' },
       ]),
     ).toBe('a NULLS FIRST')
@@ -132,12 +192,12 @@ describe('a routine as parts', () => {
   it('reads and writes a statement as the server prints it', () => {
     const p = parseRoutine(def)
     expect(p).toMatchObject({
-      variety: 'FUNCTION',
+      variety: 'function',
       name: 'shop.add',
       returns: 'numeric',
       language: 'plpgsql',
-      volatility: 'STABLE',
-      parallel: 'SAFE',
+      volatility: 'stable',
+      parallel: 'safe',
       strict: true,
       securityDefiner: true,
       cost: 'COST 5',
@@ -146,8 +206,8 @@ describe('a routine as parts', () => {
     })
     expect(p?.args).toEqual([
       { mode: '', name: 'a', type: 'integer', default: '' },
-      { mode: 'INOUT', name: 'b', type: 'numeric', default: '0' },
-      { mode: 'VARIADIC', name: 'rest', type: 'integer[]', default: '' },
+      { mode: 'inout', name: 'b', type: 'numeric', default: '0' },
+      { mode: 'variadic', name: 'rest', type: 'integer[]', default: '' },
     ])
     expect(composeRoutine(p as never)).toBe(def)
     expect(routineIdentity(p as never)).toBe('a integer, INOUT b numeric, VARIADIC rest integer[]')
@@ -156,7 +216,7 @@ describe('a routine as parts', () => {
     const p = parseRoutine(
       'CREATE OR REPLACE PROCEDURE public.tidy(IN days integer)\n LANGUAGE sql\nBEGIN ATOMIC\n DELETE FROM t;\nEND\n',
     )
-    expect(p?.variety).toBe('PROCEDURE')
+    expect(p?.variety).toBe('procedure')
     expect(p?.tag).toBe('')
     expect(p?.body).toBe('BEGIN ATOMIC\n DELETE FROM t;\nEND')
     expect(
@@ -182,7 +242,7 @@ describe('a routine as parts', () => {
     expect(parseRoutine(composeRoutine(p))).toEqual(p)
     expect(routineComplete({ ...p, returns: '' })).toBe(false)
     expect(routineComplete({ ...p, args: [{ mode: '', name: 'a', type: '', default: '' }] })).toBe(false)
-    expect(routineComplete(blankRoutine('s.p', 'PROCEDURE'))).toBe(true)
+    expect(routineComplete(blankRoutine('s.p', 'procedure'))).toBe(true)
   })
   it('writes back every statement of the server it takes apart, and takes most apart', () => {
     let read = 0
@@ -193,5 +253,88 @@ describe('a routine as parts', () => {
       expect(composeRoutine(p)).toBe(f)
     }
     expect(read / fixtures.functions.length).toBeGreaterThan(0.9)
+  })
+})
+
+describe('the parts a page sends and gets', () => {
+  it('knows which fields have parts, and says what their form offers', () => {
+    expect(shapeOf('constraint', 'definition')).toBe('constraint')
+    expect(shapeOf('index', 'columns')).toBe('index-key')
+    expect(shapeOf('function', 'definition')).toBe('routine')
+    expect(shapeOf('table', 'name')).toBeUndefined()
+    const spec = partsSpec('constraint')
+    expect(spec.shape).toBe('constraint')
+    expect(Object.keys(spec.blank).sort()).toEqual(['check', 'foreign', 'primary', 'unique'])
+    expect(spec.choices.onDelete?.map((c) => c.value)).toEqual([
+      'none',
+      'restrict',
+      'cascade',
+      'null',
+      'default',
+    ])
+  })
+  it('takes a definition apart only when the parts write it back', () => {
+    expect(takeApart('constraint', 'UNIQUE (a, b)')).toMatchObject({ type: 'unique', columns: ['a', 'b'] })
+    expect(takeApart('constraint', 'EXCLUDE USING gist (room WITH =)')).toBeNull()
+    expect(takeApart('index-key', 'a DESC, lower(b)')).toEqual({
+      columns: [
+        { expression: 'a', descending: true, nulls: '' },
+        { expression: 'lower(b)', descending: false, nulls: '' },
+      ],
+    })
+  })
+  it('puts parts together, quoting the names it is given plain', () => {
+    const parts = {
+      type: 'foreign',
+      columns: ['Customer'],
+      refSchema: 'shop',
+      refTable: 'Order',
+      refColumns: ['id'],
+      matchFull: false,
+      onUpdate: 'none',
+      onDelete: 'default',
+      deferrable: '',
+      notValid: false,
+    }
+    const text = 'FOREIGN KEY ("Customer") REFERENCES shop."Order"(id) ON DELETE SET DEFAULT'
+    expect(putTogether('constraint', parts)).toBe(text)
+    expect(takeApart('constraint', text)).toEqual(parts)
+    expect(() => putTogether('constraint', { ...parts, refColumns: [] })).toThrow()
+    expect(() => putTogether('constraint', { type: 'nothing' })).toThrow()
+    expect(() => putTogether('constraint', { ...parts, onDelete: 'SET NULL' })).toThrow()
+  })
+  it('reads the parts out of the value of a field, and leaves text alone', () => {
+    expect(definitionText('constraint', 'CHECK ((a > 0))')).toBe('CHECK ((a > 0))')
+    expect(
+      definitionText('constraint', {
+        map: { type: 'check', expression: 'a > 0', noInherit: 'false', notValid: 'true' },
+      }),
+    ).toBe('CHECK (a > 0) NOT VALID')
+    expect(
+      definitionText('index-key', {
+        map: { columns: { list: [{ map: { expression: 'a', descending: 'true', nulls: 'last' } }] } },
+      }),
+    ).toBe('a DESC NULLS LAST')
+    // a row that names a column is quoted here; an expression is taken as written
+    expect(
+      putTogether('index-key', {
+        columns: [
+          { column: 'Order', descending: true },
+          { expression: 'lower("Order")' },
+          { expression: ' ' },
+        ],
+      }),
+    ).toBe('"Order" DESC, lower("Order")')
+  })
+  it('names a routine as it is told to, whatever the parts say', () => {
+    const parts = { ...blankRoutine('x.y'), args: [{ mode: 'in', name: 'n', type: 'integer', default: '1' }] }
+    const text = putTogether('routine', parts, { routineName: 'shop."Add"' })
+    expect(text.startsWith('CREATE OR REPLACE FUNCTION shop."Add"(IN n integer DEFAULT 1)')).toBe(true)
+    expect(identityArguments(text)).toBe('n integer')
+    expect(identityArguments('CREATE FUNCTION f(a int = 1, OUT b text, VARIADIC c int[])')).toBe(
+      'a int, OUT b text, VARIADIC c int[]',
+    )
+    expect(routineKey('add(IN n integer)')).toBe(routineKey('add(n integer)'))
+    expect(routineKey('add(OUT n integer)')).not.toBe(routineKey('add(n integer)'))
   })
 })

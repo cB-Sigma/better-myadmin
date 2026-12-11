@@ -17,6 +17,8 @@ import {
   type EngineObjectKinds,
   type EngineObjectList,
   EngineObjectListRequest,
+  type EngineObjectParts,
+  EngineObjectPartsRequest,
   EngineObjectStatementRequest,
   type EngineOptionSpecs,
   EngineOwnPasswordRequest,
@@ -611,6 +613,21 @@ export function registerAdminRoutes(
             if (ctx.engine.connector.normaliseError(e)?.sqlState === '0A000') throw unsupported(c2, 'ddl')
             throw e
           }
+        })(c)
+      }),
+    )
+
+    /** POST objects/parts: a definition as the parts of its form, or the parts as a definition. */
+    routes.post(
+      `${ns}/objects/parts`,
+      neutral(async (c) => {
+        const req = await parseJson(c, EngineObjectPartsRequest)
+        return guarded([], async (c2, ctx): Promise<EngineObjectParts> => {
+          const port = ctx.port('ddl')
+          if (port.takeApart === undefined || port.putTogether === undefined) throw unsupported(c2, 'ddl')
+          return 'text' in req
+            ? { parts: await port.takeApart(ctx.session, req.kind, req.property, req.text) }
+            : { text: await port.putTogether(ctx.session, req.kind, req.property, req.parts, req.named) }
         })(c)
       }),
     )

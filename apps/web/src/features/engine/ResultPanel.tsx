@@ -459,7 +459,7 @@ export function ResultPanel({
                 can={{ update: s.editable !== null, delete: s.editable !== null, insert: false }}
                 returning={session.returning}
                 cutLocked
-                onApplied={(a) => void applied(a)}
+                onApplied={applied}
                 sort={sort}
                 {...(pageable
                   ? {

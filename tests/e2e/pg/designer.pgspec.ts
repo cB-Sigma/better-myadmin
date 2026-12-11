@@ -181,10 +181,9 @@ test('constraints and indexes of a table: a primary key, a foreign key and an in
   await builder.locator('[data-field="constraintType"]').selectOption('foreign')
   await builder.locator('[data-picker="columns"] select').selectOption('customer_id')
   // the referenced table and its columns come from the catalogue
-  await expect(page.locator('datalist option[value="shop.customers"]')).toHaveCount(1)
-  await builder.locator('[data-field="table"]').fill('shop.customers')
+  await builder.locator('[data-field="table"]').selectOption({ label: 'shop.customers' })
   await builder.locator('[data-picker="refColumns"] select').selectOption('id')
-  await builder.locator('[data-field="onDelete"]').selectOption('CASCADE')
+  await builder.locator('[data-field="onDelete"]').selectOption('cascade')
   await shot(page, 'constraint-foreign')
   // the same thing as SQL, behind a switch
   await page.getByTestId('builder-as-sql').check()
@@ -213,8 +212,9 @@ test('constraints and indexes of a table: a primary key, a foreign key and an in
   // the constraint of the table opens in its parts again
   await constraints.locator('[data-object="orders_customer_fk"] [data-action="edit"]').click()
   await expect(builder).toHaveAttribute('data-mode', 'parts')
-  await expect(builder.locator('[data-field="table"]')).toHaveValue('shop.customers')
-  await expect(builder.locator('[data-field="onDelete"]')).toHaveValue('CASCADE')
+  await expect(builder.locator('[data-field="table"]')).toHaveValue('["shop","customers"]')
+  await expect(builder.locator('[data-field="table"] option:checked')).toHaveText('shop.customers')
+  await expect(builder.locator('[data-field="onDelete"]')).toHaveValue('cascade')
   await page.keyboard.press('Escape')
 
   const indexes = page.getByTestId('designer-index')
@@ -229,7 +229,7 @@ test('constraints and indexes of a table: a primary key, a foreign key and an in
   await page.getByTestId('index-column-add').click()
   await key.locator('[data-index-column="1"] [data-field="expression"]').fill('amount')
   await key.locator('[data-index-column="1"] [data-field="order"]').selectOption('desc')
-  await key.locator('[data-index-column="1"] [data-field="nulls"]').selectOption('LAST')
+  await key.locator('[data-index-column="1"] [data-field="nulls"]').selectOption('last')
   await shot(page, 'index-create')
   await page.getByTestId('object-submit').click()
   await confirmChange(page, 'CREATE INDEX orders_customer_idx', 'customer_id, amount DESC NULLS LAST')
@@ -283,7 +283,7 @@ test('a function is created from its definition and changed', async ({ page }) =
   await routine.locator('[data-arg="0"] [data-field="argType"]').fill('integer')
   await routine.locator('[data-field="returns"]').fill('integer')
   await routine.locator('[data-field="language"]').fill('sql')
-  await routine.locator('[data-field="volatility"]').selectOption('IMMUTABLE')
+  await routine.locator('[data-field="volatility"]').selectOption('immutable')
   await routine.locator('[data-field="body"]').fill(' SELECT n * 2 ')
   await shot(page, 'function-create')
   await page.getByTestId('object-submit').click()
@@ -295,7 +295,7 @@ test('a function is created from its definition and changed', async ({ page }) =
   // what the server prints for the function reads back into the same parts
   await expect(routine).toHaveAttribute('data-mode', 'parts')
   await expect(routine.locator('[data-arg="0"] [data-field="argType"]')).toHaveValue('integer')
-  await expect(routine.locator('[data-field="volatility"]')).toHaveValue('IMMUTABLE')
+  await expect(routine.locator('[data-field="volatility"]')).toHaveValue('immutable')
   await shot(page, 'function-edit')
   await page.getByTestId('builder-as-sql').check()
   const def = page.locator('[data-field="definition"]').last()
