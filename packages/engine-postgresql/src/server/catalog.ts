@@ -160,7 +160,7 @@ SELECT * FROM (
          p.proname::pg_catalog.text || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')',
          CASE p.prokind WHEN 'p' THEN 7 ELSE 6 END, false, pg_catalog.has_function_privilege(p.oid, 'EXECUTE'),
          pg_catalog.pg_has_role(p.proowner, 'USAGE'),
-         CASE p.prokind WHEN 'a' THEN 'aggregate' WHEN 'w' THEN 'window' END, n.nspname,
+         CASE p.prokind WHEN 'a' THEN 'aggregate' WHEN 'w' THEN 'window' END, n.nspname::pg_catalog.text,
          (SELECT e.extname::pg_catalog.text FROM pg_catalog.pg_depend x
             JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
            WHERE x.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass AND x.objid = p.oid AND x.deptype = 'e'
@@ -174,7 +174,7 @@ SELECT * FROM (
   UNION ALL
   SELECT 'type', ty.typname::pg_catalog.text, 8, false, true, pg_catalog.pg_has_role(ty.typowner, 'USAGE'),
          CASE ty.typtype WHEN 'e' THEN 'enum' WHEN 'd' THEN 'domain' WHEN 'r' THEN 'range' ELSE 'composite' END,
-         n.nspname,
+         n.nspname::pg_catalog.text,
          (SELECT e.extname::pg_catalog.text FROM pg_catalog.pg_depend x
             JOIN pg_catalog.pg_extension e ON e.oid = x.refobjid
            WHERE x.classid = 'pg_catalog.pg_type'::pg_catalog.regclass AND x.objid = ty.oid AND x.deptype = 'e'
@@ -195,8 +195,17 @@ const every = (s: PgSession): string => (s.server.show_inaccessible === true ? '
 const REL_USABLE = (oid: string) =>
   `(pg_catalog.has_table_privilege(${oid}, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
     OR pg_catalog.has_any_column_privilege(${oid}, 'SELECT, INSERT, UPDATE, REFERENCES'))`
-/** Whether the signed-in role can use a row of SCHEMA_OBJECTS (or of PARTITIONS): a condition. */
-const usable = (o: string) => `(pg_catalog.has_schema_privilege(${o}.schema, 'USAGE') AND CASE
+/**
+ * Whether the signed-in role can use a row of SCHEMA_OBJECTS (or of PARTITIONS): a condition.
+ *
+ * It is a scalar sub-select on purpose. The planner leaves one where it is written, so the
+ * privileges are asked of the rows the other conditions (the schema, the kind, the name searched
+ * for) left over, and the listing is planned as it is without the filter. Written as a plain
+ * condition it moves down into the scans of the catalogues, is asked of every relation, routine and
+ * type of the database before anything else, and changes the plan for the worse (measured on 200
+ * schemas of 100 tables: a search of the database took five times as long).
+ */
+const usable = (o: string) => `(SELECT pg_catalog.has_schema_privilege(${o}.schema, 'USAGE') AND CASE
     WHEN ${o}.cat = 'pg_proc' THEN pg_catalog.has_function_privilege(${o}.oid, 'EXECUTE')
     WHEN ${o}.cat = 'pg_type' THEN pg_catalog.has_type_privilege(${o}.oid, 'USAGE')
     WHEN ${o}.kind = 'sequence' THEN pg_catalog.has_sequence_privilege(${o}.oid, 'USAGE, SELECT, UPDATE')
@@ -1172,9 +1181,10 @@ async function completion(s: PgSession, scope: ObjectRef): Promise<CompletionSch
        FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
       WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
         AND CASE WHEN $1::pg_catalog.text IS NULL THEN NOT ${SYSTEM_SCHEMA} ELSE n.nspname = $1::pg_catalog.name END
-        AND ($2::pg_catalog.bool OR (pg_catalog.has_schema_privilege(n.oid, 'USAGE')
-             AND (pg_catalog.has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
-                  OR pg_catalog.has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))))
+        -- one condition over both tables, so that it is asked after the join and the relations of
+        -- a schema the role cannot use are not asked about
+        AND ($2::pg_catalog.bool OR CASE WHEN pg_catalog.has_schema_privilege(n.oid, 'USAGE')
+                                         THEN ${REL_USABLE('c.oid')} ELSE false END)
       ORDER BY n.nspname = ANY (pg_catalog.current_schemas(false)) DESC, n.nspname, c.relname
       LIMIT ${COMPLETION_LIMIT}`,
     [a.schema, every(s)],
