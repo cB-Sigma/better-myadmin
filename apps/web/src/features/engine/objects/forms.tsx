@@ -5,6 +5,7 @@ import { editorLanguageOf } from '../../../lib/engine/language.ts'
 import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineCode, EngineErrorBox } from '../common.tsx'
+import { sizeText } from '../structureFacts.ts'
 
 /**
  * Forms and tables the administration, transfer and object pages share. A form is drawn from the
@@ -251,6 +252,34 @@ export function CellText({
   }
   if (d.text.length <= max) return <>{d.text}</>
   return <span title={d.text.slice(0, 4000)}>{d.text.slice(0, max)}…</span>
+}
+
+/** Whether a property's name says its number is a count of bytes (`size`, `total_bytes`, `tableBytes`). */
+export const isSizeName = (name: string): boolean => /(^|[_ ])size$|bytes$/i.test(name)
+
+/**
+ * What a property of an object reads as: a switch as Yes or No, a count of bytes as a size (the
+ * exact number stays in the title), anything else as the server printed it.
+ */
+export function propertyText(name: string, cell: Cell | undefined): { text: string; title?: string } | null {
+  const d = cellDisplay(cell)
+  if (d.isNull) return null
+  if (d.text === 'true') return { text: t('Yes') }
+  if (d.text === 'false') return { text: t('No') }
+  if (isSizeName(name) && /^\d+$/.test(d.text))
+    return { text: sizeText(Number(d.text)), title: `${Number(d.text).toLocaleString('en-US')} B` }
+  return null
+}
+
+/** A property's value in the tables of the object pages. */
+export function PropertyValue({
+  name,
+  cell,
+  max = 160,
+}: { name: string; cell: Cell | undefined; max?: number }) {
+  const p = propertyText(name, cell)
+  if (p === null) return <CellText cell={cell} max={max} />
+  return <span title={p.title}>{p.text}</span>
 }
 
 /** What the server answered as a table. */
