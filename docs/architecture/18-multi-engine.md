@@ -1304,6 +1304,63 @@ More pages over the routes the first slice used; no server route was added for t
 **Tests.** `features/engine/secondSlice.test.ts`, `features/navigation/engine/keys.test.ts`, the object-page cases of `lib/engine/ref.test.ts`; `tests/e2e/pg/more.pgspec.ts` (12 tests, its own database). The catalog queries were run against PostgreSQL 15 and 19.
 
 **Not in this slice.** Export and import, roles and privileges, activity, settings, status, maintenance, EXPLAIN, extensions and the lifecycle of databases and schemas wait for their server routes. Pages for aggregates, operators, foreign servers and other kinds the tree does not list; a type's CREATE statement; a trigger page of its own; editing a routine. A VARIADIC argument in the Execute form is one array constant (`VARIADIC '{2,3}'::integer[]`), not a list of values.
+#### Administration, transfer and object pages
+
+Export, Import, Operations, Privileges, user accounts and the server administration pages named under "Not built yet" above exist now. They are in four folders beside the first pages, each page a lazy chunk of its own behind `admin/pages.tsx` (`adminPage(level, target, rest)`), so opening Browse does not load them.
+
+Their endpoints are one client, `lib/engine/admin.ts` (`adminApi`), beside the client of the first pages; its query keys (`adminKey`) are below the server's, so a logout or a reload of the server drops them.
+
+| Folder | Pages |
+|---|---|
+| `admin/` | Status, Activity, Configuration, Replication, Operations (properties and maintenance), Explain |
+| `accounts/` | User accounts, the page of one account, Privileges of an object, default privileges |
+| `objects/` | the list, form, drop dialog and dependencies of any object kind the server describes |
+| `transfer/` | Export, Import |
+
+**Tabs.** `admin/tabs.ts` computes the tabs a level gets from the capabilities of the connection and the feature ports the scope names (`adminTabKeys(level, caps, ports)`); a tab whose meaning phpMyAdmin has keeps that key, label, icon and path.
+
+| Level | Tabs added (key → path) | Shown when |
+|---|---|---|
+| Server | `status` → `status`; `engine-activity` → `activity`; `rights` → `privileges`; `engine-settings` → `configuration`; `replication` → `replication` | the port is offered and the capability held (`status`, `activity`, `accounts`, `settings`, `replication`) |
+| Database, schema | `export`, `import`, `operation` → `operations`, `privileges`; a database also `engine-extensions` → `extensions` | `export`, `import`, `maintenance` or object kinds, `accounts` |
+| Record container | `export`, `import`, `operation` → `operations`, `privileges` | the same |
+
+Two more addresses have no tab: `…/explain` (reached from "Explain" beside Go on the SQL page, which carries the editor's text over) and `…/objects/<kind>` (the list of one object kind, reached from the strip above the Databases and Structure lists).
+
+**One form for every object kind.** `objects/kinds` describes what can be created, altered and dropped below a node: properties with a type, the actions they apply to, create and drop options. `objects/forms.tsx` draws a field per property (`PropertyForm`), `objects/model.ts` turns the form into the change the server takes (`buildChange`: only what differs from the object's properties, a rename as its own step), and `ObjectActions.tsx` holds the editor, the drop dialog, the dependencies dialog, the list page and the strip of create buttons. Nothing in these files names a kind: databases, schemas, extensions and sequences are four descriptions. The extensions list shows what the server offers beside what is installed, because the list items carry `available` or `installed` in `features`. Maintenance options, export options, import options and plan options are drawn by the same `PropertyForm`.
+
+**Every change is shown first.** A page asks the server for the statements of a change (`…/preview`, or `objects/change` without `apply`) and shows them in `ChangeDialog`; Go applies the same change. A drop names the object in bold and shows its statement as the drop options change (`DROP DATABASE … WITH (FORCE)`, `… CASCADE`). A refusal stays in the dialog with the server's message, SQLSTATE, detail and hint. A password never appears: the server's preview shows `'********'`.
+
+| Page | What it does |
+|---|---|
+| Status | the head counters as tiles, the other groups as tables, one row per database, the statements that cost most where the server collects them, a refresh rate |
+| Activity | sessions with state and blocking shown, "Cancel query" and "Kill" after a confirmation that names the session, locks, a refresh rate |
+| Configuration | search, category, "changed" and "waiting for a restart" filters; per setting its unit, context and source; set or reset in the server's configuration or stored for a database and an account; reload |
+| Replication | the state and each section the server sends, read only |
+| Operations | the properties of the database or schema with Edit and Drop; what can be created in it; maintenance operations with their options, the statement, the run and what the server said; sizes and the last maintenance per table |
+| Explain | the statement, ANALYZE and the engine's options; the plan as a tree with cost, estimated and actual rows, loops, time and the time spent in each step itself; a mark where the estimate was a factor of ten or more from what happened; the raw output |
+| User accounts | roles with attributes and memberships, predefined roles behind a switch, create, edit (attributes, name, password, comment), drop, the password of the account in use |
+| An account | attributes, member of and members with the membership options, stored settings, what it was granted in a chosen database, reassigning and dropping what it owns |
+| Privileges | the grantees of the object against its privileges, with the grant option; grant, change, revoke all; at a schema or database also default privileges |
+| Export | a script of the whole database or schema, or of what is ticked in a tree; or rows of a table or of a query in a bulk format; shown as text or saved under a file name template, compressed |
+| Import | a script from a file or pasted, stopping at or continuing after an error, with progress, and each failed statement listed with its line, code and a link that opens it in the SQL page; at a table, delimited text with a preview and a column of the table chosen for each column of the file |
+
+**Streams.** `lib/api.ts` has `callBody` (a raw request body, the answer read as lines of NDJSON for import progress) and `callText` (a download read as text, cut at 2 MiB, for "view as text"). A download to a file is a link to the ticket the export returned, so the browser saves it without the page holding it.
+
+**Tests.** Unit tests beside the pure parts (`admin/plan.test.ts`, `admin/tabs.test.ts`, `objects/model.test.ts`, `accounts/model.test.ts`, `transfer/csv.test.ts`). `tests/e2e/pg/{admin,accounts,objects,transfer}.pgspec.ts` drive the pages against a real server as a superuser and as a role with no attributes: every database, role and extension a spec makes has the run's name and is dropped at the end; the one session cancelled and ended is a connection of the test process.
+
+**What the client works around here**, to be settled in the contracts:
+
+| Gap | Workaround |
+|---|---|
+| The server scope sends only `databases` and `sql` as tab keys of a neutral server | the administration tabs are computed in the client |
+| `accounts/changes` has no database in its path, so a grant, a default privilege, "reassign owned" and "drop owned" act in the connection's default database | Privileges and default privileges preview the change and run its statements through `execute` in the object's database; reassign and drop owned act in the default database and say so |
+| `privileges` takes a target in the engine's own shape, not an object reference | built from the reference in `accounts/model.ts` |
+| Nothing describes the object classes and privileges of default privileges | a constant in `accounts/model.ts` |
+| A bulk import has no "skip duplicates", and `fields` cannot leave a column of the file out | every column of the file must be given a column of the table |
+| `changeKinds` of accounts is the same for a role that may change nothing | the buttons are shown; the server's refusal is displayed |
+| There is no object kind description for a table | a table's Operations page has maintenance only |
+| The tree has no hook for actions on a node | create, manage and drop are reached from the pages |
 
 ### Phase 2 and 3 progress: PostgreSQL in the server
 

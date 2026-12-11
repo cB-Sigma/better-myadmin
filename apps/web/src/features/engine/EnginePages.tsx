@@ -2,7 +2,7 @@ import { type ObjectRef, refLeaf } from '@bettermyadmin/engine-api'
 import { Loading, TabBar } from '@bettermyadmin/ui'
 import { useLocation, useRouter } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useMemo } from 'react'
-import { engineInfoOf } from '../../lib/engine/caps.ts'
+import { capsOf, engineInfoOf } from '../../lib/engine/caps.ts'
 import { markNeutralServer } from '../../lib/engine/neutralServers.ts'
 import { objectFromRest, refFromPathname, refHref } from '../../lib/engine/ref.ts'
 import { TabLink } from '../shell/ScopeTabBars.tsx'
@@ -20,6 +20,8 @@ import { ObjectSearchPage } from './ObjectSearchPage.tsx'
 import { ServerHomePage } from './ServerHomePage.tsx'
 import { SqlConsolePage } from './SqlConsolePage.tsx'
 import { TableSearchPage } from './TableSearchPage.tsx'
+import { LevelActions, adminPage } from './admin/pages.tsx'
+import { adminTabKeys } from './admin/tabs.ts'
 import { EngineErrorBox, NotAvailable, useContainer } from './common.tsx'
 
 // The Definition tab: the statements that recreate an object. Only the neutral pages have it.
@@ -147,9 +149,15 @@ function LevelTabBar({
 function ServerLevel({ server, rest }: { server: number; rest: string }) {
   const root: ObjectRef = useMemo(() => ({ server, path: [] }), [server])
   if (rest === '') return <ServerHomePage server={server} />
-  if (rest === 'databases') return <ObjectListPage parent={root} />
+  if (rest === 'databases')
+    return (
+      <>
+        <LevelActions parent={root} />
+        <ObjectListPage parent={root} />
+      </>
+    )
   if (rest === 'sql') return <SqlConsolePage ns={root} />
-  return <NotAvailable />
+  return adminPage('server', root, rest) ?? <NotAvailable />
 }
 
 function NamespaceLevel({
@@ -168,14 +176,27 @@ function NamespaceLevel({
   /** The object of an `o/<kind>/<name>` address: its page shows below the namespace's tabs. */
   object?: ObjectRef
 }) {
-  const keys = ['structure', 'sql', 'search', ...(definitions ? ['definition'] : [])]
+  const scope = useServerScope(ns.server).data
+  const keys = [
+    'structure',
+    'sql',
+    'search',
+    ...(definitions ? ['definition'] : []),
+    ...adminTabKeys(level, capsOf(scope), scope?.neutral?.ports ?? []),
+  ]
   let page: ReactNode
   if (object !== undefined) page = <ObjectPage key={pathname} target={object} />
-  else if (rest === '' || rest === 'structure') page = <ObjectListPage parent={ns} />
+  else if (rest === '' || rest === 'structure')
+    page = (
+      <>
+        <LevelActions parent={ns} />
+        <ObjectListPage parent={ns} />
+      </>
+    )
   else if (rest === 'search') page = <ObjectSearchPage scope={ns} />
   else if (rest === 'sql') page = <SqlConsolePage ns={ns} />
   else if (rest === 'definition' && definitions) page = <DefinitionPage target={ns} of="namespace" />
-  else page = <NotAvailable />
+  else page = adminPage(level, ns, rest) ?? <NotAvailable />
   // without a page of its own the address still shows Structure as the tab in use; so does the
   // page of an object, which is reached from that list
   const shown = rest === '' || object !== undefined ? `${refHref(ns)}/structure` : pathname
@@ -207,6 +228,7 @@ function ContainerLevel({
   definitions: boolean
 }) {
   const q = useContainer(pageRef, kinds)
+  const scope = useServerScope(pageRef.server).data
   const d = q.data
   const features = d?.features ?? []
   const browsable = d === undefined || features.includes('browse')
@@ -217,6 +239,7 @@ function ContainerLevel({
     ...(browsable ? ['search'] : []),
     ...(features.includes('insert') ? ['insert'] : []),
     ...(definitions ? ['definition'] : []),
+    ...adminTabKeys('table', capsOf(scope), scope?.neutral?.ports ?? []),
   ]
   const page = rest === '' ? (browsable ? 'browse' : 'structure') : rest
   const ns: ObjectRef = { server: pageRef.server, path: pageRef.path.slice(0, -1) }
@@ -231,7 +254,7 @@ function ContainerLevel({
   else if (page === 'insert' && features.includes('insert'))
     body = <InsertPage description={q.data} base={refHref(pageRef)} />
   else if (page === 'definition' && definitions) body = <DefinitionPage target={q.data.ref} of="container" />
-  else body = <NotAvailable />
+  else body = adminPage('table', pageRef, rest, q.data.ref) ?? <NotAvailable />
   return (
     <>
       <LevelTabBar
