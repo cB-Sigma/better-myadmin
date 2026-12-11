@@ -22,6 +22,7 @@ import { PG_SQL } from '../descriptor/index.ts'
 import { run, runAll } from './admin/run.ts'
 import { definition } from './definitions.ts'
 import { PgEngineError } from './errors.ts'
+import { READ_KIND_SPECS, readAddress, readFacts } from './object-facts.ts'
 import { cellBoolean, flag, optionText, readOptions } from './options.ts'
 import { type PgSession, pg } from './session.ts'
 import { atLeast, major } from './version.ts'
@@ -596,7 +597,8 @@ export function createDdlPort(): DdlPort {
     texts.map((text) => ({ language: PG_SQL, text }))
 
   return {
-    kinds: (s) => kindSpecs(pg(s)),
+    // the kinds with a form, then the kinds that are only read (no action)
+    kinds: (s) => [...kindSpecs(pg(s)), ...READ_KIND_SPECS],
 
     async list(session, parent, kind): Promise<ObjectSummary[]> {
       const s = pg(session)
@@ -672,12 +674,15 @@ export function createDdlPort(): DdlPort {
 
     async properties(session, ref): Promise<ObjectProperties> {
       const s = pg(session)
+      const read_ = readAddress(s, ref)
+      if (read_ !== null) return { kind: read_.kind, values: await readFacts(s, read_) }
       const a = addressOf(s, ref)
       return { kind: a.kind, values: await read(s, a) }
     },
 
     async definition(session, ref) {
       const s = pg(session)
+      if (readAddress(s, ref) !== null) return [{ language: PG_SQL, text: (await definition(s, ref)).sql }]
       const a = addressOf(s, ref)
       if (a.kind === 'schema' || a.kind === 'sequence') {
         return [{ language: PG_SQL, text: (await definition(s, ref)).sql }]

@@ -8,10 +8,10 @@ import { psql } from '../../../tests/pg/support/docker.ts'
 import {
   type DdlConnection,
   type RelationRef,
+  type SchemaObjectRef,
   type ScriptOptions,
   type Snapshot,
   type SnapshotScope,
-  type SchemaObjectRef,
   objectScript,
   schemaObjectScript,
   scriptWithReport,

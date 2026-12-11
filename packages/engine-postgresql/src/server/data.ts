@@ -36,7 +36,16 @@ import {
 } from './filter.ts'
 import { type DecodedId, type IdentityPlan, decodeId, keyId, rowId } from './identity.ts'
 import { type PgSession, RELKIND_KIND, type TextRow, byteaCell, pg } from './session.ts'
-import { UNARY_FUNCTIONS, VALUE_FUNCTIONS, baseOf, hasEquality, hasOrdering, repOf } from './types.ts'
+import {
+  UNARY_FUNCTIONS,
+  VALUE_FUNCTIONS,
+  baseOf,
+  hasEquality,
+  hasOrdering,
+  qualifiedTypeName,
+  repOf,
+  typeRefMember,
+} from './types.ts'
 
 /** A column of a relation as the data port uses it. */
 export interface DataColumn extends FilterColumn {
@@ -102,7 +111,7 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
     const typname = base?.typname ?? ''
     const isArray = base !== undefined && base.category === 'A' && base.elem !== 0
     const rep = t === undefined ? 'opaque' : repOf(types, t)
-    const nativeType = r[4] as string
+    const nativeType = qualifiedTypeName(s, types, typeOid, r[4] as string)
     return {
       name,
       attnum: Number(r[1]),
@@ -129,6 +138,7 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
         name,
         nativeType,
         rep,
+        ...typeRefMember(s, types, typeOid),
         nullable: r[7] !== 't',
         source: { container: containerRef, field: name },
         native: { typeOid, typmod: Number(r[3]), tableOid: Number(rel.oid), attnum: Number(r[1]) },
@@ -557,6 +567,7 @@ export async function insertForm(session: Session, container: ObjectRef): Promis
       generated: generated !== null,
       initial: supplied ? 'default' : c.notNull ? 'value' : 'null',
       editable: generated === null && identity !== 'always',
+      ...(c.meta.typeRef != null ? { typeRef: c.meta.typeRef } : {}),
       native: { generatedKind: generated },
     }
   })

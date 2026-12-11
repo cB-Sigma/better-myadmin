@@ -141,6 +141,11 @@ export interface QueryLanguagePort {
    * or the engine has no rewrite for one of the options). With no option set, the statement itself.
    */
   rewrite(statement: string, opts: RewriteOptions, s: Session): string | null
+  /**
+   * A statement that answers one row with one value: the number of rows `statement` returns. null
+   * when the statement is not one `rewrite` could limit. A member an engine may not have.
+   */
+  countQuery?(statement: string, s: Session): string | null
   format?(text: string, s: Session, opts?: FormatOptions): string
   lint?(text: string, s: Session, opts?: LintOptions): LintMessage[]
   /**

@@ -9,11 +9,12 @@ import {
   EngineImportQuery,
   type EngineTransferOptions,
 } from '@bettermyadmin/contracts'
-import type { CapabilityKey, ObjectRef } from '@bettermyadmin/engine-api'
+import type { CapabilityKey, Cell, ObjectRef } from '@bettermyadmin/engine-api'
 import type { Scope, Session } from '@bettermyadmin/engine-api/server'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import {
   type EngineCtx,
+  EngineHttpError,
   containerOf,
   engineCtxOf,
   namespaceOf,
@@ -136,6 +137,98 @@ async function dedicated(c: Ctx, scope: Scope) {
   }
 }
 
+type QueryJob = Extract<ExportJob, { kind: 'bulk' }> & {
+  source: { query: { language: string; text: string } }
+}
+
+/** The rows of one statement as JSON: the one result format the server writes itself. */
+const resultAsJson = (job: ExportJob): job is QueryJob =>
+  job.kind === 'bulk' && job.format === 'json' && 'query' in job.source
+
+/** A cell as JSON: numbers and booleans as such when the column is one, JSON embedded, the rest as text. */
+function jsonValue(cell: Cell, rep: string | undefined): string {
+  if (cell === null) return 'null'
+  if (typeof cell !== 'string') return JSON.stringify(cell)
+  if (
+    (rep === 'integer' || rep === 'decimal' || rep === 'float') &&
+    /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(cell)
+  ) {
+    return cell
+  }
+  if (rep === 'boolean') {
+    if (cell === 't' || cell === 'true' || cell === '1') return 'true'
+    if (cell === 'f' || cell === 'false' || cell === '0') return 'false'
+  }
+  if (rep === 'json') {
+    try {
+      JSON.parse(cell)
+      return cell
+    } catch {
+      // not JSON after all: as text
+    }
+  }
+  return JSON.stringify(cell)
+}
+
+/** `[{…},\n{…}]`: one object per row, written as the rows arrive. */
+async function writeJsonResult(
+  session: Session,
+  query: { language: string; text: string },
+  out: { write(chunk: Uint8Array): Promise<void> | void },
+  signal: AbortSignal,
+): Promise<void> {
+  const encoder = new TextEncoder()
+  let names: string[] = []
+  let reps: string[] = []
+  let count = 0
+  let began = false
+  let buffer = ''
+  const flush = async () => {
+    if (buffer === '') return
+    await out.write(encoder.encode(buffer))
+    buffer = ''
+  }
+  for await (const item of session.execute(query, { unbuffered: true, signal, label: 'export' })) {
+    if (item.kind === 'columns') {
+      // a statement answers one result here; the keys of a repeated column name are told apart
+      const seen = new Map<string, number>()
+      names = item.columns.map((col) => {
+        const n = seen.get(col.name) ?? 0
+        seen.set(col.name, n + 1)
+        return n === 0 ? col.name : `${col.name}_${n + 1}`
+      })
+      reps = item.columns.map((col) => col.rep)
+      if (!began) {
+        began = true
+        buffer += '['
+      }
+    } else if (item.kind === 'rows') {
+      for (const row of item.rows) {
+        const members = row.map(
+          (cell, i) => `${JSON.stringify(names[i] ?? String(i))}:${jsonValue(cell, reps[i])}`,
+        )
+        buffer += `${count === 0 ? '\n' : ',\n'}{${members.join(',')}}`
+        count++
+        if (buffer.length > 64 * 1024) await flush()
+      }
+    } else if (item.kind === 'documents') {
+      if (!began) {
+        began = true
+        buffer += '['
+      }
+      for (const doc of item.documents) {
+        buffer += `${count === 0 ? '\n' : ',\n'}${JSON.stringify(doc)}`
+        count++
+        if (buffer.length > 64 * 1024) await flush()
+      }
+    } else if (item.kind === 'error') {
+      throw new EngineHttpError(item.error)
+    }
+  }
+  buffer += began ? '\n]\n' : '[]\n'
+  await flush()
+}
+
 export function registerTransferRoutes(
   routes: Hono<ServerEnv>,
   neutral: Neutral,
@@ -163,6 +256,12 @@ export function registerTransferRoutes(
             table: cfg.Export.file_template_table,
           },
           maxUploadSize: cfg.MaxUploadSize,
+          resultFormats: [
+            ...(port !== null && has('export.bulk') && port.bulkExport !== undefined
+              ? (port.bulkFormats?.(ctx.session) ?? []).map((f) => f.id)
+              : []),
+            ...(ctx.caps.has('query.native') ? ['json'] : []),
+          ],
         }
       })
       return c.json(body)
@@ -193,9 +292,15 @@ export function registerTransferRoutes(
           table = ref.path[ref.path.length - 1]?.name ?? ''
         }
         extension = job.format === 'csv' ? 'csv' : job.format === 'text' ? 'txt' : job.format
-        mimeType = job.format === 'csv' ? 'text/csv' : 'text/plain'
+        mimeType =
+          job.format === 'csv' ? 'text/csv' : job.format === 'json' ? 'application/json' : 'text/plain'
       }
       await withEngine(c, scope, async (ctx) => {
+        if (resultAsJson(job)) {
+          // written here from the rows of the statement: the engine needs no bulk path for it
+          ctx.need('query.native')
+          return
+        }
         ctx.need(job.kind === 'dump' ? 'export.nativeDump' : 'export.bulk')
         const port = ctx.port('nativeDump')
         if (job.kind === 'bulk') {
@@ -260,12 +365,14 @@ export function registerTransferRoutes(
       let ctx: EngineCtx
       try {
         ctx = await engineCtxOf(c, run.session, run.request)
-        ctx.need(job.kind === 'dump' ? 'export.nativeDump' : 'export.bulk')
+        ctx.need(
+          resultAsJson(job) ? 'query.native' : job.kind === 'dump' ? 'export.nativeDump' : 'export.bulk',
+        )
       } catch (e) {
         run.end(false)
         throw rethrow(run.engine.connector, e)
       }
-      const port = ctx.port('nativeDump')
+      const port = resultAsJson(job) ? null : ctx.port('nativeDump')
       const pipe = new TransformStream<Uint8Array, Uint8Array>()
       const writer = pipe.writable.getWriter()
       // the answer starts with the first piece: what fails before it is still a JSON error
@@ -290,7 +397,11 @@ export function registerTransferRoutes(
         ticket.entryName,
       )
       const produce = async () => {
-        if (job.kind === 'dump') {
+        if (resultAsJson(job)) {
+          await writeJsonResult(run.session, job.source.query, packed, run.signal)
+        } else if (port === null) {
+          throw unsupported(c, 'export.bulk')
+        } else if (job.kind === 'dump') {
           await port.export(
             run.session,
             { objects: job.objects.map((path) => refOf(c, path)), options: job.options, signal: run.signal },

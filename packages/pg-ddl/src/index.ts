@@ -33,6 +33,11 @@ export interface SchemaObjectRef {
   name: string
   /** pg_get_function_identity_arguments of one overload; without it, every routine of the name */
   identityArguments?: string
+  /**
+   * The routines by their `pg_proc` oids instead: for a caller that found them on a session whose
+   * `search_path` prints argument types another way than the snapshot does (it empties the path).
+   */
+  oids?: readonly string[]
 }
 
 /**
@@ -44,6 +49,8 @@ export function pickSchemaObject(model: Snapshot, ref: SchemaObjectRef): Snapsho
   const wanted = (o: DbObject): boolean => {
     if (o.schema !== ref.schema || o.name !== ref.name) return false
     if (ref.kind === 'type') return o.kind === 'type'
+    if (ref.oids !== undefined)
+      return o.kind === 'function' && ref.oids.some((oid) => o.key === `pg_proc:${oid}`)
     return (
       o.kind === 'function' &&
       (ref.identityArguments === undefined || o.identityArguments === ref.identityArguments)

@@ -129,6 +129,25 @@ async function runStatement(
     if (documents !== null) documents = documents.slice(0, req.limit)
   }
 
+  // the rows of the whole result, when asked: the statement inside a counting query
+  let total: number | null = null
+  let totalError: EngineError | null = null
+  if (req.count && paged && error === null && columns !== null && lang !== null) {
+    const counting = lang.countQuery?.(part.text, session) ?? null
+    if (counting !== null && !hasMore && req.offset === 0) total = rows.length
+    else if (counting !== null && session.transaction !== 'failed') {
+      for await (const item of session.execute(
+        { language: req.query.language, text: counting },
+        { maxRows: 1, signal: c.req.raw.signal, label: 'console count', contained: true },
+      )) {
+        if (item.kind === 'rows') {
+          const value = item.rows[0]?.[0]
+          if (typeof value === 'string' && /^\d+$/.test(value)) total = Number(value)
+        } else if (item.kind === 'error') totalError = item.error
+      }
+    }
+  }
+
   let editable: EngineStatementResult['editable'] = null
   if (
     error === null &&
@@ -182,6 +201,7 @@ async function runStatement(
     rows,
     documents,
     hasMore,
+    ...(req.count ? { total, totalError } : {}),
     editable,
     affected,
     message,

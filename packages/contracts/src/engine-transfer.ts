@@ -84,6 +84,11 @@ export interface EngineTransferOptions {
   filenameTemplates: { database: string; table: string }
   /** Bytes an upload may have. */
   maxUploadSize: number
+  /**
+   * The formats a query result is exported in (`EngineExportRequest` kind 'bulk' with a `query`
+   * source): the engine's bulk formats and 'json', which the server writes itself from the rows.
+   */
+  resultFormats?: string[]
 }
 
 const jsonParam = <T extends z.ZodTypeAny>(schema: T) =>

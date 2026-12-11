@@ -532,7 +532,8 @@ describe('databases', () => {
     const name = unique('db')
     databases.push(name)
     const kinds = await t.get(`${S}/objects/kinds`)
-    expect((kinds.json.kinds as Json[]).map((k) => k.kind)).toEqual([
+    // the kinds with a form; routines and types follow, read only (no action)
+    expect((kinds.json.kinds as Json[]).filter((k) => k.actions.length > 0).map((k) => k.kind)).toEqual([
       'database',
       'schema',
       'extension',

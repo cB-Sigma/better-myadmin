@@ -313,11 +313,17 @@ export class PgConnector implements Connector {
       })
       if (schema !== null) {
         // unqualified names resolve in the scope's schema first, then as the role's own path says
-        await client.query({
-          text: `SELECT pg_catalog.set_config('search_path', $1 || ', ' || pg_catalog.current_setting('search_path'), false)`,
-          values: [quoteIdentAlways(schema)],
+        // whether the role's own path already has the schema is read before the path changes
+        const set = await client.query({
+          text: `WITH own AS MATERIALIZED (SELECT $2::pg_catalog.name = ANY (pg_catalog.current_schemas(true)) AS has)
+                 SELECT own.has, pg_catalog.set_config('search_path', $1 || ', ' || pg_catalog.current_setting('search_path'), false)
+                   FROM own`,
+          values: [quoteIdentAlways(schema), schema],
+          rowMode: 'array',
         })
         session.pathSet = true
+        const had = (set.rows[0] as unknown[] | undefined)?.[0]
+        session.addedSchema = had === true || had === 't' ? null : schema
       }
       let live = this.#live.get(req.loginKey)
       if (live === undefined) {

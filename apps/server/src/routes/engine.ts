@@ -15,6 +15,7 @@ import {
   type EngineRecord,
   EngineRecordRequest,
   type EngineRecordResponse,
+  type EngineScope,
   EngineSearchQuery,
   EngineTreeQuery,
   type EngineTreeResponse,
@@ -34,6 +35,7 @@ import { FEATURE_KEYS, type Scope } from '@bettermyadmin/engine-api/server'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { cancelRun, closeConsoleTab, executeScript } from '../engines/execute.ts'
 import {
+  EngineHttpError,
   containerOf,
   namespaceOf,
   neutralEngine,
@@ -153,6 +155,8 @@ engineRoutes.get(
         ...(q.search !== undefined && q.search !== '' ? { search: q.search } : {}),
         pos: q.pos,
         limit: q.limit,
+        ...(q.grouped === true ? { grouped: true } : {}),
+        ...(q.facts === true ? { facts: true } : {}),
       }),
     }))
     return c.json(body)
@@ -166,15 +170,114 @@ engineRoutes.get(
     const q = parse(EngineSearchQuery, query(c))
     const ref = refOf(c, q.scope)
     const { engine } = neutralEngine(c)
-    const body: EngineTreeResponse = await withEngine(c, scopeOfRef(engine, ref), async (ctx) => ({
-      nodes: await ctx.engine.catalog.search(ctx.session, ref, {
+    const body: EngineTreeResponse = await withEngine(c, scopeOfRef(engine, ref), async (ctx) => {
+      // one more than is shown says whether there are more
+      const nodes = await ctx.engine.catalog.search(ctx.session, ref, {
         text: q.text,
         ...(q.kinds !== undefined ? { kinds: q.kinds } : {}),
-        limit: q.limit,
-      }),
-    }))
+        limit: q.limit + 1,
+        ...(q.pos > 0 ? { pos: q.pos } : {}),
+        ...(q.parts === true ? { parts: true } : {}),
+        ...(q.comments === true ? { comments: true } : {}),
+      })
+      return { nodes: nodes.slice(0, q.limit), more: nodes.length > q.limit }
+    })
     return c.json(body)
   }),
+)
+
+// ── scopes ─────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A database, a schema, a container or another object as a page scope: what it is, what the login
+ * may do with it, and the tabs its pages have, which follow from the connection's capabilities.
+ */
+async function scopeOf(c: Ctx, ref: ObjectRef): Promise<EngineScope> {
+  const { engine } = neutralEngine(c)
+  const tr = c.get('tr')
+  if (ref.path.length === 0) {
+    // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
+    throw new ValidationError(tr.gettext('An object reference is needed.'))
+  }
+  return withEngine(c, scopeOfRef(engine, ref), async (ctx) => {
+    const { catalog, descriptor } = ctx.engine
+    const leaf = ref.path[ref.path.length - 1] as { kind: string; name: string }
+    const namespace =
+      ref.path.length <= descriptor.namespaces.length &&
+      descriptor.namespaces[ref.path.length - 1] === leaf.kind
+    const container = !namespace && descriptor.containers.includes(leaf.kind)
+    let summary: { kind: string; label: string; features: readonly string[]; facts: EngineScope['facts'] }
+    if (catalog.summary !== undefined) {
+      summary = await catalog.summary(ctx.session, ref)
+    } else if (container) {
+      const d = await catalog.describe(ctx.session, ref)
+      summary = {
+        kind: d.kind,
+        label: leaf.name,
+        features: d.features,
+        facts: { comment: d.comment, rows: d.rowEstimate?.value ?? null },
+      }
+    } else {
+      // i18n-new: API error (phpMyAdmin has no JSON API)
+      if (!(await catalog.exists(ctx.session, ref))) throw new NotFoundError(tr.gettext('Not found.'))
+      summary = { kind: leaf.kind, label: leaf.name, features: [], facts: {} }
+    }
+    const can = (feature: string) => summary.features.includes(feature)
+    const has = ctx.caps.has.bind(ctx.caps)
+    const sql = has('query.native')
+    const definition = has('structure.definitions')
+    const exported = has('export.nativeDump') || has('export.bulk')
+    const imported = has('import.nativeDump') || has('import.bulk')
+    const tabs: string[] = []
+    if (namespace) {
+      tabs.push('structure')
+      if (sql) tabs.push('sql')
+      tabs.push('search')
+      if (exported) tabs.push('export')
+      if (imported) tabs.push('import')
+      if (definition) tabs.push('definition')
+    } else if (container) {
+      if (can('browse')) tabs.push('browse')
+      tabs.push('structure')
+      if (sql) tabs.push('sql')
+      if (can('browse')) tabs.push('search')
+      if (can('insert') && has('edit.rows')) tabs.push('insert')
+      if (exported && can('browse')) tabs.push('export')
+      if (has('import.bulk') && can('insert')) tabs.push('import')
+      if (definition) tabs.push('definition')
+    } else {
+      tabs.push('properties')
+      if (can('execute') && sql) tabs.push('execute')
+      if (definition) tabs.push('definition')
+    }
+    return {
+      ref: { server: ref.server, path: ref.path.map((p) => ({ ...p })) },
+      level: namespace ? 'namespace' : container ? 'container' : 'object',
+      kind: summary.kind,
+      label: summary.label,
+      tabs: tabs.map((key) => ({ key })),
+      features: [...summary.features],
+      facts: { ...summary.facts },
+    }
+  })
+}
+
+/** A reference in the `ref` query parameter (JSON). */
+function refParam(c: Ctx): ObjectRef {
+  let path: unknown
+  try {
+    path = JSON.parse(c.req.query('ref') ?? '')
+  } catch {
+    // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
+    throw new ValidationError(c.get('tr').gettext('An object reference is needed.'))
+  }
+  return refOf(c, parse(RefPath, path))
+}
+
+/** GET /api/servers/:s/scope?ref=: the page scope of any object the tree lists */
+engineRoutes.get(
+  '/scope',
+  neutral(async (c) => c.json(await scopeOf(c, refParam(c)))),
 )
 
 /** The routes of a namespace, under `databases/:db` and under `databases/:db/schemas/:schema`. */
@@ -212,6 +315,12 @@ for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
     }),
   )
 
+  /** GET …/scope: the database or the schema as a page scope */
+  engineRoutes.get(
+    `${ns}/scope`,
+    neutral(async (c) => c.json(await scopeOf(c, namespaceOf(c).ref))),
+  )
+
   /** GET …/definition: the statements that recreate the database or the schema */
   engineRoutes.get(
     `${ns}/definition`,
@@ -226,14 +335,7 @@ for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
 engineRoutes.get(
   '/definition',
   neutral(async (c) => {
-    let path: unknown
-    try {
-      path = JSON.parse(c.req.query('ref') ?? '')
-    } catch {
-      // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
-      throw new ValidationError(c.get('tr').gettext('An object reference is needed.'))
-    }
-    const ref = refOf(c, parse(RefPath, path))
+    const ref = refParam(c)
     const { engine } = neutralEngine(c)
     return c.json(await definitionOf(c, scopeOfRef(engine, ref), ref))
   }),
@@ -241,11 +343,23 @@ engineRoutes.get(
 
 async function definitionOf(c: Ctx, scope: Scope, ref: ObjectRef): Promise<EngineDefinitionResponse> {
   const options = parse(EngineDefinitionQuery, query(c))
-  return withEngine(c, scope, async (ctx) => {
-    ctx.need('structure.definitions')
-    const d = await ctx.port('definitions').definition(ctx.session, ref, options)
-    return { query: { language: d.query.language, text: d.query.text }, warnings: [...d.warnings] }
-  })
+  try {
+    return await withEngine(c, scope, async (ctx) => {
+      ctx.need('structure.definitions')
+      const d = await ctx.port('definitions').definition(ctx.session, ref, options)
+      return { query: { language: d.query.language, text: d.query.text }, warnings: [...d.warnings] }
+    })
+  } catch (e) {
+    // the engine has no statements for this kind of object: not a failure of the request
+    if (
+      e instanceof EngineHttpError &&
+      e.engineError.kind === 'other' &&
+      e.engineError.sqlState === '0A000'
+    ) {
+      throw unsupported(c, 'structure.definitions')
+    }
+    throw e
+  }
 }
 
 // ── the query console ──────────────────────────────────────────────────────────────────────────
@@ -437,6 +551,12 @@ for (const CONTAINER of CONTAINERS) {
       })
       return c.json(body)
     }),
+  )
+
+  /** GET …/<kind>s/:name/scope: the container as a page scope */
+  engineRoutes.get(
+    `${CONTAINER}/scope`,
+    atContainer(async (c) => c.json(await scopeOf(c, container(c).ref))),
   )
 
   /** GET …/<kind>s/:name/definition: the statements that recreate the relation */

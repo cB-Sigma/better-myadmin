@@ -14,6 +14,8 @@ import type {
   CountMode,
   InsertForm,
   RecordData,
+  ScopeSummary,
+  SearchRequest,
   TreeNode,
   TypeGroup,
   TypeInfo,
@@ -197,11 +199,12 @@ export interface Catalog {
   /** Fields, keys, indexes and relations of a record container. */
   describe(s: Session, ref: ObjectRef): Promise<ContainerDescription>
   /** Names for the object search. */
-  search(
-    s: Session,
-    scope: ObjectRef,
-    req: { text: string; kinds?: string[]; limit: number },
-  ): Promise<TreeNode[]>
+  search(s: Session, scope: ObjectRef, req: SearchRequest): Promise<TreeNode[]>
+  /**
+   * A database, a namespace or a container as a page scope. A member an engine may not have: then
+   * a caller builds the scope from `exists` and `describe`.
+   */
+  summary?(s: Session, ref: ObjectRef): Promise<ScopeSummary>
   completion(s: Session, scope: ObjectRef): Promise<CompletionSchema>
 }
 

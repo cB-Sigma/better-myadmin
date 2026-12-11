@@ -10,13 +10,53 @@ import type { ObjectRef } from './ref.ts'
  * (docs/architecture/18-multi-engine.md). Nothing here is specific to one query language.
  */
 
+/**
+ * The icon keys a tree node carries: a fixed vocabulary a client maps to its own drawings. An
+ * engine uses a key of this list and no other; a kind without a drawing of its own is 'object'.
+ */
+export const TREE_ICONS = [
+  'server',
+  'database',
+  'schema',
+  'group',
+  'table',
+  'view',
+  'matview',
+  'foreign-table',
+  'collection',
+  'sequence',
+  'function',
+  'procedure',
+  'type',
+  'column',
+  'index',
+  'trigger',
+  'role',
+  'extension',
+  'object',
+] as const
+export type TreeIcon = (typeof TREE_ICONS)[number]
+
+/** What a list shows beside a name, where the engine has it without reading the records. */
+export interface NodeFacts {
+  owner?: string | null
+  comment?: string | null
+  /** Records, from the engine's statistics; null when nothing is known. */
+  rows?: number | null
+  /** Stored size in bytes, as text (it may exceed 2^53); null when the login may not ask. */
+  bytes?: string | null
+  /** Of a database: the encoding and the collation its text is stored and ordered by. */
+  encoding?: string | null
+  collation?: string | null
+}
+
 /** A node of the sidebar tree, loaded lazily. */
 export interface TreeNode {
   ref: ObjectRef
   /** Engine-defined: 'database', 'schema', 'table', 'sequence', 'role', 'group', … */
   kind: string
   label: string
-  /** A name from the UI kit's icon set. */
+  /** One of {@link TREE_ICONS}. */
   icon: string
   hasChildren: boolean
   /** Object scope: what can be done with this node ('browse', 'rename', 'drop', 'create-child:table'). */
@@ -24,6 +64,15 @@ export interface TreeNode {
   badges?: readonly { text: string; title?: string }[]
   /** Paging of the children list. */
   page?: { pos: number; total: number | null }
+  /**
+   * A heading over the children of some kinds (`ChildrenRequest.grouped`): `ref` is the parent's,
+   * `kind` is 'group', and the children are what `children(parent, { kinds })` answers.
+   */
+  group?: { kinds: readonly string[]; count: number }
+  /** With `ChildrenRequest.facts`: owner, comment, size and row estimate, as far as the engine has them. */
+  facts?: NodeFacts
+  /** In a search result: what matched, when it was not the name. */
+  match?: 'name' | 'comment'
 }
 
 export interface ChildrenRequest {
@@ -33,6 +82,81 @@ export interface ChildrenRequest {
   search?: string
   pos: number
   limit: number
+  /**
+   * Where the children are of several kinds: one heading per kind with its count
+   * (`TreeNode.group`) instead of the children. An engine without headings answers the children.
+   */
+  grouped?: boolean
+  /** Also `TreeNode.facts`. */
+  facts?: boolean
+}
+
+/** What `Catalog.search` takes. */
+export interface SearchRequest {
+  text: string
+  kinds?: string[]
+  limit: number
+  /** Skip this many matches (paging). */
+  pos?: number
+  /** Also parts of containers (columns, indexes, triggers), whatever `kinds` says. */
+  parts?: boolean
+  /** Also match the comment of an object. */
+  comments?: boolean
+}
+
+/** A database, a namespace or a container as a page scope: what it is and what can be done with it. */
+export interface ScopeSummary {
+  ref: ObjectRef
+  kind: string
+  label: string
+  features: readonly string[]
+  facts: NodeFacts
+}
+
+/** A trigger of a container. */
+export interface TriggerDescription {
+  name: string
+  /** 'before', 'after', 'instead of'; null when the engine does not say. */
+  timing: string | null
+  /** 'insert', 'update', 'delete', 'truncate'. */
+  events: readonly string[]
+  /** Per row; false per statement. */
+  forEachRow: boolean
+  enabled: boolean
+  /** The routine it calls, as the engine prints it; null when the body is the trigger's own. */
+  routine: string | null
+  /** The statement that creates it. */
+  definition: string | null
+  comment: string | null
+  native?: Record<string, unknown>
+}
+
+/** How a container is split into partitions, or of which container it is one. */
+export interface PartitioningDescription {
+  /** 'range', 'list', 'hash'; null for a container that is a partition and has none of its own. */
+  strategy: string | null
+  /** The partition key as the engine prints it. */
+  key: string | null
+  /** The container this one is a partition of, and the values it holds. */
+  parent: ObjectRef | null
+  bound: string | null
+  /** Its partitions, each with the values it holds. */
+  children: { ref: ObjectRef; bound: string | null }[]
+}
+
+/** Stored size and placement of a container; a member is null when the engine has no such fact. */
+export interface StorageDescription {
+  owner: string | null
+  /** 'permanent', 'unlogged', 'temporary'. */
+  persistence: string | null
+  tablespace: string | null
+  /** The engine or access method the records are stored by. */
+  method: string | null
+  /** Bytes as text; null when the login may not ask. */
+  totalBytes: string | null
+  dataBytes: string | null
+  indexBytes: string | null
+  options: readonly string[]
 }
 
 export interface CompletionSchema {
@@ -65,6 +189,13 @@ export interface ContainerDescription {
   checks: CheckDescription[]
   rowEstimate: { value: number; quality: 'exact' | 'estimated' } | null
   features: readonly string[]
+  /** Absent when the engine does not report them; [] when the container has none. */
+  triggers?: TriggerDescription[]
+  /** null: neither partitioned nor a partition. */
+  partitioning?: PartitioningDescription | null
+  /** Containers whose fields this one inherits, and those that inherit its fields (partitions are not repeated). */
+  inheritance?: { parents: ObjectRef[]; children: ObjectRef[] }
+  storage?: StorageDescription
   /** Engine-specific facts the engine's own pages read (owner, storage, sizes). */
   native?: Record<string, unknown>
 }
@@ -79,6 +210,13 @@ export interface FieldDescription {
   default: string | null
   generated: boolean
   comment: string | null
+  /** The engine numbers the field: 'always' takes no value, 'by-default' takes one when given. */
+  identity?: 'always' | 'by-default' | null
+  /** Of a generated field: 'stored' or 'virtual', and its expression. */
+  generatedKind?: 'stored' | 'virtual' | null
+  generationExpression?: string | null
+  /** The object of the field's type (of its elements, for an array), when it is one the user defined. */
+  typeRef?: ObjectRef | null
   /** Engine-specific attributes the engine's own pages read. */
   native: Record<string, unknown>
 }
@@ -205,6 +343,8 @@ export interface InsertFormField {
   initial: 'default' | 'null' | 'value'
   /** False for a field the form must not offer for input. */
   editable: boolean
+  /** As `FieldDescription.typeRef`. */
+  typeRef?: ObjectRef | null
   native?: Record<string, unknown>
 }
 

@@ -131,6 +131,13 @@ export function createSqlLanguagePort(): SqlLanguagePort {
       return withLimit(text, opts.limit, opts.offset ?? 0, options)
     },
 
+    countQuery(statement, s) {
+      const options = lexing(s)
+      const text = single(statement, options)
+      if (text === null || withLimit(text, 1, 0, options) === null) return null
+      return `SELECT pg_catalog.count(*) FROM (\n${text}\n) AS bma_count`
+    },
+
     async editableSource(_statement, columns: readonly ColumnMeta[], s): Promise<ObjectRef | null> {
       let source: ObjectRef | null = null
       let key = ''

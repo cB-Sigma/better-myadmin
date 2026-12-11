@@ -9,6 +9,7 @@ import {
   type EngineError,
   type Filter,
   type InsertForm,
+  type NodeFacts,
   type RecordData,
   type TreeNode,
   type TypeGroup,
@@ -33,6 +34,9 @@ import { z } from 'zod'
  *
  *   GET  tree                                             EngineTreeQuery      → EngineTreeResponse
  *   GET  search                                           EngineSearchQuery    → EngineTreeResponse
+ *   GET  scope                                            ?ref=                → EngineScope
+ *   GET  databases/:db[/schemas/:schema]/scope                                 → EngineScope
+ *   GET  …/<kind>s/:name/scope                                                 → EngineScope
  *   GET  databases/:db[/schemas/:schema]/completion                            → CompletionSchema
  *   GET  databases/:db[/schemas/:schema]/types                                 → EngineTypesResponse
  *   GET  databases/:db[/schemas/:schema]/types/describe   ?type=               → TypeInfo
@@ -70,6 +74,10 @@ const jsonParam = <T extends z.ZodTypeAny>(schema: T) =>
       return v
     }
   }, schema)
+const queryFlag = z.preprocess(
+  (v) => (v === undefined || v === '' ? undefined : v === '1' || v === 'true'),
+  z.boolean().optional(),
+)
 const intParam = (min: number, max: number, fallback: number) =>
   z.preprocess(
     (v) => (v === undefined || v === '' ? fallback : Number(v)),
@@ -96,20 +104,56 @@ export const EngineTreeQuery = z.object({
   search: z.string().max(256).optional(),
   pos: intParam(0, 1_000_000_000, 0),
   limit: intParam(1, 1000, 250),
+  /**
+   * `grouped=1`: where the children are of several kinds (the objects of a schema), one heading per
+   * kind with its count (`TreeNode.group`) instead of the children; the children of a heading are
+   * asked with `kinds`. An engine without headings answers the children.
+   */
+  grouped: queryFlag,
+  /** `facts=1`: also `TreeNode.facts` (owner, comment, row estimate, size; encoding of a database). */
+  facts: queryFlag,
 })
 export type EngineTreeQuery = z.infer<typeof EngineTreeQuery>
 
-/** GET search: names matching `text` below `scope`. */
+/**
+ * GET search: names matching `text` below `scope`: every kind the tree lists. `kinds` narrows it.
+ * The parts of containers (columns, indexes, triggers) are searched when their kind is in `kinds`
+ * or with `parts=1`; `comments=1` also matches comments (`TreeNode.match` is then 'comment' for a
+ * node whose name did not match). `pos` skips matches; `more` of the answer says whether a next
+ * page exists.
+ */
 export const EngineSearchQuery = z.object({
   scope: jsonParam(RefPath.optional()),
   text: z.string().max(256),
   kinds: listParam,
   limit: intParam(1, 500, 50),
+  pos: intParam(0, 100_000, 0),
+  parts: queryFlag,
+  comments: queryFlag,
 })
 export type EngineSearchQuery = z.infer<typeof EngineSearchQuery>
 
 export interface EngineTreeResponse {
   nodes: TreeNode[]
+  /** `search` only: matches exist beyond this page. */
+  more?: boolean
+}
+
+/**
+ * GET …/scope: a database, a schema, a record container or another object as a page scope. `tabs`
+ * are the keys of the tab bar in display order (the client's registry says what each key is),
+ * `features` what the login may do with the object, `facts` what a heading shows.
+ */
+export interface EngineScope {
+  ref: { server: number; path: RefPath }
+  /** 'namespace': a database or a schema. 'container': a record container. 'object': anything else. */
+  level: 'namespace' | 'container' | 'object'
+  /** The engine's kind: 'database', 'schema', 'table', 'view', 'sequence', 'function', … */
+  kind: string
+  label: string
+  tabs: { key: string }[]
+  features: string[]
+  facts: NodeFacts
 }
 
 export interface EngineTypesResponse {
@@ -267,6 +311,11 @@ export const EngineExecuteRequest = z.object({
     .string()
     .regex(/^[A-Za-z0-9_-]{1,64}$/)
     .optional(),
+  /**
+   * Also count the rows of each paged result (`EngineStatementResult.total`): the statement is run
+   * a second time inside a counting query. For a statement that reads; never for one that changes.
+   */
+  count: z.boolean().default(false),
 })
 export type EngineExecuteRequest = z.input<typeof EngineExecuteRequest>
 
@@ -291,6 +340,12 @@ export interface EngineStatementResult {
   documents: Record<string, EngineCell>[] | null
   /** More rows exist beyond `rows` (the limit, or the server's own cap). */
   hasMore: boolean
+  /**
+   * With the request's `count`, for a paged result: all its rows, counted. null when it was not
+   * asked for, the statement was not paged, or the count failed (`totalError`).
+   */
+  total?: number | null
+  totalError?: EngineError | null
   /**
    * Set when the rows are records of one container whose key is among the columns: `ids[i]` is the
    * RecordToken of `rows[i]` (null when it cannot be addressed), for `…/changes` of that container.
