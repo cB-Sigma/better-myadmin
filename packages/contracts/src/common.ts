@@ -13,6 +13,11 @@ export const ErrorCode = z.enum([
   'FORBIDDEN',
   'NOT_FOUND',
   'CONFLICT',
+  /**
+   * A console tab's session was ended while it was idle and its open transaction rolled back
+   * (`transactionRolledBack`). Sent once, to the tab's next request; the one after starts anew.
+   */
+  'CONSOLE_EXPIRED',
   'PAYLOAD_TOO_LARGE',
   'UNSUPPORTED_SERVER',
   'FEATURE_DISABLED',
@@ -33,6 +38,7 @@ export const ErrorEnvelope = z.object({
     issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
     // ENGINE_ERROR (EngineError of packages/engine-api): the engine, the neutral class of the error,
     // what the server adds to its message, and the zero-based offset of the error in `sql`
+    transactionRolledBack: z.boolean().optional(),
     engine: z.string().optional(),
     kind: z.string().optional(),
     detail: z.string().optional(),

@@ -53,13 +53,16 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `%1$d byte`
 - `%1$d of %2$d shown`
 - `%1$d row`
+- `%1$d row copied to the clipboard.`
 - `%1$d row in total`
 - `%1$d statement was not run because of the error.`
 - `%1$d tables and views, %2$d relations.`
 - `%1$d unsaved row`
 - `%s (draft, may change)`
 - `%s (released)`
+- `%s not found. It may have been dropped or renamed.`
 - `%s: one of %s`
+- `(all kinds)`
 - `(the first %d values)`
 - `<br><br>`
 - `A type name is needed.`
@@ -78,30 +81,44 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Add condition`
 - `Add row`
 - `Allow the interruption of an import when it gets close to the time limit (ExecTimeLimit).`
+- `Among:`
 - `An object reference is needed.`
 - `Average time`
 - `Base IRI`
+- `Base type`
 - `Base64`
 - `Binary values as`
 - `Bookmark not found.`
+- `Bounds`
+- `CSV — all rows (runs the query again)`
+- `CSV — this page`
+- `Cache`
 - `Check constraints`
 - `Check now`
 - `Checking in the background…`
+- `Clear history`
 - `Close %s`
 - `CodeGen`
 - `Collation \| WITH `
+- `Column names copied to the clipboard.`
 - `Command palette`
 - `Commit`
+- `Conditions: %d`
 - `Config`
 - `Configuration saved to file %s`
 - `Content`
 - `Continue after an error`
 - `Copied to clipboard`
+- `Copied to clipboard.`
+- `Copy column names`
+- `Copy rows`
 - `Could not be saved: %d (relations of several columns, or no configuration storage).`
 - `Count exactly`
+- `Count rows`
 - `Create JS code`
 - `Create foreign key`
 - `Critical`
+- `Cycles`
 - `DB2`
 - `DESC`
 - `DROP statements`
@@ -127,6 +144,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Export this database as an ontology or a knowledge graph: tables become classes or node labels, rows become nodes, and foreign keys become links between them.`
 - `FK`
 - `File format`
+- `Fill in the columns to search by; the others are not part of the search.`
+- `Filter columns:`
 - `First seen`
 - `Foreign table`
 - `Foreign tables`
@@ -135,18 +154,30 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `High confidence`
 - `High-confidence suggestions are written into every export (KnowledgeGraphAutoRelations).`
 - `Hint:`
+- `How the argument is given`
 - `However on last run no data has been parsed, this usually means BetterMyAdmin won't be able to finish this import unless you increase the time limit (ExecTimeLimit).`
 - `INSERT`
+- `In`
+- `Increment`
+- `Inheritance`
+- `Inherited by:`
+- `Inherits from:`
 - `InnoDB buffer pool hit rate`
 - `Invalid column.`
 - `Invalid page settings group.`
 - `Invalid request.`
 - `Invalid server index!`
+- `JSON — all rows (runs the query again)`
+- `JSON — this page`
+- `Kept in this browser only.`
+- `Kind`
 - `Knowledge graph`
 - `LINUX ONLY: Launches an external application and feeds it the column data via standard input. Returns the standard output of the application. The default is Tidy, to pretty-print HTML code. For security reasons, the administrator has to list the tools you want to make available in the TransformationsExternalPrograms setting. The first option is then the number of the program you want to use. The second option should be blank for historical reasons. The third option, if set to 1, will HTML-escape the output (Default 1). The fourth option, if set to 1, will prevent wrapping and ensure that the output appears all on one line (Default 1).`
+- `Labels`
 - `Last checked: %s`
 - `Last seen`
 - `Last update: %s`
+- `Last value`
 - `List view`
 - `Low confidence`
 - `Low confidence (%d): not selected`
@@ -159,14 +190,19 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `MYSQL323`
 - `MYSQL40`
 - `Match`
+- `Matches: %d`
 - `Materialized view`
 - `Materialized views`
+- `Maximum`
 - `Maximum time`
 - `Medium confidence`
+- `Minimum`
 - `Missing username.`
+- `Multirange type`
 - `NHibernate C# DO`
 - `NHibernate XML`
 - `NONE`
+- `Name contains:`
 - `New query tab`
 - `New tab`
 - `No data was received to import. Either no file name was submitted, or the file size exceeded the maximum upload size (MaxUploadSize).`
@@ -187,7 +223,9 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Not checked yet.`
 - `Not every candidate was checked against the values: the check ran out of time.`
 - `Not found.`
+- `Nothing has been run here from this browser yet.`
 - `Nothing here`
+- `Nothing is run from here: the statement is put in the editor for you to send.`
 - `Nothing is running.`
 - `OR REPLACE view`
 - `ORACLE`
@@ -195,13 +233,18 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Only a single SELECT, INSERT, UPDATE, DELETE, REPLACE or TABLE statement can be explained.`
 - `Only a single statement can be sorted.`
 - `Open in the SQL tab`
+- `Open in the query page`
 - `OpenDocument`
+- `Operator class`
+- `Owned by`
 - `Owner`
 - `PK`
+- `Parallel`
 - `Paused`
 - `Paused while the page is hidden`
 - `Preview`
 - `Preview of %s`
+- `Properties`
 - `Property graphs`
 - `Queries per second`
 - `Query %s`
@@ -209,7 +252,9 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Query tabs`
 - `RDF and ontologies`
 - `REPLACE`
+- `Reading this page does not take a value from the sequence.`
 - `Referenced by`
+- `Refresh…`
 - `Relations`
 - `Relations that are not declared as foreign keys, found by fixed rules: the joins of recorded statements, the names and types of the columns, and a check of the values.`
 - `Remove this condition`
@@ -218,11 +263,15 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Reset statistics`
 - `Reset the statement statistics of the whole server? This truncates performance_schema.events_statements_summary_by_digest for every user.`
 - `Rollback`
+- `Rows %1$d – %2$d`
 - `Rows examined`
+- `Rows must match`
 - `Rows sent`
 - `Running…`
 - `SMART`
 - `Save as internal relation`
+- `Save as…`
+- `Save result as`
 - `Saved as internal relations: %d.`
 - `Saved. Run the query again to see the stored rows.`
 - `Schema`
@@ -243,13 +292,18 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Show the whole value`
 - `Showing %1$s of %2$s statements.`
 - `Showing as JS code`
+- `Signature`
 - `Slow queries`
 - `Slow query log (mysql.slow_log)`
+- `Source`
 - `Source:`
 - `Specification version`
+- `Start`
 - `Statement details`
 - `Statement digests (performance_schema)`
 - `Stop`
+- `Strict`
+- `Subtype`
 - `Suggested relations`
 - `Suggested relations used in this export, marked as inferred: %d.`
 - `TRADITIONAL`
@@ -258,16 +312,21 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Tables become datasets, columns fields, and foreign keys relationships. A database holds no metrics, so the file has none: add them yourself.`
 - `Temporary tables on disk`
 - `The Designer works best on a larger screen. Drag to scroll, pinch to zoom.`
+- `The browser did not allow copying to the clipboard.`
 - `The database server rejected the connection. You should check the host, username and password in your configuration and make sure that they correspond to the information given by the administrator of the database server.`
 - `The diagram is too large for a PNG on this device. Use Export as SVG instead.`
 - `The export of %s has started.`
+- `The file holds the first %1$d row; the result has more.`
+- `The first %d matches are shown; type more of the name to narrow them.`
 - `The import ran longer than ExecTimeLimit allows.`
 - `The import was cancelled.`
 - `The page you requested was not found.`
 - `The preview shows the start of the file, from at most 20 rows per table.`
 - `The record identity is not valid. Reload the page.`
 - `The replication lag is not shown: reading the replica status needs the REPLICATION CLIENT privilege (REPLICA MONITOR or SLAVE MONITOR on MariaDB).`
+- `The result has more than one column of this name.`
 - `The server does not record statements (performance_schema is off): names and values only.`
+- `The session of this console was ended because it was idle, and its open transaction was rolled back. Nothing of that transaction was saved.`
 - `The slow query log is off: SET GLOBAL slow_query_log = ON; (long_query_time decides which statements are logged).`
 - `The statement is no longer recorded.`
 - `The statement statistics have been reset.`
@@ -292,6 +351,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Transaction open`
 - `Treat TINYINT(1) as a boolean`
 - `Two tables fit equally well: choose one.`
+- `Type a part of a name to find tables, views, sequences, functions and types.`
 - `Types`
 - `UPDATE`
 - `UQ`
@@ -301,6 +361,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Use default`
 - `Use selected`
 - `Used for this export only: %d (relations of several columns, or no configuration storage).`
+- `Volatility`
 - `WITH `
 - `What this connection offers`
 - `Windows`
@@ -342,6 +403,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `excel`
 - `exec`
 - `explicit`
+- `failed`
 - `gzip`
 - `htmlword`
 - `http`
@@ -364,9 +426,12 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `no values to check`
 - `noblob`
 - `none`
+- `none yet`
+- `not searchable`
 - `numbered by the server`
 - `ods`
 - `odt`
+- `of %1$d`
 - `pdf`
 - `performance_schema is off on this server, so no statement statistics are collected. Set performance_schema = ON in the server configuration (my.cnf) and restart the server. MariaDB has it off by default.`
 - `performance_schema keeps no example of this statement with its values. Open it in the SQL tab, replace the ? placeholders with values and explain it there.`
@@ -392,8 +457,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 |---|---|---|
 | [routes.json](../../../tools/parity/inventory/routes.json) | 200 | src/Routing/Routes.php::collect (FastRoute collector, executed) + Routing::callSetupController |
 | [controls.json](../../../tools/parity/inventory/controls.json) | 1102 | resources/templates/**/*.twig (HTML controls, links, link_or_button) + PHP helpers (tools/parity/php/helpers.php) |
-| [directives.json](../../../tools/parity/inventory/directives.json) | 478 | packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php) |
+| [directives.json](../../../tools/parity/inventory/directives.json) | 481 | packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php) |
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 312 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 2878 tests.
+Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 314 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 2945 tests.

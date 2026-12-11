@@ -1,6 +1,7 @@
 import type {
   EngineExecuteRequest,
   EngineExecuteResponse,
+  EngineKeepAliveResponse,
   EngineStatementResult,
 } from '@bettermyadmin/contracts'
 import type { Cell, ColumnMeta, EngineError } from '@bettermyadmin/engine-api'
@@ -9,7 +10,7 @@ import type { Context } from 'hono'
 import type { z } from 'zod'
 import { BmaError, ValidationError } from '../http/errors.ts'
 import type { ServerEnv } from '../routes/server.ts'
-import { ConsoleBusyError } from './console-sessions.ts'
+import { ConsoleBusyError, ConsoleExpiredError } from './console-sessions.ts'
 import {
   type EngineCtx,
   engineCtxOf,
@@ -222,13 +223,18 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
   const sticky = req.tab !== undefined && engine.descriptor.staticCapabilities.includes('query.session')
   let session: Session
   let finish: (broken: boolean) => void
+  let expires: () => string | null = () => null
   try {
     if (sticky) {
       const taken = await engines.consoles.take(request.loginKey, req.tab as string, scopeKey(scope), () =>
         engine.connector.openDedicated(request),
       )
       session = taken.session
-      finish = (broken) => (broken ? taken.discard() : taken.done())
+      finish = (broken) => (broken ? taken.discard() : taken.done(taken.session.transaction))
+      expires = () => {
+        const at = engines.consoles.state(request.loginKey, req.tab as string).idleExpiresAt
+        return at === null ? null : new Date(at).toISOString()
+      }
     } else {
       const pooled = await engine.connector.open(request)
       session = pooled
@@ -246,12 +252,26 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
         409,
       )
     }
+    if (e instanceof ConsoleExpiredError) {
+      throw new BmaError(
+        'CONSOLE_EXPIRED',
+        // i18n-new: API error of the engine-neutral API (phpMyAdmin keeps no session per console)
+        c
+          .get('tr')
+          .gettext(
+            'The session of this console was ended because it was idle, and its open transaction was rolled back. Nothing of that transaction was saved.',
+          ),
+        409,
+        { transactionRolledBack: true },
+      )
+    }
     throw rethrow(engine.connector, e)
   }
   const name = req.tab ?? req.runId
   const stopped =
     name !== undefined ? engines.consoles.running(request.loginKey, name, session.target) : () => {}
   let broken = false
+  let finished = false
   try {
     const ctx = await engineCtxOf(c, session, request)
     const lang = engine.feature('queryLanguage')
@@ -279,18 +299,25 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
         }
       }
     }
-    return {
+    const body: EngineExecuteResponse = {
       statements,
       skipped,
       transaction: broken ? null : session.transaction,
       tab: sticky ? (req.tab as string) : null,
     }
+    stopped()
+    finish(broken)
+    finished = true
+    // the idle period starts where the run ends
+    return { ...body, idleExpiresAt: broken ? null : expires() }
   } catch (e) {
     if (engine.connector.normaliseError(e)?.kind === 'connection') broken = true
     throw rethrow(engine.connector, e)
   } finally {
-    stopped()
-    finish(broken)
+    if (!finished) {
+      stopped()
+      finish(broken)
+    }
   }
 }
 
@@ -310,6 +337,17 @@ export async function cancelRun(c: Ctx, name: string): Promise<boolean> {
 }
 
 /** POST execute/close */
+/** POST execute/keep-alive: the tab's session counts as used now. */
+export function keepConsoleTab(c: Ctx, tab: string): EngineKeepAliveResponse {
+  neutralEngine(c)
+  const request = openRequest(c, { level: 'server' })
+  const state = c.get('deps').engines.consoles.state(request.loginKey, tab, true)
+  return {
+    ...state,
+    idleExpiresAt: state.idleExpiresAt === null ? null : new Date(state.idleExpiresAt).toISOString(),
+  }
+}
+
 export function closeConsoleTab(c: Ctx, tab: string): boolean {
   neutralEngine(c)
   const request = openRequest(c, { level: 'server' })

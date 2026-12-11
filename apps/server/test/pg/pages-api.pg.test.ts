@@ -6,7 +6,7 @@ import {
   dropCreatedDatabases,
 } from '../../../../tests/pg/support/database.ts'
 import { PG_ROLES } from '../../../../tests/pg/support/target.ts'
-import { type Json, type PgApp, pgApp, pgConfig, q } from './support.ts'
+import { type Json, type PgApp, admin, pgApp, pgConfig, q } from './support.ts'
 
 /**
  * What the PostgreSQL pages need of the engine-neutral API beyond its first routes: page scopes,
@@ -751,6 +751,161 @@ describe('a login the server refuses', () => {
       expect(e.detail).toBeUndefined()
     } finally {
       await a.close()
+    }
+  })
+})
+
+describe('recently opened and favourite objects', () => {
+  const mark = (kind: string, name: string): Json => ({
+    path: obj(kind, name),
+    kind,
+    label: name,
+    icon: kind,
+  })
+  const labels = (list: Json[]) => list.map((m) => m.label)
+
+  for (const [where, config, persistent] of [
+    ['the session', {}, false],
+    ['the local store', { DataDir: ':memory:' }, true],
+  ] as const) {
+    it(`kept in ${where}, per login`, async () => {
+      const a = pgApp(pgConfig({}, { ...config, NumRecentTables: 2, NumFavoriteTables: 2 }))
+      const b = pgApp(a.deps.cfg)
+      try {
+        await a.loginAs('super')
+        await b.loginAs('plain')
+        const m = '/api/servers/1/marks'
+        expect((await a.get(m)).json).toEqual({
+          recent: [],
+          favorites: [],
+          limits: { recent: 2, favorites: 2 },
+          persistent,
+        })
+        // the newest is first, an object opened again moves up, the list keeps its limit
+        await a.post(`${m}/recent`, mark('table', 'customers'))
+        await a.post(`${m}/recent`, mark('table', 'orders'))
+        await a.post(`${m}/recent`, mark('function', 'add(a integer, b integer)'))
+        const again = await a.post(`${m}/recent`, mark('table', 'orders'))
+        expect(labels(again.json.recent)).toEqual(['orders', 'add(a integer, b integer)'])
+        expect(again.json.recent[0]).toEqual(mark('table', 'orders'))
+        // favourites: marked, unmarked, refused beyond the limit, reordered as a whole
+        await a.post(`${m}/favorites`, mark('table', 'customers'))
+        await a.post(`${m}/favorites`, mark('view', 'active_customers'))
+        const full = await a.post(`${m}/favorites`, mark('table', 'orders'))
+        expect(labels(full.json.favorites)).toEqual(['customers', 'active_customers'])
+        const off = await a.post(`${m}/favorites`, { ...mark('table', 'customers'), on: false })
+        expect(labels(off.json.favorites)).toEqual(['active_customers'])
+        const put = await a.req('PUT', `${m}/favorites`, {
+          favorites: [mark('table', 'orders'), mark('view', 'active_customers'), mark('table', 'orders')],
+        })
+        expect(labels(put.json.favorites)).toEqual(['orders', 'active_customers'])
+        expect(labels((await a.get(m)).json.favorites)).toEqual(['orders', 'active_customers'])
+        // another login has its own lists
+        expect((await b.get(m)).json).toMatchObject({ recent: [], favorites: [] })
+        // a reference that is not the engine's shape is refused
+        const bad = await a.post(`${m}/recent`, {
+          path: [{ kind: 'table', name: 'x' }],
+          kind: 'table',
+          label: 'x',
+        })
+        expect(bad.status).toBe(400)
+        expect((await a.req('DELETE', `${m}/recent`)).json.recent).toEqual([])
+      } finally {
+        await a.close()
+        await b.close()
+      }
+    })
+  }
+})
+
+describe('a console tab that is left alone', () => {
+  it('says when its session ends, is kept while its page says so, and is told what it lost', async () => {
+    const a = pgApp(pgConfig({}, { ConsoleIdleTimeout: 60, ConsoleTransactionIdleTimeout: 600 }))
+    try {
+      await a.loginAs('super')
+      const scope = (await a.get('/api/servers/1')).json
+      expect(scope.neutral.console).toEqual({ idleTimeout: 60, transactionIdleTimeout: 600 })
+      const consoles = a.deps.engines.consoles
+      const tab = `tab-${process.pid}`
+      const keep = () => a.post('/api/servers/1/execute/keep-alive', { tab })
+      const left = (r: { json: Json }) => (Date.parse(r.json.idleExpiresAt) - Date.now()) / 1000
+
+      expect((await keep()).json).toEqual({
+        alive: false,
+        transaction: null,
+        idleExpiresAt: null,
+        expired: false,
+      })
+      const plain = await run(a, 'create temp table kept_tab (n int)', { tab })
+      expect(plain.json.transaction).toBe('idle')
+      expect(left(plain)).toBeGreaterThan(50)
+      expect(left(plain)).toBeLessThanOrEqual(60)
+      // a run without a tab has no session to lose
+      expect((await run(a, 'select 1')).json.idleExpiresAt).toBeNull()
+
+      const open = await run(a, 'begin; insert into kept_tab values (1)', { tab })
+      expect(open.json.transaction).toBe('open')
+      expect(left(open)).toBeGreaterThan(590)
+      const kept = await keep()
+      expect(kept.json).toMatchObject({ alive: true, transaction: 'open', expired: false })
+      expect(left(kept)).toBeGreaterThan(590)
+
+      // two minutes on: beyond the plain limit, within the one of a transaction
+      consoles.evictIdle(Date.now() + 120_000)
+      expect((await run(a, 'select count(*) from kept_tab', { tab })).json.statements[0].rows).toEqual([
+        ['1'],
+      ])
+
+      // eleven minutes on: the session is ended, the transaction rolled back
+      consoles.evictIdle(Date.now() + 660_000)
+      expect((await keep()).json).toEqual({
+        alive: false,
+        transaction: null,
+        idleExpiresAt: null,
+        expired: true,
+      })
+      const told = await run(a, 'commit', { tab })
+      expect(told.status).toBe(409)
+      expect(errorOf(told)).toMatchObject({ code: 'CONSOLE_EXPIRED', transactionRolledBack: true })
+      // told once: the tab then starts anew, without the table of the old session
+      const anew = await run(a, 'select count(*) from kept_tab', { tab })
+      expect(anew.status).toBe(200)
+      expect(anew.json.statements[0].error).toMatchObject({ sqlState: '42P01' })
+
+      // a session without a transaction ends without a word
+      consoles.evictIdle(Date.now() + 120_000)
+      expect((await keep()).json).toMatchObject({ alive: false, expired: false })
+      expect((await run(a, 'select 1', { tab })).status).toBe(200)
+    } finally {
+      await a.close()
+    }
+  })
+})
+
+describe('the limit of an exact count', () => {
+  it('is the configured one, and the answer says so', async () => {
+    const count = async (app: PgApp, body: Json = {}) =>
+      (await app.post(`${app0}/tables/orders/count`, body)).json
+    const app0 = `${dbPath}/schemas/app`
+    const scope = (await t.get('/api/servers/1')).json
+    expect(scope.neutral.exactCountLimit).toBe(50000)
+    const exact = await count(t)
+    expect(exact).toMatchObject({ quality: 'exact', exactLimit: 50000 })
+    // a mode that was asked for chose nothing
+    expect((await count(t, { mode: 'exact' })).exactLimit).toBeUndefined()
+    const low = pgApp(pgConfig({}, { ExactCountLimit: 1 }))
+    try {
+      await low.loginAs('super')
+      await admin('ANALYZE app.orders', undefined, db)
+      expect((await low.get('/api/servers/1')).json.neutral.exactCountLimit).toBe(1)
+      const estimated = await count(low)
+      expect(estimated).toMatchObject({ quality: 'estimated', exactLimit: 1 })
+      expect(estimated.value).toBeGreaterThan(1)
+      // a page that does not hold every record asks for the count
+      const browse = await low.post(`${app0}/tables/orders/browse`, { page: { offset: 0, limit: 1 } })
+      expect(browse.json.count).toMatchObject({ quality: 'estimated', exactLimit: 1 })
+    } finally {
+      await low.close()
     }
   })
 })

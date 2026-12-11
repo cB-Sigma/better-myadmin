@@ -77,7 +77,7 @@ export interface RelationPlan {
 /** Types whose text form is the same through a cast to text as through their output function, and can be long. */
 const CUT_TEXT = new Set(['text', 'varchar', 'json', 'jsonb', 'xml', 'citext'])
 
-/** `auto` counts exactly when the planner expects no more than this many rows. */
+/** `auto` counts exactly when the planner expects no more than this many rows, unless the request says how many. */
 export const EXACT_COUNT_LIMIT = 50_000
 
 const bad = (message: string) => new PgEngineError('other', message)
@@ -327,8 +327,9 @@ async function plannedRows(s: PgSession, sql: string, params: PgParams): Promise
  */
 async function count(
   s: PgSession,
-  req: Pick<BrowseRequest, 'container' | 'filter'> & { mode?: CountMode },
+  req: Pick<BrowseRequest, 'container' | 'filter'> & { mode?: CountMode; exactLimit?: number },
 ): Promise<Count> {
+  const limit = req.exactLimit ?? EXACT_COUNT_LIMIT
   const plan = await planRelation(s, req.container)
   const mode = req.mode ?? 'auto'
   const exact = async (): Promise<Count> => {
@@ -370,8 +371,8 @@ async function count(
   if (mode === 'estimate') {
     return estimate === null ? { value: 0, quality: 'unknown' } : { value: estimate, quality: 'estimated' }
   }
-  if (estimate === null || estimate <= EXACT_COUNT_LIMIT) return exact()
-  return { value: estimate, quality: 'estimated' }
+  if (estimate === null || estimate <= limit) return { ...(await exact()), exactLimit: limit }
+  return { value: estimate, quality: 'estimated', exactLimit: limit }
 }
 
 async function get(s: PgSession, container: ObjectRef, id: RecordId): Promise<RecordData | null> {

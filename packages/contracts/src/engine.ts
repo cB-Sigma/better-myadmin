@@ -44,6 +44,7 @@ import { z } from 'zod'
  *   POST [databases/:db[/schemas/:schema]/]execute        EngineExecuteRequest → EngineExecuteResponse
  *   POST execute/cancel                                   EngineCancelRequest  → EngineCancelResponse
  *   POST execute/close                                    EngineCloseRequest   → { ok: true }
+ *   POST execute/keep-alive                               EngineCloseRequest   → EngineKeepAliveResponse
  *   GET  databases/:db/schemas/:schema/<kind>s/:name                           → ContainerDescription
  *   POST …/<kind>s/:name/browse                           EngineBrowseRequest  → EngineBrowseResponse
  *   POST …/<kind>s/:name/count                            EngineCountRequest   → Count
@@ -370,6 +371,24 @@ export interface EngineExecuteResponse {
   transaction: 'idle' | 'open' | 'failed' | null
   /** The tab whose session ran it; null when the run used a pooled session. */
   tab: string | null
+  /**
+   * When the tab's session ends if nothing uses it until then (ISO 8601); an open transaction is
+   * rolled back with it. Later with an open transaction than without. Null without a tab's session.
+   */
+  idleExpiresAt?: string | null
+}
+
+/**
+ * POST execute/keep-alive (EngineCloseRequest): the state of a tab's session, which is kept for
+ * another idle period. It opens none: `alive` is false for a tab that holds no session.
+ * `expired` is set when the session was ended for being idle while a transaction was open and no
+ * request of the tab has been told yet (the next `execute` answers CONSOLE_EXPIRED).
+ */
+export interface EngineKeepAliveResponse {
+  alive: boolean
+  transaction: 'idle' | 'open' | 'failed' | null
+  idleExpiresAt: string | null
+  expired: boolean
 }
 
 /** POST execute/cancel: stops what a tab (or a run) is executing. */
@@ -401,3 +420,38 @@ export type {
   TypeInfo as EngineTypeInfo,
 }
 export const isEngineCell = isCell
+
+// ── recently opened and favourite objects ──────────────────────────────────────────────────────
+
+/**
+ * An object a person opened or marked: its reference, and what a list shows without asking the
+ * server again. Kept per server and login by this application, never in the database server, so
+ * it is the same for every engine.
+ */
+export const EngineMark = z.object({
+  path: RefPath.min(1),
+  /** The kind of the object, as a tree node carries it. */
+  kind: z.string().min(1).max(64),
+  label: z.string().min(1).max(256),
+  /** A key of TREE_ICONS. */
+  icon: z.string().max(64).optional(),
+})
+export type EngineMark = z.infer<typeof EngineMark>
+
+/** POST marks/favorites: `on` adds the object, otherwise it is taken off the list. */
+export const EngineFavoriteRequest = EngineMark.extend({ on: z.boolean().default(true) })
+export type EngineFavoriteRequest = z.infer<typeof EngineFavoriteRequest>
+
+/** PUT marks/favorites: the whole list, in the order the person gave it. */
+export const EngineFavoritesRequest = z.object({ favorites: z.array(EngineMark).max(200) })
+export type EngineFavoritesRequest = z.infer<typeof EngineFavoritesRequest>
+
+export interface EngineMarks {
+  /** Newest first. */
+  recent: EngineMark[]
+  favorites: EngineMark[]
+  /** The most each list keeps (NumRecentTables, NumFavoriteTables); 0 turns a list off. */
+  limits: { recent: number; favorites: number }
+  /** Whether the lists outlive the session (a local store is configured). */
+  persistent: boolean
+}

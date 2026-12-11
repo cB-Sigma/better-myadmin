@@ -136,6 +136,16 @@ export const ServerScope = z.object({
       definitions: z.boolean(),
       /** The role or user the connection runs as. */
       user: z.string(),
+      /** ExactCountLimit: up to how many expected records a count that chooses by itself is exact. */
+      exactCountLimit: z.number().int().optional(),
+      /**
+       * The idle limits of a console tab's session, in seconds (ConsoleIdleTimeout,
+       * ConsoleTransactionIdleTimeout); null when the connection keeps no session per tab.
+       */
+      console: z
+        .object({ idleTimeout: z.number().int(), transactionIdleTimeout: z.number().int() })
+        .nullable()
+        .optional(),
     })
     .optional(),
 })

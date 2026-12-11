@@ -87,7 +87,10 @@ export class ServerEngines {
         },
       ],
     ])
-    this.consoles = new ConsoleSessions()
+    this.consoles = new ConsoleSessions({
+      idleMs: cfg.ConsoleIdleTimeout * 1000,
+      openIdleMs: cfg.ConsoleTransactionIdleTimeout * 1000,
+    })
   }
 
   /** the configuration the engines were made for */

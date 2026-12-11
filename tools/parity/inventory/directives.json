@@ -3,7 +3,7 @@
     "generated": "by `pnpm parity:inventory` from the phpMyAdmin reference checkout; do not edit",
     "referenceCommit": "88c93628a4fbd5704539c585b7b53cdd41ac8340",
     "source": "packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php)",
-    "count": 478
+    "count": 481
   },
   "items": [
     {
@@ -359,6 +359,22 @@
       "inPma": true
     },
     {
+      "key": "ConsoleIdleTimeout",
+      "source": "schema",
+      "type": "integer",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
+      "key": "ConsoleTransactionIdleTimeout",
+      "source": "schema",
+      "type": "integer",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
       "key": "CookieSameSite",
       "source": "schema",
       "type": "enum",
@@ -629,6 +645,14 @@
       "bma": false,
       "userPref": false,
       "inPma": true
+    },
+    {
+      "key": "ExactCountLimit",
+      "source": "schema",
+      "type": "integer",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
     },
     {
       "key": "ExecTimeLimit",

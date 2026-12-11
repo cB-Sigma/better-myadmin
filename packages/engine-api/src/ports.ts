@@ -215,7 +215,14 @@ export interface DataPort {
    * (the default) is the engine's choice, told by `Count.quality`. A mode the connection does not
    * have (`count.exact`, `count.estimate`) falls back to the other.
    */
-  count(s: Session, req: Pick<BrowseRequest, 'container' | 'filter'> & { mode?: CountMode }): Promise<Count>
+  count(
+    s: Session,
+    req: Pick<BrowseRequest, 'container' | 'filter'> & {
+      mode?: CountMode
+      /** For `auto`: count exactly up to this many expected records. The engine's own limit when absent. */
+      exactLimit?: number
+    },
+  ): Promise<Count>
   /** One record by identity, whole (the edit form, a truncated grid cell). */
   get(s: Session, container: ObjectRef, id: RecordId): Promise<RecordData | null>
   /** The native statements a change set would run, for the preview. */

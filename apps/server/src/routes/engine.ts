@@ -12,6 +12,7 @@ import {
   EngineDefinitionQuery,
   type EngineDefinitionResponse,
   EngineExecuteRequest,
+  type EngineKeepAliveResponse,
   type EngineRecord,
   EngineRecordRequest,
   type EngineRecordResponse,
@@ -33,7 +34,7 @@ import {
 } from '@bettermyadmin/engine-api'
 import { FEATURE_KEYS, type Scope } from '@bettermyadmin/engine-api/server'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
-import { cancelRun, closeConsoleTab, executeScript } from '../engines/execute.ts'
+import { cancelRun, closeConsoleTab, executeScript, keepConsoleTab } from '../engines/execute.ts'
 import {
   EngineHttpError,
   containerOf,
@@ -49,6 +50,7 @@ import { NotFoundError, ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
 import { APP_VERSION, breadcrumbServerName } from '../shell/scope.ts'
 import { registerAdminRoutes } from './engine-admin.ts'
+import { registerMarkRoutes } from './engine-marks.ts'
 import { registerTransferRoutes } from './engine-transfer.ts'
 import type { ServerEnv } from './server.ts'
 
@@ -131,6 +133,8 @@ engineRoutes.get(
           ports: FEATURE_KEYS.filter((k) => ctx.engine.feature(k) !== null),
           definitions: ctx.caps.has('structure.definitions'),
           user,
+          exactCountLimit: cfg.ExactCountLimit,
+          console: ctx.caps.has('query.session') ? engines.consoles.limits : null,
         },
       }
     })
@@ -385,6 +389,19 @@ engineRoutes.post(
   }),
 )
 
+/**
+ * POST /api/servers/:s/execute/keep-alive: a page that shows a tab says so, and its session is
+ * kept; the answer is the state of that session.
+ */
+engineRoutes.post(
+  '/execute/keep-alive',
+  neutral(async (c) => {
+    const req = await parseJson(c, EngineCloseRequest)
+    const body: EngineKeepAliveResponse = keepConsoleTab(c, req.tab)
+    return c.json(body)
+  }),
+)
+
 /** POST /api/servers/:s/execute/close: ends a tab's session */
 engineRoutes.post(
   '/execute/close',
@@ -455,7 +472,12 @@ for (const CONTAINER of CONTAINERS) {
         let count = page.count
         if (count === null && req.count !== 'none') {
           count = await ctx.engine.data
-            .count(ctx.session, { container: ref, filter: req.filter, mode: req.count })
+            .count(ctx.session, {
+              container: ref,
+              filter: req.filter,
+              mode: req.count,
+              exactLimit: c.get('deps').cfg.ExactCountLimit,
+            })
             // a count the account may not take (or that timed out) does not cost the page
             .catch(() => null)
         }
@@ -474,7 +496,12 @@ for (const CONTAINER of CONTAINERS) {
       return c.json(
         await withEngine(c, scope, async (ctx) => {
           if (filterHasRaw(req.filter)) ctx.need('filter.raw')
-          return ctx.engine.data.count(ctx.session, { container: ref, filter: req.filter, mode: req.mode })
+          return ctx.engine.data.count(ctx.session, {
+            container: ref,
+            filter: req.filter,
+            mode: req.mode,
+            exactLimit: c.get('deps').cfg.ExactCountLimit,
+          })
         }),
       )
     }),
@@ -604,3 +631,4 @@ for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
 
 registerAdminRoutes(engineRoutes, neutral, refOf)
 registerTransferRoutes(engineRoutes, neutral, refOf)
+registerMarkRoutes(engineRoutes, neutral, refOf)

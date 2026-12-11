@@ -303,6 +303,11 @@ export type CountMode = (typeof COUNT_MODES)[number]
 export interface Count {
   value: number
   quality: 'exact' | 'estimated' | 'unknown'
+  /**
+   * Of a count that chose by itself (`auto`): up to how many expected records it counts exactly.
+   * Absent when the mode was asked for, or the engine has no such limit.
+   */
+  exactLimit?: number
 }
 
 export interface ApplyOptions {

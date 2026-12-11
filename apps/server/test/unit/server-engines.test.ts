@@ -3,7 +3,7 @@ import type { ObjectRef } from '@bettermyadmin/engine-api'
 import type { Session } from '@bettermyadmin/engine-api/server'
 import { PoolManager } from '@bettermyadmin/engine-mysql'
 import { describe, expect, it } from 'vitest'
-import { ConsoleBusyError, ConsoleSessions } from '../../src/engines/console-sessions.ts'
+import { ConsoleBusyError, ConsoleExpiredError, ConsoleSessions } from '../../src/engines/console-sessions.ts'
 import { recordId, recordToken } from '../../src/engines/http.ts'
 import { mysqlHost } from '../../src/engines/mysql-host.ts'
 import { ServerEngines, neutralServerConfig } from '../../src/engines/registry.ts'
@@ -124,6 +124,99 @@ describe('ConsoleSessions', () => {
     tabs.evictIdle(Date.now() + 5000)
     expect(tabs.size).toBe(0)
     expect(made[3]?.destroyed).toBe(true)
+  })
+
+  it('a tab with an open transaction is kept longer, and is told when its session was ended', async () => {
+    let now = 1_000_000
+    const tabs = new ConsoleSessions({ idleMs: 600_000, openIdleMs: 3_600_000, now: () => now })
+    expect(tabs.limits).toEqual({ idleTimeout: 600, transactionIdleTimeout: 3600 })
+    const made: Array<Session & { destroyed: boolean }> = []
+    const open = async () => {
+      const s = fakeSession()
+      made.push(s)
+      return s
+    }
+    const run = async (tab: string, transaction: 'idle' | 'open' | 'failed' | null) =>
+      (await tabs.take('l', tab, 'db', open)).done(transaction)
+
+    await run('quiet', 'idle')
+    await run('writing', 'open')
+    expect(tabs.state('l', 'quiet')).toEqual({
+      alive: true,
+      transaction: 'idle',
+      idleExpiresAt: now + 600_000,
+      expired: false,
+    })
+    expect(tabs.state('l', 'writing').idleExpiresAt).toBe(now + 3_600_000)
+
+    // past the plain limit: the tab without a transaction goes, and quietly gets a new session
+    now += 601_000
+    tabs.evictIdle()
+    expect(made.map((s) => s.destroyed)).toEqual([true, false])
+    expect(tabs.state('l', 'quiet')).toEqual({
+      alive: false,
+      transaction: null,
+      idleExpiresAt: null,
+      expired: false,
+    })
+    await run('quiet', 'idle')
+    expect(made).toHaveLength(3)
+
+    // a keep-alive counts as use: the limit starts again, and only for a session that is there
+    now += 2_000_000
+    expect(tabs.state('l', 'writing', true).idleExpiresAt).toBe(now + 3_600_000)
+    expect(tabs.state('l', 'nothing', true).alive).toBe(false)
+    now += 3_000_000
+    expect(tabs.state('l', 'writing').alive).toBe(true)
+
+    // past the longer limit: ended, and remembered
+    now += 3_601_000
+    expect(tabs.state('l', 'writing')).toEqual({
+      alive: false,
+      transaction: null,
+      idleExpiresAt: null,
+      expired: true,
+    })
+    expect(made[1]?.destroyed).toBe(true)
+    // the state does not use up the news; the next run gets it, once
+    expect(tabs.state('l', 'writing', true).expired).toBe(true)
+    const refused = await tabs.take('l', 'writing', 'db', open).catch((e) => e)
+    expect(refused).toBeInstanceOf(ConsoleExpiredError)
+    expect((refused as ConsoleExpiredError).idleMs).toBeGreaterThan(3_600_000)
+    expect(made).toHaveLength(3)
+    await run('writing', 'idle')
+    expect(made).toHaveLength(4)
+    expect(tabs.state('l', 'writing').expired).toBe(false)
+
+    // a failed transaction is one too; closing the tab or logging out forgets the news
+    await run('failed', 'failed')
+    await run('closed', 'open')
+    now += 3_601_000
+    tabs.evictIdle()
+    expect(tabs.state('l', 'failed').expired).toBe(true)
+    expect(tabs.close('l', 'closed')).toBe(false)
+    expect(tabs.state('l', 'closed').expired).toBe(false)
+    tabs.dropLogin('l')
+    expect(tabs.state('l', 'failed').expired).toBe(false)
+    ;(await tabs.take('l', 'failed', 'db', open)).done()
+  })
+
+  it('at the limit of a login a tab without a transaction makes room first', async () => {
+    let now = 0
+    const tabs = new ConsoleSessions({ perLogin: 2, now: () => now })
+    const open = async () => fakeSession()
+    ;(await tabs.take('l', 'old-open', 'db', open)).done('open')
+    now += 1
+    ;(await tabs.take('l', 'newer-idle', 'db', open)).done('idle')
+    now += 1
+    ;(await tabs.take('l', 'third', 'db', open)).done('open')
+    expect(tabs.state('l', 'old-open').alive).toBe(true)
+    expect(tabs.state('l', 'newer-idle')).toMatchObject({ alive: false, expired: false })
+    // only transactions left: the quietest goes, and its tab is told
+    now += 1
+    ;(await tabs.take('l', 'fourth', 'db', open)).done()
+    expect(tabs.state('l', 'old-open')).toMatchObject({ alive: false, expired: true })
+    await expect(tabs.take('l', 'old-open', 'db', open)).rejects.toBeInstanceOf(ConsoleExpiredError)
   })
 
   it('knows what a tab or a run is executing until it ends', () => {
