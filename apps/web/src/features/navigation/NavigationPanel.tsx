@@ -43,6 +43,7 @@ import { CreateViewDialog } from '../table/view/ViewForm'
 import { NodeControls, QuickWarp } from './NavExtras'
 import { NavTree, PagerRow } from './NavTree'
 import { logoTarget } from './check-link.ts'
+import { EngineQuickWarp } from './engine/EngineQuickWarp.tsx'
 import { engineBadges, serverEngine } from './engine/servers.ts'
 import { currentScope, navHref } from './links'
 import { legacyRows } from './rows'
@@ -247,7 +248,7 @@ export function NavigationPanel({ server, quickWarp, nodeControls }: NavigationP
         {!pma && auth.data !== undefined && (
           <ServerChoice server={server} settings={ENGINE_NAV_SETTINGS} servers={auth.data.servers} />
         )}
-        {quickWarp ?? (pma && <QuickWarp server={server} />)}
+        {quickWarp ?? (pma ? <QuickWarp server={server} /> : <EngineQuickWarp server={server} />)}
         {store.root?.controls === true && (
           // pma: #pma_navigation_sync shows, while hovered, the icon of what a click does
           <div id="navigation_controls" className="flex items-center gap-1 px-2 pb-1">

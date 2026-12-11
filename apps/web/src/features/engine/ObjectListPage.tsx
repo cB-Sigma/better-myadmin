@@ -7,7 +7,9 @@ import { engineApi } from '../../lib/engine/api.ts'
 import { kindIcon, kindPlural, kindSingular } from '../../lib/engine/kinds.ts'
 import { t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
-import { kindsOf, nodeHref } from '../navigation/engine/model.ts'
+import { FavoriteStar } from '../navigation/engine/EngineQuickWarp.tsx'
+import { kindsOf, nodeAddress, nodeHref } from '../navigation/engine/model.ts'
+import { isTablePath } from '../navigation/engine/recents.ts'
 import { EngineErrorBox } from './common.tsx'
 
 const PAGE = 500
@@ -127,10 +129,13 @@ function NodeTable({ nodes }: { nodes: readonly TreeNode[] }) {
 function NodeRow({ node }: { node: TreeNode }) {
   const href = nodeHref(node)
   const browsable = href !== null && node.features.includes('browse')
+  // a record container can be kept as a favourite, by the address of its page
+  const address = browsable ? nodeAddress(node) : null
   return (
     <tr data-kind={node.kind} data-name={node.ref.path.at(-1)?.name}>
       <th scope="row" className="text-left font-normal">
         <span className="inline-flex items-center gap-1">
+          {address !== null && isTablePath(address.path) && <FavoriteStar target={address} />}
           <PmaIcon name={kindIcon(node.icon)} />
           {href === null ? node.label : <Link to={href}>{node.label}</Link>}
           {node.badges?.map((b) => (
