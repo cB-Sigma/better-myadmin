@@ -251,7 +251,7 @@ export function neutralGrid(
   opts: Pick<CellViewOptions, 'limitChars'> = {},
 ): NeutralGrid {
   if (columns !== null) {
-    const cols = columns.map(neutralColumn)
+    const cols = columns.map((c, i) => neutralColumn(c, i))
     return {
       columns: cols,
       rows: records.map((r) => {

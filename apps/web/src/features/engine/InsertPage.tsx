@@ -179,7 +179,7 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                   ) : (
                     <FieldEditor
                       id={id}
-                      name={f.name}
+                      name={key}
                       type={type}
                       value={e.mode === 'value' ? e.text : ''}
                       placeholder={
