@@ -688,6 +688,7 @@ export function CellEditor({
   const [text, setText] = useState(typeof initial === 'string' ? initial : '')
   const [isNull, setIsNull] = useState(initial === null)
   const box = useRef<HTMLDivElement>(null)
+  const valueBox = useRef<HTMLInputElement & HTMLTextAreaElement & HTMLSelectElement>(null)
   const done = useRef(false)
   // while the geometry editor is open, focus is in its dialog: that is not leaving the cell
   const [drawing, setDrawing] = useState(false)
@@ -749,6 +750,7 @@ export function CellEditor({
         <select
           // biome-ignore lint/a11y/noAutofocus: the editor opens on the user's double click
           autoFocus
+          ref={valueBox}
           className={control}
           aria-label={column.name}
           value={isNull ? '' : text}
@@ -771,6 +773,7 @@ export function CellEditor({
         <textarea
           // biome-ignore lint/a11y/noAutofocus: the editor opens on the user's double click
           autoFocus
+          ref={valueBox}
           className={`${control} font-mono`}
           aria-label={column.name}
           rows={Math.min(10, Math.max(2, text.split('\n').length, Math.ceil(text.length / 50)))}
@@ -785,6 +788,7 @@ export function CellEditor({
         <input
           // biome-ignore lint/a11y/noAutofocus: the editor opens on the user's double click
           autoFocus
+          ref={valueBox}
           className={control}
           aria-label={column.name}
           value={isNull ? '' : text}
@@ -832,6 +836,11 @@ export function CellEditor({
           columnType={drawn.columnType}
           value={drawn.value}
           onClose={() => draw(false)}
+          onCloseAutoFocus={(e) => {
+            // back to the value, where Enter stores it
+            e.preventDefault()
+            valueBox.current?.focus()
+          }}
           onCopy={(v) => {
             setText(editorOutput(facts, v))
             setIsNull(false)
