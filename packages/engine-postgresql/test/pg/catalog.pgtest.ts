@@ -6,6 +6,7 @@ import { createPostgresqlEngine } from '../../src/server/index.ts'
 import { PLAIN, admin, dbScope, dropDatabase, freshDatabase, named, request, server } from './support.ts'
 
 const DB = named('cat')
+const GROUP = named('catgrp')
 const WEIRD_SCHEMA = 'we"ird sch'
 const WEIRD_TABLE = 'sel"ect; DROP TABLE x; --'
 const engine = createPostgresqlEngine()
@@ -85,6 +86,24 @@ beforeAll(async () => {
      GRANT USAGE ON SCHEMA shop, "we""ird sch", evil TO ${PLAIN.user};
      GRANT SELECT ON ALL TABLES IN SCHEMA shop, "we""ird sch", evil TO ${PLAIN.user};
      GRANT INSERT, UPDATE ON shop.customer TO ${PLAIN.user};
+     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA shop TO ${PLAIN.user};
+     -- what the role holds no privilege on, one column of, or a privilege through a group
+     DO $$ BEGIN
+       IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = '${GROUP}') THEN
+         CREATE ROLE ${GROUP} NOLOGIN;
+       END IF;
+     END $$;
+     GRANT ${GROUP} TO ${PLAIN.user};
+     CREATE TABLE shop.nogrant (n int, secret_col text);
+     CREATE TABLE shop.colonly (a int, b_private text);
+     GRANT SELECT (a) ON shop.colonly TO ${PLAIN.user};
+     CREATE TABLE shop.viagroup (n int);
+     GRANT SELECT ON shop.viagroup TO ${GROUP};
+     CREATE SEQUENCE shop.noseq;
+     CREATE FUNCTION shop.noexec() RETURNS int LANGUAGE sql AS 'SELECT 1';
+     REVOKE EXECUTE ON FUNCTION shop.noexec() FROM PUBLIC;
+     CREATE TYPE shop.notype AS ENUM ('x');
+     REVOKE USAGE ON TYPE shop.notype FROM PUBLIC;
      ALTER ROLE ${PLAIN.user} IN DATABASE ${DB} SET search_path = evil, pg_catalog;`,
   )
   // a non-superuser without ownership of anything, behind a search path that shadows the catalogue
@@ -134,8 +153,8 @@ describe('children', () => {
 
   it('lists schemas, hiding the system ones unless the setting asks for them', async () => {
     const nodes = await catalog.children(s, at(), page)
-    expect(names(nodes)).toEqual(['evil', 'hidden', 'public', 'shop', WEIRD_SCHEMA])
-    expect(nodes.find((n) => n.label === 'hidden')?.hasChildren).toBe(false)
+    // `hidden` gives the role no USAGE: it is not listed
+    expect(names(nodes)).toEqual(['evil', 'public', 'shop', WEIRD_SCHEMA])
     expect(nodes.find((n) => n.label === 'shop')?.hasChildren).toBe(true)
     const shown = await connector.open(
       request(dbScope(DB), { creds: PLAIN, server: server({ show_system_schemas: true }) }),
@@ -148,7 +167,15 @@ describe('children', () => {
 
   it('lists the objects of a schema by kind, partitions under their parent', async () => {
     const nodes = await catalog.children(s, at(['schema', 'shop']), page)
-    const tables = ['customer', 'event', 'order', 'scratch', ...(version >= 180000 ? ['virt'] : [])]
+    const tables = [
+      'colonly',
+      'customer',
+      'event',
+      'order',
+      'scratch',
+      'viagroup',
+      ...(version >= 180000 ? ['virt'] : []),
+    ]
     expect(names(nodes, 'table')).toEqual(tables)
     expect(names(nodes, 'view')).toEqual(['customer_names', 'totals'])
     expect(names(nodes, 'matview')).toEqual(['mood_count'])
@@ -508,5 +535,79 @@ describe('completion', () => {
     expect(c.words).toEqual(expect.arrayContaining(['shop', 'add', 'touch', 'mood']))
     const one = await catalog.completion(s, at(['schema', WEIRD_SCHEMA]))
     expect(one.containers.map((x) => x.fields)).toEqual([['col one', 'Ünï "q"', '$1', 'select']])
+  })
+})
+
+describe('what the role cannot use', () => {
+  const every = () =>
+    connector.open(request(dbScope(DB), { creds: PLAIN, server: server({ show_inaccessible: true }) }))
+
+  it('is left out of the tree, and a column grant or a group membership is enough to be in it', async () => {
+    const nodes = await catalog.children(s, at(['schema', 'shop']), page)
+    const all = names(nodes)
+    expect(all).toEqual(expect.arrayContaining(['colonly', 'viagroup', 'customer', 'ticket_seq', 'mood']))
+    for (const hidden of ['nogrant', 'noseq', 'noexec()', 'notype']) expect(all, hidden).not.toContain(hidden)
+    expect(nodes[0]?.page?.total).toBe(nodes.length)
+    expect(names(await catalog.children(s, at(), page))).not.toContain('hidden')
+    // a schema that is not listed does not list its objects either, when asked for directly
+    expect(names(await catalog.children(s, at(['schema', 'hidden']), page))).toEqual([])
+    // every database listed is one the role may connect to
+    const dbs = await catalog.children(s, ref(1), page)
+    expect(dbs.every((d) => d.hasChildren)).toBe(true)
+    expect(dbs.some((d) => (d.badges ?? []).some((b) => b.text === 'no access'))).toBe(false)
+  })
+
+  it('is not found by the search, nor offered by the completion', async () => {
+    const found = names(await catalog.search(s, at(), { text: 'no', limit: 200 }))
+    for (const hidden of ['nogrant', 'noseq', 'noexec()', 'notype'])
+      expect(found, hidden).not.toContain(hidden)
+    expect(names(await catalog.search(s, at(), { text: 'secret', limit: 50 }))).toEqual([])
+    expect(names(await catalog.search(s, at(), { text: 'hidden', limit: 50 }))).toEqual([])
+    const cols = await catalog.search(s, at(), { text: 'secret_col', kinds: ['column'], limit: 50 })
+    expect(names(cols)).toEqual([])
+    const granted = await catalog.search(s, at(), { text: 'private', kinds: ['column'], limit: 50 })
+    expect(names(granted)).toEqual([])
+    expect(names(await catalog.search(s, at(), { text: 'viagr', limit: 50 }))).toEqual(['viagroup'])
+    const c = await catalog.completion(s, at())
+    const tables = c.containers.map((x) => x.ref.path[2]?.name)
+    expect(tables).toEqual(expect.arrayContaining(['colonly', 'viagroup', 'customer']))
+    expect(tables).not.toContain('nogrant')
+    expect(tables).not.toContain('secret')
+    // of a table with a grant on some columns, those columns
+    expect(c.containers.find((x) => x.ref.path[2]?.name === 'colonly')?.fields).toEqual(['a'])
+    expect(c.words).not.toContain('noexec')
+    expect(c.words).not.toContain('notype')
+    expect(c.words).not.toContain('hidden')
+  })
+
+  it('is listed with show_inaccessible, as before', async () => {
+    const shown = await every()
+    try {
+      expect(names(await catalog.children(shown, at(), page))).toContain('hidden')
+      const all = names(await catalog.children(shown, at(['schema', 'shop']), page))
+      expect(all).toEqual(expect.arrayContaining(['nogrant', 'noseq', 'noexec()', 'notype', 'colonly']))
+      expect(names(await catalog.children(shown, at(['schema', 'hidden']), page))).toEqual(['secret'])
+      expect(names(await catalog.search(shown, at(), { text: 'secret', limit: 50 }))).toEqual(['secret'])
+      const c = await catalog.completion(shown, at())
+      expect(c.containers.map((x) => x.ref.path[2]?.name)).toEqual(
+        expect.arrayContaining(['nogrant', 'secret']),
+      )
+      expect(c.containers.find((x) => x.ref.path[2]?.name === 'colonly')?.fields).toEqual(['a', 'b_private'])
+      expect(c.words).toEqual(expect.arrayContaining(['noexec', 'notype', 'hidden']))
+    } finally {
+      shown.release()
+    }
+  })
+
+  it('a superuser sees everything without the setting', async () => {
+    const su = await connector.open(request(dbScope(DB)))
+    try {
+      expect(names(await catalog.children(su, at(), page))).toContain('hidden')
+      expect(names(await catalog.children(su, at(['schema', 'shop']), page))).toEqual(
+        expect.arrayContaining(['nogrant', 'noseq', 'noexec()', 'notype']),
+      )
+    } finally {
+      su.release()
+    }
   })
 })

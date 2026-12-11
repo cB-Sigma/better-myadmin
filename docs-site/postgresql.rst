@@ -51,7 +51,9 @@ the ``ssl`` directives, the sign-on directives, ``AllowNoPassword`` and
 * :config:option:`$cfg['Servers'][$i]['application_name']`: the name of the
   connections in ``pg_stat_activity``;
 * :config:option:`$cfg['Servers'][$i]['show_system_schemas']`: whether
-  ``pg_catalog`` and ``information_schema`` are listed.
+  ``pg_catalog`` and ``information_schema`` are listed;
+* :config:option:`$cfg['Servers'][$i]['show_inaccessible']`: whether objects
+  the role has no privilege on are listed.
 
 Directives that only make sense for MySQL are ignored on a PostgreSQL server:
 the configuration storage (``pmadb`` and its tables, ``controluser``),
@@ -134,7 +136,9 @@ schemas, and a schema into its objects, grouped under a heading per kind with
 the number of objects: tables, views, materialized views, foreign tables,
 sequences, functions, procedures and types. A level with many entries is
 loaded 500 at a time ("Show more"). The system schemas are listed only with
-:config:option:`$cfg['Servers'][$i]['show_system_schemas']`.
+:config:option:`$cfg['Servers'][$i]['show_system_schemas']`, and objects the
+role has no privilege on only with
+:config:option:`$cfg['Servers'][$i]['show_inaccessible']`.
 
 The search box above the tree finds objects of the current database by a
 part of their name and shows the schema of each hit. The tree can be used
@@ -298,8 +302,14 @@ read, and shows what the role's own privileges allow:
        :config:option:`$cfg['Servers'][$i]['maintenance_db']`
    * - see a database in the tree and open it
      - ``CONNECT`` on that database
-   * - see what a schema contains
-     - nothing: names and structure come from the catalogs
+   * - see a schema in the tree
+     - ``USAGE`` on the schema
+   * - see a table, a view or a foreign table
+     - ``USAGE`` on its schema and any privilege on it or on one of its
+       columns
+   * - see a sequence, a function or a type
+     - ``USAGE`` on its schema and a privilege on it (``EXECUTE`` for a
+       function, ``USAGE`` for a type)
    * - browse or search a table
      - ``USAGE`` on its schema and ``SELECT`` on the table
    * - insert, edit, delete rows
@@ -309,11 +319,18 @@ read, and shows what the role's own privileges allow:
    * - read a sequence's last value
      - ``SELECT`` or ``USAGE`` on the sequence
 
-A role can therefore see that a table exists, and its columns, without being
-allowed to read its rows. That is how PostgreSQL works, in ``psql`` as well.
-What a role may not do is either left out (tabs, the edit controls) or
-answered by the server's own "permission denied" message, on the SQL page
-for example.
+The tree, the search and the completion of the SQL editor show what the role
+can use and leave out the rest: a database it cannot connect to, a schema
+without ``USAGE``, an object it holds no privilege on. The server's own
+privilege functions decide, so ownership, membership in a group role and a
+grant on a single column all count, and a superuser sees everything. A table
+with a grant on some columns is listed, and the completion offers those
+columns. With :config:option:`$cfg['Servers'][$i]['show_inaccessible']` every
+name is listed, as ``psql`` does: the catalogs of PostgreSQL are readable by
+every role, so this is a matter of a tidy tree and not a security boundary.
+What a role may not do with an object it sees is either left out (tabs, the
+edit controls) or answered by the server's own "permission denied" message,
+on the SQL page for example.
 
 For a read-only account, grant ``CONNECT``, ``USAGE`` on the schemas and
 ``SELECT`` on the tables, or membership in ``pg_read_all_data``.

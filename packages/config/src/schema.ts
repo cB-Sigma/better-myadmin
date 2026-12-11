@@ -208,6 +208,7 @@ export const serverNode = group({
   }),
   application_name: str('BetterMyAdmin', { bma: true }),
   show_system_schemas: bool(false, { bma: true }),
+  show_inaccessible: bool(false, { bma: true }),
 })
 
 // ---------------------------------------------------------------------------

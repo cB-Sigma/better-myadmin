@@ -13,7 +13,9 @@ export function trustedPeers(source: string, list: readonly string[]): (ctx: Ide
     )
   }
   return (ctx) => {
-    const peer = (ctx.peerIp ?? ctx.clientIp).replace(/^::ffff:/, '')
+    // the address of the connection itself: `clientIp` is what forwarding headers name, a value
+    // the client can choose, so a connection whose peer is not known is no trusted proxy
+    const peer = (ctx.peerIp ?? '').replace(/^::ffff:/, '')
     if (peer === '') return false
     return ranges.some((range) => {
       // an address of the other family never matches (ipMaskTest would compare unlike forms)

@@ -31,6 +31,7 @@ describe('descriptor', () => {
       'ssl_mode',
       'application_name',
       'show_system_schemas',
+      'show_inaccessible',
     ])
     expect(settings.maintenance_db).toMatchObject({ type: 'string', default: 'postgres' })
     expect(settings.ssl_mode).toMatchObject({

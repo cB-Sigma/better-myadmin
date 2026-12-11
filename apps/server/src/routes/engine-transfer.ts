@@ -208,6 +208,18 @@ export function registerTransferRoutes(
               formats.map((f) => f.id),
             )
           }
+          // the statement runs when the file is fetched, with a GET: it is one that reads
+          if ('query' in job.source) {
+            const info = ctx.engine.feature('queryLanguage')?.classify(job.source.query.text, ctx.session)
+            if (info !== undefined && info.effect !== 'read') {
+              throw new ValidationError(
+                // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
+                c
+                  .get('tr')
+                  .gettext('Only a statement that reads can be exported.'),
+              )
+            }
+          }
         }
       })
       const server = engines.configured(c.get('serverIndex'))

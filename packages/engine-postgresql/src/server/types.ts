@@ -221,6 +221,8 @@ export const OPERATORS: ReadonlyMap<string, Operator> = new Map(
   ].map((x) => [x.op, x] as const),
 )
 
+const JSONB_ONLY = [o('jsonContains', '@>', 1), o('hasKey', '?', 1)]
+
 const OPS: Record<Representation, readonly Operator[]> = {
   integer: [...EQUAL, ...ORDER, ...LISTS, ...NULLS],
   decimal: [...EQUAL, ...ORDER, ...LISTS, ...NULLS],
@@ -310,6 +312,8 @@ function info(
 ): TypeInfo {
   let operators = OPS[rep]
   if (!comparable.ord) operators = operators.filter((x) => !ORDER.includes(x))
+  // the containment operators exist for jsonb only
+  if (typname === 'jsonb') operators = [...operators, ...JSONB_ONLY]
   let editor = EDITOR[rep]
   if (rep === 'text' && (typname === 'text' || typname === 'xml' || typname === 'citext')) editor = 'textarea'
   let functions = FUNCTIONS[rep] ?? []

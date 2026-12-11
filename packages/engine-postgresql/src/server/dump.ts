@@ -29,7 +29,7 @@ import {
   load,
   pgConnection,
 } from '@bettermyadmin/pg-dump'
-import { quoteIdentAlways, quoteLiteral, quoteQualifiedAlways } from '@bettermyadmin/pg-sql'
+import { classify, quoteIdentAlways, quoteLiteral, quoteQualifiedAlways } from '@bettermyadmin/pg-sql'
 import { PG_SQL } from '../descriptor/index.ts'
 import { rethrowNeutral } from './admin/run.ts'
 import { ENGINE, PgEngineError, kindOfSqlState } from './errors.ts'
@@ -359,10 +359,19 @@ export function createNativeDumpPort(): NativeDumpPort {
       const s = pg(session)
       const format = bulkFormat(req.format, req.options)
       let statement: string
+      let readOnly = false
       if ('query' in req.source) {
         const query = req.source.query
         if (query.language !== PG_SQL) refuse(`PostgreSQL does not run "${query.language}" queries`)
         if ((query.params?.length ?? 0) > 0) refuse('A query that is exported takes no parameters')
+        // an export reads, and its statement runs when the file is fetched: a statement that
+        // writes (DELETE … RETURNING, a data-modifying WITH) is not one to export
+        const info = classify(query.text, {
+          standardConformingStrings: s.standardConformingStrings,
+          psql: false,
+        })
+        if (!info.readOnly) refuse('Only a statement that reads can be exported')
+        readOnly = true
         try {
           statement = exportStatement({ query: query.text }, format)
         } catch {
@@ -375,12 +384,19 @@ export function createNativeDumpPort(): NativeDumpPort {
       }
       const client = s.driver
       s.markDirty()
+      const conn = pgConnection(client)
       try {
-        for await (const piece of pgConnection(client).copyOut(statement)) {
+        // what the classification cannot see (a function that writes) the server refuses:
+        // the query of an export runs in a transaction that cannot change anything
+        if (readOnly) await conn.query('BEGIN TRANSACTION READ ONLY')
+        for await (const piece of conn.copyOut(statement)) {
           aborted(req.signal)
           await out.write(piece)
         }
+        if (readOnly) await conn.query('ROLLBACK')
       } catch (e) {
+        // not waited for: a download that was given up may have no connection left to answer
+        if (readOnly) void conn.query('ROLLBACK').catch(() => {})
         aborted(req.signal)
         rethrowNeutral(e, statement)
       }

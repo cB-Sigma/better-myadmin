@@ -47,6 +47,7 @@ export function firstOf(...sources: AppIdentitySource[]): AppIdentitySource {
     },
     ...(interactive?.loginRedirect !== undefined
       ? {
+          interactiveId: interactive.interactiveId ?? interactive.id,
           loginRedirect: (request: Request, returnTo: string) =>
             interactive.loginRedirect?.(request, returnTo) as Promise<Response>,
         }

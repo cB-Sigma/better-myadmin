@@ -76,8 +76,21 @@ const PIECE = 256 * 1024
 /** commands that change nothing about what the statements do */
 const IGNORED = new Set(['restrict', 'unrestrict', 'echo', 'qecho', 'warn', 'timing', 'pset', '.'])
 
+/** Thrown by the reader for bytes that are no UTF-8; the loader reports it with the line it reached. */
+class NotUtf8 extends Error {}
+
 async function* pieces(source: LoadSource): AsyncGenerator<{ text: string; bytes: number }> {
-  const decoder = new TextDecoder('utf-8')
+  // fatal: a byte that is no UTF-8 would otherwise be stored as U+FFFD without a word
+  const strict = new TextDecoder('utf-8', { fatal: true })
+  const decoder = {
+    decode(input?: Uint8Array, options?: { stream?: boolean }): string {
+      try {
+        return input === undefined ? strict.decode() : strict.decode(input, options)
+      } catch {
+        throw new NotUtf8()
+      }
+    },
+  }
   let first = true
   const text = function* (decoded: string, bytes: number | null) {
     let s = decoded
@@ -395,6 +408,20 @@ export async function load(
     copy = null
     if (open && !open.failed) await open.sink.abort('the load was stopped').catch(() => {})
     if (single) await conn.query('ROLLBACK').catch(() => {})
+    if (e instanceof NotUtf8) {
+      // nothing after these bytes is run: what they would have stored is not what the file says
+      const issue: LoadIssue = {
+        message:
+          'The file is not UTF-8 here. Convert it to UTF-8 first; a dump made with another client_encoding cannot be loaded as it is.',
+        line: line + newlines(buffer, 0, buffer.length),
+        statement: excerpt(buffer),
+      }
+      progress.errors++
+      if (issues.length < maxErrors) issues.push(issue)
+      options.onIssue?.(issue)
+      report()
+      throw new LoadError(issue, { ...progress })
+    }
     throw e
   }
   report()

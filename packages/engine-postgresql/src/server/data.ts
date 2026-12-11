@@ -36,7 +36,15 @@ import {
 } from './filter.ts'
 import { type DecodedId, type IdentityPlan, decodeId, keyId, rowId } from './identity.ts'
 import { type PgSession, RELKIND_KIND, type TextRow, byteaCell, pg } from './session.ts'
-import { UNARY_FUNCTIONS, VALUE_FUNCTIONS, baseOf, hasEquality, hasOrdering, repOf } from './types.ts'
+import {
+  UNARY_FUNCTIONS,
+  VALUE_FUNCTIONS,
+  baseOf,
+  hasEquality,
+  hasOrdering,
+  infoOfOid,
+  repOf,
+} from './types.ts'
 
 /** A column of a relation as the data port uses it. */
 export interface DataColumn extends FilterColumn {
@@ -115,6 +123,7 @@ export async function planRelation(s: PgSession, container: ObjectRef): Promise<
       textual: base !== undefined && base.category === 'S' && !isArray,
       elementCast: r[11] != null && r[12] != null ? quoteQualifiedAlways(r[11], r[12]) : null,
       bytea: typname === 'bytea' && base?.schema === 'pg_catalog',
+      operators: new Set(infoOfOid(types, typeOid, nativeType).operators.map((o) => o.op)),
       notNull: r[7] === 't',
       identity: r[8] ?? '',
       generated: r[9] ?? '',

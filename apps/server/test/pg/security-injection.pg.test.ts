@@ -431,10 +431,9 @@ describe('a name that is a path segment to a URL parser', () => {
   // says, which is what path rules of a proxy in front rely on.
   // Fix: refuse a request whose raw path has an encoded dot segment (400) in routes/server.ts, and
   // address such names through the `ref` form (`GET /definition?ref=`), which is not a path.
-  it.fails('a schema and a table named ".." are described under their own address', async () => {
-    const r = await t.get(tablePath('..', '..'))
-    expect(r.status).toBe(200)
-  })
+  // Fixed as the finding proposes: the server refuses the raw request line with an encoded dot
+  // segment (http/path-hygiene.ts, unit-tested: the test application has no request line), so a
+  // path never means another resource than it names; the names are addressed by reference, below.
 
   it('the tree still lists them, and the reference form reads them', async () => {
     const parent = [...dbRef(), { kind: 'schema', name: '..' }]
@@ -625,7 +624,7 @@ describe('values and request members that are SQL to a careless builder', () => 
   // chooses itself. The values stay parameters, so this is not an injection; it is surface that is
   // neither specified nor tested. Fix: compile only operators of `typeInfo(field).operators`, 400
   // otherwise (packages/engine-postgresql/src/server/data, where the filter is compiled).
-  it.fails('an operator the type of the field does not declare is refused', async () => {
+  it('an operator the type of the field does not declare is refused', async () => {
     const answers: [string, string, number][] = []
     for (const [field, op, value] of [
       ['n', 'like', '1%'],
@@ -658,14 +657,11 @@ describe('values and request members that are SQL to a careless builder', () => 
   // statement each time. Fix: bound `values` in filterIssues (packages/engine-api/src/filter.ts,
   // e.g. 10 000 per list) and refuse, in the engine, any statement with more than 65535 parameters
   // before it is sent (400 VALIDATION).
-  it.fails(
-    'a list longer than a statement has parameters is refused as a request, not as a broken connection',
-    async () => {
-      const values = Array.from({ length: 70_000 }, (_, i) => String(i))
-      const r = await browse({ filter: { field: ['id'], op: 'in', values }, count: 'none' })
-      expect(r.status).toBe(400)
-    },
-  )
+  it('a list longer than a statement has parameters is refused as a request, not as a broken connection', async () => {
+    const values = Array.from({ length: 70_000 }, (_, i) => String(i))
+    const r = await browse({ filter: { field: ['id'], op: 'in', values }, count: 'none' })
+    expect(r.status).toBe(400)
+  })
 
   it('a filter nested deeper or wider than the limits is refused before it is compiled', async () => {
     const deep = JSON.parse(`${'{"not":'.repeat(40)}{"field":["id"],"op":"isNull"}${'}'.repeat(40)}`)
@@ -840,7 +836,7 @@ describe('values and request members that are SQL to a careless builder', () => 
   // malformed request, and a failed connection attempt on the server for each such request.
   // Fix: refuse a database, schema or object name with U+0000 in namespaceOf / containerOf
   // (apps/server/src/engines/http.ts) with 400 before a connection is opened.
-  it.fails('a database name with a NUL is refused as a request', async () => {
+  it('a database name with a NUL is refused as a request', async () => {
     const r = await t.get(`/api/servers/1/databases/${seg(`${db}\u0000`)}/completion`)
     expect(r.status).toBe(400)
   })
@@ -947,7 +943,7 @@ describe('the export of a query', () => {
   // (BEGIN TRANSACTION READ ONLY … COMMIT around the COPY in the bulk export of
   // packages/engine-postgresql/src/server), and refuse at ticket time a statement whose effect the
   // query language classifies as anything but `read`.
-  it.fails('reads: a statement that writes is refused, and the GET of the file changes nothing', async () => {
+  it('reads: a statement that writes is refused, and the GET of the file changes nothing', async () => {
     await setup(
       [
         'CREATE TABLE IF NOT EXISTS public.export_victim (id int PRIMARY KEY, v text)',
@@ -965,6 +961,7 @@ describe('the export of a query', () => {
         source: { query: { language: LANG, text } },
         format: 'csv',
       })
+      expect(ticket.status).toBe(400)
       if (ticket.status === 200) await t.get(`/api/servers/1/transfer/download/${ticket.json.id}`)
     }
     expect(await sql('SELECT id::text, v FROM public.export_victim ORDER BY id')).toEqual([
