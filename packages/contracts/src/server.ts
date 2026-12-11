@@ -115,6 +115,29 @@ export const ServerScope = z.object({
   tabs: z.array(Tab(ServerTabKey)),
   /** BetterMyAdmin version for `@PHPMYADMIN@` in page titles. */
   appVersion: z.string(),
+  /**
+   * Set when the server's pages are the engine-neutral ones (packages/contracts/src/engine.ts):
+   * what the shell needs of the engine and of the connection. Absent for MySQL and MariaDB, whose
+   * pages are the ports of phpMyAdmin's; there `isMariaDb`, `versionInt`, `capabilities` and `tabs`
+   * say everything. On a neutral server those four are present with neutral values
+   * (`isMariaDb` false, no privilege flag set, the tabs the neutral pages cover).
+   */
+  neutral: z
+    .object({
+      /** The engine's display name: 'PostgreSQL'. */
+      label: z.string(),
+      /** The record container kinds Browse opens; a container's path segment is `<kind>s`. */
+      containers: z.array(z.string()),
+      /** The query languages of the editor; the first is the default. */
+      languages: z.array(z.object({ id: z.string(), label: z.string(), editor: z.string() })),
+      /** The optional ports of the engine this build has ('sqlLanguage', 'provisioning', …). */
+      ports: z.array(z.string()),
+      /** Reverse-engineered definitions (`…/definition`) can be asked for. */
+      definitions: z.boolean(),
+      /** The role or user the connection runs as. */
+      user: z.string(),
+    })
+    .optional(),
 })
 export type ServerScope = z.infer<typeof ServerScope>
 

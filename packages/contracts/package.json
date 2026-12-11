@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@bettermyadmin/engine-api": "workspace:*",
     "zod": "4.6.7"
   }
 }

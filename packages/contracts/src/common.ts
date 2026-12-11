@@ -3,6 +3,10 @@ import { z } from 'zod'
 /** Error codes of the JSON error envelope (docs/architecture/04-backend-architecture.md#error-model). */
 export const ErrorCode = z.enum([
   'MYSQL_ERROR',
+  /** An error of a database engine other than MySQL's own envelope: `engine` and `kind` say which. */
+  'ENGINE_ERROR',
+  /** The server's engine, or this connection, does not have the feature that was asked for. */
+  'UNSUPPORTED',
   'VALIDATION',
   'AUTH_REQUIRED',
   'AUTH_EXPIRED',
@@ -27,6 +31,15 @@ export const ErrorEnvelope = z.object({
     sql: z.string().optional(),
     statementIndex: z.number().int().optional(),
     issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+    // ENGINE_ERROR (EngineError of packages/engine-api): the engine, the neutral class of the error,
+    // what the server adds to its message, and the zero-based offset of the error in `sql`
+    engine: z.string().optional(),
+    kind: z.string().optional(),
+    detail: z.string().optional(),
+    hint: z.string().optional(),
+    position: z.number().int().optional(),
+    // UNSUPPORTED: the capability or the port that is missing
+    capability: z.string().optional(),
   }),
 })
 export type ErrorEnvelope = z.infer<typeof ErrorEnvelope>

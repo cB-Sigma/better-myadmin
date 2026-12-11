@@ -5,6 +5,12 @@ export const ServerListEntry = z.object({
   /** Label shown in the server selector: `verbose` or `host[:port]` (Server\Select::render). */
   label: z.string(),
   authType: z.enum(['cookie', 'config', 'http', 'signon']),
+  /**
+   * Set for a server whose pages are the engine-neutral ones (docs/architecture/18-multi-engine.md):
+   * the engine's id and display name ('postgresql', 'PostgreSQL'). Absent for a MySQL or MariaDB
+   * server, whose pages are the ports of phpMyAdmin's.
+   */
+  engine: z.object({ id: z.string(), label: z.string() }).optional(),
 })
 export type ServerListEntry = z.infer<typeof ServerListEntry>
 
