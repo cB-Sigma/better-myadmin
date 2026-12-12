@@ -209,6 +209,8 @@ jobs:
           echo "PMA_PATH=$RUNNER_TEMP/pma" >> "$GITHUB_ENV"
           echo "BMA_PARITY_PMA_ROOT=$RUNNER_TEMP/pma" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
+      - name: Drop the runner's Microsoft package source (it answers 403 and stops apt)
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:${{ matrix.suite }}
       - if: failure()
