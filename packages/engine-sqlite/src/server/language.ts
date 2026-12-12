@@ -2,18 +2,18 @@ import type { ObjectRef } from '@bettermyadmin/engine-api'
 import type { Session, SqlLanguagePort, StatementInfo } from '@bettermyadmin/engine-api/server'
 import {
   classifyStatement,
-  countQuery,
   lexSqlite,
   quoteBlob,
-  quoteName,
-  quoteQualifiedName,
-  quoteString,
+  quoteSqliteName,
+  quoteSqliteQualifiedName,
+  quoteSqliteString,
   splitStatements,
-  withOrder,
-  withRowLimit,
+  sqliteCountQuery,
+  withSqliteOrder,
+  withSqliteRowLimit,
 } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL } from '../descriptor/index.ts'
-import { tablePlan } from './catalog.ts'
+import { sqliteTablePlan } from './catalog.ts'
 import { SqliteParams, compileSqliteFilter } from './filter.ts'
 import type { SqlValue } from './protocol.ts'
 
@@ -27,7 +27,7 @@ function constant(v: SqlValue): string {
     const s = String(v)
     return /^-?\d+$/.test(s) ? `${s}.0` : s
   }
-  return typeof v === 'string' ? quoteString(v) : quoteBlob(v)
+  return typeof v === 'string' ? quoteSqliteString(v) : quoteBlob(v)
 }
 
 /** The compiled condition with every `?N` written as a constant. */
@@ -48,12 +48,12 @@ function inline(text: string, values: readonly SqlValue[]): string {
 export function createSqliteLanguagePort(): SqlLanguagePort {
   return {
     language: SQLITE_SQL,
-    quoteIdentifier: (name) => quoteName(name),
-    quoteLiteral: (value) => quoteString(value),
+    quoteIdentifier: (name) => quoteSqliteName(name),
+    quoteLiteral: (value) => quoteSqliteString(value),
 
     // the database is the file the connection has open and is no part of a name
     qualify: (ref: ObjectRef) =>
-      quoteQualifiedName(
+      quoteSqliteQualifiedName(
         ...ref.path.filter((segment) => segment.kind !== 'database').map((segment) => segment.name),
       ),
 
@@ -65,7 +65,7 @@ export function createSqliteLanguagePort(): SqlLanguagePort {
         type: info.keyword,
         // null (a PRAGMA that sets a value): rows are shown when they come
         returnsRows: info.returnsRows === true,
-        pageable: withRowLimit(statement, 1, 0) !== null,
+        pageable: withSqliteRowLimit(statement, 1, 0) !== null,
         effect: info.effect,
         standalone: info.noTransaction,
         single: true,
@@ -82,12 +82,12 @@ export function createSqliteLanguagePort(): SqlLanguagePort {
       // an offset goes with a limit
       if (opts.limit === undefined && opts.offset !== undefined && opts.offset !== 0) return null
       if (order.length === 0 && opts.limit === undefined) return statement
-      const sorted = withOrder(statement, order)
+      const sorted = withSqliteOrder(statement, order)
       if (sorted === null || opts.limit === undefined) return sorted
-      return withRowLimit(sorted, opts.limit, opts.offset ?? 0)
+      return withSqliteRowLimit(sorted, opts.limit, opts.offset ?? 0)
     },
 
-    countQuery: (statement) => countQuery(statement),
+    countQuery: (statement) => sqliteCountQuery(statement),
 
     /**
      * Null: a result's columns say which table they come from, but a record is addressed by its
@@ -99,7 +99,7 @@ export function createSqliteLanguagePort(): SqlLanguagePort {
     },
 
     async compileFilter(filter, container, s): Promise<string> {
-      const p = await tablePlan(s, container.ref)
+      const p = await sqliteTablePlan(s, container.ref)
       const params = new SqliteParams()
       return inline(compileSqliteFilter(filter, p.byName, params, true), params.values)
     },

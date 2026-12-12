@@ -1,4 +1,4 @@
-import { quoteName, splitStatements } from '@bettermyadmin/sqlite-sql'
+import { quoteSqliteName, splitStatements } from '@bettermyadmin/sqlite-sql'
 import { SQLite } from '@codemirror/lang-sql'
 import type { EditorDialect } from '../language.ts'
 
@@ -11,7 +11,7 @@ export const sqlite: EditorDialect = {
   id: 'sql-sqlite',
   dialect: SQLite,
   // always quoted: a name is legal inside double quotes whatever it holds
-  quoteIdentifier: (name) => quoteName(name),
+  quoteIdentifier: (name) => quoteSqliteName(name),
   statements: (text) => splitStatements(text).map((s) => ({ text: s.text, from: s.start, to: s.end })),
   docs: null,
 }

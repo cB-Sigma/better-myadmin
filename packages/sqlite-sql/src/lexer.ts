@@ -135,7 +135,7 @@ export function lexSqlite(text: string): Token[] {
 }
 
 /** Whitespace and comments: what SQLite's parser never sees. */
-export const isTrivia = (t: Token): boolean =>
+export const isSqliteTrivia = (t: Token): boolean =>
   t.kind === 'whitespace' || t.kind === 'lineComment' || t.kind === 'blockComment'
 
 /** A token with its nesting in parentheses. */
@@ -151,7 +151,7 @@ export function significant(tokens: readonly Token[]): Significant[] {
   const out: Significant[] = []
   let depth = 0
   for (const token of tokens) {
-    if (isTrivia(token)) continue
+    if (isSqliteTrivia(token)) continue
     if (token.kind === 'punctuation' && token.text === ')') depth = Math.max(0, depth - 1)
     out.push({ token, depth, word: token.kind === 'word' ? token.text.toLowerCase() : '' })
     if (token.kind === 'punctuation' && token.text === '(') depth++

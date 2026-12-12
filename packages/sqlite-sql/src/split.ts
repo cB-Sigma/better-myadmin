@@ -5,7 +5,7 @@
  * semicolon after the END that follows a semicolon, because the statements of its body end with
  * semicolons too.
  */
-import { type Token, isTrivia, lexSqlite } from './lexer.ts'
+import { type Token, isSqliteTrivia, lexSqlite } from './lexer.ts'
 
 export interface Statement {
   /** The statement without its closing semicolon. */
@@ -50,7 +50,7 @@ const WORDS: Readonly<Record<string, number>> = {
 }
 
 function classOf(t: Token): number {
-  if (isTrivia(t)) return WS
+  if (isSqliteTrivia(t)) return WS
   if (t.kind === 'punctuation' && t.text === ';') return SEMI
   if (t.kind === 'word') return WORDS[t.text.toLowerCase()] ?? OTHER
   return OTHER

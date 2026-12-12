@@ -15,7 +15,7 @@
  */
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { classifyStatement, quoteName, statementTokens } from '@bettermyadmin/sqlite-sql'
+import { classifyStatement, quoteSqliteName, statementTokens } from '@bettermyadmin/sqlite-sql'
 import { FileRuleError, readOnlyUri, resolveDatabase, sameFile } from './files.ts'
 import type { ColumnInfo, ErrorReply, OpenOptions, Reply, Request, RunReply, SqlValue } from './protocol.ts'
 
@@ -175,14 +175,14 @@ function attach(file: string | null, alias: string | null): void {
     // a file the rules make read-only is attached through a URI, the one form that can say so
     const target = found === null ? ':memory:' : found.readOnly ? readOnlyUri(found.path) : found.path
     database()
-      .prepare(`ATTACH DATABASE ? AS ${quoteName(alias)}`)
+      .prepare(`ATTACH DATABASE ? AS ${quoteSqliteName(alias)}`)
       .run(target)
   } catch (e) {
     restore()
     throw e
   }
   if (found !== null && !sameFile(found)) {
-    database().exec(`DETACH DATABASE ${quoteName(alias)}`)
+    database().exec(`DETACH DATABASE ${quoteSqliteName(alias)}`)
     restore()
     throw new Refusal('permission', `"${file}" changed while it was being attached`)
   }
@@ -223,7 +223,7 @@ function checkAttached(): void {
   if (strangers.length === 0) return
   for (const name of strangers) {
     try {
-      database().exec(`DETACH DATABASE ${quoteName(name)}`)
+      database().exec(`DETACH DATABASE ${quoteSqliteName(name)}`)
     } catch {
       // still attached: the connection must not go on with it
       process.exit(3)

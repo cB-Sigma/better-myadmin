@@ -3,8 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { SQLITE_VALUE_TAGS, sqliteDescriptor } from '../src/descriptor/index.ts'
 import { MIN_NODE, nodeIsRecentEnough } from '../src/server/conn.ts'
 import { SqliteEngineError, kindOfSqliteError, normaliseSqliteError } from '../src/server/errors.ts'
-import { affinityOf, createSqliteTypeCatalog, specOf, specOfValues, typeInfo } from '../src/server/types.ts'
-import { bindOf, cellOf, classOf, realText } from '../src/server/values.ts'
+import {
+  affinityOf,
+  createSqliteTypeCatalog,
+  specOfValues,
+  sqliteSpecOf,
+  sqliteTypeInfo,
+} from '../src/server/types.ts'
+import { bindOf, cellOf, classOf, sqliteRealText } from '../src/server/values.ts'
 
 describe('descriptor', () => {
   it('is a valid descriptor of an engine without accounts or a port', () => {
@@ -48,13 +54,13 @@ describe('affinity', () => {
 
 describe('types', () => {
   it('reads a declared type by its affinity and its name', () => {
-    expect(specOf('INT').rep).toBe('integer')
-    expect(specOf('varchar(10)').rep).toBe('text')
-    expect(specOf('BOOLEAN').rep).toBe('boolean')
-    expect(specOf('DATETIME').rep).toBe('timestamp')
-    expect(specOf('JSON').rep).toBe('json')
-    expect(specOf('double').rep).toBe('float')
-    expect(specOf('BLOB').rep).toBe('bytes')
+    expect(sqliteSpecOf('INT').rep).toBe('integer')
+    expect(sqliteSpecOf('varchar(10)').rep).toBe('text')
+    expect(sqliteSpecOf('BOOLEAN').rep).toBe('boolean')
+    expect(sqliteSpecOf('DATETIME').rep).toBe('timestamp')
+    expect(sqliteSpecOf('JSON').rep).toBe('json')
+    expect(sqliteSpecOf('double').rep).toBe('float')
+    expect(sqliteSpecOf('BLOB').rep).toBe('bytes')
   })
 
   it('reads the columns of a result by their values', () => {
@@ -67,21 +73,21 @@ describe('types', () => {
     const groups = await createSqliteTypeCatalog().list({} as never, { server: 1, path: [] })
     const names = groups.flatMap((g) => g.types.map((t) => t.nativeType))
     expect(names).toEqual(expect.arrayContaining(['INTEGER', 'REAL', 'TEXT', 'BLOB', 'NUMERIC', 'ANY']))
-    expect(typeInfo('INTEGER').valueTags).toEqual(expect.arrayContaining(['real', 'text']))
-    for (const tag of typeInfo('TEXT').valueTags ?? []) expect(SQLITE_VALUE_TAGS).toContain(tag)
+    expect(sqliteTypeInfo('INTEGER').valueTags).toEqual(expect.arrayContaining(['real', 'text']))
+    for (const tag of sqliteTypeInfo('TEXT').valueTags ?? []) expect(SQLITE_VALUE_TAGS).toContain(tag)
   })
 })
 
 describe('values', () => {
   it('prints a real so that it reads back and is not taken for a whole number', () => {
-    expect(realText(1)).toBe('1.0')
-    expect(realText(-0)).toBe('-0.0')
-    expect(realText(0.1 + 0.2)).toBe('0.30000000000000004')
-    expect(realText(1e21)).toBe('1e+21')
-    expect(realText(5e-324)).toBe('5e-324')
-    expect(realText(Number.POSITIVE_INFINITY)).toBe('Inf')
-    expect(realText(Number.NEGATIVE_INFINITY)).toBe('-Inf')
-    for (const n of [1.5, 1e300, 123456789.125, 2 ** 63]) expect(Number(realText(n))).toBe(n)
+    expect(sqliteRealText(1)).toBe('1.0')
+    expect(sqliteRealText(-0)).toBe('-0.0')
+    expect(sqliteRealText(0.1 + 0.2)).toBe('0.30000000000000004')
+    expect(sqliteRealText(1e21)).toBe('1e+21')
+    expect(sqliteRealText(5e-324)).toBe('5e-324')
+    expect(sqliteRealText(Number.POSITIVE_INFINITY)).toBe('Inf')
+    expect(sqliteRealText(Number.NEGATIVE_INFINITY)).toBe('-Inf')
+    for (const n of [1.5, 1e300, 123456789.125, 2 ** 63]) expect(Number(sqliteRealText(n))).toBe(n)
   })
 
   it('shows a value of the expected class plain and any other with its class', () => {
@@ -104,9 +110,9 @@ describe('values', () => {
     expect(bindOf({ t: 'text', v: '' })).toBe('')
     expect(bindOf(null)).toBeNull()
     expect(bindOf({ b64: 'AQI=', bytes: 2 })).toEqual(new Uint8Array([1, 2]))
-    expect(bindOf('TRUE', specOf('BOOLEAN'))).toBe(1n)
-    expect(bindOf('false', specOf('BOOLEAN'))).toBe(0n)
-    expect(bindOf('true', specOf('TEXT'))).toBe('true')
+    expect(bindOf('TRUE', sqliteSpecOf('BOOLEAN'))).toBe(1n)
+    expect(bindOf('false', sqliteSpecOf('BOOLEAN'))).toBe(0n)
+    expect(bindOf('true', sqliteSpecOf('TEXT'))).toBe('true')
   })
 
   it('refuses a tagged cell that is not what its tag says', () => {

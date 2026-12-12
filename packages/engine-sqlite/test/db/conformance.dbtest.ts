@@ -7,7 +7,7 @@ import {
   type TypedField,
   engineConformance,
 } from '@bettermyadmin/engine-api/conformance'
-import { quoteName, quoteStringOrNull } from '@bettermyadmin/sqlite-sql'
+import { quoteSqliteName, quoteSqliteStringOrNull } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL, createSqliteEngine } from '../../src/server/index.ts'
 import { request, serverOf, workspace } from './support.ts'
 
@@ -32,22 +32,23 @@ function exec(...statements: string[]): void {
 }
 
 function fixtureStatements(fixture: FixtureDefinition): string[] {
-  const out = [...fixture.containers].reverse().map((c) => `DROP TABLE IF EXISTS ${quoteName(c.name)}`)
+  const out = [...fixture.containers].reverse().map((c) => `DROP TABLE IF EXISTS ${quoteSqliteName(c.name)}`)
   for (const c of fixture.containers) {
     // INT, not INTEGER: an INTEGER PRIMARY KEY is the rowid and SQLite numbers it, which the
     // fixture's key (a value the caller gives) is not
     const columns = c.fields.map(
-      (f) => `${quoteName(f.name)} ${f.rep === 'integer' ? 'INT' : 'TEXT'}${f.nullable ? '' : ' NOT NULL'}`,
+      (f) =>
+        `${quoteSqliteName(f.name)} ${f.rep === 'integer' ? 'INT' : 'TEXT'}${f.nullable ? '' : ' NOT NULL'}`,
     )
-    if (c.key !== null) columns.push(`PRIMARY KEY (${c.key.map((k) => quoteName(k)).join(', ')})`)
+    if (c.key !== null) columns.push(`PRIMARY KEY (${c.key.map((k) => quoteSqliteName(k)).join(', ')})`)
     for (const r of c.references ?? [])
       columns.push(
-        `FOREIGN KEY (${quoteName(r.field)}) REFERENCES ${quoteName(r.container)} (${quoteName(r.targetField)})`,
+        `FOREIGN KEY (${quoteSqliteName(r.field)}) REFERENCES ${quoteSqliteName(r.container)} (${quoteSqliteName(r.targetField)})`,
       )
-    out.push(`CREATE TABLE ${quoteName(c.name)} (${columns.join(', ')})`)
+    out.push(`CREATE TABLE ${quoteSqliteName(c.name)} (${columns.join(', ')})`)
     if (c.records.length > 0)
       out.push(
-        `INSERT INTO ${quoteName(c.name)} VALUES ${c.records.map((r) => `(${r.map(quoteStringOrNull).join(', ')})`).join(', ')}`,
+        `INSERT INTO ${quoteSqliteName(c.name)} VALUES ${c.records.map((r) => `(${r.map(quoteSqliteStringOrNull).join(', ')})`).join(', ')}`,
       )
   }
   return out
@@ -144,7 +145,7 @@ function target(): ConformanceTarget {
           continue
         }
         const field = `c_${type.toLowerCase()}`
-        columns.push(`${quoteName(field)} ${type}`)
+        columns.push(`${quoteSqliteName(field)} ${type}`)
         fields.push({
           field,
           listed: type,

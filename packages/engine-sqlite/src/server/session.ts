@@ -13,7 +13,7 @@ import { SQLITE_SQL } from '../descriptor/index.ts'
 import type { SqliteConn } from './conn.ts'
 import { SqliteEngineError, normaliseSqliteError } from './errors.ts'
 import type { ColumnInfo, SqlValue } from './protocol.ts'
-import { type StorageClass, type TypeSpec, specOf, specOfValues } from './types.ts'
+import { type StorageClass, type TypeSpec, specOfValues, sqliteSpecOf } from './types.ts'
 import { bindOf, cellOf, classOf } from './values.ts'
 
 /** The session behind the neutral interface; every port of this engine starts with this. */
@@ -53,7 +53,7 @@ export function resultColumns(
 ): ResultColumn[] {
   return columns.map((c, i) => {
     let spec: TypeSpec
-    if (c.column !== null && c.type !== null) spec = specOf(c.type)
+    if (c.column !== null && c.type !== null) spec = sqliteSpecOf(c.type)
     else {
       const classes = new Set<StorageClass>()
       for (const row of firstRows) {

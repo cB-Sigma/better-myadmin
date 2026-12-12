@@ -302,7 +302,7 @@ export function resolveDatabase(settings: FileSettings, name: string): DatabaseF
  * Every database the rules offer now, by name. A configured file that is not there, a directory
  * that is not there and anything `resolveDatabase` would refuse are left out.
  */
-export function listDatabases(settings: FileSettings): DatabaseFile[] {
+export function listDatabaseFiles(settings: FileSettings): DatabaseFile[] {
   const out = new Map<string, DatabaseFile>()
   const add = (file: () => DatabaseFile) => {
     if (out.size >= MAX_DATABASES) return

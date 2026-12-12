@@ -24,7 +24,7 @@ export function classOf(v: SqlValue): StorageClass | null {
  * whole one: the shortest digits that round-trip, with `.0` behind a value without a fraction.
  * SQLite's own text keeps 15 digits and would change the value.
  */
-export function realText(n: number): string {
+export function sqliteRealText(n: number): string {
   if (n === Number.POSITIVE_INFINITY) return 'Inf'
   if (n === Number.NEGATIVE_INFINITY) return '-Inf'
   const s = Object.is(n, -0) ? '-0' : String(n)
@@ -40,7 +40,8 @@ export function cellOf(v: SqlValue, natural: readonly StorageClass[]): Cell {
   if (v === null) return null
   if (v instanceof Uint8Array) return binaryCell(v)
   if (typeof v === 'bigint') return natural.includes('integer') ? String(v) : taggedCell('integer', String(v))
-  if (typeof v === 'number') return natural.includes('real') ? realText(v) : taggedCell('real', realText(v))
+  if (typeof v === 'number')
+    return natural.includes('real') ? sqliteRealText(v) : taggedCell('real', sqliteRealText(v))
   return natural.includes('text') ? v : taggedCell('text', v)
 }
 

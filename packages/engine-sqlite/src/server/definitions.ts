@@ -1,8 +1,8 @@
 import type { ObjectRef } from '@bettermyadmin/engine-api'
 import type { Definition, DefinitionsPort, Session } from '@bettermyadmin/engine-api/server'
-import { quoteName } from '@bettermyadmin/sqlite-sql'
+import { quoteSqliteName } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL } from '../descriptor/index.ts'
-import { parts, schemasOf } from './catalog.ts'
+import { schemasOf, sqliteRefParts } from './catalog.ts'
 import { SqliteEngineError } from './errors.ts'
 import { sq } from './session.ts'
 
@@ -18,7 +18,7 @@ export function createSqliteDefinitionsPort(): DefinitionsPort {
     options: () => [],
 
     async definition(session: Session, r: ObjectRef): Promise<Definition> {
-      const p = parts(r)
+      const p = sqliteRefParts(r)
       const s = sq(session)
       if (s.database !== p.db) throw new SqliteEngineError('not-found', `The session is not in "${p.db}"`)
       const schemas = (await schemasOf(s)).filter(
@@ -30,7 +30,7 @@ export function createSqliteDefinitionsPort(): DefinitionsPort {
       for (const schema of schemas) {
         // of a table or view: itself, then what belongs to it; of one index or trigger: that alone
         const rows = await s.rows(
-          `SELECT type, name, sql FROM ${quoteName(schema)}.sqlite_schema
+          `SELECT type, name, sql FROM ${quoteSqliteName(schema)}.sqlite_schema
             WHERE (?1 IS NULL OR lower(tbl_name) = lower(?1))
               AND (?2 IS NULL OR (type = ?2 AND lower(name) = lower(?3)))
               AND (?4 = 1 OR name NOT LIKE 'sqlite~_%' ESCAPE '~')

@@ -1,5 +1,5 @@
 import type { CapabilityKey, EngineDescriptor } from '@bettermyadmin/engine-api'
-import { quoteName } from '@bettermyadmin/sqlite-sql'
+import { quoteSqliteName } from '@bettermyadmin/sqlite-sql'
 
 /**
  * The browser-safe half of the SQLite engine (`@bettermyadmin/engine-sqlite/descriptor`): the
@@ -147,5 +147,5 @@ export const sqliteDescriptor: EngineDescriptor = {
   ],
   languages: [{ id: SQLITE_SQL, label: 'SQL', editor: 'sql-sqlite' }],
   staticCapabilities: SQLITE_STATIC_CAPABILITIES,
-  quoteIdentifier: quoteName,
+  quoteIdentifier: quoteSqliteName,
 }

@@ -5,7 +5,7 @@
  */
 import { type StatementFacts, classifyStatement, statementTokens } from './classify.ts'
 import { lexSqlite } from './lexer.ts'
-import { quoteName } from './quote.ts'
+import { quoteSqliteName } from './quote.ts'
 import { splitStatements } from './split.ts'
 
 /** The text of a statement that is one query and nothing else; null for anything else. */
@@ -30,7 +30,7 @@ const append = (body: string, clause: string) => `${body}\n${clause}`
  * query or already has a LIMIT. A query that is a VALUES list takes no LIMIT of its own and is
  * read through a sub-query.
  */
-export function withRowLimit(text: string, limit: number, offset = 0): string | null {
+export function withSqliteRowLimit(text: string, limit: number, offset = 0): string | null {
   if (!Number.isInteger(limit) || limit < 0 || !Number.isInteger(offset) || offset < 0) return null
   const q = query(text)
   if (q === null || q.facts.hasLimit) return null
@@ -40,17 +40,17 @@ export function withRowLimit(text: string, limit: number, offset = 0): string | 
 }
 
 /**
- * The query in another order: its ORDER BY replaced, or added. null as `withRowLimit`, and for a
+ * The query in another order: its ORDER BY replaced, or added. null as `withSqliteRowLimit`, and for a
  * VALUES list. A column is named as the result names it.
  */
-export function withOrder(
+export function withSqliteOrder(
   text: string,
   order: readonly { column: string; dir: 'asc' | 'desc' }[],
 ): string | null {
   const q = query(text)
   if (q === null || q.facts.hasLimit || q.facts.verb === 'VALUES') return null
   if (order.length === 0) return q.body
-  const clause = `ORDER BY ${order.map((o) => `${quoteName(o.column)} ${o.dir === 'desc' ? 'DESC' : 'ASC'}`).join(', ')}`
+  const clause = `ORDER BY ${order.map((o) => `${quoteSqliteName(o.column)} ${o.dir === 'desc' ? 'DESC' : 'ASC'}`).join(', ')}`
   let cut = q.body.length
   if (q.facts.hasOrderBy) {
     // the last ORDER BY at the top level is the statement's own
@@ -67,7 +67,7 @@ export function withOrder(
 }
 
 /** A query that answers one row with the number of rows `text` returns; null when it is not one query. */
-export function countQuery(text: string): string | null {
+export function sqliteCountQuery(text: string): string | null {
   const q = query(text)
   return q === null ? null : `SELECT count(*) FROM (\n${q.body}\n)`
 }

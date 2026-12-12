@@ -8,7 +8,7 @@ import {
   shellSaysComplete,
   shellVersion,
 } from '../scripts/cli-oracle.ts'
-import { isComplete, isTrivia, lexSqlite, splitStatements } from '../src/index.ts'
+import { isComplete, isSqliteTrivia, lexSqlite, splitStatements } from '../src/index.ts'
 import { CORPUS } from './corpus.ts'
 
 /**
@@ -22,7 +22,7 @@ function bare(text: string): string {
   let to = tokens.length
   while (to > from) {
     const t = tokens[to - 1]
-    if (t !== undefined && (isTrivia(t) || t.text === ';')) to--
+    if (t !== undefined && (isSqliteTrivia(t) || t.text === ';')) to--
     else break
   }
   return tokens
@@ -41,7 +41,7 @@ function parserStatements(script: string): string[] {
   const out: string[] = []
   let rest = script
   try {
-    while (lexSqlite(rest).some((t) => !isTrivia(t) && t.text !== ';')) {
+    while (lexSqlite(rest).some((t) => !isSqliteTrivia(t) && t.text !== ';')) {
       const stmt = db.prepare(rest)
       const read = stmt.sourceSQL
       expect(rest.startsWith(read)).toBe(true)

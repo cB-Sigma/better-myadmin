@@ -16,15 +16,15 @@ import type {
 } from '@bettermyadmin/engine-api'
 import { binaryCell, isTaggedCell, taggedCell } from '@bettermyadmin/engine-api'
 import type { DataPort, Session } from '@bettermyadmin/engine-api/server'
-import { quoteName } from '@bettermyadmin/sqlite-sql'
+import { quoteSqliteName } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL } from '../descriptor/index.ts'
-import { type Column, type Plan, tablePlan } from './catalog.ts'
+import { type Column, type Plan, sqliteTablePlan } from './catalog.ts'
 import { SqliteEngineError, normaliseSqliteError } from './errors.ts'
 import { SqliteParams, compileSqliteFilter } from './filter.ts'
 import type { SqlValue } from './protocol.ts'
 import { sq } from './session.ts'
 import { UNARY_FUNCTIONS, VALUE_FUNCTIONS } from './types.ts'
-import { bindOf, cellOf, realText } from './values.ts'
+import { bindOf, cellOf, sqliteRealText } from './values.ts'
 
 // ── Record identities ───────────────────────────────────────────────────────────────────────────
 
@@ -52,7 +52,7 @@ const keyPart = (v: SqlValue): string | null =>
     : typeof v === 'bigint'
       ? `i${v}`
       : typeof v === 'number'
-        ? `f${realText(v)}`
+        ? `f${sqliteRealText(v)}`
         : typeof v === 'string'
           ? `t${v}`
           : `b${Buffer.from(v).toString('base64')}`
@@ -78,7 +78,7 @@ function keyValue(part: string): SqlValue {
   }
 }
 
-export function decodeRecordId(id: RecordId, p: Plan): Decoded {
+export function decodeSqliteRecordId(id: RecordId, p: Plan): Decoded {
   let parsed: unknown
   try {
     if (!/^[A-Za-z0-9_-]+$/.test(id)) throw invalid()
@@ -116,7 +116,7 @@ function idExpressions(p: Plan): string[] {
     case 'row':
       return [p.identity.expr, p.identity.fingerprint]
     default:
-      return p.identity.columns.map((c) => quoteName(c))
+      return p.identity.columns.map((c) => quoteSqliteName(c))
   }
 }
 
@@ -125,7 +125,7 @@ function idOrder(p: Plan): string[] {
   return p.identity.kind === 'row' ? [p.identity.expr] : idExpressions(p)
 }
 
-export function idOf(p: Plan, values: readonly SqlValue[]): RecordId | null {
+export function sqliteIdOf(p: Plan, values: readonly SqlValue[]): RecordId | null {
   switch (p.identity.kind) {
     case 'none':
       return null
@@ -148,7 +148,7 @@ function whereId(p: Plan, d: Decoded, params: SqliteParams): string {
     return `${p.identity.expr} = ${params.add(d.rowid)} AND ${p.identity.fingerprint} = ${params.add(d.fingerprint)}`
   if (d.kind === 'key' && p.identity.kind === 'key')
     return p.identity.columns
-      .map((c, i) => `${quoteName(c)} = ${params.add(d.values[i] ?? null)}`)
+      .map((c, i) => `${quoteSqliteName(c)} = ${params.add(d.values[i] ?? null)}`)
       .join(' AND ')
   throw invalid()
 }
@@ -185,7 +185,7 @@ function selection(
   const shown = (projection ?? p.columns.map((c) => [c.name])).map((path) => fieldColumn(p, path))
   const cut = new Set<string>()
   const exprs = shown.map((c) => {
-    const name = quoteName(c.name)
+    const name = quoteSqliteName(c.name)
     if (truncate === undefined || c.spec.cut !== true) return name
     cut.add(c.name)
     // substr counts characters of text; one more than asked for says that the value was longer.
@@ -213,7 +213,7 @@ function record(p: Plan, sel: Selection, row: readonly SqlValue[], truncate?: nu
     })
   }
   return {
-    id: idOf(p, row.slice(sel.shown.length)),
+    id: sqliteIdOf(p, row.slice(sel.shown.length)),
     values,
     ...(truncated.length > 0 ? { truncated } : {}),
   }
@@ -225,7 +225,7 @@ function orderBy(
   sort: readonly { field: readonly string[]; dir: 'asc' | 'desc' }[],
 ): { sql: string; stable: boolean } {
   const terms = sort.map(
-    (x) => `${quoteName(fieldColumn(p, x.field).name)} ${x.dir === 'desc' ? 'DESC' : 'ASC'}`,
+    (x) => `${quoteSqliteName(fieldColumn(p, x.field).name)} ${x.dir === 'desc' ? 'DESC' : 'ASC'}`,
   )
   // the identity after the sort: records that sort the same keep their order from page to page
   const tie = idOrder(p).map((e) => `${e} ASC`)
@@ -271,7 +271,7 @@ const cellOfParam = (v: SqlValue): Cell =>
     : typeof v === 'bigint'
       ? taggedCell('integer', String(v))
       : typeof v === 'number'
-        ? taggedCell('real', realText(v))
+        ? taggedCell('real', sqliteRealText(v))
         : typeof v === 'string'
           ? v
           : binaryCell(v)
@@ -297,7 +297,7 @@ export function compileSqliteChange(p: Plan, change: Change): Statement {
       const body =
         cols.length === 0
           ? `INSERT INTO ${target} DEFAULT VALUES`
-          : `INSERT INTO ${target} (${cols.map((c) => quoteName(c.name)).join(', ')}) VALUES (${values.join(', ')})`
+          : `INSERT INTO ${target} (${cols.map((c) => quoteSqliteName(c.name)).join(', ')}) VALUES (${values.join(', ')})`
       return statement(`${body}${returning}`, params, ids.length > 0)
     }
     case 'update': {
@@ -305,10 +305,10 @@ export function compileSqliteChange(p: Plan, change: Change): Statement {
         throw new SqliteEngineError('other', 'A column cannot be removed from a row')
       if (change.version !== undefined)
         throw new SqliteEngineError('invalid-value', 'The container keeps no version of its records')
-      const d = decodeRecordId(change.id, p)
+      const d = decodeSqliteRecordId(change.id, p)
       const sets = change.set.map((v) => {
         const c = writable(p, v)
-        return `${quoteName(c.name)} = ${valueExpr(c, v, params)}`
+        return `${quoteSqliteName(c.name)} = ${valueExpr(c, v, params)}`
       })
       if (sets.length === 0) throw new SqliteEngineError('other', 'An update sets at least one field')
       return statement(
@@ -320,7 +320,7 @@ export function compileSqliteChange(p: Plan, change: Change): Statement {
     case 'delete': {
       if (change.version !== undefined)
         throw new SqliteEngineError('invalid-value', 'The container keeps no version of its records')
-      const d = decodeRecordId(change.id, p)
+      const d = decodeSqliteRecordId(change.id, p)
       return statement(`DELETE FROM ${target} WHERE ${whereId(p, d, params)}`, params, false)
     }
     default:
@@ -329,7 +329,7 @@ export function compileSqliteChange(p: Plan, change: Change): Statement {
 }
 
 export async function sqliteInsertForm(s: Session, container: ObjectRef): Promise<InsertForm> {
-  const p = await tablePlan(s, container)
+  const p = await sqliteTablePlan(s, container)
   return {
     container,
     fields: p.columns.map((c) => ({
@@ -352,7 +352,7 @@ export async function sqliteInsertForm(s: Session, container: ObjectRef): Promis
 
 export function createSqliteDataPort(): DataPort {
   async function read(s: Session, p: Plan, id: RecordId): Promise<RecordData | null> {
-    const d = decodeRecordId(id, p)
+    const d = decodeSqliteRecordId(id, p)
     const sel = selection(p, undefined)
     const params = new SqliteParams()
     const [row] = await sq(s).rows(
@@ -365,7 +365,7 @@ export function createSqliteDataPort(): DataPort {
 
   return {
     async browse(s, req) {
-      const p = await tablePlan(s, req.container)
+      const p = await sqliteTablePlan(s, req.container)
       if (!('offset' in req.page)) throw new SqliteEngineError('other', 'This engine pages by offset')
       const sel = selection(p, req.projection, req.truncate)
       const params = new SqliteParams()
@@ -390,7 +390,7 @@ export function createSqliteDataPort(): DataPort {
 
     // SQLite keeps no statistics of how many rows a table has: every count is a count
     async count(s, req): Promise<Count> {
-      const p = await tablePlan(s, req.container)
+      const p = await sqliteTablePlan(s, req.container)
       const params = new SqliteParams()
       const where = compileSqliteFilter(req.filter, p.byName, params, true)
       const [r] = await sq(s).rows(
@@ -402,17 +402,17 @@ export function createSqliteDataPort(): DataPort {
     },
 
     async get(s, container, id) {
-      return read(s, await tablePlan(s, container), id)
+      return read(s, await sqliteTablePlan(s, container), id)
     },
 
     async preview(s, change: ChangeSet) {
-      const p = await tablePlan(s, change.container)
+      const p = await sqliteTablePlan(s, change.container)
       return change.changes.map((c) => compileSqliteChange(p, c).query)
     },
 
     async apply(s, change: ChangeSet, opts = {}): Promise<ApplyResult> {
       const session = sq(s)
-      const p = await tablePlan(s, change.container)
+      const p = await sqliteTablePlan(s, change.container)
       // every statement is built before anything runs: a bad identity or field fails the whole set
       const statements = change.changes.map((c) => compileSqliteChange(p, c))
       const results: ApplyResult['results'] = statements.map(() => ({ affected: 0, id: null }))
@@ -427,7 +427,7 @@ export function createSqliteDataPort(): DataPort {
           const affected = st.returns ? out.rows.length : (out.changes ?? 0)
           if (affected === 0 && (change.changes[i] as Change).op !== 'insert')
             throw new SqliteEngineError('conflict', 'The record is no longer there as it was read')
-          const id = st.returns && out.rows[0] !== undefined ? idOf(p, out.rows[0]) : null
+          const id = st.returns && out.rows[0] !== undefined ? sqliteIdOf(p, out.rows[0]) : null
           const result: ApplyResult['results'][number] = {
             affected: Math.max(affected, out.changes ?? 0),
             id,

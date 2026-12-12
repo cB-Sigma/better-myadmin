@@ -4,7 +4,14 @@
  * without dependencies; the SQLite engine's SQL language port builds on it.
  */
 export { KEYWORDS, isKeyword } from './keywords.ts'
-export { type Significant, type Token, type TokenKind, isTrivia, lexSqlite, significant } from './lexer.ts'
+export {
+  type Significant,
+  type Token,
+  type TokenKind,
+  isSqliteTrivia,
+  lexSqlite,
+  significant,
+} from './lexer.ts'
 export { type Statement, isComplete, splitStatements } from './split.ts'
 export {
   type Effect,
@@ -13,16 +20,16 @@ export {
   classifyStatement,
   statementTokens,
 } from './classify.ts'
-export { countQuery, withOrder, withRowLimit } from './rewrite.ts'
+export { sqliteCountQuery, withSqliteOrder, withSqliteRowLimit } from './rewrite.ts'
 export {
   LIKE_ESCAPE,
-  escapeLike,
+  escapeSqliteLike,
   quoteBlob,
-  quoteName,
-  quoteQualifiedName,
-  quoteString,
-  quoteStringOrNull,
-  unquoteName,
+  quoteSqliteName,
+  quoteSqliteQualifiedName,
+  quoteSqliteString,
+  quoteSqliteStringOrNull,
+  unquoteSqliteName,
 } from './quote.ts'
 export {
   type ParsedCheck,

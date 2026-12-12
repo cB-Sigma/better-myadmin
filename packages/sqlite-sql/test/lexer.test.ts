@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isTrivia, lexSqlite, significant } from '../src/index.ts'
+import { isSqliteTrivia, lexSqlite, significant } from '../src/index.ts'
 
 const kinds = (text: string) => lexSqlite(text).map((t) => `${t.kind}:${t.text}`)
 
@@ -95,6 +95,6 @@ describe('lexSqlite', () => {
       '0SELECT 0( 1a 1+ 1( 2b 1) 0) 0FROM 0"select"',
     )
     expect(sig.map((s) => s.word).filter((w) => w !== '')).toEqual(['select', 'a', 'b', 'from'])
-    expect(lexSqlite(' -- x\n/* y */').every(isTrivia)).toBe(true)
+    expect(lexSqlite(' -- x\n/* y */').every(isSqliteTrivia)).toBe(true)
   })
 })

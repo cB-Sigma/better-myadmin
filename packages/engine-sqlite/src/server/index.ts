@@ -37,10 +37,10 @@ export {
   type Identity,
   type Plan,
   createSqliteCatalog,
-  fieldOf,
-  parts,
+  sqliteFieldOf,
+  sqliteRefParts,
   schemasOf,
-  tablePlan,
+  sqliteTablePlan,
 } from './catalog.ts'
 export { MIN_NODE, type QueryResult, type RunEvent, SqliteConn, nodeIsRecentEnough } from './conn.ts'
 export {
@@ -50,7 +50,13 @@ export {
   sqliteIdentity,
   sqliteServerSettings,
 } from './connector.ts'
-export { compileSqliteChange, createSqliteDataPort, decodeRecordId, idOf, sqliteInsertForm } from './data.ts'
+export {
+  compileSqliteChange,
+  createSqliteDataPort,
+  decodeSqliteRecordId,
+  sqliteIdOf,
+  sqliteInsertForm,
+} from './data.ts'
 export { createSqliteDefinitionsPort } from './definitions.ts'
 export {
   SqliteEngineError,
@@ -66,7 +72,7 @@ export {
   type FileRule,
   FileRuleError,
   type FileSettings,
-  listDatabases,
+  listDatabaseFiles,
   readFileSettings,
   readOnlyUri,
   resolveDatabase,
@@ -84,10 +90,10 @@ export {
   UNARY_FUNCTIONS,
   VALUE_FUNCTIONS,
   affinityOf,
-  baseName,
+  sqliteBaseName,
   createSqliteTypeCatalog,
-  specOf,
+  sqliteSpecOf,
   specOfValues,
-  typeInfo,
+  sqliteTypeInfo,
 } from './types.ts'
-export { bindOf, cellOf, classOf, realText } from './values.ts'
+export { bindOf, cellOf, classOf, sqliteRealText } from './values.ts'

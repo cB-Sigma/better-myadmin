@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   DEFAULT_EXTENSIONS,
   FileRuleError,
-  listDatabases,
+  listDatabaseFiles,
   readFileSettings,
   readOnlyUri,
   resolveDatabase,
@@ -97,12 +97,12 @@ describe('reading the settings', () => {
 describe('listing', () => {
   it('lists the files of a directory by extension, without descending', () => {
     const s = readFileSettings({ sqlite_directories: [{ path: at('data') }] })
-    expect(listDatabases(s).map((d) => d.name)).toEqual(['B.SQLITE', 'a.db'])
+    expect(listDatabaseFiles(s).map((d) => d.name)).toEqual(['B.SQLITE', 'a.db'])
   })
 
   it('descends when the rule says so, never through a link', () => {
     const s = readFileSettings({ sqlite_directories: [{ path: at('data'), recursive: true, name: 'all' }] })
-    expect(listDatabases(s).map((d) => d.name)).toEqual([
+    expect(listDatabaseFiles(s).map((d) => d.name)).toEqual([
       'all/B.SQLITE',
       'all/a.db',
       'all/sub/d.db3',
@@ -115,14 +115,14 @@ describe('listing', () => {
       sqlite_files: [{ path: at('data', 'c.txt'), name: 'notes' }, { path: at('data', 'a.db') }],
       sqlite_directories: [{ path: at('data') }],
     })
-    const names = listDatabases(s).map((d) => d.name)
+    const names = listDatabaseFiles(s).map((d) => d.name)
     expect(names.filter((n) => n === 'a.db')).toHaveLength(1)
     expect(names).toContain('notes')
   })
 
   it('skips a rule whose directory is not there', () => {
     const s = readFileSettings({ sqlite_directories: [{ path: at('nowhere') }, { path: at('data') }] })
-    expect(listDatabases(s).map((d) => d.name)).toEqual(['B.SQLITE', 'a.db'])
+    expect(listDatabaseFiles(s).map((d) => d.name)).toEqual(['B.SQLITE', 'a.db'])
   })
 })
 

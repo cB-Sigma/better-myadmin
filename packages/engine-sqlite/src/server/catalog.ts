@@ -17,14 +17,14 @@ import {
   indexCondition,
   parseCreateTable,
   parseTriggerHead,
-  quoteName,
+  quoteSqliteName,
 } from '@bettermyadmin/sqlite-sql'
 import { sqliteServerSettings } from './connector.ts'
 import { SqliteEngineError } from './errors.ts'
-import { FileRuleError, listDatabases, resolveDatabase } from './files.ts'
+import { FileRuleError, listDatabaseFiles, resolveDatabase } from './files.ts'
 import type { SqlValue } from './protocol.ts'
 import { type SqliteSession, sq } from './session.ts'
-import { type TypeSpec, affinityOf, specOf } from './types.ts'
+import { type TypeSpec, affinityOf, sqliteSpecOf } from './types.ts'
 
 const CONTAINER_KINDS: readonly string[] = ['table', 'view']
 const LABELS: Readonly<Record<string, string>> = { table: 'Tables', view: 'Views' }
@@ -34,7 +34,7 @@ const orNull = (v: SqlValue | undefined): string | null => (v == null ? null : t
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 /** The database, schema and object names of a ref; checks its shape. */
-export function parts(r: ObjectRef): {
+export function sqliteRefParts(r: ObjectRef): {
   db: string
   schema: string | null
   kind: string | null
@@ -145,8 +145,8 @@ export interface Plan {
 const ROWID_NAMES = ['rowid', '_rowid_', 'oid']
 
 /** What a container is, read from the pragmas and from its stored definition; 'not-found' when there is none. */
-export async function tablePlan(session: Session, r: ObjectRef): Promise<Plan> {
-  const p = parts(r)
+export async function sqliteTablePlan(session: Session, r: ObjectRef): Promise<Plan> {
+  const p = sqliteRefParts(r)
   if (p.schema === null || p.name === null || p.kind === null || p.part !== null)
     throw new SqliteEngineError('not-found', 'Not a table or view')
   const s = inDatabase(session, p.db)
@@ -167,7 +167,7 @@ export async function tablePlan(session: Session, r: ObjectRef): Promise<Plan> {
     'columns',
   )
   const [def] = await s.rows(
-    `SELECT sql FROM ${quoteName(schema)}.sqlite_schema WHERE type IN ('table', 'view') AND lower(name) = lower(?1)`,
+    `SELECT sql FROM ${quoteSqliteName(schema)}.sqlite_schema WHERE type IN ('table', 'view') AND lower(name) = lower(?1)`,
     [name],
     'definition',
   )
@@ -202,7 +202,7 @@ export async function tablePlan(session: Session, r: ObjectRef): Promise<Plan> {
     columns.push({
       name: columnName,
       declared,
-      spec: specOf(declared),
+      spec: sqliteSpecOf(declared),
       nullable: !(c[2] === 1n || columnName === alias || (withoutRowid && pk > 0)),
       default: orNull(c[3]),
       pk,
@@ -217,7 +217,7 @@ export async function tablePlan(session: Session, r: ObjectRef): Promise<Plan> {
   if (type === 'table') {
     const key = columns.filter((c) => c.pk > 0).sort((a, b) => a.pk - b.pk)
     // in a rowid table a primary key column takes NULL unless it says NOT NULL: such a key is none
-    if (alias !== null) identity = { kind: 'alias', expr: quoteName(alias) }
+    if (alias !== null) identity = { kind: 'alias', expr: quoteSqliteName(alias) }
     else if (key.length > 0 && key.every((c) => !c.nullable))
       identity = { kind: 'key', columns: key.map((c) => c.name) }
     else if (!withoutRowid) {
@@ -229,7 +229,7 @@ export async function tablePlan(session: Session, r: ObjectRef): Promise<Plan> {
           // a function takes a limited number of arguments: the first hundred columns say enough
           fingerprint: `bma_fingerprint(${columns
             .slice(0, 100)
-            .map((c) => quoteName(c.name))
+            .map((c) => quoteSqliteName(c.name))
             .join(', ')})`,
         }
     }
@@ -242,7 +242,7 @@ export async function tablePlan(session: Session, r: ObjectRef): Promise<Plan> {
     kind: p.kind as 'table' | 'view',
     schema,
     name,
-    qualified: `${quoteName(schema)}.${quoteName(name)}`,
+    qualified: `${quoteSqliteName(schema)}.${quoteSqliteName(name)}`,
     columns,
     byName: new Map(columns.map((c) => [c.name, c])),
     withoutRowid,
@@ -255,7 +255,7 @@ export async function tablePlan(session: Session, r: ObjectRef): Promise<Plan> {
   }
 }
 
-export function fieldOf(c: Column): FieldDescription {
+export function sqliteFieldOf(c: Column): FieldDescription {
   return {
     path: [c.name],
     nativeType: c.declared,
@@ -338,7 +338,7 @@ export function createSqliteCatalog(): Catalog {
   }
 
   function databases(s: Session, server: number, req: ChildrenRequest, search: string | null): TreeNode[] {
-    const all = listDatabases(sqliteServerSettings(s.server).files).filter((d) => matches(d.name, search))
+    const all = listDatabaseFiles(sqliteServerSettings(s.server).files).filter((d) => matches(d.name, search))
     return window(all, req).map((d) => {
       const n = node({ server, path: [{ kind: 'database', name: d.name }] }, 'database', d.name, true)
       if (d.readOnly) n.badges = [{ text: 'read-only' }]
@@ -349,9 +349,9 @@ export function createSqliteCatalog(): Catalog {
 
   async function exists(session: Session, r: ObjectRef): Promise<boolean> {
     if (r.path.length === 0) return true
-    let p: ReturnType<typeof parts>
+    let p: ReturnType<typeof sqliteRefParts>
     try {
-      p = parts(r)
+      p = sqliteRefParts(r)
     } catch {
       return false
     }
@@ -374,7 +374,7 @@ export function createSqliteCatalog(): Catalog {
     if (found === undefined || (text(found[1]) === 'view') !== (p.kind === 'view')) return false
     if (p.part === null) return true
     const [part] = await s.rows(
-      `SELECT 1 FROM ${quoteName(schema)}.sqlite_schema WHERE type = ?1 AND lower(name) = lower(?2) AND lower(tbl_name) = lower(?3)`,
+      `SELECT 1 FROM ${quoteSqliteName(schema)}.sqlite_schema WHERE type = ?1 AND lower(name) = lower(?2) AND lower(tbl_name) = lower(?3)`,
       [p.part.kind, p.part.name, text(found[0])],
       'exists',
     )
@@ -390,7 +390,7 @@ export function createSqliteCatalog(): Catalog {
         if (!want('database')) return []
         return databases(session, parent?.server ?? session.server.index, req, search)
       }
-      const p = parts(parent)
+      const p = sqliteRefParts(parent)
       if (p.name !== null) return []
       const s = inDatabase(session, p.db)
       const dbRef: ObjectRef = { server: parent.server, path: parent.path.slice(0, 1) }
@@ -434,7 +434,7 @@ export function createSqliteCatalog(): Catalog {
     exists,
 
     async resolveContainer(session, namespace, name) {
-      const p = parts(namespace)
+      const p = sqliteRefParts(namespace)
       if (p.schema === null || p.name !== null) return null
       const s = inDatabase(session, p.db)
       const [found] = await s.rows(
@@ -454,11 +454,11 @@ export function createSqliteCatalog(): Catalog {
     },
 
     async describe(session, r) {
-      const pl = await tablePlan(session, r)
+      const pl = await sqliteTablePlan(session, r)
       const s = sq(session)
       const dbRef: ObjectRef = { server: r.server, path: r.path.slice(0, 1) }
       const schemaRef = refChild(dbRef, 'schema', pl.schema)
-      const sch = quoteName(pl.schema)
+      const sch = quoteSqliteName(pl.schema)
 
       const primary = pl.columns.filter((c) => c.pk > 0).sort((a, b) => a.pk - b.pk)
       const keys: KeyDescription[] =
@@ -635,7 +635,7 @@ export function createSqliteCatalog(): Catalog {
         kind: pl.kind,
         provenance: 'declared',
         comment: null,
-        fields: pl.columns.map(fieldOf),
+        fields: pl.columns.map(sqliteFieldOf),
         keys,
         indexes: [...indexes.values()],
         relations: await relationsOf(outgoing, true),
@@ -660,7 +660,7 @@ export function createSqliteCatalog(): Catalog {
     },
 
     async search(session, scope, req) {
-      const p = parts({ server: scope.server, path: scope.path.slice(0, 2) })
+      const p = sqliteRefParts({ server: scope.server, path: scope.path.slice(0, 2) })
       const s = inDatabase(session, p.db)
       const dbRef: ObjectRef = { server: scope.server, path: scope.path.slice(0, 1) }
       const schema = p.schema === null ? null : await schemaNamed(s, p.schema)
@@ -673,7 +673,7 @@ export function createSqliteCatalog(): Catalog {
       }
       if (req.parts === true) {
         for (const name of schema === null ? await schemasOf(s) : [schema]) {
-          const sch = quoteName(name)
+          const sch = quoteSqliteName(name)
           const rows = await s.rows(
             `SELECT m.type, m.name, m.tbl_name, t.type FROM ${sch}.sqlite_schema m
                JOIN pragma_table_list(m.tbl_name) t ON lower(t.schema) = lower(?2)
@@ -706,7 +706,7 @@ export function createSqliteCatalog(): Catalog {
 
     async completion(session, scope): Promise<CompletionSchema> {
       if (scope.path.length === 0) return { containers: [], words: [] }
-      const p = parts({ server: scope.server, path: scope.path.slice(0, 2) })
+      const p = sqliteRefParts({ server: scope.server, path: scope.path.slice(0, 2) })
       const s = inDatabase(session, p.db)
       const dbRef: ObjectRef = { server: scope.server, path: scope.path.slice(0, 1) }
       const schema = p.schema === null ? null : await schemaNamed(s, p.schema)

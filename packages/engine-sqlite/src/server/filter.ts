@@ -6,7 +6,7 @@ import {
   isFilterOr,
   isFilterRaw,
 } from '@bettermyadmin/engine-api'
-import { escapeLike, lexSqlite, quoteName } from '@bettermyadmin/sqlite-sql'
+import { escapeSqliteLike, lexSqlite, quoteSqliteName } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL } from '../descriptor/index.ts'
 import { SqliteEngineError } from './errors.ts'
 import type { SqlValue } from './protocol.ts'
@@ -82,7 +82,7 @@ export function compileSqliteFilter(
       'syntax',
       `The operator "${filter.op}" is not one of ${col.declared || 'a column without a type'}`,
     )
-  const c = quoteName(col.name)
+  const c = quoteSqliteName(col.name)
   const bind = (cell: Cell) => params.add(bindOf(cell, col.spec))
   const one = () => {
     if (filter.value === undefined) throw new SqliteEngineError('syntax', `"${filter.op}" takes a value`)
@@ -97,7 +97,7 @@ export function compileSqliteFilter(
   const pattern = (before: string, after: string) => {
     if (filter.value === undefined || typeof filter.value !== 'string')
       throw new SqliteEngineError('syntax', `"${filter.op}" takes text`)
-    return `${params.add(`${before}${escapeLike(filter.value)}${after}`)} ESCAPE '\\'`
+    return `${params.add(`${before}${escapeSqliteLike(filter.value)}${after}`)} ESCAPE '\\'`
   }
   switch (filter.op) {
     case 'isNull':

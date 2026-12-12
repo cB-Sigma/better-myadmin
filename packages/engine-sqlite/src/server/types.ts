@@ -105,7 +105,7 @@ const JSON_TEXT: TypeSpec = {
 const OPAQUE: TypeSpec = { rep: 'opaque', editor: 'text', operators: TEXT, natural: ['text'], cut: true }
 
 /** `VARCHAR(20)` → `VARCHAR`; `double  precision` → `DOUBLE PRECISION`. */
-export const baseName = (declared: string): string =>
+export const sqliteBaseName = (declared: string): string =>
   declared.replace(/\(.*$/s, '').trim().replace(/\s+/g, ' ').toUpperCase()
 
 const NUMERIC_NAMES: Readonly<Record<string, TypeSpec>> = {
@@ -129,8 +129,8 @@ const NUMERIC_NAMES: Readonly<Record<string, TypeSpec>> = {
  * (INTEGER, TEXT, REAL, BLOB); under NUMERIC affinity, which is every other name, the well-known
  * names are what they say and anything else is opaque.
  */
-export function specOf(declared: string): TypeSpec {
-  const base = baseName(declared)
+export function sqliteSpecOf(declared: string): TypeSpec {
+  const base = sqliteBaseName(declared)
   if (base === '') return OPAQUE
   switch (affinityOf(declared)) {
     case 'INTEGER':
@@ -167,8 +167,8 @@ export const VALUE_FUNCTIONS: Readonly<Partial<Record<Representation, readonly s
 }
 export const UNARY_FUNCTIONS = ['upper', 'lower', 'trim']
 
-export function typeInfo(nativeType: string): TypeInfo {
-  const spec = specOf(nativeType)
+export function sqliteTypeInfo(nativeType: string): TypeInfo {
+  const spec = sqliteSpecOf(nativeType)
   return {
     nativeType,
     rep: spec.rep,
@@ -221,7 +221,7 @@ export function createSqliteTypeCatalog(): TypeCatalog {
       return TYPE_GROUPS.map((g) => ({ label: g.label, types: g.types.map((t) => ({ ...t })) }))
     },
     async describe(_s, _scope, nativeType) {
-      return typeInfo(nativeType)
+      return sqliteTypeInfo(nativeType)
     },
   }
 }

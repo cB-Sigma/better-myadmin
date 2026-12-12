@@ -4,7 +4,7 @@
  * sees: whitespace, comments and stray semicolons before it are skipped as the parser skips them.
  */
 import { type Significant, lexSqlite, significant } from './lexer.ts'
-import { unquoteName } from './quote.ts'
+import { unquoteSqliteName } from './quote.ts'
 
 export type StatementKind =
   | 'select'
@@ -114,7 +114,7 @@ const nameOf = (s: Significant | undefined): string | null => {
   if (s === undefined) return null
   const k = s.token.kind
   if (k === 'word' || k === 'quoted' || k === 'bracketed' || k === 'backtick' || k === 'string')
-    return unquoteName(s.token.text)
+    return unquoteSqliteName(s.token.text)
   return null
 }
 
@@ -222,7 +222,9 @@ export function classifyStatement(text: string): StatementFacts {
       const aliasAt = as >= 0 && sig.length - as === 2 ? sig[as + 1] : undefined
       out.attach = {
         file:
-          one !== null && one.kind === 'string' && one.unterminated !== true ? unquoteName(one.text) : null,
+          one !== null && one.kind === 'string' && one.unterminated !== true
+            ? unquoteSqliteName(one.text)
+            : null,
         alias: nameOf(aliasAt),
       }
       break

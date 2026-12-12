@@ -5,7 +5,7 @@
  * parsed as expressions: an expression is the text between its parentheses.
  */
 import { type Significant, lexSqlite, significant } from './lexer.ts'
-import { unquoteName } from './quote.ts'
+import { unquoteSqliteName } from './quote.ts'
 
 export interface ParsedCheck {
   name: string | null
@@ -108,7 +108,7 @@ class Cursor {
       if (s.depth !== open.depth + 1) continue
       if (is(s, ',')) first = true
       else if (first && isName(s)) {
-        out.push(unquoteName(s.token.text))
+        out.push(unquoteSqliteName(s.token.text))
         first = false
       }
     }
@@ -146,7 +146,7 @@ function references(c: Cursor): Omit<ParsedForeignKey, 'name' | 'columns'> | nul
       }
     } else break
   }
-  return { table: unquoteName(table.token.text), targetColumns, deferred }
+  return { table: unquoteSqliteName(table.token.text), targetColumns, deferred }
 }
 
 const COLUMN_CONSTRAINT = new Set([
@@ -176,7 +176,7 @@ function column(c: Cursor, table: ParsedTable): void {
     .replace(/ ?([(),]) ?/g, '$1')
     .replace(/,/g, ', ')
   const col: ParsedColumn = {
-    name: unquoteName(name.token.text),
+    name: unquoteSqliteName(name.token.text),
     type,
     primaryKey: false,
     autoincrement: false,
@@ -190,7 +190,7 @@ function column(c: Cursor, table: ParsedTable): void {
   while (!c.done()) {
     if (c.take('constraint')) {
       const n = c.peek()
-      constraint = isName(n) ? unquoteName(n.token.text) : null
+      constraint = isName(n) ? unquoteSqliteName(n.token.text) : null
       c.at++
       continue
     }
@@ -219,7 +219,7 @@ function column(c: Cursor, table: ParsedTable): void {
       }
     } else if (c.take('collate')) {
       const n = c.peek()
-      col.collation = isName(n) ? unquoteName(n.token.text) : null
+      col.collation = isName(n) ? unquoteSqliteName(n.token.text) : null
       c.at++
     } else if (c.word() === 'references') {
       const fk = references(c)
@@ -241,7 +241,7 @@ function tableConstraint(c: Cursor, table: ParsedTable): void {
   let name: string | null = null
   if (c.take('constraint')) {
     const n = c.peek()
-    name = isName(n) ? unquoteName(n.token.text) : null
+    name = isName(n) ? unquoteSqliteName(n.token.text) : null
     c.at++
   }
   if (c.take('primary', 'key')) {
@@ -277,12 +277,12 @@ export function parseCreateTable(sql: string): ParsedTable | null {
   if (!isName(first)) return null
   c.at++
   let schema: string | null = null
-  let name = unquoteName(first.token.text)
+  let name = unquoteSqliteName(first.token.text)
   if (is(c.peek(), '.')) {
     const second = c.peek(1)
     if (!isName(second)) return null
     schema = name
-    name = unquoteName(second.token.text)
+    name = unquoteSqliteName(second.token.text)
     c.at += 2
   }
   const open = c.peek()
@@ -359,7 +359,7 @@ export function parseTriggerHead(sql: string): ParsedTrigger | null {
   if (event === 'update' && c.take('of')) {
     columns = []
     while (isName(c.peek()) && c.word() !== 'on') {
-      columns.push(unquoteName((c.peek() as Significant).token.text))
+      columns.push(unquoteSqliteName((c.peek() as Significant).token.text))
       c.at++
       if (is(c.peek(), ',')) c.at++
     }
@@ -370,11 +370,11 @@ export function parseTriggerHead(sql: string): ParsedTrigger | null {
   if (is(c.peek(1), '.')) table = c.peek(2)
   if (!isName(table)) return null
   return {
-    name: unquoteName(nameToken.token.text),
+    name: unquoteSqliteName(nameToken.token.text),
     timing,
     event,
     columns,
-    table: unquoteName(table.token.text),
+    table: unquoteSqliteName(table.token.text),
   }
 }
 
