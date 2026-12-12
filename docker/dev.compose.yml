@@ -15,11 +15,35 @@
 # - profiles (never started by a plain `up`): `postgis` (:5420, PostGIS on PostgreSQL 17),
 #   `pgcron` (:5421, pg_cron on PostgreSQL 17, built from ./pgcron) and `pgbouncer` (:6432,
 #   transaction pooling in front of postgres17)
+# - profile `mssql`: mssql2017, mssql2019, mssql2022, mssql2025 (:14317, :14319, :14322, :14325,
+#   sa / Bma-Dev-Pass-2026!): the SQL Server targets of packages/engine-mssql (`pnpm test:mssql` with
+#   BMA_MSSQL_PORT). Each takes up to 2 GB: start the one or two you test, e.g.
+#   `docker compose -f docker/dev.compose.yml --profile mssql up -d --wait mssql2022`
 # the reference commit, passed as a build arg to every phpmyadmin-ref* image so the Dockerfile ARG
 # default and this stay together (docs/reference/reference-commit.txt; bump on an upstream sync).
 # Override with the PMA_COMMIT env var.
 # PostgreSQL test servers: small and unsafe-fast (no fsync), statement statistics preloaded. The image
 # registry can be replaced when Docker Hub rate-limits: POSTGRES_IMAGE=mirror.gcr.io/library/postgres
+# SQL Server test servers (Developer edition, by the image's licence terms for development and
+# test). The images are on mcr.microsoft.com, which does not rate-limit.
+x-mssql: &mssql
+  profiles: [mssql]
+  environment:
+    ACCEPT_EULA: "Y"
+    MSSQL_SA_PASSWORD: "Bma-Dev-Pass-2026!"
+    MSSQL_PID: Developer
+    MSSQL_MEMORY_LIMIT_MB: "1536"
+  mem_limit: 2g
+  healthcheck:
+    test:
+      - CMD-SHELL
+      - >-
+        $$(ls /opt/mssql-tools18/bin/sqlcmd /opt/mssql-tools/bin/sqlcmd 2>/dev/null | head -1)
+        -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1" -b
+    interval: 5s
+    timeout: 5s
+    retries: 30
+    start_period: 20s
 x-postgres: &postgres
   environment: { POSTGRES_PASSWORD: postgres }
   command:
@@ -203,3 +227,19 @@ services:
       DB_NAME: "*"
     ports: ["6432:5432"]
     depends_on: { postgres17: { condition: service_healthy } }
+  mssql2017:
+    <<: *mssql
+    image: mcr.microsoft.com/mssql/server:2017-latest
+    ports: ["14317:1433"]
+  mssql2019:
+    <<: *mssql
+    image: mcr.microsoft.com/mssql/server:2019-latest
+    ports: ["14319:1433"]
+  mssql2022:
+    <<: *mssql
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    ports: ["14322:1433"]
+  mssql2025:
+    <<: *mssql
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    ports: ["14325:1433"]
