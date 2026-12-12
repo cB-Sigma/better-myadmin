@@ -133,7 +133,7 @@ function whereVersion(p: Plan, version: string | undefined, params: MssqlParams)
 /** A column as the server's text (types.ts), from the table or from `inserted`. */
 const textOf = (c: Column, at = '') => specOf(c.baseType).text(`${at}${quoteName(c.name)}`)
 
-function tdsColumnMeta(p: Plan, c: Column): ColumnMeta {
+function columnOfField(p: Plan, c: Column): ColumnMeta {
   const spec = specOf(c.baseType)
   return {
     name: c.name,
@@ -377,7 +377,7 @@ export function createMssqlDataPort(): DataPort {
         'browse',
       )
       const page: BrowsePage = {
-        columns: sel.shown.map((c) => tdsColumnMeta(p, c)),
+        columns: sel.shown.map((c) => columnOfField(p, c)),
         records: rows.map((r) => record(p, sel, r, req.truncate)),
         next: null,
         count: null,
