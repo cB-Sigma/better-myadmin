@@ -240,7 +240,7 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                       {t('Set an explicit value')}
                     </label>
                   )}
-                  {editable && e.mode === 'value' && f.initial !== 'value' && e.fn === '' && (
+                  {editable && !onRequest && e.mode === 'value' && f.initial !== 'value' && e.fn === '' && (
                     <button
                       type="button"
                       className="ms-2 cursor-pointer text-accent text-xs hover:underline"

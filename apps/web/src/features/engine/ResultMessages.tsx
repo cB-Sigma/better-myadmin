@@ -48,7 +48,7 @@ export function ResultMessages({
         </li>
       )}
       {messages.map((m, i) => {
-        // biome-ignore lint/suspicious/noArrayIndexKey: messages are positional
+        // messages are positional
         const key = i
         if (m.kind === 'affected')
           return (

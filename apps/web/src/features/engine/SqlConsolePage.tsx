@@ -58,7 +58,10 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const tab = useRef(newTabId())
   const used = useRef(false)
   const [running, setRunning] = useState(false)
-  const [continueOnError, setContinueOnError] = useState(false)
+  // A script of batches goes on after a batch that failed, as in the engine's own tools (sqlcmd,
+  // Management Studio); a script of statements stops. The tick box is the user's own choice.
+  const [continueChoice, setContinueOnError] = useState<boolean | null>(null)
+  const continueOnError = continueChoice ?? caps.has('query.messages')
   const [result, setResult] = useState<EngineExecuteResponse | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
   const [transaction, setTransaction] = useState<EngineExecuteResponse['transaction']>(null)
