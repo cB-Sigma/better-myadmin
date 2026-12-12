@@ -696,7 +696,6 @@ describe('record identities and change sets', () => {
       ['/api/servers/1/accounts', 'accounts'],
       ['/api/servers/1/activity', 'activity'],
       ['/api/servers/1/settings', 'settings'],
-      [`${base}/objects/kinds`, 'ddl'],
       [`${base}/maintenance`, 'maintenance'],
     ]
     // `status` and `replication` are addresses of the MySQL page services too: those answer
@@ -715,6 +714,9 @@ describe('record identities and change sets', () => {
     }
     const explain = await t.post(`${base}/explain`, { query: { language: SQL, text: 'select 1' } })
     expect([explain.status, errorOf(explain)?.code]).toEqual([404, 'UNSUPPORTED'])
+    // the kinds of objects managed through forms: none, as the transfer options say nothing to offer
+    const kinds = await t.get(`${base}/objects/kinds`)
+    expect([kinds.status, kinds.json]).toEqual([200, { kinds: [] }])
     // the transfer page says there is nothing to offer
     const transfer = await t.get(`${base}/transfer/options`)
     expect(transfer.status).toBe(200)
