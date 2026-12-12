@@ -62,10 +62,13 @@ const is = (s: Significant | undefined, text: string) => s !== undefined && s.to
 /** A cursor over the tokens of one piece of a definition. */
 class Cursor {
   at = 0
-  constructor(
-    readonly sig: readonly Significant[],
-    readonly sql: string,
-  ) {}
+  readonly sig: readonly Significant[]
+  readonly sql: string
+  // no parameter properties: the package is read as it is by a Node that only strips types
+  constructor(sig: readonly Significant[], sql: string) {
+    this.sig = sig
+    this.sql = sql
+  }
   peek(n = 0): Significant | undefined {
     return this.sig[this.at + n]
   }

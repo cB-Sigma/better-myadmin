@@ -1,0 +1,24 @@
+{
+  "name": "@bettermyadmin/engine-sqlite",
+  "version": "1.2.0",
+  "private": true,
+  "license": "GPL-2.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/server/index.ts",
+    "./descriptor": "./src/descriptor/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test:sqlite": "vitest run --config vitest.db.config.ts"
+  },
+  "dependencies": {
+    "@bettermyadmin/engine-api": "workspace:*",
+    "@bettermyadmin/sqlite-sql": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "typescript": "5.8.3",
+    "vitest": "4.1.12"
+  }
+}

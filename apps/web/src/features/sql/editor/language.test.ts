@@ -49,6 +49,21 @@ describe('editor dialects', () => {
     expect(tsql?.extensions).toBeDefined()
   })
 
+  it('SQLite loads on demand, writes names in double quotes and keeps a trigger whole', async () => {
+    expect(
+      editorLanguageOf({
+        neutral: { languages: [{ id: 'sql:sqlite', label: 'SQL', editor: 'sql-sqlite' }] },
+      }),
+    ).toBe('sql-sqlite')
+    const sqlite = await loadEditorDialect('sql-sqlite')
+    expect(sqlite?.quoteIdentifier('we"ird')).toBe('"we""ird"')
+    const text = 'CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; SELECT 2; END;\nSELECT 3'
+    expect(sqlite?.statements?.(text).map((s) => text.slice(s.from, s.to))).toEqual([
+      'CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; SELECT 2; END',
+      'SELECT 3',
+    ])
+  })
+
   it('T-SQL is cut into batches at GO lines, as the server cuts it', async () => {
     const tsql = await loadEditorDialect('sql-mssql')
     const text = "SELECT 'a\nGO\nb' AS x\ngo\nPRINT 1; SELECT 2\nGO 3 -- thrice\nSELECT 3"

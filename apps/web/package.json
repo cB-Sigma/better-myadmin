@@ -20,6 +20,7 @@
     "@bettermyadmin/pg-sql": "workspace:*",
     "@bettermyadmin/sql-gen": "workspace:*",
     "@bettermyadmin/sql-lexer": "workspace:*",
+    "@bettermyadmin/sqlite-sql": "workspace:*",
     "@bettermyadmin/ui": "workspace:*",
     "@codemirror/autocomplete": "6.18.6",
     "@codemirror/commands": "6.8.1",
