@@ -659,6 +659,24 @@ export function createMssqlCatalog(): Catalog {
         [pl.objectId],
         'estimate',
       )
+      // what this login may change; a view is browsed only, as whether it takes a change is
+      // known only when the server refuses one
+      const [perms] =
+        pl.kind === 'table'
+          ? await ms(s).rows(
+              `SELECT CONVERT(nvarchar(1), HAS_PERMS_BY_NAME(@p0, 'OBJECT', 'INSERT')),
+                      CONVERT(nvarchar(1), HAS_PERMS_BY_NAME(@p0, 'OBJECT', 'UPDATE')),
+                      CONVERT(nvarchar(1), HAS_PERMS_BY_NAME(@p0, 'OBJECT', 'DELETE'))`,
+              [`${db}.${quoteName(self.schema ?? '')}.${quoteName(self.name ?? '')}`],
+              'permissions',
+            )
+          : []
+      const features = [
+        'browse',
+        ...(perms?.[0] === '1' ? ['insert'] : []),
+        ...(perms?.[1] === '1' ? ['update'] : []),
+        ...(perms?.[2] === '1' ? ['delete'] : []),
+      ]
       const triggers = await ms(s).rows(
         `SELECT t.name, CONVERT(nvarchar(1), t.is_instead_of_trigger), CONVERT(nvarchar(1), t.is_disabled), m.definition,
                 STUFF((SELECT ',' + LOWER(te.type_desc) FROM ${db}.sys.trigger_events te
@@ -686,7 +704,7 @@ export function createMssqlCatalog(): Catalog {
         referencedBy: [...relations.values()].filter((x) => x.incoming).map((x) => x.rel),
         checks: checks.map((c) => ({ name: text(c[0]), expression: text(c[1]) })),
         rowEstimate: est?.[0] == null ? null : { value: Number(est[0]), quality: 'estimated' },
-        features: ['browse'],
+        features,
         triggers: triggers.map((t) => ({
           name: text(t[0]),
           timing: t[1] === '1' ? 'instead of' : 'after',

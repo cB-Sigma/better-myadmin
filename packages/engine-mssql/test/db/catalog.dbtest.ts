@@ -246,7 +246,8 @@ describe('describe', () => {
         kind: 'table',
         provenance: 'declared',
         comment: 'People who buy',
-        features: ['browse'],
+        // what the login may do to it: sa may do everything
+        features: ['browse', 'insert', 'update', 'delete'],
       })
       expect(d.rowEstimate).toEqual({ value: 3, quality: 'estimated' })
       const f = Object.fromEntries(d.fields.map((x) => [x.path[0], x]))

@@ -126,6 +126,47 @@ jobs:
       - run: pnpm test:pg
       - run: pnpm --filter @bettermyadmin/engine-postgresql test:pg
 
+  # SQL Server (the `mssql` profile of docker/dev.compose.yml, Microsoft's images from mcr.microsoft.com):
+  #   engine-mssql test:mssql      the engine's ports and the shared conformance suite
+  #   pnpm test:e2e:mssql          the browser suite (tests/e2e/mssql) against the built SPA
+  # The oldest and the newest version the browser suite is run on locally.
+  sqlserver:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        mssql: [2017, 2022]
+    env:
+      # the port docker/dev.compose.yml publishes mssql<version> on
+      BMA_MSSQL_PORT: 143${{ matrix.mssql == 2017 && '17' || '22' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose up (with retry)
+        run: |
+          for i in 1 2 3; do
+            docker compose -f docker/dev.compose.yml --profile mssql up -d --wait mssql${{ matrix.mssql }} && exit 0
+            echo "::warning::docker compose up attempt $i failed (likely a transient registry error); retrying"
+            docker compose -f docker/dev.compose.yml --profile mssql down -v || true
+            sleep $((i * 20))
+          done
+          docker compose -f docker/dev.compose.yml --profile mssql logs || true
+          exit 1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22.23.4, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @bettermyadmin/engine-mssql test:mssql
+      - name: Drop the runner's Microsoft package source (it answers 403 and stops apt)
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e:mssql
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-mssql-${{ matrix.mssql }}-results
+          path: .data/e2e-mssql-results
+          if-no-files-found: ignore
+
   # NOTE: the live-reference parity jobs (parity mysql / mariadb) are intentionally NOT here. They
   # start a live reference phpMyAdmin and compare live output, which is inherently flaky on shared
   # 2-core runners (transient Docker Hub pulls, dropped HTTP/DB sockets), so they run in nightly.yml.
