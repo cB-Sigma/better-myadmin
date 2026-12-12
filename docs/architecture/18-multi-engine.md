@@ -473,8 +473,8 @@ The vocabulary is one constant in `packages/engine-api`. A key names a product f
 |---|---|
 | Structure | `schemas`, `structure.create`, `structure.alter`, `structure.rename`, `structure.comments`, `ddl.transactional`, `ddl.preview` |
 | Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab), `query.transactionStatus` (the session knows whether a transaction is open or failed) |
-| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `filter.raw`, `types.spatial` (spatial values travel as the text of their bytes and can be prepared for a map), `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
-| Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey`, `objects.foreignTable` |
+| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `edit.explicitIdentity` (an insert may give a value to a field numbered on request), `edit.version` (records carry a version a change can be tied to), `filter.raw`, `types.spatial` (spatial values travel as the text of their bytes and can be prepared for a map), `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
+| Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey`, `objects.foreignTable`, `objects.synonym` |
 | Accounts | `accounts`, `accounts.hosts` (`user@host`), `accounts.roles`, `accounts.memberships`, `accounts.changeOwnPassword`, `accounts.locking`, `accounts.authPlugins` (the authentication plugin of an account can be chosen), `accounts.activeRoles` (privileges held through the session's active roles count) |
 | Sign-on | `signon.provision` (this connection may create and lock logins) |
 | Server | `activity`, `activity.cancel`, `activity.terminate`, `activity.progress` (the session list reports progress), `storageEngines.disabled`, `settings`, `settings.write`, `status`, `status.advisor`, `status.statements` (per-statement statistics), `replication`, `binlog`, `storageEngines`, `charsets`, `plugins`, `maintenance` |
@@ -636,6 +636,8 @@ interface EngineError {
   sqlState: string | null
   /** Character offset of the error in the statement, when the server reports one. */
   position: number | null
+  /** Line of the error (1-based) within the unit that ran, when the server reports a line. */
+  line: number | null
   statement: string | null
   docUrl: string | null
 }
@@ -733,7 +735,39 @@ From the document-engine spike ([20](20-document-engine-spike.md); the numbers a
 
 In the HTTP API (same findings): the container routes are registered at both namespace depths (S1), `GET :ns/containers/:name` resolves a name to its container (W1), and a console result has `documents` beside `rows` (S2).
 
-**Requested for revision 3:**
+**Revision 3** (after the SQL Server spike; `Bn` are its requests, `Kn` its additions to the conformance kit, `In` and `Wn` the document spike's findings of [20](20-document-engine-spike.md) that a change also serves). Every member is optional or defaulted, so the MySQL and PostgreSQL engines changed only where the table says so.
+
+| Change | Reason | Engines, server, web |
+|---|---|---|
+| `EngineError.line` (B1) | T-SQL reports a line within the batch and no offset; PostgreSQL's `position` and MySQL's "near … at line n" are other forms of the same fact. 1-based, within the unit that ran. The console result carries `scriptLine` (the line within the whole script: the unit's first line plus `line`), and the error envelope has `line`. | `engineError()` defaults it to null. MySQL fills it from the "at line n" of a message. Server: `execute.ts`, `http.ts`. Web: `errorMarks` marks the line when there is no offset. |
+| `SplitStatement` is a unit of execution, with `repeat`; `StatementInfo.single` (B2, I1) | A T-SQL script is cut into batches, each of several statements, and `GO 5` runs one five times; a document shell line is a unit too. `split` returns what is sent to the server in one piece; `classify` describes the unit, and `single: false` says the facts are about several statements (the console then does not page or mark the result editable). `repeat` is honoured by the server's script runner (at most 1000 runs; each run is a result with `run`). | None: one statement is one unit for both SQL engines. Server: `execute.ts`; contracts: `EngineStatementResult.run`, `single`. |
+| `FilterRaw` comment (B3) | The engine wraps the text in parentheses and the server's parser is the check; said nowhere. | Comment. |
+| `EDITOR_LANGUAGES` gains `sql-mssql`; the list is the vocabulary of the web editor (B4, W5) | A descriptor could not name a T-SQL editor. The web app's own copy of the list is gone: it reads the constant, so a language is added in one place and the editor that lacks its dialect falls back to plain text. | Web: `lib/engine/language.ts`, `features/sql/editor/dialects/mssql.ts`. |
+| `BrowsePage.unstableOrder` (B5, I6) | A page of a keyless container without a sort has no order the engine can repeat (`OFFSET` needs an `ORDER BY`, and `ORDER BY (SELECT NULL)` promises nothing); the client should say so rather than page silently. | MySQL and PostgreSQL set it when the request has no sort and the container no key. |
+| `connectionSettings` comment (B6) | A server-wide page of an engine whose connections are per database uses the database the settings name. Fits; written down. | Comment. |
+| `Connector.cancel` comment (B7) | TDS cancels on the same connection (an attention); the comment said "another connection". | Comment. |
+| `ColumnMeta.source` comment (B8, I5) | Null when the protocol does not carry a column's origin. | Comment. |
+| `IdentityKind` with `'on-request'`; `InsertChange.explicitIdentity`; capability `edit.explicitIdentity` (B9, I13, I17) | An IDENTITY column refuses a value unless the insert asks (`SET IDENTITY_INSERT`): neither `always` nor `by-default`. A value given without the flag is `invalid-value`, the same answer as any value a field cannot take. `changeSetRequires` asks for the capability. | None declare it. |
+| `RelationDescription.deferrable` comment (B10) | null is "checked with each statement", whether declared so or because the engine has no deferred checks. | Comment. |
+| `RecordData.version`, `UpdateChange.version`, `DeleteChange.version`; capability `edit.version` (B11) | A container that keeps a version of each record (`rowversion`, a document's revision) can refuse a change made on a version that is gone, instead of the last writer winning. Opaque text. A change whose version no longer matches fails with `conflict`. | None declare it. The web grid does not send it yet (see below). |
+| Alias types (B12, I20) | Fit since revision 1 (`describe` takes a session and a scope). The kit now checks it (K3). | PostgreSQL: the catalogue reloads its type map when a column has a type it has not seen (a domain made after the map was read was `opaque`). |
+| `TreeNode.target`; capability `objects.synonym` (B13) | A synonym is a name for another object: a client that opens the node opens its target. Routines and triggers were already kinds an engine may list (`objects.routine`, `objects.trigger`); a trigger of a database is listed under the database. | None. |
+| `NativeQuery.params` is `Cell[]` (B14) | Text only, a binary value had no form. A text, null or binary cell; any other is `invalid-value`. | PostgreSQL: `textParams` sends bytes as `\x…`. Contracts: the schema of a preview takes cells. Web: `previewText`. |
+
+Conformance kit:
+
+| Addition | What it checks |
+|---|---|
+| K1: container `echoes` (`a`, `A`, `a ` without a key) | An edit or delete of a keyless record changes exactly that record, not one that compares equal under a collation or with trailing spaces ignored. |
+| K2: container `glyphs` | `truncate` cuts between characters: a value with characters outside the BMP at the cut is never half a surrogate pair. |
+| K3: `TypedField.userType` | A field of a user-defined type over a listed one has the representation of the type it is made of, in the catalogue and in a page. |
+| K4 | Every type with the `float` representation has a sample that six significant digits cannot print. MySQL prints FLOAT that way; its sample says what is stored. |
+| `LoadedFixture.numbered`, `versioned`; `native.failsOnLine`, `native.echo` | The containers and statements for B9, B11, B1 and B14; an engine without the capability must not offer them. |
+| Node shape, `unstableOrder`, identity kinds | The listing, paging and insert-form checks assert the new members where present. |
+
+Left for the web client: sending `version` with a grid edit and a "keep my value" choice on `conflict`, and the insert form's switch for `explicitIdentity`. Both are additive and wait for the first engine page that needs them.
+
+**Requested for revision 4:**
 
 | Request | Why not in revision 2 |
 |---|---|
