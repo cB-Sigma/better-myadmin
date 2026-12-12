@@ -120,7 +120,8 @@ export function ResultPanel({
   const transfer = useQuery({
     queryKey: adminKey(session.ns.server, 'transfer-options', database?.path ?? []),
     queryFn: () => adminApi.transferOptions(database as ObjectRef),
-    enabled: database !== null && columns !== null && s.effect === 'read' && s.error === null,
+    // the server runs the statement again to write the file: only one that is a single query
+    enabled: database !== null && columns !== null && s.effect === 'read' && s.error === null && s.single,
     staleTime: 300_000,
     retry: false,
   })
@@ -128,7 +129,7 @@ export function ResultPanel({
   // a spatial column
   const spatialResult = columns?.some((c) => c.rep === 'geometry') === true
   const serverFormats =
-    s.effect === 'read' && s.error === null
+    s.effect === 'read' && s.error === null && s.single
       ? (transfer.data?.resultFormats ?? []).filter((f) => f !== 'geojson' || spatialResult)
       : []
   const pageable = canPage(s)

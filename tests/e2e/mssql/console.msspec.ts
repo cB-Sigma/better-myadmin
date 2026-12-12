@@ -141,7 +141,10 @@ test('a script of batches: GO and GO n, every result in its grid, the messages i
   await units.nth(1).getByTestId('engine-message-goto').nth(1).click()
   await expect(page.locator('.cm-content')).toBeFocused()
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('SELECT * FROM dbo.no_such_table')
-  if (shots) await page.screenshot({ path: `${shots}/mssql-console-messages.png`, fullPage: true })
+  if (shots) {
+    await page.setViewportSize({ width: 1400, height: 1500 })
+    await page.screenshot({ path: `${shots}/mssql-console-messages.png` })
+  }
 
   expect(bad).toEqual([])
 })
