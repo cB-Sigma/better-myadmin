@@ -147,6 +147,11 @@ engineRoutes.get(
           languages: ctx.engine.descriptor.languages.map((l) => ({ ...l })),
           ports: FEATURE_KEYS.filter((k) => ctx.engine.feature(k) !== null),
           definitions: ctx.caps.has('structure.definitions'),
+          definitionOptions: ctx.caps.has('structure.definitions')
+            ? (ctx.engine.feature('definitions')?.options(ctx.session) ?? [])
+                .filter((o) => o.type === 'boolean')
+                .map((o) => o.name)
+            : [],
           user,
           adminTabs: adminTabs(ctx, 'server'),
           exactCountLimit: cfg.ExactCountLimit,

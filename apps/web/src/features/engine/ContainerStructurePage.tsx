@@ -1,4 +1,4 @@
-import type { ContainerDescription, FieldPath, ObjectRef } from '@bettermyadmin/engine-api'
+import type { ContainerDescription, FieldDescription, FieldPath, ObjectRef } from '@bettermyadmin/engine-api'
 import { Button, PageHeader, PmaIcon, Table, showMessage } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
@@ -181,8 +181,8 @@ function StructureView({ d }: { d: ContainerDescription }) {
                   </bdo>
                 </td>
                 <td>{yesNo(f.nullable)}</td>
-                <td>
-                  {f.default === null ? <em>{f.generated ? '' : t('None')}</em> : <code>{f.default}</code>}
+                <td data-testid="engine-column-default">
+                  <DefaultCell f={f} />
                 </td>
                 <td>{f.comment ?? ''}</td>
                 {designs && (
@@ -581,4 +581,26 @@ function TargetLink({ target }: { target: ObjectRef }) {
     throw e
   }
   return <Link to={href}>{names}</Link>
+}
+
+/**
+ * The Default column: the default's expression, or what fills the field instead (an identity, a
+ * computed expression, a value the server sets itself).
+ */
+function DefaultCell({ f }: { f: FieldDescription }) {
+  if (f.default !== null) return <code>{f.default}</code>
+  if (f.generationExpression != null && f.generationExpression !== '')
+    return (
+      <span>
+        {/* i18n-new: the Default column of a computed column, before its expression */}
+        {t('Computed:')} <code>{f.generationExpression}</code>
+        {/* i18n-new: a computed column whose values are stored, not computed when read */}
+        {f.generatedKind === 'stored' && <em> ({t('stored')})</em>}
+      </span>
+    )
+  // i18n-new: the Default column of a column the server numbers
+  if (f.identity != null) return <em>{t('Identity')}</em>
+  // i18n-new: the Default column of a column whose value the server sets (a row version)
+  if (f.generated) return <em>{t('Set by the server')}</em>
+  return <em>{t('None')}</em>
 }

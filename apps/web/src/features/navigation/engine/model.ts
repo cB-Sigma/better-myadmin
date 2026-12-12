@@ -81,6 +81,15 @@ export interface EngineTreeState {
  * nothing.
  */
 export function nodeHref(node: TreeNode): string | null {
+  // a name for another object (a synonym) opens that object
+  if (node.target != null) {
+    const target = nodeAddress({
+      ...node,
+      ref: node.target,
+      kind: node.target.path.at(-1)?.kind ?? node.kind,
+    })
+    if (target !== null) return `${refHref(target)}/`
+  }
   const listed = listedKind(node)
   if (listed !== null) {
     // a node that stands for every object of one kind opens the list of the kind at its level

@@ -140,6 +140,8 @@ export const ServerScope = z.object({
       ports: z.array(z.string()),
       /** Reverse-engineered definitions (`…/definition`) can be asked for. */
       definitions: z.boolean(),
+      /** The switches those definitions take (`drop`, `owner`, …), by name; none for most engines. */
+      definitionOptions: z.array(z.string()),
       /** The role or user the connection runs as. */
       user: z.string(),
       /**

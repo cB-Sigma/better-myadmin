@@ -35,6 +35,8 @@ export function DefinitionPage({ target, of }: { target: ObjectRef; of: 'namespa
     placeholderData: keepPreviousData,
     staleTime: 0,
   })
+  // the switches this server's engine takes; the others would change nothing
+  const offered = scope.data?.neutral?.definitionOptions ?? []
   const text = q.data?.query.text ?? ''
   const name = target.path.map((s) => s.name).join('.') || 'definition'
   const download = () => {
@@ -48,7 +50,7 @@ export function DefinitionPage({ target, of }: { target: ObjectRef; of: 'namespa
   return (
     <div className="space-y-2" data-testid="engine-definition">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
-        {OPTIONS.map((o) => (
+        {OPTIONS.filter((o) => offered.includes(o.key)).map((o) => (
           // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
           <label key={o.key} className="flex items-center gap-1">
             <NativeCheckbox

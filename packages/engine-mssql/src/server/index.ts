@@ -1,7 +1,7 @@
 /**
  * The server half of the SQL Server engine (`@bettermyadmin/engine-mssql`): the mandatory core of
  * docs/architecture/18-multi-engine.md over tedious, and the `sqlLanguage` port over
- * packages/mssql-sql. SQL logins only; no feature port beyond the language.
+ * packages/mssql-sql. SQL logins only; the feature ports are the language and the object definitions.
  */
 import { type Engine, type FeatureKey, defineEngine } from '@bettermyadmin/engine-api/server'
 import { mssqlDescriptor } from '../descriptor/index.ts'
@@ -9,11 +9,12 @@ import { createMssqlCapabilityProbe } from './capabilities.ts'
 import { createMssqlCatalog } from './catalog.ts'
 import { MssqlConnector, type MssqlConnectorOptions } from './connector.ts'
 import { createMssqlDataPort } from './data.ts'
+import { createMssqlDefinitionsPort } from './definitions.ts'
 import { createTsqlLanguagePort } from './language.ts'
 import { createMssqlTypeCatalog } from './types.ts'
 
 /** The feature ports this build has. Capabilities that need a port are off without it. */
-const PORTS: ReadonlySet<FeatureKey> = new Set(['queryLanguage', 'sqlLanguage'])
+const PORTS: ReadonlySet<FeatureKey> = new Set(['queryLanguage', 'sqlLanguage', 'definitions'])
 
 /** A SQL Server engine with its own connection pools. One per application. */
 export function createMssqlEngine(opts: MssqlConnectorOptions = {}): Engine {
@@ -24,7 +25,7 @@ export function createMssqlEngine(opts: MssqlConnectorOptions = {}): Engine {
     data: createMssqlDataPort(),
     types: createMssqlTypeCatalog(),
     capabilities: createMssqlCapabilityProbe(PORTS),
-    features: { sqlLanguage: createTsqlLanguagePort() },
+    features: { sqlLanguage: createTsqlLanguagePort(), definitions: createMssqlDefinitionsPort() },
   })
 }
 
@@ -42,6 +43,7 @@ export {
 } from './catalog.ts'
 export { type Param, type RunEvent, MssqlConn, tdsColumnMeta, realText, mssqlServerSettings } from './conn.ts'
 export { MssqlConnector, type MssqlConnectorOptions } from './connector.ts'
+export { createMssqlDefinitionsPort } from './definitions.ts'
 export {
   EXACT_COUNT_LIMIT,
   compileMssqlChange,

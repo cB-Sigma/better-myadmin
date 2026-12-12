@@ -45,6 +45,7 @@ export const MSSQL_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'objects.index',
   'objects.foreignKey',
   'objects.synonym',
+  'structure.definitions',
 ]
 
 export const mssqlDescriptor: EngineDescriptor = {

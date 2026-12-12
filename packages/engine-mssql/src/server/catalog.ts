@@ -200,7 +200,8 @@ export async function tablePlan(s: Session, r: ObjectRef): Promise<Plan> {
     const base = declaredType(system, Number(x[3]), Number(x[4]), Number(x[5]))
     return {
       name: text(x[0]),
-      nativeType: alias ? `${text(x[13])}.${text(x[1])}` : base,
+      // the catalogue still calls rowversion by its deprecated name, timestamp
+      nativeType: alias ? `${text(x[13])}.${text(x[1])}` : system === 'timestamp' ? 'rowversion' : base,
       baseType: base,
       typeRef:
         x[12] === '1'
