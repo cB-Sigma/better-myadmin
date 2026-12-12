@@ -2021,6 +2021,14 @@ Server connection settings
 
     .. seealso:: :ref:`postgresql`
 
+    ``'mssql'`` makes it a SQL Server (2017 or later; 2012 to 2016 are
+    allowed and untested). Even more experimental than PostgreSQL: the server
+    can be logged in to with a SQL login, browsed, its rows edited and its
+    objects' structure and definitions read; the console, export and import,
+    administration and the forms that create and alter objects come later.
+    The port defaults to 1433; the directives below marked "SQL Server
+    servers" apply.
+
 .. config:option:: $cfg['Servers'][$i]['neutral_api']
 
     :type: boolean
@@ -2073,8 +2081,9 @@ Server connection settings
     :type: string
     :default: ``'BetterMyAdmin'``
 
-    BetterMyAdmin only, PostgreSQL servers. The name of this application's
-    connections in ``pg_stat_activity`` and in the server log.
+    BetterMyAdmin only, PostgreSQL and SQL Server servers. The name of this
+    application's connections in ``pg_stat_activity`` and in the server log,
+    or in ``sys.dm_exec_sessions``.
 
     .. seealso:: :ref:`postgresql-config`
 
@@ -2102,6 +2111,52 @@ Server connection settings
     listed, whatever the role's privileges.
 
     .. seealso:: :ref:`postgresql-tree`
+
+.. config:option:: $cfg['Servers'][$i]['default_database']
+
+    :type: string
+    :default: ``'master'``
+
+    BetterMyAdmin only, SQL Server servers. The database that server-wide
+    pages and the login connect to.
+
+.. config:option:: $cfg['Servers'][$i]['encrypt']
+
+    :type: string
+    :default: ``'mandatory'``
+
+    BetterMyAdmin only, SQL Server servers. ``mandatory`` encrypts the whole
+    connection after the first packet, ``strict`` is TLS from the first byte
+    (SQL Server 2022 and later; the certificate is always verified),
+    ``optional`` encrypts the sign-in only. The certificate is verified
+    against the system's authorities, or against the file in
+    :config:option:`$cfg['Servers'][$i]['ssl_ca']`.
+
+.. config:option:: $cfg['Servers'][$i]['trust_server_certificate']
+
+    :type: boolean
+    :default: false
+
+    BetterMyAdmin only, SQL Server servers. Accept the server's certificate
+    without verifying it (a self-signed one): the connection is encrypted but
+    the server is not authenticated. Ignored with ``encrypt`` ``strict``.
+
+.. config:option:: $cfg['Servers'][$i]['host_name_in_certificate']
+
+    :type: string
+    :default: ``''``
+
+    BetterMyAdmin only, SQL Server servers. The name the server's certificate
+    is issued to, when it is not the host connected to.
+
+.. config:option:: $cfg['Servers'][$i]['show_system_objects']
+
+    :type: boolean
+    :default: false
+
+    BetterMyAdmin only, SQL Server servers. Lists the ``sys`` and
+    ``INFORMATION_SCHEMA`` schemas and the objects the server ships in the
+    navigation tree.
 
 Generic settings
 ----------------
