@@ -673,6 +673,29 @@ export function createMssqlCatalog(): Catalog {
         [pl.objectId],
         'comment',
       )
+      // what this login may write: a table of a database that takes writes. A view's records have
+      // no identity the data port could address, so a view is browsed only.
+      const features = ['browse']
+      if (pl.kind === 'table') {
+        const p = parts(r)
+        const securable =
+          p.db === ms(s).database
+            ? `${quoteName(p.schema as string)}.${quoteName(p.name as string)}`
+            : `${db}.${quoteName(p.schema as string)}.${quoteName(p.name as string)}`
+        const [may] = await ms(s).rows(
+          `SELECT CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(@p0, 'OBJECT', 'INSERT'), 0)),
+                  CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(@p0, 'OBJECT', 'UPDATE'), 0)),
+                  CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(@p0, 'OBJECT', 'DELETE'), 0)),
+                  CONVERT(nvarchar(60), DATABASEPROPERTYEX(@p1, 'Updateability'))`,
+          [securable, p.db],
+          'permissions',
+        )
+        if (may !== undefined && may[3] !== 'READ_ONLY') {
+          if (may[0] === '1') features.push('insert')
+          if (may[1] === '1') features.push('update')
+          if (may[2] === '1') features.push('delete')
+        }
+      }
       const description: ContainerDescription = {
         ref: r,
         kind: pl.kind,
@@ -685,7 +708,7 @@ export function createMssqlCatalog(): Catalog {
         referencedBy: [...relations.values()].filter((x) => x.incoming).map((x) => x.rel),
         checks: checks.map((c) => ({ name: text(c[0]), expression: text(c[1]) })),
         rowEstimate: est?.[0] == null ? null : { value: Number(est[0]), quality: 'estimated' },
-        features: ['browse'],
+        features,
         triggers: triggers.map((t) => ({
           name: text(t[0]),
           timing: t[1] === '1' ? 'instead of' : 'after',

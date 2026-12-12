@@ -246,7 +246,8 @@ describe('describe', () => {
         kind: 'table',
         provenance: 'declared',
         comment: 'People who buy',
-        features: ['browse'],
+        // what the login may do with its rows
+        features: ['browse', 'insert', 'update', 'delete'],
       })
       expect(d.rowEstimate).toEqual({ value: 3, quality: 'estimated' })
       const f = Object.fromEntries(d.fields.map((x) => [x.path[0], x]))
@@ -370,6 +371,28 @@ describe('describe', () => {
       expect(c.referencedBy).toHaveLength(1)
       expect(c.referencedBy[0]).toMatchObject(relation)
     })
+  })
+
+  it('offers the changes of rows the login is allowed', async () => {
+    await admin(
+      DB,
+      'CREATE USER bma_reader WITHOUT LOGIN',
+      'GRANT SELECT, VIEW DEFINITION ON SCHEMA::shop TO bma_reader',
+      'GRANT UPDATE ON shop.customer TO bma_reader',
+    )
+    try {
+      await h.using(async (s) => {
+        await s.rows("EXECUTE AS USER = 'bma_reader'")
+        try {
+          expect((await catalog.describe(s, obj('table', 'customer'))).features).toEqual(['browse', 'update'])
+          expect((await catalog.describe(s, obj('table', 'heap'))).features).toEqual(['browse'])
+        } finally {
+          await s.rows('REVERT')
+        }
+      })
+    } finally {
+      await admin(DB, 'DROP USER bma_reader')
+    }
   })
 
   it('describes a view by its columns and its INSTEAD OF trigger', async () => {
