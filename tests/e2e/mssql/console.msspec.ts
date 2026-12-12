@@ -153,6 +153,10 @@ test('a script stops at the first failed batch when asked to', async ({ page }) 
   await login(page)
   await page.goto(sql)
   await typeQuery(page, 'SELECT 1 AS a\nGO\nSELECT * FROM dbo.nope\nGO\nSELECT 2 AS b')
+  // the completion list that typing may have opened lies over the box
+  await page.waitForTimeout(300)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.cm-tooltip-autocomplete')).toHaveCount(0)
   // batches go on after a failure unless the box is unticked, as in the server's own tools
   await expect(page.getByTestId('engine-continue')).toBeChecked()
   await page.getByTestId('engine-continue').uncheck()
