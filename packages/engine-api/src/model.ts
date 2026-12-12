@@ -74,6 +74,12 @@ export interface TreeNode {
   /** In a search result: what matched, when it was not the name. */
   match?: 'name' | 'comment'
   /**
+   * The object this node stands for, when it is a name for another one (a synonym, an alias): a
+   * client that opens the node opens the target, whose kind may be a record container while the
+   * node's own is not. Absent or null: the node is what it names.
+   */
+  target?: ObjectRef | null
+  /**
    * What the engine has a form for (`ObjectKindSpec.actions`): of an object 'alter' and 'drop' as
    * its kind has them, of a heading 'create' when the kind under it can be created. Set by the
    * application from the engine's object kinds; whether the login may is in `features` and, in
@@ -217,8 +223,12 @@ export interface FieldDescription {
   default: string | null
   generated: boolean
   comment: string | null
-  /** The engine numbers the field: 'always' takes no value, 'by-default' takes one when given. */
-  identity?: 'always' | 'by-default' | null
+  /**
+   * The engine numbers the field: 'always' takes no value, 'by-default' takes one when given,
+   * 'on-request' takes one only in an insert that says so (`InsertChange.explicitIdentity`,
+   * capability `edit.explicitIdentity`) and refuses it otherwise.
+   */
+  identity?: IdentityKind | null
   /** Of a generated field: 'stored' or 'virtual', and its expression. */
   generatedKind?: 'stored' | 'virtual' | null
   generationExpression?: string | null
@@ -227,6 +237,9 @@ export interface FieldDescription {
   /** Engine-specific attributes the engine's own pages read. */
   native: Record<string, unknown>
 }
+
+export const IDENTITY_KINDS = ['always', 'by-default', 'on-request'] as const
+export type IdentityKind = (typeof IDENTITY_KINDS)[number]
 
 export interface KeyDescription {
   name: string | null
@@ -254,8 +267,11 @@ export interface RelationDescription {
   onUpdate: string | null
   onDelete: string | null
   /**
-   * When the reference is checked: null with each statement, never later; 'immediate' with each
-   * statement unless the transaction defers it; 'deferred' when the transaction ends.
+   * When the reference is checked. null: with each statement and never later, either because the
+   * reference was declared so or because the engine has no deferred checks at all (the two are the
+   * same to a caller: a change set must be applied in an order that holds after every change).
+   * 'immediate': with each statement unless the transaction defers it. 'deferred': when the
+   * transaction ends.
    */
   deferrable: 'immediate' | 'deferred' | null
   /** The container that holds the reference; given in `referencedBy`. */
@@ -288,6 +304,13 @@ export interface BrowsePage {
   /** The cursor of the next page, with cursor paging. */
   next: string | null
   count: Count | null
+  /**
+   * True when nothing fixes the order of the records: the request gave no sort and the container
+   * has no key (or other order of its own) the engine could fall back on. Pages of such a request
+   * may then repeat or miss records when the container changes between them, or even when it does
+   * not. Absent: the order is the request's, or one the engine repeats.
+   */
+  unstableOrder?: boolean
 }
 
 export interface RecordData {
@@ -302,6 +325,13 @@ export interface RecordData {
   truncated?: readonly FieldPath[]
   /** A tabular page: the fields this record does not have (their cells are null); absent when it has all. */
   absent?: readonly FieldPath[]
+  /**
+   * What the record's version was when it was read, where the container keeps one (capability
+   * `edit.version`; SQL Server's `rowversion`, a document's revision). Opaque; sent back as
+   * `UpdateChange.version` or `DeleteChange.version`, the change then applies only to the record as
+   * it was read. Absent when the container keeps no version.
+   */
+  version?: string
 }
 
 export const COUNT_MODES = ['auto', 'exact', 'estimate'] as const
@@ -347,8 +377,8 @@ export interface InsertFormField {
   nullable: boolean | null
   /** The default as the engine prints it (an expression, not a value); null when there is none. */
   default: string | null
-  /** The engine numbers the field: 'always' takes no value, 'by-default' takes one when given. */
-  identity: 'always' | 'by-default' | null
+  /** As `FieldDescription.identity`. */
+  identity: IdentityKind | null
   /** Computed from other fields, never entered. */
   generated: boolean
   /** What the form starts with: 'default' leaves the field out, 'null' sets null, 'value' needs input. */

@@ -49,6 +49,14 @@ export const LONG_NOTE = Array.from({ length: 60 }, (_v, i) => `lorem ${String(i
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
+/** A value with characters outside the Basic Multilingual Plane where a cut by UTF-16 code units would split one. */
+export const ASTRAL_VALUE = `x𝄞y☃ 𝄞𝄞 ${'tail '.repeat(40)}`
+/**
+ * Values a comparison by a case-insensitive or space-padding collation calls equal and that are
+ * not the same text: a keyless edit of one must leave the others alone.
+ */
+export const NEAR_TWINS = ['a', 'A', 'a '] as const
+
 /** The number of records of `items`. */
 export const ITEM_COUNT = 30
 
@@ -106,6 +114,25 @@ export const CONFORMANCE_FIXTURE: FixtureDefinition = {
       references: [{ field: 'item_id', container: 'items', targetField: 'id' }],
     },
     {
+      // keyless, and its records differ only by case and by a trailing space
+      name: 'echoes',
+      fields: [
+        { name: 'word', rep: 'text', nullable: true },
+        { name: 'n', rep: 'integer', nullable: true },
+      ],
+      key: null,
+      records: NEAR_TWINS.map((word) => [word, '1']),
+    },
+    {
+      name: 'glyphs',
+      fields: [
+        { name: 'id', rep: 'integer', nullable: false },
+        { name: 'text', rep: 'text', nullable: true, long: true },
+      ],
+      key: ['id'],
+      records: [['1', ASTRAL_VALUE]],
+    },
+    {
       name: HOSTILE_CONTAINER,
       fields: [
         { name: 'id', rep: 'integer', nullable: false },
@@ -126,6 +153,18 @@ export interface LoadedFixture {
   namespace: ObjectRef
   /** The reference of each container, by its fixture name. */
   containers: Readonly<Record<string, ObjectRef>>
+  /**
+   * With the capability `edit.explicitIdentity`: an empty container the loader makes in the
+   * engine's own terms, with an integer key `id` whose identity is 'on-request' and a text field
+   * `name`.
+   */
+  numbered?: ObjectRef
+  /**
+   * With the capability `edit.version`: a container the loader makes in the engine's own terms,
+   * with an integer key `id`, a text field `name`, whatever holds the version, and the one record
+   * (1, 'first').
+   */
+  versioned?: ObjectRef
 }
 
 /** One value of a type: what is written, and what the server gives back when that differs. */
@@ -143,6 +182,12 @@ export interface TypedField {
   /** The type as the type catalogue lists it. */
   listed: string
   samples: readonly TypeSample[]
+  /**
+   * The field is declared with a type the loader defined on top of `listed` (an alias type, a
+   * domain), named here as the catalogue prints it: the type catalogue must describe it as its
+   * base type, not as an unknown one. An engine with such types has at least one such field.
+   */
+  userType?: string
   /**
    * The operands of an operator when the first sample would not do as one (a pattern, a member, a
    * document to contain): by operator id, one cell, or a list of cells.
@@ -184,5 +229,15 @@ export interface ConformanceTarget {
     slow: string
     /** A condition over `items` for a raw filter that accepts exactly the items with qty over 250. */
     rawFilter: string
+    /**
+     * Text of several lines that fails on the given line (1-based): the error must name that line,
+     * by `EngineError.line` or by a `position` on it. Absent for an engine whose server names no place.
+     */
+    failsOnLine?: { text: string; line: number }
+    /**
+     * Statements with one parameter that answer one row with that parameter: as text, and as bytes.
+     * Absent for an engine whose sessions take no parameters.
+     */
+    echo?: { text: string; bytes: string }
   }
 }

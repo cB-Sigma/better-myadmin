@@ -15,7 +15,11 @@ export interface EngineDescriptor {
   /** The record container kinds: what Browse opens. */
   readonly containers: readonly string[]
   readonly defaultPort: number
-  /** Extra per-server settings the engine reads from `Servers[i]`. */
+  /**
+   * Extra per-server settings the engine reads from `Servers[i]`. An engine whose connections are
+   * to one database each names the database its server-wide pages use here (`maintenance_db`,
+   * `default_database`): a `Scope` of level 'server' has no database of its own.
+   */
   readonly connectionSettings: readonly SettingSpec[]
   /** Query languages of the editor; the first is the default. */
   readonly languages: readonly QueryLanguage[]
@@ -40,7 +44,12 @@ export interface EngineDescriptor {
   quoteIdentifier?(name: string): string
 }
 
-export const EDITOR_LANGUAGES = ['sql-mysql', 'sql-postgresql', 'json', 'javascript'] as const
+/**
+ * The editor language packs a query language can name. The list is the vocabulary, not what a
+ * build of the web app has: a client without the pack of a language edits it as plain text of the
+ * nearest kind (`sql-*` as SQL), so an engine may name its pack before the client ships it.
+ */
+export const EDITOR_LANGUAGES = ['sql-mysql', 'sql-postgresql', 'sql-mssql', 'json', 'javascript'] as const
 export interface QueryLanguage {
   /** 'sql:mysql', 'sql:postgresql', … Unique within the engine. */
   readonly id: string

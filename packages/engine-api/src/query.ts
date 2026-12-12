@@ -8,8 +8,12 @@ export interface NativeQuery {
   /** A `QueryLanguage` id of the engine. */
   language: string
   text: string
-  /** Positional parameters, as text. */
-  params?: readonly (string | null)[]
+  /**
+   * Positional parameters: text the server reads as the type it expects, null, or a binary cell for
+   * bytes. A cell the engine cannot bind (a list, a map, a tag it does not know) is refused with an
+   * error of kind 'invalid-value'.
+   */
+  params?: readonly Cell[]
   /** What a planned statement costs, where the engine plans its changes. */
   step?: PlannedStep
 }
@@ -52,10 +56,12 @@ export interface ColumnMeta {
   nativeType: string
   rep: Representation
   nullable: boolean | null
-  /** Where the value comes from, when the engine knows: decides whether the result is editable. */
   /**
+   * Where the value comes from, when the engine knows: decides whether the result is editable.
    * `field` is the top-level field; `path` the whole path when the value comes from inside it
-   * (['address', 'city']), absent for a top-level field.
+   * (['address', 'city']), absent for a top-level field. null whenever the engine cannot tell: a
+   * computed column, a document without a declared shape, and every column of a native result on
+   * an engine whose protocol does not carry the origin of a column (TDS without browse mode).
    */
   source: { container: ObjectRef; field: string; path?: FieldPath } | null
   /** The object of the column's type (of its elements, for an array), when it is one the user defined. */

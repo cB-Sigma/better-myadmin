@@ -31,6 +31,13 @@ export interface FilterTest {
   value?: Cell
   values?: Cell[]
 }
+/**
+ * A condition in the engine's query language (capability `filter.raw`), typed by a person. The
+ * engine puts the text inside parentheses, as it was given, where a condition goes; that it is one
+ * expression is checked by the server's own parser when the statement runs, not by the engine. A
+ * text that closes the parenthesis reaches no further than the statement of a login that could
+ * have typed that statement in the console.
+ */
 export interface FilterRaw {
   raw: NativeQuery
 }

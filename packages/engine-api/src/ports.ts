@@ -96,8 +96,10 @@ export interface ExecuteOptions {
   /** A stable label for the statement in logs. */
   label?: string
   /**
-   * Stream rows instead of buffering them (exports). One statement only: with text that holds more
-   * than one, the session yields a single `error` item and runs nothing.
+   * Stream rows instead of buffering them (exports). One unit with one result only: with text that
+   * holds more than one statement (for an engine that runs batches: more than one batch, or a batch
+   * the engine can see holds several statements), the session yields a single `error` item and
+   * runs nothing.
    */
   unbuffered?: boolean
   maxRows?: number
@@ -160,8 +162,9 @@ export interface Session {
   /**
    * Runs the text and yields what comes back, in order.
    *
-   * Text with several statements (capability `query.multi`) yields one `columns`/`rows`…/`done`
-   * group, or one `done`, per statement that ran. The first statement that fails ends the run with
+   * The text is one unit of execution (`SplitStatement`): a statement, or a batch for an engine that
+   * runs batches. Text with several statements (capability `query.multi`) yields one
+   * `columns`/`rows`…/`done` group, or one `done`, per statement that ran. The first statement that fails ends the run with
    * an `error` item; whether the statements before it took effect, and whether their results are
    * yielded, is the engine's (MySQL: they took effect and are yielded; PostgreSQL: the text is one
    * implicit transaction, nothing took effect and only the error is yielded). A caller that needs
@@ -184,7 +187,13 @@ export interface Connector {
   open(req: OpenRequest): Promise<Session>
   /** A session that is not shared with other requests of the login (console tab, import, export). */
   openDedicated(req: OpenRequest): Promise<Session>
-  /** Stops the statement a session is running, from another connection. */
+  /**
+   * Stops the statement a session is running, while its `execute` is still being read. How is the
+   * engine's: from another connection (MySQL's KILL QUERY, PostgreSQL's pg_cancel_backend), or on
+   * the session's own connection where the protocol has a cancel message (TDS's attention), in
+   * which case the target names a connection of this process. The statement ends with an error of
+   * kind 'cancelled'; a target that runs nothing is not an error.
+   */
   cancel(req: OpenRequest, target: SessionTarget): Promise<void>
   dropLogin(loginKey: string): Promise<void>
   closeAll(): Promise<void>

@@ -37,6 +37,10 @@ export const CAPABILITIES = [
   'edit.unset',
   'edit.replace',
   'edit.returning',
+  /** An insert can carry a value for a field the engine numbers only on request (`InsertChange.explicitIdentity`). */
+  'edit.explicitIdentity',
+  /** Records of some containers carry a version, and a change can be made conditional on it (`RecordData.version`). */
+  'edit.version',
   'filter.raw',
   /** Spatial values (`geometry` columns) can be prepared for a map and filtered by position. */
   'types.spatial',
@@ -59,6 +63,8 @@ export const CAPABILITIES = [
   'objects.index',
   'objects.foreignKey',
   'objects.foreignTable',
+  /** Names that stand for another object (`TreeNode.target`): SQL Server's synonyms. */
+  'objects.synonym',
   // accounts
   'accounts',
   'accounts.hosts',

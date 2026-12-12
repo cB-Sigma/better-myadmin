@@ -64,14 +64,26 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
 
 // ── SQL as a query language ────────────────────────────────────────────────────────────────────
 
+/**
+ * A unit of a script: what the engine executes at once. For most languages that is one statement;
+ * for T-SQL it is a batch (the text between two `GO` lines), which may hold several statements,
+ * and for a language of commands it is one command. `StatementInfo.single` tells the two apart.
+ */
 export interface SplitStatement {
-  /** The statement without its delimiter. */
+  /** The unit without its delimiter. */
   text: string
   /** Offsets of `text` in the script, in UTF-16 code units: `script.slice(start, end) === text`. */
   start: number
   end: number
+  /** The script asks for the unit to run this many times in a row (T-SQL's `GO 5`). Absent: once. */
+  repeat?: number
 }
 
+/**
+ * What the engine can tell of a unit of execution (`SplitStatement`) from its text. Of a unit that
+ * holds several statements (`single` false): `type` is that of the first, `effect` the strongest of
+ * them, `returnsRows` true when any may return rows, and `pageable` is false.
+ */
 export interface StatementInfo {
   /**
    * The command's name as the engine spells it. SQL engines: upper case and one word, the statement's first keyword ('SELECT', 'INSERT',
@@ -88,6 +100,12 @@ export interface StatementInfo {
   effect: 'read' | 'data' | 'structure' | 'session' | 'other'
   /** Must not run inside a transaction block or together with other statements. */
   standalone: boolean
+  /**
+   * False when the unit holds more than one statement, or the engine cannot tell that it holds one
+   * (a T-SQL batch whose statements need no separator). Absent: true. A caller that shows "the
+   * statement" of a result, or offers to explain or page it, reads this first.
+   */
+  single?: boolean
   /** The namespace the statement switches the session to, when it does (`USE db`). */
   switchesTo: ObjectRef | null
   /** The object tree may have changed: the navigation reloads after the statement. */
@@ -142,7 +160,7 @@ export interface RewriteOptions {
 export interface QueryLanguagePort {
   /** The language this port reads: a `QueryLanguage.id` of the descriptor. Absent: the first one. */
   readonly language?: string
-  /** The statements of a script in order, empty ones left out. */
+  /** The units of a script in order (statements, or batches for a language that runs batches), empty ones left out. */
   split(text: string, s: Session, opts?: SplitOptions): SplitStatement[]
   classify(statement: string, s: Session): StatementInfo
   /**

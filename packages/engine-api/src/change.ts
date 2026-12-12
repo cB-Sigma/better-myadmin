@@ -19,6 +19,12 @@ export type Change = InsertChange | UpdateChange | ReplaceChange | DeleteChange
 export interface InsertChange {
   op: 'insert'
   values: FieldValue[]
+  /**
+   * The values include one for a field whose identity is 'on-request', and it is to be stored as
+   * given (capability `edit.explicitIdentity`). Without it such a value is refused with an error
+   * of kind 'invalid-value'.
+   */
+  explicitIdentity?: boolean
 }
 export interface UpdateChange {
   op: 'update'
@@ -26,6 +32,11 @@ export interface UpdateChange {
   set: FieldValue[]
   /** Remove these fields from the record (capability `edit.unset`). */
   unset?: FieldPath[]
+  /**
+   * `RecordData.version` of the record as it was read (capability `edit.version`): the change fails
+   * with an error of kind 'conflict' when the record has been changed since.
+   */
+  version?: string
 }
 /** Replace the whole record (capability `edit.replace`). */
 export interface ReplaceChange {
@@ -36,6 +47,8 @@ export interface ReplaceChange {
 export interface DeleteChange {
   op: 'delete'
   id: RecordId
+  /** As `UpdateChange.version`. */
+  version?: string
 }
 export interface FieldValue {
   field: FieldPath
@@ -88,6 +101,8 @@ export function changeSetIssues(value: unknown): Issue[] {
     const path = `changes[${i}]`
     if (c === null || typeof c !== 'object') return void issues.push({ path, message: 'must be an object' })
     const change = c as {
+      explicitIdentity?: unknown
+      version?: unknown
       op?: unknown
       id?: unknown
       values?: unknown
@@ -96,6 +111,18 @@ export function changeSetIssues(value: unknown): Issue[] {
       record?: unknown
     }
     const seen = new Set<string>()
+    if (
+      change.explicitIdentity !== undefined &&
+      (change.op !== 'insert' || typeof change.explicitIdentity !== 'boolean')
+    )
+      issues.push({ path: `${path}.explicitIdentity`, message: 'must be true or false, on an insert' })
+    if (
+      change.version !== undefined &&
+      ((change.op !== 'update' && change.op !== 'delete') ||
+        typeof change.version !== 'string' ||
+        change.version === '')
+    )
+      issues.push({ path: `${path}.version`, message: 'must be a record version, on an update or a delete' })
     switch (change.op) {
       case 'insert':
         if (!Array.isArray(change.values)) issues.push({ path: `${path}.values`, message: 'must be a list' })
@@ -148,13 +175,16 @@ export function changeSetIssues(value: unknown): Issue[] {
 
 /**
  * The capabilities a change set needs from the connection, so the app can refuse it before the
- * engine sees it: `edit.rows` always, `edit.unset` and `edit.replace` when those forms are used.
+ * engine sees it: `edit.rows` always; `edit.unset`, `edit.replace`, `edit.explicitIdentity` and
+ * `edit.version` when those forms are used.
  */
 export function changeSetRequires(cs: ChangeSet): CapabilityKey[] {
   const out = new Set<CapabilityKey>(['edit.rows'])
   for (const c of cs.changes) {
     if (c.op === 'replace') out.add('edit.replace')
     if (c.op === 'update' && c.unset !== undefined && c.unset.length > 0) out.add('edit.unset')
+    if (c.op === 'insert' && c.explicitIdentity === true) out.add('edit.explicitIdentity')
+    if ((c.op === 'update' || c.op === 'delete') && c.version !== undefined) out.add('edit.version')
   }
   return [...out]
 }

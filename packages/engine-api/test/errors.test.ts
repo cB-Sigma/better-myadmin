@@ -14,6 +14,7 @@ describe('engineError', () => {
       code: null,
       sqlState: null,
       position: null,
+      line: null,
       statement: null,
       docUrl: null,
     })

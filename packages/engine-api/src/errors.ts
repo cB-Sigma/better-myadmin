@@ -32,6 +32,12 @@ export interface EngineError {
   sqlState: string | null
   /** Character offset of the error in the statement, when the server reports one. */
   position: number | null
+  /**
+   * The line of the error within the unit that ran (1-based), for an engine whose server reports a
+   * line and no offset (T-SQL: the line within the batch). null when it reports none, and for an
+   * engine that reports `position`, from which a caller computes the line.
+   */
+  line: number | null
   statement: string | null
   docUrl: string | null
 }
@@ -50,6 +56,7 @@ export function engineError(
     code: e.code ?? null,
     sqlState: e.sqlState ?? null,
     position: e.position ?? null,
+    line: e.line ?? null,
     statement: e.statement ?? null,
     docUrl: e.docUrl ?? null,
   }

@@ -11,6 +11,7 @@ import {
   type ApplyResult,
   type BrowsePage,
   type BrowseRequest,
+  IDENTITY_KINDS,
   type RecordData,
   TYPE_EDITORS,
   type TreeNode,
@@ -20,6 +21,7 @@ import type { Scope, Session } from '../ports.ts'
 import { REPRESENTATIONS, type ResultItem } from '../query.ts'
 import { type ObjectRef, parseRefKey, refChild, refEquals, refKey, refShapeError, serverRef } from '../ref.ts'
 import {
+  ASTRAL_VALUE,
   CONFORMANCE_FIXTURE,
   type ConformanceTarget,
   type FixtureContainer,
@@ -29,6 +31,7 @@ import {
   ITEM_COUNT,
   LONG_NOTE,
   type LoadedFixture,
+  NEAR_TWINS,
   type TypedFixture,
 } from './fixture.ts'
 
@@ -354,6 +357,8 @@ export function engineConformance(
               expect(n.ref.server).toBe(loaded.namespace.server)
               expect(typeof n.icon).toBe('string')
               expect(Array.isArray(n.features)).toBe(true)
+              // a node that stands for another object names one that could be opened
+              if (n.target != null) expect(n.target.path.length).toBeGreaterThan(0)
             }
             // two pages of two are the first four of the whole list, in its order
             const first = await engine().catalog.children(s, loaded.namespace, { pos: 0, limit: 2 })
@@ -515,6 +520,17 @@ export function engineConformance(
           // a page that ends the result may say the total; when it does, it is right
           const last = sorted.pages[sorted.pages.length - 1] as BrowsePage
           if (last.count !== null) expect(last.count).toEqual({ value: ITEM_COUNT, quality: 'exact' })
+          // an order that was asked for, or that a key gives, is never called unstable
+          for (const p of [...sorted.pages, ...unsorted.pages, ...down.pages])
+            expect(p.unstableOrder ?? false).toBe(false)
+          const keyless = await all(s, { container: ref('tags'), filter: null, sort: [] }, 50)
+          for (const p of keyless.pages) expect(['undefined', 'boolean']).toContain(typeof p.unstableOrder)
+          const ordered = await all(
+            s,
+            { container: ref('tags'), filter: null, sort: [{ field: ['weight'], dir: 'asc' }] },
+            50,
+          )
+          for (const p of ordered.pages) expect(p.unstableOrder ?? false).toBe(false)
         })
       })
 
@@ -705,6 +721,27 @@ export function engineConformance(
         },
       )
 
+      check('cuts a value between characters, never inside one', async () => {
+        await using(async (s) => {
+          const chars = Array.from(ASTRAL_VALUE)
+          // 2: the cut falls behind a character of two UTF-16 code units; 6 and 7: between two of them
+          for (const truncate of [1, 2, 3, 6, 7]) {
+            const p = await engine().data.browse(s, {
+              container: ref('glyphs'),
+              filter: null,
+              sort: [],
+              page: caps.has('paging.offset') ? page(0, 5) : { after: null, limit: 5 },
+              truncate,
+            })
+            const r = p.records[0] as RecordData
+            expect(cells(r)[1], `cut at ${truncate}`).toBe(chars.slice(0, truncate).join(''))
+            expect(r.truncated).toEqual([['text']])
+          }
+          const whole = await browseAll(s, 'glyphs')
+          expect(cells(whole[0] as RecordData)[1]).toBe(ASTRAL_VALUE)
+        })
+      })
+
       check('describes the insert form of a container', async () => {
         await using(async (s) => {
           const form = await engine().data.insertForm(s, ref('items'))
@@ -717,6 +754,7 @@ export function engineConformance(
           for (const f of form.fields) {
             expect(f.editable).toBe(true)
             expect(f.generated).toBe(false)
+            expect([null, ...IDENTITY_KINDS]).toContain(f.identity)
           }
         })
       })
@@ -1109,6 +1147,141 @@ export function engineConformance(
         })
       })
 
+      check('edits exactly the keyless record it was given, not one that only compares equal', async () => {
+        if (!caps.has('edit.rows') || !caps.has('edit.keyless')) return
+        await using(async (s) => {
+          const state = async () =>
+            Object.fromEntries(
+              (await browseAll(s, 'echoes')).map((r) => [cells(r)[0] as string, cells(r)[1]]),
+            )
+          let n = 1
+          for (const word of NEAR_TWINS) {
+            n++
+            const rows = await browseAll(s, 'echoes')
+            expect(rows).toHaveLength(NEAR_TWINS.length)
+            const record = rows.find((r) => cells(r)[0] === word)
+            expect(record, `the record ${JSON.stringify(word)} is read back as written`).toBeDefined()
+            const before = await state()
+            const res = await engine().data.apply(
+              s,
+              change('echoes', {
+                op: 'update',
+                id: idOf(record as RecordData),
+                set: [{ field: ['n'], value: String(n) }],
+              }),
+            )
+            expect(res.results[0]?.error).toBeUndefined()
+            expect(await state(), `after the edit of ${JSON.stringify(word)}`).toEqual({
+              ...before,
+              [word]: String(n),
+            })
+          }
+          // the same for a delete: the last one goes, the other two stay
+          const last = NEAR_TWINS[NEAR_TWINS.length - 1] as string
+          const rows = await browseAll(s, 'echoes')
+          const gone = await engine().data.apply(
+            s,
+            change('echoes', {
+              op: 'delete',
+              id: idOf(rows.find((r) => cells(r)[0] === last) as RecordData),
+            }),
+          )
+          expect(gone.results[0]?.error).toBeUndefined()
+          expect(Object.keys(await state()).sort()).toEqual(NEAR_TWINS.filter((w) => w !== last).sort())
+        })
+      })
+
+      check('takes a value for a field numbered on request only in an insert that says so', async () => {
+        if (!caps.has('edit.explicitIdentity')) {
+          expect(loaded.numbered).toBeUndefined()
+          return
+        }
+        expect(caps.has('edit.rows')).toBe(true)
+        const numbered = loaded.numbered as ObjectRef
+        expect(numbered, 'the loader makes a numbered container').toBeDefined()
+        await using(async (s) => {
+          const form = await engine().data.insertForm(s, numbered)
+          const id = form.fields.find((f) => f.path[0] === 'id')
+          expect(id?.identity).toBe('on-request')
+          expect(id?.initial).toBe('default')
+          const insert = (values: Record<string, string>, explicitIdentity?: boolean) =>
+            engine().data.apply(
+              s,
+              {
+                container: numbered,
+                changes: [
+                  {
+                    op: 'insert',
+                    values: Object.entries(values).map(([k, value]) => ({ field: [k], value })),
+                    ...(explicitIdentity === undefined ? {} : { explicitIdentity }),
+                  },
+                ],
+              },
+              { returning: true },
+            )
+          const first = await insert({ name: 'numbered by the engine' })
+          expect(first.results[0]?.error).toBeUndefined()
+          expect(first.results[0]?.id).not.toBeNull()
+          expect(await failure(() => insert({ id: '4711', name: 'not asked for' }))).toBe('invalid-value')
+          const given = await insert({ id: '4711', name: 'asked for' }, true)
+          expect(given.results[0]?.error).toBeUndefined()
+          const got = await engine().data.get(s, numbered, given.results[0]?.id as RecordId)
+          expect(got !== null && cells(got).slice(0, 2)).toEqual(['4711', 'asked for'])
+          // the switch is the insert's alone: the next one is numbered by the engine again
+          const next = await insert({ name: 'numbered again' })
+          expect(next.results[0]?.error).toBeUndefined()
+          expect(
+            (await engine().data.count(s, { container: numbered, filter: null, mode: 'exact' })).value,
+          ).toBe(3)
+        })
+      })
+
+      check('applies a change made on a version of a record only to that version', async () => {
+        await using(async (s) => {
+          if (!caps.has('edit.version')) {
+            expect(loaded.versioned).toBeUndefined()
+            for (const r of await browseAll(s, 'items')) expect(r.version).toBeUndefined()
+            return
+          }
+          const versioned = loaded.versioned as ObjectRef
+          expect(versioned, 'the loader makes a versioned container').toBeDefined()
+          const read = async () =>
+            (await all(s, { container: versioned, filter: null, sort: [] }, 50)).records[0] as RecordData
+          const before = await read()
+          expect(typeof before.version).toBe('string')
+          expect(before.version).not.toBe('')
+          const update = (version: string, name: string) =>
+            engine().data.apply(s, {
+              container: versioned,
+              changes: [{ op: 'update', id: idOf(before), version, set: [{ field: ['name'], value: name }] }],
+            })
+          const ok = await update(before.version as string, 'second')
+          expect(ok.results[0]?.error).toBeUndefined()
+          const after = await read()
+          expect(after.version).not.toBe(before.version)
+          // the version that was read first is no longer the record's
+          expect(await failure(() => update(before.version as string, 'third'))).toBe('conflict')
+          expect(
+            await failure(() =>
+              engine().data.apply(s, {
+                container: versioned,
+                changes: [{ op: 'delete', id: idOf(before), version: before.version as string }],
+              }),
+            ),
+          ).toBe('conflict')
+          const still = await read()
+          expect(cells(still)[1]).toBe('second')
+          // without a version the change is unconditional, as everywhere else
+          const plainUpdate = await engine().data.apply(s, {
+            container: versioned,
+            changes: [{ op: 'update', id: idOf(before), set: [{ field: ['name'], value: 'fourth' }] }],
+          })
+          expect(plainUpdate.results[0]?.error).toBeUndefined()
+          const whole = await engine().data.get(s, versioned, idOf(before))
+          expect(whole?.version).toBe((await read()).version)
+        })
+      })
+
       check(
         'reads, filters and writes through names and values no statement could carry unquoted',
         async () => {
@@ -1229,6 +1402,40 @@ export function engineConformance(
           })
         },
       )
+
+      check('describes a field of a user-defined type as the type it is made of', async () => {
+        await using(async (s) => {
+          const d = await engine().catalog.describe(s, typed.container)
+          for (const f of typed.fields) {
+            if (f.userType === undefined) continue
+            const field = d.fields.find((x) => x.path.length === 1 && x.path[0] === f.field)
+            expect(field?.nativeType, `the catalogue names the type of ${f.field}`).toBe(f.userType)
+            const info = await engine().types.describe(s, loaded.namespace, f.userType)
+            const base = infos.get(f.listed) as TypeInfo
+            expect(info.nativeType).toBe(f.userType)
+            expect(info.rep, `${f.userType} over ${f.listed}`).toBe(base.rep)
+            expect(info.rep).not.toBe('opaque')
+            expect(info.editor).toBe(base.editor)
+            expect(info.operators.map((o) => o.op)).toEqual(base.operators.map((o) => o.op))
+          }
+        })
+      })
+
+      check('has a sample of every approximate number that six digits cannot print', () => {
+        // a value printed with a fixed number of digits (the %g of C, six of them) reads back as
+        // another number: the loader must offer one sample per such type that would show it
+        const needsMore = (text: string) => {
+          const v = Number(text)
+          return Number.isFinite(v) && Number(v.toPrecision(6)) !== v
+        }
+        for (const f of typed.fields) {
+          if (infos.get(f.listed)?.rep !== 'float') continue
+          const texts = f.samples.map((x) => x.value).filter((v): v is string => typeof v === 'string')
+          expect(texts.some(needsMore), `${f.listed}: no sample with more than six significant digits`).toBe(
+            true,
+          )
+        }
+      })
 
       // The two matrices below collect every failing row before they fail: a run shows the whole
       // picture of an engine, not its first gap.
@@ -1409,6 +1616,65 @@ export function engineConformance(
         })
       })
 
+      check('names the line a statement failed on, where the server names a place', async () => {
+        await using(async (s) => {
+          const syntax = await collect(
+            s.execute({ language: target.native.language, text: target.native.syntaxError }),
+          )
+          const failed = syntax[syntax.length - 1]
+          if (failed?.kind === 'error') {
+            const { line, position } = failed.error
+            expect(line === null || (Number.isInteger(line) && line >= 1)).toBe(true)
+            expect(position === null || (Number.isInteger(position) && position >= 0)).toBe(true)
+          }
+          const sample = target.native.failsOnLine
+          if (sample === undefined) return
+          const items = await collect(s.execute({ language: target.native.language, text: sample.text }))
+          const last = items[items.length - 1]
+          expect(last?.kind).toBe('error')
+          if (last?.kind !== 'error') return
+          const at =
+            last.error.line ??
+            (last.error.position === null
+              ? null
+              : sample.text.slice(0, last.error.position).split('\n').length)
+          expect(at).toBe(sample.line)
+        })
+      })
+
+      check('binds parameters as text, as null and as bytes', async () => {
+        const echo = target.native.echo
+        if (echo === undefined) return
+        await using(async (s) => {
+          const one = async (text: string, param: Cell) => {
+            const items = await collect(
+              s.execute({ language: target.native.language, text, params: [param] }),
+            )
+            const error = items.find((i) => i.kind === 'error')
+            expect(error, JSON.stringify(error)).toBeUndefined()
+            const rows = items.flatMap((i) => (i.kind === 'rows' ? i.rows : []))
+            expect(rows).toHaveLength(1)
+            return (rows[0] as Cell[])[0]
+          }
+          expect(await one(echo.text, HOSTILE_VALUE)).toBe(HOSTILE_VALUE)
+          expect(await one(echo.text, null)).toBeNull()
+          const bytes: Cell = { b64: 'AAH/Jw==', bytes: 4 }
+          expect(await one(echo.bytes, bytes)).toEqual(bytes)
+          // a cell that is not one value cannot be bound: an error of the input, thrown or yielded
+          let kind: string | null = null
+          try {
+            const items = await collect(
+              s.execute({ language: target.native.language, text: echo.text, params: [{ list: ['a'] }] }),
+            )
+            const last = items[items.length - 1]
+            if (last?.kind === 'error') kind = last.error.kind
+          } catch (e) {
+            kind = engine().connector.normaliseError(e)?.kind ?? null
+          }
+          expect(kind).toBe('invalid-value')
+        })
+      })
+
       check('rejects a query in a language the engine does not have', async () => {
         await using(async (s) => {
           await expect(collect(s.execute({ language: 'no-such-language', text: 'x' }))).rejects.toBeDefined()
@@ -1442,7 +1708,7 @@ export function engineConformance(
       })
 
       check(
-        'cancels a running statement from another connection',
+        'cancels a running statement while it is being read',
         async () => {
           if (!caps.has('query.cancel')) return
           const req = target.request(scope)
