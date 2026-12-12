@@ -316,6 +316,8 @@ async function browse(m: My, req: BrowseRequest): Promise<BrowsePage> {
     records,
     next: null,
     count: known ? { value: offset + records.length, quality: 'exact' } : null,
+    // no sort was asked for and there is no key to fall back on: the server's order, which it does not promise
+    ...(order.length === 0 ? { unstableOrder: true } : {}),
   }
 }
 

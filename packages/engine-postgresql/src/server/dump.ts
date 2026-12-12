@@ -264,6 +264,7 @@ function issueError(issue: LoadIssue): EngineError {
     code: state,
     sqlState: state,
     position: issue.position !== undefined ? issue.position - 1 : null,
+    line: null,
     statement: issue.statement,
     docUrl: null,
   }

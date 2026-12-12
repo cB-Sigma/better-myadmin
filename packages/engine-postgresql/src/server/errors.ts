@@ -1,4 +1,11 @@
-import { type EngineError, type EngineErrorKind, engineError, isEngineError } from '@bettermyadmin/engine-api'
+import {
+  type Cell,
+  type EngineError,
+  type EngineErrorKind,
+  engineError,
+  isBinaryCell,
+  isEngineError,
+} from '@bettermyadmin/engine-api'
 
 export const ENGINE = 'postgresql'
 const DOC = 'https://www.postgresql.org/docs/current/errcodes-appendix.html'
@@ -11,6 +18,19 @@ export class PgEngineError extends Error {
     this.name = 'PgEngineError'
     this.engineError = engineError({ engine: ENGINE, kind, message, ...extra })
   }
+}
+
+/**
+ * The parameters of a native query as this engine sends them: always text. Bytes go as bytea's hex
+ * input form, which the server reads where it expects bytea; a cell that is not one value has no
+ * text form and is refused.
+ */
+export function textParams(params: readonly Cell[] | undefined): (string | null)[] {
+  return (params ?? []).map((p, i) => {
+    if (p === null || typeof p === 'string') return p
+    if (isBinaryCell(p)) return `\\x${Buffer.from(p.b64, 'base64').toString('hex')}`
+    throw new PgEngineError('invalid-value', `Parameter ${i + 1} is not a value that can be bound`)
+  })
 }
 
 /** The kind of a five-character SQLSTATE (Appendix A of the PostgreSQL manual). */

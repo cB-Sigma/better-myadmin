@@ -84,6 +84,9 @@ export function normaliseMysqlError(e: unknown, statement: string | null = null)
     // ER_PARSE_ERROR
     const position =
       err.errno === 1064 && statement !== null ? mysqlSyntaxErrorPosition(message, statement) : null
+    // the parser and the routines say which line of the statement they stopped on
+    const at = /\bat line (\d+)$/.exec(message)
+    const line = at === null ? null : Number(at[1])
     return engineError({
       engine: MYSQL_ENGINE_ID,
       kind: mysqlErrorKind(err.errno),
@@ -92,6 +95,7 @@ export function normaliseMysqlError(e: unknown, statement: string | null = null)
       sqlState: err.sqlState ?? null,
       statement,
       ...(position !== null ? { position } : {}),
+      ...(line !== null ? { line } : {}),
     })
   }
   const kind = typeof err.code === 'string' ? NETWORK[err.code] : undefined

@@ -629,7 +629,7 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
     'relation info',
   )) as (string | null)[]
 
-  const types = await s.types()
+  let types = await s.types()
   const colRows = await s.rows(
     `SELECT a.attname, pg_catalog.format_type(a.atttypid, a.atttypmod), a.atttypid, a.attnotnull,
             pg_catalog.pg_get_expr(d.adbin, d.adrelid), a.attidentity, a.attgenerated,
@@ -646,6 +646,8 @@ export async function describeRelation(s: PgSession, r: ObjectRef): Promise<PgCo
     oid,
     'relation columns',
   )
+  // a type made after the type map was read (a domain, an enum of this session's own script)
+  if (colRows.some((c) => !types.byOid.has(Number(c[2])))) types = await s.types(true)
   const fields: FieldDescription[] = colRows.map((c) => {
     const identity = c[5] === 'a' ? 'always' : c[5] === 'd' ? 'by default' : null
     const generated = c[6] === 's' ? 'stored' : c[6] === 'v' ? 'virtual' : null

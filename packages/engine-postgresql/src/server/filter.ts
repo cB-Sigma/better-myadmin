@@ -11,7 +11,7 @@ import {
 import { lex, quoteIdentAlways } from '@bettermyadmin/pg-sql'
 import { PG_SQL } from '../descriptor/index.ts'
 import { likeEscape } from '../like.ts'
-import { PgEngineError } from './errors.ts'
+import { PgEngineError, textParams } from './errors.ts'
 import { OPERATORS } from './types.ts'
 
 /** The alias every generated statement gives the relation, so a column is never mistaken for a function or keyword. */
@@ -148,7 +148,7 @@ export function compileFilter(
       if (f.raw.language !== PG_SQL) throw bad(`A raw filter must be "${PG_SQL}"`)
       if (f.raw.text.trim() === '') throw bad('A raw filter cannot be empty')
       // the line break ends a trailing "--" comment before the parenthesis closes
-      return `(${placeRaw(f.raw.text, f.raw.params ?? [], params, opts)}\n)`
+      return `(${placeRaw(f.raw.text, textParams(f.raw.params), params, opts)}\n)`
     }
     return test(f.field, f.op, f.value, f.values)
   }

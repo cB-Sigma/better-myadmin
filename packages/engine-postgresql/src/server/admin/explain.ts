@@ -8,7 +8,7 @@ import type { Cell, NativeQuery, PropertySpec } from '@bettermyadmin/engine-api'
 import type { ExplainPort, Session } from '@bettermyadmin/engine-api/server'
 import { split } from '@bettermyadmin/pg-sql'
 import { PG_SQL } from '../../descriptor/index.ts'
-import { PgEngineError } from '../errors.ts'
+import { PgEngineError, textParams } from '../errors.ts'
 import { flag, readOptions } from '../options.ts'
 import { type PgSession, pg } from '../session.ts'
 import { rethrowNeutral } from './run.ts'
@@ -289,7 +289,7 @@ export function createExplainPort(): PgExplainPort {
       const s = pg(session)
       const opts = typed(given, s.identity.versionInt)
       const text = build(s, q, opts)
-      const params = q.params ?? []
+      const params = textParams(q.params)
       const ask = async (): Promise<PgPlan> => {
         // without values the simple protocol: a generic plan has placeholders and nothing to bind
         const res = await s.q(text, params, 'explain', params.length > 0)

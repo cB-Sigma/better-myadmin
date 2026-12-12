@@ -14,7 +14,7 @@ import { split } from '@bettermyadmin/pg-sql'
 import type { Client, FieldDef, PoolClient, QueryArrayConfig, QueryResult } from 'pg'
 import Cursor from 'pg-cursor'
 import { PG_SQL } from '../descriptor/index.ts'
-import { PgEngineError, normalisePgError } from './errors.ts'
+import { PgEngineError, normalisePgError, textParams } from './errors.ts'
 import type { TypeMap } from './types.ts'
 import { loadTypes, qualifiedTypeName, readOnlyMember, repOfOid, typeRefMember } from './types.ts'
 
@@ -545,7 +545,7 @@ export class PgSession implements Session {
     const abort = () => void this.#cancel(this.pid).catch(() => {})
     if (opts.signal?.aborted) abort()
     opts.signal?.addEventListener('abort', abort, { once: true })
-    const params = query.params ?? []
+    const params = textParams(query.params)
     const logged: NativeQuery =
       opts.logAs === undefined ? query : { language: query.language, text: opts.logAs }
     const redacted = opts.logAs === undefined ? {} : { redacted: true }

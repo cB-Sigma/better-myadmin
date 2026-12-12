@@ -153,9 +153,22 @@ function target(): ConformanceTarget {
           ...(spec.operands !== undefined ? { operands: spec.operands } : {}),
         })
       }
+      // a domain: a type of the database's own on top of a listed one
+      if (listed.includes('character varying')) {
+        columns.push(`c_word ${at('word')}`)
+        fields.push({
+          field: 'c_word',
+          listed: 'character varying',
+          userType: `${SCHEMA}.word`,
+          samples: same('plain', ''),
+          operands: PATTERN,
+        })
+      }
       await admin(
         DB,
-        `DROP TABLE IF EXISTS ${at('typed')}; CREATE TABLE ${at('typed')} (${columns.join(', ')})`,
+        `DROP TABLE IF EXISTS ${at('typed')}; DROP DOMAIN IF EXISTS ${at('word')};
+         CREATE DOMAIN ${at('word')} AS character varying(190);
+         CREATE TABLE ${at('typed')} (${columns.join(', ')})`,
       )
       return { container: tableRef('typed'), key: 'k', fields, skipped }
     },
@@ -166,6 +179,8 @@ function target(): ConformanceTarget {
       syntaxError: 'SELEC 1',
       slow: 'SELECT pg_sleep(20)',
       rawFilter: '"qty" > 250',
+      failsOnLine: { text: 'SELECT 1,\n  2,\n  FROM nowhere', line: 3 },
+      echo: { text: 'SELECT $1::text', bytes: 'SELECT $1::bytea' },
     },
   }
 }

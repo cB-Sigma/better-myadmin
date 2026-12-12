@@ -23,7 +23,7 @@ import type { DataPort, Session } from '@bettermyadmin/engine-api/server'
 import { quoteIdentAlways, quoteQualifiedAlways } from '@bettermyadmin/pg-sql'
 import { PG_SQL } from '../descriptor/index.ts'
 import { type RelationId, relation } from './catalog.ts'
-import { PgEngineError, normalisePgError } from './errors.ts'
+import { PgEngineError, normalisePgError, textParams } from './errors.ts'
 import {
   type FilterColumn,
   PgParams,
@@ -317,6 +317,8 @@ async function browse(s: PgSession, req: BrowseRequest): Promise<BrowsePage> {
     records,
     next: null,
     count: known ? { value: offset + records.length, quality: 'exact' } : null,
+    // no sort was asked for and there is no key to fall back on: the server's order, which it does not promise
+    ...(order.length === 0 ? { unstableOrder: true } : {}),
   }
 }
 
@@ -502,7 +504,7 @@ async function apply(s: PgSession, change: ChangeSet, opts: ApplyOptions = {}): 
       const op = (change.changes[i] as Change).op
       let res: Awaited<ReturnType<PgSession['q']>>
       try {
-        res = await s.q(st.text, st.params ?? [], `apply ${op}`, true)
+        res = await s.q(st.text, textParams(st.params), `apply ${op}`, true)
       } catch (e) {
         const error = normalisePgError(e, st.text)
         if (error === null) throw e

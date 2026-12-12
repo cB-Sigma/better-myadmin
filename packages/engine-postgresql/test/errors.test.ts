@@ -54,6 +54,7 @@ describe('normalisePgError', () => {
       code: '42703',
       sqlState: '42703',
       position: 7,
+      line: null,
       statement: 'SELECT lable FROM t',
       docUrl: 'https://www.postgresql.org/docs/current/errcodes-appendix.html',
     })

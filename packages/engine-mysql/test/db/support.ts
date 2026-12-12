@@ -202,7 +202,15 @@ const TYPED: Readonly<Record<string, TypedSpec>> = {
       },
     ],
   },
-  float: { samples: [{ value: '1.5' }, { value: '-0.25' }, { value: '0.1', inexact: true }] },
+  float: {
+    samples: [
+      { value: '1.5' },
+      { value: '-0.25' },
+      { value: '0.1', inexact: true },
+      // the server prints a FLOAT with six significant digits: what it stores is 1234567.5
+      { value: '1234567.5', stored: '1234570', inexact: true },
+    ],
+  },
   double: { samples: same('0.1', '-2.5', '1.7976931348623157e308') },
   real: { samples: same('0.30000000000000004', '5e-324') },
   // big-endian bytes; text of zeros and ones is a bit literal, any other number is the value
@@ -357,6 +365,7 @@ export function conformanceTarget(database: string): ConformanceTarget {
       language: MYSQL_SQL,
       selectOne: 'SELECT 1',
       syntaxError: 'SELEC 1',
+      failsOnLine: { text: 'SELECT 1,\n  2,\n  FROM nowhere', line: 3 },
       // a killed SLEEP that is the whole statement returns 1 without an error; as a condition it fails
       slow: 'SELECT 1 FROM `items` WHERE SLEEP(20)',
       rawFilter: '`qty` > 250',
