@@ -659,6 +659,15 @@ importers:
 
   packages/sql-lexer: {}
 
+  packages/sqlite-sql:
+    devDependencies:
+      '@types/node':
+        specifier: 22.15.3
+        version: 22.15.3
+      typescript:
+        specifier: 5.8.3
+        version: 5.8.3
+
   packages/ui:
     dependencies:
       '@radix-ui/react-alert-dialog':

@@ -1,0 +1,19 @@
+{
+  "name": "@bettermyadmin/sqlite-sql",
+  "version": "1.2.0",
+  "private": true,
+  "license": "GPL-2.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "cli:record": "tsx scripts/cli-oracle.ts",
+    "cli:check": "tsx scripts/cli-oracle.ts --check"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "typescript": "5.8.3"
+  }
+}

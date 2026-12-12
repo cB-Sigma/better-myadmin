@@ -1,0 +1,203 @@
+{
+  "shell": "3.45.1",
+  "scripts": {
+    "two statements": [
+      true,
+      true,
+      true
+    ],
+    "no semicolon at the end": [
+      true
+    ],
+    "empty statements": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "semicolon in a string": [
+      false,
+      false,
+      true,
+      false,
+      true
+    ],
+    "semicolon in a quoted name": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ],
+    "semicolon in a bracketed name": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ],
+    "semicolon in a backticked name": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ],
+    "semicolon in a line comment": [
+      false,
+      true,
+      true,
+      true,
+      true
+    ],
+    "semicolon in a block comment": [
+      false,
+      true,
+      false,
+      false,
+      true,
+      true
+    ],
+    "a block comment does not nest": [
+      true,
+      true
+    ],
+    "slash star slash is not a comment that closed": [
+      false,
+      true,
+      true
+    ],
+    "an empty block comment": [
+      true,
+      true
+    ],
+    "a block comment that is never closed": [
+      true,
+      false,
+      false
+    ],
+    "a line comment at the very end": [
+      true,
+      true
+    ],
+    "blob constants": [
+      true,
+      true
+    ],
+    "carriage returns": [
+      true,
+      true,
+      true
+    ],
+    "a byte order mark": [
+      true,
+      true
+    ],
+    "a trigger": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ],
+    "a trigger with CASE … END in its body": [
+      true,
+      true,
+      false,
+      false,
+      true,
+      true
+    ],
+    "a temporary trigger and comments inside it": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true
+    ],
+    "a trigger at the end without its semicolon": [
+      true,
+      false
+    ],
+    "an explained trigger": [
+      true,
+      false,
+      true,
+      true
+    ],
+    "explain query plan": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "trigger words as names": [
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true
+    ],
+    "a transaction that ends with END": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "common table expressions and returning": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "views, indexes and a partial index": [
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ],
+    "variables and operators": [
+      true,
+      true,
+      true
+    ],
+    "a view and a trigger on it": [
+      true,
+      true,
+      false,
+      true,
+      true,
+      true
+    ],
+    "everything on one line": [
+      true,
+      false,
+      false,
+      true,
+      true
+    ]
+  }
+}

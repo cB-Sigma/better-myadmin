@@ -559,6 +559,16 @@ export const DRIVERS: ReadonlyArray<{ module: string; homes: readonly string[] }
   { module: 'pg-protocol', homes: PG_HOMES },
   { module: 'pg-types', homes: PG_HOMES },
   { module: 'tedious', homes: ['packages/engine-mssql/src/server/'] },
+  // Node's own SQLite: the SQLite engine's connection layer, and the two stores the application
+  // keeps for itself (sessions, and metadata when it is configured to live in a file)
+  {
+    module: 'node:sqlite',
+    homes: [
+      'packages/engine-sqlite/src/server/',
+      'apps/server/src/session/store.ts',
+      'packages/metadata/src/sqlite-driver.ts',
+    ],
+  },
 ]
 
 /** The module an import, re-export, `import()` or `require()` names; null for any other node. */
@@ -589,7 +599,7 @@ const driverImport: Rule = {
   id: 'server/driver-import',
   doc: 'adding-an-endpoint',
   summary:
-    "a database driver (mysql2, pg) is imported only by its engine's connection layer, never by services",
+    "a database driver (mysql2, pg, tedious, node:sqlite) is imported only by its engine's connection layer, never by services",
   check(files) {
     const out: Violation[] = []
     for (const f of files) {
@@ -720,6 +730,16 @@ export const SQL_PACKAGE_OWNERS: ReadonlyArray<{
       'apps/web/src/features/sql/editor/dialects/mssql.ts',
     ],
   },
+  {
+    engine: 'SQLite',
+    packages: ['@bettermyadmin/sqlite-sql'],
+    owners: [
+      'packages/sqlite-sql/',
+      'packages/engine-sqlite/',
+      // the SQLite dialect of the SQL editor (a chunk loaded on demand)
+      'apps/web/src/features/sql/editor/dialects/sqlite.ts',
+    ],
+  },
 ]
 
 const ownedBy = (owners: readonly string[], path: string) =>
@@ -730,7 +750,7 @@ const foreignSqlPackages: Rule = {
   doc: 'convention-rules',
   docFile: ENGINE_DOC,
   summary:
-    "one engine's SQL packages (sql-gen, sql-lexer, mysql-types, kbs; pg-sql, pg-ddl, pg-dump; mssql-sql) are imported only by that engine's code",
+    "one engine's SQL packages (sql-gen, sql-lexer, mysql-types, kbs; pg-sql, pg-ddl, pg-dump; mssql-sql; sqlite-sql) are imported only by that engine's code",
   check(files) {
     const out: Violation[] = []
     for (const f of files) {
