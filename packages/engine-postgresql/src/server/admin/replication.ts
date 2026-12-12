@@ -46,12 +46,16 @@ export interface PgReplicationPort extends ReplicationReader, ReplicationActions
   subscriptions(s: Session): Promise<AdminTable>
 }
 
+/**
+ * The receive and replay positions are read on a standby only: a primary that went through crash
+ * recovery keeps reporting the last record that recovery replayed.
+ */
 const STATE = `
 SELECT pg_catalog.pg_is_in_recovery(),
        CASE WHEN NOT pg_catalog.pg_is_in_recovery() THEN pg_catalog.pg_current_wal_lsn()::pg_catalog.text END,
-       pg_catalog.pg_last_wal_receive_lsn()::pg_catalog.text,
-       pg_catalog.pg_last_wal_replay_lsn()::pg_catalog.text,
-       pg_catalog.pg_last_xact_replay_timestamp()::pg_catalog.text,
+       CASE WHEN pg_catalog.pg_is_in_recovery() THEN pg_catalog.pg_last_wal_receive_lsn()::pg_catalog.text END,
+       CASE WHEN pg_catalog.pg_is_in_recovery() THEN pg_catalog.pg_last_wal_replay_lsn()::pg_catalog.text END,
+       CASE WHEN pg_catalog.pg_is_in_recovery() THEN pg_catalog.pg_last_xact_replay_timestamp()::pg_catalog.text END,
        CASE WHEN pg_catalog.pg_is_in_recovery() THEN pg_catalog.pg_is_wal_replay_paused() END,
        pg_catalog.current_setting('wal_level', true),
        pg_catalog.current_setting('max_wal_senders', true),
