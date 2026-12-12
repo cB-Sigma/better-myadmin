@@ -2,6 +2,14 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixes
+
+- **PostgreSQL: a column of a type made after sign-in.** A column whose domain, enum or other
+  type was created after the first table was opened was treated as a value of unknown type until
+  the next sign-in. The type is now looked up when it is first seen.
+
 ## 1.2.0 (2026-12-12)
 
 ### New

@@ -160,6 +160,23 @@ The roles come from `docker/seed/pg/10-roles.sql` (run once, when the data direc
 
 A test file creates its databases with `createDatabase` / `createFromTemplate` (`tests/pg/support/database.ts`) and drops them in `afterAll`. Names carry the process id, so several checkouts can share a server. The fixture templates (`bma_tpl_<fixture>_<hash of its SQL>`) are built once per server under an advisory lock and stay; a changed fixture gets a new template, and the old one can be dropped by hand. A run on one major takes about 5 s once the templates exist (about 10 s the first time). CI (`postgres` job in `ci.yml`, one major a leg) starts the service with compose and runs `pnpm test:pg`; the nightly `postgres` job adds `BMA_PG_REGRESSION=1` and starts the two profiles.
 
+## SQL Server servers (`pnpm test:mssql`) <a id="sql-server"></a>
+
+`docker/dev.compose.yml` has one service per tested release under the profile `mssql`, Microsoft's image as the Developer edition (the image's licence terms are accepted by the service definition: read them before you start one). Start the ones you need: `docker compose -f docker/dev.compose.yml --profile mssql up -d --wait mssql2022`. Each takes about 2 GB of memory; on a small machine run two at a time.
+
+Services and ports: `mssql2017` 14317, `mssql2019` 14319, `mssql2022` 14322, `mssql2025` 14325. The login is `sa` with the password in the compose file, a development password for servers that hold nothing.
+
+`pnpm test:mssql` runs `packages/engine-mssql/test/db` against one server:
+
+| Variable | Default | |
+|---|---|---|
+| `BMA_MSSQL_PORT` | `14322` | the published port |
+| `BMA_MSSQL_HOST` | `127.0.0.1` | |
+| `BMA_MSSQL_USER`, `BMA_MSSQL_PASSWORD` | `sa` and the compose password | a sysadmin login: the tests create and drop databases |
+| `BMA_MSSQL_CONTAINER` | unset | the server's container: with it the batch splitter is also checked against the `sqlcmd` inside it (`docker exec`) |
+
+Every test file works in a database of its own, named with the process id, and drops it. The recorded sqlcmd batches of `packages/mssql-sql` are refreshed with `pnpm --filter @bettermyadmin/mssql-sql sqlcmd:record`. See [SQL Server engine notes](18-multi-engine.md#sql-server-engine-notes).
+
 ## Directory for generated/runtime data
 
 `.data/` (git-ignored): PostgreSQL source archives for the `regression` database (`.data/pg-src/`, about 23 MB a version), SQLite session store, local metadata fallback, upload/save dirs, generated secret in non-dev runs.
