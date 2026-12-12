@@ -20,6 +20,8 @@ export interface SqlEditorHandle {
    * list clears the marks. Offsets are in UTF-16 code units of the text.
    */
   markErrors?(marks: readonly { from: number; to: number; message: string }[]): void
+  /** Selects a line of the text (1-based) and scrolls to it: the place a message of a run names. */
+  goToLine?(line: number): void
 }
 
 /** A key handled before CodeMirror's defaults; return true when handled. */
@@ -51,7 +53,15 @@ export interface SqlEditorProps {
   /** Lint gutter ($cfg['LintEnable']) with the connected server's parser context. */
   lint: { server: SqlFormResponse['server']; editorType?: 'event' | 'routine' | 'trigger' } | null
   /** Tables/columns of the current database and the current table (EnableAutocompleteForTablesAndColumns). */
-  autocomplete: { tables: AutocompleteResponse['tables']; defaultTable: string } | null
+  autocomplete: {
+    tables: AutocompleteResponse['tables']
+    defaultTable: string
+    /**
+     * The same objects under the namespace each is in (a schema), for a language that writes
+     * `namespace.object` (`EditorDialect.qualifiedNames`); others complete the bare names only.
+     */
+    namespaces?: Record<string, AutocompleteResponse['tables']>
+  } | null
   /**
    * Focus the editor once it is loaded (pma: onloadCodeMirrorEditor's `codeMirrorEditor.focus()` for
    * the SQL box, the inline editor's `codeMirrorInlineEditor.focus()`). Skipped when the user acted

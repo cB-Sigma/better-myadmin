@@ -1,4 +1,5 @@
 import { MySQL, type SQLDialect } from '@codemirror/lang-sql'
+import type { Extension } from '@codemirror/state'
 import type { EditorLanguageId } from '../../../lib/engine/language.ts'
 
 /**
@@ -15,6 +16,13 @@ export interface EditorDialect {
   statements: ((text: string) => { text: string; from: number; to: number }[]) | null
   /** The manual the highlighted keywords link to. */
   docs: 'mysql' | null
+  /** What the editor shows of the language beyond its words (T-SQL: the batch separators). */
+  extensions?: Extension
+  /**
+   * Objects are customarily written with their namespace (`dbo.orders`): the editor completes the
+   * namespaces it is given and the objects after them, besides the bare names.
+   */
+  qualifiedNames?: boolean
 }
 
 /**

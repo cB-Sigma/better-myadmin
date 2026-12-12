@@ -15,6 +15,7 @@
     "@bettermyadmin/contracts": "workspace:*",
     "@bettermyadmin/engine-api": "workspace:*",
     "@bettermyadmin/i18n": "workspace:*",
+    "@bettermyadmin/mssql-sql": "workspace:*",
     "@bettermyadmin/mysql-types": "workspace:*",
     "@bettermyadmin/pg-sql": "workspace:*",
     "@bettermyadmin/sql-gen": "workspace:*",

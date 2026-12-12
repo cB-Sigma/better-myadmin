@@ -45,7 +45,41 @@ describe('editor dialects', () => {
     ).toBe('sql-mssql')
     const tsql = await loadEditorDialect('sql-mssql')
     expect(tsql?.quoteIdentifier('order]s')).toBe('[order]]s]')
-    expect(tsql?.statements).toBeNull()
+    expect(tsql?.qualifiedNames).toBe(true)
+    expect(tsql?.extensions).toBeDefined()
+  })
+
+  it('T-SQL is cut into batches at GO lines, as the server cuts it', async () => {
+    const tsql = await loadEditorDialect('sql-mssql')
+    const text = "SELECT 'a\nGO\nb' AS x\ngo\nPRINT 1; SELECT 2\nGO 3 -- thrice\nSELECT 3"
+    expect(tsql?.statements?.(text).map((s) => text.slice(s.from, s.to))).toEqual([
+      "SELECT 'a\nGO\nb' AS x",
+      'PRINT 1; SELECT 2',
+      'SELECT 3',
+    ])
+  })
+
+  it('T-SQL is highlighted with the words, types and functions of the server', async () => {
+    const tsql = await loadEditorDialect('sql-mssql')
+    if (tsql === null) throw new Error('no dialect')
+    const cls = (word: string, text = `${word} `) =>
+      highlightSql(text, tsql).find((s) => s.text === word)?.cls
+    for (const word of ['SELECT', 'TOP', 'GO', 'MERGE', 'TRY', 'THROW', 'NOCOUNT', 'OUTPUT', 'RAISERROR'])
+      expect(cls(word), word).toBe('cm-keyword')
+    for (const word of ['nvarchar', 'datetime2', 'uniqueidentifier', 'rowversion', 'BIT'])
+      expect(cls(word), word).toBe('cm-builtin')
+    expect(cls('orders')).not.toBe('cm-keyword')
+    expect(cls('@total', 'SET @total = 1')).toBe('cm-variable-2')
+    expect(highlightSql("SELECT N'x y'", tsql).find((s) => s.text.includes("'x y'"))?.cls).toBe('cm-string')
+    // a backslash does not escape in T-SQL
+    expect(highlightSql("SELECT 'a\\', 1", tsql).find((s) => s.text === '1')?.cls).toBe('cm-number')
+    const text = 'SELECT [order].id FROM dbo.[order] -- c'
+    expect(
+      highlightSql(text, tsql)
+        .map((s) => s.text)
+        .join(''),
+    ).toBe(text)
+    expect(highlightSql(text, tsql).every((s) => s.doc === undefined)).toBe(true)
   })
 
   it('MySQL is there at once, with the set-up the editor always had', async () => {

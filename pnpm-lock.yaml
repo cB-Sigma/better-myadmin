@@ -161,6 +161,9 @@ importers:
       '@bettermyadmin/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@bettermyadmin/mssql-sql':
+        specifier: workspace:*
+        version: link:../../packages/mssql-sql
       '@bettermyadmin/mysql-types':
         specifier: workspace:*
         version: link:../../packages/mysql-types
