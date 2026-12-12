@@ -100,6 +100,8 @@ export interface Column {
   nativeType: string
   /** The system type under an alias type; the same as the type otherwise. */
   baseType: string
+  /** The type as an object of the catalogue, when it is one the user defined. */
+  typeRef: ObjectRef | null
   nullable: boolean
   identity: boolean
   computed: boolean
@@ -200,6 +202,14 @@ export async function tablePlan(s: Session, r: ObjectRef): Promise<Plan> {
       name: text(x[0]),
       nativeType: alias ? `${text(x[13])}.${text(x[1])}` : base,
       baseType: base,
+      typeRef:
+        x[12] === '1'
+          ? refChild(
+              refChild({ server: r.server, path: r.path.slice(0, 1) }, 'schema', text(x[13])),
+              'type',
+              text(x[1]),
+            )
+          : null,
       nullable: x[6] === '1',
       identity: x[7] === '1',
       computed: x[8] === '1',
@@ -277,6 +287,7 @@ export function fieldOf(c: Column): FieldDescription {
     identity: c.identity ? 'on-request' : null,
     generatedKind: c.computed ? (c.persisted ? 'stored' : 'virtual') : null,
     generationExpression: c.computedAs,
+    ...(c.typeRef !== null ? { typeRef: c.typeRef } : {}),
     native: { baseType: c.baseType, rowversion: c.rowversion, collation: c.collation },
   }
 }
@@ -323,26 +334,32 @@ export function createMssqlCatalog(): Catalog {
   /** The objects of a schema as one list: what sys.all_objects has, and the user-defined types. */
   function objectsOf(s: Session, nsRef: ObjectRef, kinds: readonly string[] | undefined) {
     const p = parts(nsRef)
-    if (p.schema === null) throw new MssqlEngineError('not-found', 'Objects are inside a schema')
     const db = quoteName(p.db)
+    // of one schema, or (a search of the database) of every schema
+    const inSchema = (alias: string) =>
+      p.schema === null
+        ? '1 = 1'
+        : `${alias}.schema_id = (SELECT schema_id FROM ${db}.sys.schemas WHERE name = @p0)`
     const wanted = (kinds ?? SCHEMA_KINDS).filter((k) => KIND_CODES[k] !== undefined)
     const codes = wanted.flatMap((k) => KIND_CODES[k] as readonly string[]).filter((c) => c !== 'TY')
     const shipped = showSystem(s) ? '' : ' AND o.is_ms_shipped = 0'
     const sources: string[] = []
     if (codes.length > 0) {
       sources.push(
-        `SELECT o.name, RTRIM(o.type) AS code, o.object_id, sn.base_object_name AS base
+        `SELECT o.name, RTRIM(o.type) AS code, o.object_id, sn.base_object_name AS base, sc.name AS sch
            FROM ${db}.sys.all_objects o
+           JOIN ${db}.sys.schemas sc ON sc.schema_id = o.schema_id
            LEFT JOIN ${db}.sys.synonyms sn ON sn.object_id = o.object_id
-          WHERE o.schema_id = (SELECT schema_id FROM ${db}.sys.schemas WHERE name = @p0)
+          WHERE ${inSchema('o')}
             AND o.type IN (${codes.map((c) => `'${c}'`).join(', ')})${shipped}`,
       )
     }
     if (wanted.includes('type')) {
       sources.push(
-        `SELECT t.name, 'TY' AS code, NULL AS object_id, NULL AS base
+        `SELECT t.name, 'TY' AS code, NULL AS object_id, NULL AS base, sc.name AS sch
            FROM ${db}.sys.types t
-          WHERE t.schema_id = (SELECT schema_id FROM ${db}.sys.schemas WHERE name = @p0) AND t.is_user_defined = 1`,
+           JOIN ${db}.sys.schemas sc ON sc.schema_id = t.schema_id
+          WHERE ${inSchema('t')} AND t.is_user_defined = 1`,
       )
     }
     return { p, db, from: sources.length === 0 ? null : `(${sources.join('\n UNION ALL\n')}) x` }
@@ -351,7 +368,8 @@ export function createMssqlCatalog(): Catalog {
   async function objects(s: Session, nsRef: ObjectRef, opts: ListOptions): Promise<TreeNode[]> {
     const { p, db, from } = objectsOf(s, nsRef, opts.kinds)
     if (from === null) return []
-    const params: string[] = [p.schema as string]
+    // @p0 is the schema; a search of the whole database has none and the parameter is not read
+    const params: string[] = [p.schema ?? '']
     let where = ''
     if (opts.search !== undefined && opts.search !== '') {
       params.push(opts.search)
@@ -362,7 +380,7 @@ export function createMssqlCatalog(): Catalog {
     const sameDb = ms(s).database.toLowerCase() === p.db.toLowerCase()
     const facts = opts.facts === true
     const rows = await ms(s).rows(
-      `SELECT x.name, x.code, x.base,
+      `SELECT x.name, x.code, x.base, x.sch,
               ${sameDb ? "CONVERT(nvarchar(4), OBJECTPROPERTYEX(OBJECT_ID(x.base), 'BaseType'))" : 'NULL'},
               ${
                 facts
@@ -372,34 +390,32 @@ export function createMssqlCatalog(): Catalog {
                   : 'NULL, NULL'
               }
          FROM ${from}${where}
-        ORDER BY x.name, x.code ${page(opts)}`,
+        ORDER BY x.name, x.sch, x.code ${page(opts)}`,
       params,
       'objects',
     )
     const dbRef: ObjectRef = { server: nsRef.server, path: nsRef.path.slice(0, 1) }
     return rows.map((x) => {
       const kind = CODE_KIND[text(x[1])] ?? 'table'
-      const n = node(refChild(nsRef, kind, text(x[0])), kind, text(x[0]), false)
+      const schema = text(x[3])
+      const n = node(refChild(refChild(dbRef, 'schema', schema), kind, text(x[0])), kind, text(x[0]), false)
       if (kind === 'synonym') {
         // one, two or three parts: a name with a server before it is not an object of this server
         const names = typeof x[2] === 'string' ? nameParts(x[2]) : null
-        const targetKind = CODE_KIND[text(x[3]).trim()]
+        const targetKind = CODE_KIND[text(x[4]).trim()]
         let target: ObjectRef | null = null
         if (names !== null && names.length <= 3 && targetKind !== undefined && targetKind !== 'synonym') {
-          const [name, schema = p.schema as string, database = p.db] = [...names].reverse() as [
-            string,
-            ...string[],
-          ]
+          const [name, targetSchema = schema, database = p.db] = [...names].reverse() as [string, ...string[]]
           const base =
             database === p.db ? dbRef : { server: nsRef.server, path: [{ kind: 'database', name: database }] }
-          target = refChild(refChild(base, 'schema', schema), targetKind, name)
+          target = refChild(refChild(base, 'schema', targetSchema), targetKind, name)
         }
         n.target = target
         if (target !== null && CONTAINER_KINDS.includes(targetKind as string)) n.features = ['browse']
       }
       if (facts) {
-        const f: NodeFacts = { comment: orNull(x[5]) }
-        if (kind === 'table') f.rows = x[4] == null ? null : Number(x[4])
+        const f: NodeFacts = { comment: orNull(x[6]) }
+        if (kind === 'table') f.rows = x[5] == null ? null : Number(x[5])
         n.facts = f
       }
       return n
@@ -689,8 +705,7 @@ export function createMssqlCatalog(): Catalog {
     },
 
     async search(s, scope, req) {
-      const p = parts(scope)
-      if (p.schema === null) return []
+      // in a schema, or in every schema of a database: the result's refs say where each one is
       return objects(
         s,
         { server: scope.server, path: scope.path.slice(0, 2) },

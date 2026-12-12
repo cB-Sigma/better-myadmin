@@ -353,6 +353,7 @@ export async function mssqlInsertForm(s: Session, container: ObjectRef): Promise
         initial: server || c.default !== null ? 'default' : c.nullable ? 'null' : 'value',
         // a numbered field takes a value in an insert that asks for it; a computed one never
         editable: !(c.computed || c.rowversion),
+        ...(c.typeRef !== null ? { typeRef: c.typeRef } : {}),
       }
     }),
   }
