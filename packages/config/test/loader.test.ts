@@ -239,6 +239,17 @@ describe('validation errors are readable', () => {
     expect(pg?.show_system_schemas).toBe(true)
     // the port stays empty: the engine's default applies
     expect(pg?.port).toBe('')
+    const ms = resolveConfig({
+      Servers: [{ host: 'db', engine: 'mssql', trust_server_certificate: true }],
+    }).Servers[1]
+    expect(ms?.engine).toBe('mssql')
+    expect(ms?.default_database).toBe('master')
+    expect(ms?.encrypt).toBe('mandatory')
+    expect(ms?.trust_server_certificate).toBe(true)
+    const badEncrypt = validateConfig({
+      Servers: [{ host: 'db', engine: 'mssql', encrypt: 'sometimes' }],
+    } as unknown as ConfigInput)
+    expect(badEncrypt.ok).toBe(false)
     const r = validateConfig({ Servers: [{ host: 'db', engine: 'oracle' }] } as unknown as ConfigInput)
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.issues.map((i) => i.path)).toEqual(['Servers.1.engine'])

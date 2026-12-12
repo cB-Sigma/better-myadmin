@@ -193,8 +193,8 @@ export const serverNode = group({
   // BetterMyAdmin: mysql2 pool connectionLimit per (session, server)
   max_connections: int(4, { min: 1, bma: true }),
   // BetterMyAdmin: the database engine behind this server (docs/architecture/18-multi-engine.md). MySQL and
-  // MariaDB are one engine; PostgreSQL is experimental.
-  engine: oneOf(['mysql', 'postgresql'], 'mysql', { bma: true }),
+  // MariaDB are one engine; PostgreSQL is experimental, SQL Server ('mssql') more so.
+  engine: oneOf(['mysql', 'postgresql', 'mssql'], 'mysql', { bma: true }),
   // BetterMyAdmin, MySQL and MariaDB servers only: the engine-neutral API (and with it the pages built
   // on that API) also answers for this server, on the login's own connections, next to the MySQL
   // pages' API. Off by default; a PostgreSQL server is always served that way.
@@ -206,6 +206,14 @@ export const serverNode = group({
   ssl_mode: oneOf(['', 'disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], '', {
     bma: true,
   }),
+  // BetterMyAdmin, SQL Server servers only (the engine's connectionSettings): the database of
+  // server-wide pages and of the login probe, the encryption of the connection, and how the
+  // server's certificate is checked (`ssl_ca` names a CA file, as for MySQL)
+  default_database: str('master', { bma: true }),
+  encrypt: oneOf(['strict', 'mandatory', 'optional'], 'mandatory', { bma: true }),
+  trust_server_certificate: bool(false, { bma: true }),
+  host_name_in_certificate: str('', { bma: true }),
+  show_system_objects: bool(false, { bma: true }),
   application_name: str('BetterMyAdmin', { bma: true }),
   show_system_schemas: bool(false, { bma: true }),
   show_inaccessible: bool(false, { bma: true }),

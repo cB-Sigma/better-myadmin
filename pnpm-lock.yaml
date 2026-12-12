@@ -70,6 +70,9 @@ importers:
       '@bettermyadmin/engine-api':
         specifier: workspace:*
         version: link:../../packages/engine-api
+      '@bettermyadmin/engine-mssql':
+        specifier: workspace:*
+        version: link:../../packages/engine-mssql
       '@bettermyadmin/engine-mysql':
         specifier: workspace:*
         version: link:../../packages/engine-mysql

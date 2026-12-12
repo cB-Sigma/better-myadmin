@@ -20,6 +20,7 @@ import {
   mysqlEngineCore,
   openConn,
 } from '@bettermyadmin/engine-mysql'
+import { createMssqlEngine } from '@bettermyadmin/engine-mssql'
 import { createPostgresqlEngine } from '@bettermyadmin/engine-postgresql'
 import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
 import { ConsoleSessions } from './console-sessions.ts'
@@ -78,6 +79,7 @@ export class ServerEngines {
     this.#pools = pools
     this.#mysql = mysqlEngineCore(new MysqlConnector(pools))
     const postgresql = createPostgresqlEngine()
+    const mssql = createMssqlEngine()
     this.#byId = new Map<string, Entry>([
       [
         'mysql',
@@ -96,6 +98,15 @@ export class ServerEngines {
           connector: postgresql.connector,
           mysqlPages: false,
           neutral: postgresql,
+        },
+      ],
+      [
+        'mssql',
+        {
+          descriptor: mssql.descriptor,
+          connector: mssql.connector,
+          mysqlPages: false,
+          neutral: mssql,
         },
       ],
     ])
