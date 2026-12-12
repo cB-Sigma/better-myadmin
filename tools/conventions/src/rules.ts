@@ -713,7 +713,12 @@ export const SQL_PACKAGE_OWNERS: ReadonlyArray<{
   {
     engine: 'SQL Server',
     packages: ['@bettermyadmin/mssql-sql'],
-    owners: ['packages/mssql-sql/', 'packages/engine-mssql/'],
+    owners: [
+      'packages/mssql-sql/',
+      'packages/engine-mssql/',
+      // the T-SQL dialect of the SQL editor (a chunk loaded on demand)
+      'apps/web/src/features/sql/editor/dialects/mssql.ts',
+    ],
   },
 ]
 

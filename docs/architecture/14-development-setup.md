@@ -175,6 +175,13 @@ Services and ports: `mssql2017` 14317, `mssql2019` 14319, `mssql2022` 14322, `ms
 | `BMA_MSSQL_USER`, `BMA_MSSQL_PASSWORD` | `sa` and the compose password | a sysadmin login: the tests create and drop databases |
 | `BMA_MSSQL_CONTAINER` | unset | the server's container: with it the batch splitter is also checked against the `sqlcmd` inside it (`docker exec`) |
 
+The browser tests of the query page and the edit grid on SQL Server run against one server at a time, after the web app was built:
+
+```sh
+pnpm --filter @bettermyadmin/web build
+BMA_MSSQL_PORT=14322 pnpm exec playwright test -c tests/e2e/mssql/playwright.console.config.ts
+```
+
 Every test file works in a database of its own, named with the process id, and drops it. The recorded sqlcmd batches of `packages/mssql-sql` are refreshed with `pnpm --filter @bettermyadmin/mssql-sql sqlcmd:record`. See [SQL Server engine notes](18-multi-engine.md#sql-server-engine-notes).
 
 ## Directory for generated/runtime data

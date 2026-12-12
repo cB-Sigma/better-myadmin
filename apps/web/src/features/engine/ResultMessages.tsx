@@ -13,7 +13,11 @@ export const rowsText = (rows: number, hasMore: boolean): string =>
         ngettext('first %1$d row', 'first %1$d rows', rows),
         rows,
       )
-    : fill(ngettext('%1$d row', '%1$d rows', rows), rows)
+    : fill(
+        // i18n-new: how many rows a query result has
+        ngettext('%1$d row', '%1$d rows', rows),
+        rows,
+      )
 
 /**
  * What the server said while a unit of a script ran, in its order (`EngineStatementResult.messages`,
@@ -103,7 +107,7 @@ export function ResultMessages({
           return (
             <li
               key={key}
-              className="bg-error-bg px-3 py-1.5 text-error"
+              className="border-error border-s-4 px-3 py-1.5 text-error"
               data-testid="engine-message"
               data-kind="error"
               data-line={line ?? undefined}
@@ -128,7 +132,7 @@ export function ResultMessages({
         return (
           <li
             key={key}
-            className={`px-3 py-1.5 ${m.kind === 'warning' ? 'bg-warning-bg' : ''}`}
+            className={`px-3 py-1.5 ${m.kind === 'warning' ? 'border-warning border-s-4' : ''}`}
             data-testid="engine-message"
             data-kind={m.kind}
           >
