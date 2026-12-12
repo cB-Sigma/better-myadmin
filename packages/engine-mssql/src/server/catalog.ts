@@ -719,24 +719,33 @@ export function createMssqlCatalog(): Catalog {
     },
 
     async completion(s, scope): Promise<CompletionSchema> {
+      if (scope.path.length === 0) return { containers: [], words: [] }
       const p = parts(scope)
-      if (p.schema === null) return { containers: [], words: [] }
       const db = quoteName(p.db)
-      const nsRef: ObjectRef = { server: scope.server, path: scope.path.slice(0, 2) }
+      const dbRef: ObjectRef = { server: scope.server, path: scope.path.slice(0, 1) }
+      // of one schema, or of every schema of the database that is not the system's: a console at
+      // the database writes `schema.name`
       const rows = await ms(s).rows(
-        `SELECT TOP (20000) o.name, o.type, c.name
+        `SELECT TOP (20000) o.name, o.type, c.name, sc.name
            FROM ${db}.sys.all_objects o
+           JOIN ${db}.sys.schemas sc ON sc.schema_id = o.schema_id
            JOIN ${db}.sys.all_columns c ON c.object_id = o.object_id
-          WHERE o.schema_id = (SELECT schema_id FROM ${db}.sys.schemas WHERE name = @p0) AND o.type IN ('U', 'V')
-          ORDER BY o.name, o.object_id, c.column_id`,
+          WHERE o.type IN ('U', 'V')
+            AND ((@p0 IS NOT NULL AND sc.name = @p0) OR (@p0 IS NULL AND o.is_ms_shipped = 0))
+          ORDER BY sc.name, o.name, o.object_id, c.column_id`,
         [p.schema],
         'completion',
       )
       const out = new Map<string, CompletionSchema['containers'][number]>()
       for (const x of rows) {
         const kind = CODE_KIND[text(x[1]).trim()] ?? 'table'
-        const key = `${kind}\u0000${text(x[0])}`
-        const entry = out.get(key) ?? { ref: refChild(nsRef, kind, text(x[0])), kind, fields: [] }
+        const schema = text(x[3])
+        const key = `${schema}\u0000${kind}\u0000${text(x[0])}`
+        const entry = out.get(key) ?? {
+          ref: refChild(refChild(dbRef, 'schema', schema), kind, text(x[0])),
+          kind,
+          fields: [],
+        }
         entry.fields.push(text(x[2]))
         out.set(key, entry)
       }

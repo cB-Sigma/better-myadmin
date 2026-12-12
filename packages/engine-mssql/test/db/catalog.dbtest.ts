@@ -467,6 +467,26 @@ describe('search and completion', () => {
       ])
     })
   })
+
+  it('gives those of every schema of a database, each under its schema', async () => {
+    await h.using(async (s) => {
+      await admin(DB, 'CREATE TABLE dbo.ledger (id int, amount money)')
+      try {
+        const c = await catalog.completion(s, dbRef)
+        const named = c.containers.map((x) =>
+          x.ref.path
+            .map((p) => p.name)
+            .slice(1)
+            .join('.'),
+        )
+        expect(named).toEqual(['dbo.ledger', 'shop.big_orders', 'shop.customer', 'shop.heap', 'shop.order'])
+        expect(c.containers[0]).toMatchObject({ kind: 'table', fields: ['id', 'amount'] })
+        expect(c.containers[0]?.ref).toEqual(obj('table', 'ledger', 'dbo'))
+      } finally {
+        await admin(DB, 'DROP TABLE dbo.ledger')
+      }
+    })
+  })
 })
 
 describe('types', () => {
