@@ -26,6 +26,8 @@ WORKDIR /app
 RUN corepack enable
 # manifests first: the production dependencies of the server and the workspace packages it uses
 COPY --from=build /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
+# the patches pnpm applies to dependencies (tedious): the install fails without them
+COPY --from=build /app/patches ./patches
 COPY --from=build /app/apps/server ./apps/server
 COPY --from=build /app/apps/web/package.json ./apps/web/package.json
 COPY --from=build /app/apps/web/dist ./apps/web/dist

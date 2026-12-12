@@ -68,3 +68,55 @@ test('logs in and browses a table', async ({ page }) => {
   await expect(page.locator('table.table_results tbody tr')).toHaveCount(3)
   await expect(page.locator('table.table_results tbody')).toContainText('banana')
 })
+
+/** The second server of the smoke configuration (playwright.config.ts): a SQL Server. */
+const MSSQL = {
+  enabled: process.env.BMA_SMOKE_MSSQL !== '0',
+  user: process.env.BMA_SMOKE_MSSQL_USER ?? 'sa',
+  password: process.env.BMA_SMOKE_MSSQL_PASSWORD ?? 'Bma-Dev-Pass-2026!',
+}
+const MSSQL_DB = `bmas_smoke_${process.pid}`
+
+test('logs in to the SQL Server beside it and browses a table', async ({ page }) => {
+  test.skip(!MSSQL.enabled, 'BMA_SMOKE_MSSQL=0')
+  await page.goto('/')
+  const choice = page.locator('#select_server')
+  await expect(choice.locator('option')).toHaveCount(2)
+  await choice.selectOption({ label: 'Smoke SQL Server (SQL Server)' })
+  await page.locator('#input_username').fill(MSSQL.user)
+  await page.locator('#input_password').fill(MSSQL.password)
+  await page.locator('#input_go').click()
+  await expect(page.getByTestId('engine-home')).toContainText('SQL Server')
+  await expect(page).toHaveURL(/\/s\/2/)
+
+  const token = (await page.context().cookies()).find((c) => c.name === 'bma_token')?.value ?? ''
+  const run = async (text: string, database?: string) => {
+    const path = database === undefined ? '' : `/databases/${database}`
+    const res = await page.request.post(`/api/servers/2${path}/execute`, {
+      headers: { 'X-BMA-Token': token },
+      data: { query: { language: 'sql:mssql', text } },
+    })
+    const body = (await res.json()) as { statements?: { error: { message: string } | null }[] }
+    expect(res.ok()).toBe(true)
+    expect(body.statements?.find((s) => s.error !== null)?.error ?? null).toBeNull()
+  }
+  const drop = `IF DB_ID(N'${MSSQL_DB}') IS NOT NULL BEGIN ALTER DATABASE [${MSSQL_DB}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [${MSSQL_DB}] END`
+  await run(drop)
+  await run(`CREATE DATABASE [${MSSQL_DB}]`)
+  try {
+    await run(
+      "CREATE TABLE dbo.fruit (id int IDENTITY PRIMARY KEY, name nvarchar(40)); INSERT INTO dbo.fruit (name) VALUES (N'apple'), (N'banana'), (N'cherry')",
+      MSSQL_DB,
+    )
+    await page.goto(`/s/2/db/${MSSQL_DB}/schema/dbo/t/fruit`)
+    await expect(page.getByTestId('engine-count')).toContainText('3')
+    await expect(page.getByTestId('engine-grid-table')).toContainText('banana')
+    await page.goto(`/s/2/db/${MSSQL_DB}/schema/dbo/t/fruit/definition`)
+    await expect(page.getByTestId('engine-definition').locator('pre')).toContainText(
+      'CREATE TABLE [dbo].[fruit]',
+    )
+  } finally {
+    await page.goto('/s/2')
+    await run(drop)
+  }
+})
