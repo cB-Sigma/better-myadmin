@@ -190,7 +190,7 @@ export function buildChanges(p: PendingChanges): { changes: Change[]; origins: C
 
 /** The statements of a preview as one text, each ended, with its parameters as a comment. */
 export function previewText(
-  statements: readonly { text: string; params?: readonly (string | null)[] | undefined }[],
+  statements: readonly { text: string; params?: readonly Cell[] | undefined }[],
 ): string {
   return statements
     .map((s) => {
@@ -272,13 +272,29 @@ export function errorMarks(
   statements: readonly {
     start: number
     end: number
-    error: (Pick<EngineError, 'message'> & { scriptPosition: number | null }) | null
+    error:
+      | (Pick<EngineError, 'message'> & { scriptPosition: number | null; scriptLine?: number | null })
+      | null
   }[],
 ): { from: number; to: number; message: string }[] {
   const marks: { from: number; to: number; message: string }[] = []
   for (const s of statements) {
     if (s.error === null) continue
     const at = s.error.scriptPosition
+    const line = s.error.scriptLine ?? null
+    if (at === null && line !== null) {
+      // the server named a line and no offset (a T-SQL batch): the words of that line
+      let from = 0
+      for (let n = 1; n < line && from >= 0; n++) from = script.indexOf('\n', from) + 1 || -1
+      if (from >= 0) {
+        const end = script.indexOf('\n', from)
+        const text = script.slice(from, end < 0 ? script.length : end)
+        const lead = text.length - text.trimStart().length
+        const length = Math.max(1, text.trim().length)
+        marks.push({ from: from + lead, to: from + lead + length, message: s.error.message })
+        continue
+      }
+    }
     if (at === null) {
       // no place named: the statement is the place
       marks.push({ from: s.start, to: Math.max(s.end, s.start + 1), message: s.error.message })

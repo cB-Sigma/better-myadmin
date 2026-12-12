@@ -244,6 +244,12 @@ describe('the marks of a failed run', () => {
     expect(errorMarks('a ;', [{ start: 0, end: 3, error: { message: 'm', scriptPosition: 2 } }])).toEqual([
       { from: 2, to: 3, message: 'm' },
     ])
+    // a line and no offset (a T-SQL batch): the words of that line of the script
+    expect(
+      errorMarks('SELECT 1\n  SELECT nope\nGO', [
+        { start: 0, end: 22, error: { message: 'm', scriptPosition: null, scriptLine: 2 } },
+      ]),
+    ).toEqual([{ from: 11, to: 22, message: 'm' }])
   })
 })
 

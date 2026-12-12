@@ -56,6 +56,7 @@ export class EngineHttpError extends BmaError {
       ...(e.hint !== null ? { hint: e.hint } : {}),
       ...(e.sqlState !== null ? { sqlstate: e.sqlState } : {}),
       ...(e.position !== null ? { position: e.position } : {}),
+      ...(e.line !== null ? { line: e.line } : {}),
       ...(e.docUrl !== null ? { docUrl: e.docUrl } : {}),
     })
     this.engineError = e

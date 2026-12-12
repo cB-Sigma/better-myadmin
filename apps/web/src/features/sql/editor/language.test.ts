@@ -37,6 +37,17 @@ describe('the editor language of a server', () => {
 })
 
 describe('editor dialects', () => {
+  it('T-SQL loads on demand and writes names in brackets', async () => {
+    expect(
+      editorLanguageOf({
+        neutral: { languages: [{ id: 'sql:mssql', label: 'T-SQL', editor: 'sql-mssql' }] },
+      }),
+    ).toBe('sql-mssql')
+    const tsql = await loadEditorDialect('sql-mssql')
+    expect(tsql?.quoteIdentifier('order]s')).toBe('[order]]s]')
+    expect(tsql?.statements).toBeNull()
+  })
+
   it('MySQL is there at once, with the set-up the editor always had', async () => {
     expect(editorDialectNow('sql-mysql')).toBe(mysql)
     expect(mysql.dialect).toBe(MySQL)

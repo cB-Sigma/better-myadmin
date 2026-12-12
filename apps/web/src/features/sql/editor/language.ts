@@ -45,6 +45,7 @@ export async function loadEditorDialect(id: EditorLanguageId): Promise<EditorDia
   if (known !== undefined) return known
   let dialect: EditorDialect | null = null
   if (id === 'sql-postgresql') dialect = (await import('./dialects/postgresql.ts')).postgresql
+  if (id === 'sql-mssql') dialect = (await import('./dialects/mssql.ts')).mssql
   if (dialect !== null) loaded.set(id, dialect)
   return dialect
 }

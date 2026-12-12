@@ -33,7 +33,17 @@ import {
 type Ctx = Context<ServerEnv, any, any>
 type Request = z.output<typeof EngineExecuteRequest>
 
-const UNKNOWN: Pick<StatementInfo, 'type' | 'effect' | 'reloads' | 'pageable'> = {
+/** The most runs of one unit a script can ask for (`GO 1000`): each run is a result of the answer. */
+const MAX_REPEAT = 1000
+
+/** The 1-based line of an offset in a text. */
+function lineAt(text: string, offset: number): number {
+  let line = 1
+  for (let i = text.indexOf('\n'); i >= 0 && i < offset; i = text.indexOf('\n', i + 1)) line++
+  return line
+}
+
+const UNKNOWN: Pick<StatementInfo, 'type' | 'effect' | 'reloads' | 'pageable' | 'single'> = {
   type: '',
   effect: 'other',
   reloads: true,
@@ -46,6 +56,7 @@ async function runStatement(
   req: Request,
   part: { text: string; start: number; end: number },
   index: number,
+  script: string,
 ): Promise<EngineStatementResult> {
   const { session, engine } = ctx
   const lang = engine.feature('queryLanguage')
@@ -221,11 +232,21 @@ async function runStatement(
       }
       position = at >= 0 && position >= at && position <= at + body.length ? position - at : null
     }
+    // a line the server names is a line of the text that was sent: of the statement as written
+    // only when that is what ran
+    const line = paged ? null : error.line
     shown = {
       ...error,
       statement: part.text,
       position,
+      line,
       scriptPosition: position === null ? null : part.start + position,
+      scriptLine:
+        position !== null
+          ? lineAt(script, part.start + position)
+          : line !== null
+            ? lineAt(script, part.start) + line - 1
+            : null,
     }
   }
   return {
@@ -236,6 +257,7 @@ async function runStatement(
     type: info.type,
     effect: info.effect,
     reloads: info.reloads,
+    single: info.single !== false,
     paged,
     columns,
     rows,
@@ -381,14 +403,18 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
     }
     const statements: EngineStatementResult[] = []
     let skipped = 0
-    for (const [index, part] of parts.entries()) {
-      const result = await runStatement(ctx, c, req, part, index)
-      statements.push(result)
-      if (result.error !== null) {
-        if (result.error.kind === 'connection') broken = true
-        if (broken || req.onError === 'stop') {
-          skipped = parts.length - index - 1
-          break
+    run: for (const [index, part] of parts.entries()) {
+      // a unit the script repeats (`GO 5`) runs that many times, each run a result of its own
+      const times = Math.max(1, Math.min(part.repeat ?? 1, MAX_REPEAT))
+      for (let n = 1; n <= times; n++) {
+        const result = await runStatement(ctx, c, req, part, index, text)
+        statements.push(times > 1 ? { ...result, run: n } : result)
+        if (result.error !== null) {
+          if (result.error.kind === 'connection') broken = true
+          if (broken || req.onError === 'stop') {
+            skipped = parts.length - index - 1
+            break run
+          }
         }
       }
     }

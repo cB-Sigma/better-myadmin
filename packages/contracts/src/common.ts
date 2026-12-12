@@ -47,6 +47,8 @@ export const ErrorEnvelope = z.object({
     detail: z.string().optional(),
     hint: z.string().optional(),
     position: z.number().int().optional(),
+    /** The 1-based line of the error in the unit that ran, for an engine whose server names a line. */
+    line: z.number().int().optional(),
     // UNSUPPORTED: the capability or the port that is missing
     capability: z.string().optional(),
     // FORBIDDEN of a login an engine-neutral server refused: the server's message without the code

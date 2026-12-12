@@ -245,7 +245,11 @@ export type EngineChangesRequest = z.input<typeof EngineChangesRequest>
 export const EngineNativeQuery = z.object({
   language: z.string().min(1).max(64),
   text: z.string().max(64 * 1024 * 1024),
-  params: z.array(z.string().nullable()).max(65_535).optional(),
+  /** Text, null or a binary cell for each parameter (`NativeQuery.params`). */
+  params: z
+    .array(z.custom<EngineCell>((v) => isCell(v)))
+    .max(65_535)
+    .optional(),
   /** A planned statement: its safety classes, note, the plan's warnings and the statement alone. */
   step: z
     .object({
@@ -338,6 +342,8 @@ export type EngineExecuteRequest = z.input<typeof EngineExecuteRequest>
 export interface EngineStatementResult {
   /** Position in the script. */
   index: number
+  /** Which run of the unit this is, from 1, when the script repeats it (`GO 5`); absent otherwise. */
+  run?: number
   /** The statement as written; `start` and `end` are its offsets in the script (UTF-16 code units). */
   text: string
   start: number
@@ -347,6 +353,8 @@ export interface EngineStatementResult {
   effect: 'read' | 'data' | 'structure' | 'session' | 'other'
   /** The object tree may have changed. */
   reloads: boolean
+  /** False when the unit that ran may hold several statements (a T-SQL batch): `StatementInfo.single`. */
+  single: boolean
   /** The statement was run with the request's limit and offset. */
   paged: boolean
   /** null when the statement returned no rows, and for a result of documents. */
@@ -378,9 +386,11 @@ export interface EngineStatementResult {
   notices: { level: 'info' | 'warning'; message: string; code?: string }[]
   /**
    * `position` is the zero-based offset in `text`; `scriptPosition` the same in the script. Both
-   * null when the server names no place.
+   * null when the server names no offset. `line` is the 1-based line in `text` for an engine whose
+   * server names a line instead; `scriptLine` is the line of the error in the script whenever a
+   * place is known, by either.
    */
-  error: (EngineError & { scriptPosition: number | null }) | null
+  error: (EngineError & { scriptPosition: number | null; scriptLine: number | null }) | null
 }
 
 export interface EngineExecuteResponse {

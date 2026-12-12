@@ -1,4 +1,4 @@
-import type { QueryLanguage } from '@bettermyadmin/engine-api'
+import { EDITOR_LANGUAGES, type QueryLanguage } from '@bettermyadmin/engine-api'
 
 /** The editor language packs the web app has (`QueryLanguage.editor`). */
 export type EditorLanguageId = QueryLanguage['editor']
@@ -12,7 +12,8 @@ type LanguageScope =
   | null
   | undefined
 
-const EDITORS: readonly string[] = ['sql-mysql', 'sql-postgresql', 'json', 'javascript']
+/** The packs an engine can name: the engine boundary's list, not a second one kept here. */
+const EDITORS: readonly string[] = EDITOR_LANGUAGES
 
 /**
  * The query languages of a server, the default first
