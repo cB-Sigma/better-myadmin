@@ -1,0 +1,166 @@
+diff --git a/lib/value-parser.js b/lib/value-parser.js
+index 9cfae8cae1cea9602f0e4b81b1ece9b22d228776..325b48f033460b51e25eac43646082adc20c1ddb 100644
+--- a/lib/value-parser.js
++++ b/lib/value-parser.js
+@@ -19,6 +19,47 @@ const MONEY_DIVISOR = 10000;
+ const PLP_NULL = 0xFFFFFFFFFFFFFFFFn;
+ const UNKNOWN_PLP_LEN = 0xFFFFFFFFFFFFFFFEn;
+ const DEFAULT_ENCODING = 'utf8';
++
++// Text values (BetterMyAdmin patch): when on, exact numerics, money and the date and time types are
++// returned as the server's own text (CONVERT style 121 / ISO) instead of JavaScript numbers and Dates,
++// so no digit, tick or offset is lost.
++let textValues = false;
++function setTextValues(on) {
++  textValues = on === true;
++}
++exports.setTextValues = setTextValues;
++function scaledText(magnitude, negative, scale) {
++  let digits = magnitude.toString();
++  if (scale > 0) {
++    digits = digits.padStart(scale + 1, '0');
++    digits = digits.slice(0, -scale) + '.' + digits.slice(-scale);
++  }
++  return (negative && magnitude !== 0n ? '-' : '') + digits;
++}
++function readUIntLEBig(buf, offset, length) {
++  let value = 0n;
++  for (let i = length - 1; i >= 0; i--) value = (value << 8n) | BigInt(buf[offset + i]);
++  return value;
++}
++const pad = (n, w) => String(n).padStart(w, '0');
++// days since 0001-01-01 to YYYY-MM-DD
++const EPOCH_0001 = (() => {
++  const d = new Date(0);
++  d.setUTCFullYear(1, 0, 1);
++  return d.getTime();
++})();
++function dateText(daysSince0001) {
++  const d = new Date(EPOCH_0001 + daysSince0001 * 86400000);
++  return pad(d.getUTCFullYear(), 4) + '-' + pad(d.getUTCMonth() + 1, 2) + '-' + pad(d.getUTCDate(), 2);
++}
++// 100 ns ticks since midnight to hh:mm:ss[.fffffff] with `scale` fraction digits
++function timeText(ticks, scale) {
++  const seconds = Math.floor(ticks / 1e7);
++  let text = pad(Math.floor(seconds / 3600), 2) + ':' + pad(Math.floor(seconds / 60) % 60, 2) + ':' + pad(seconds % 60, 2);
++  if (scale > 0) text += '.' + pad(ticks % 1e7, 7).slice(0, scale);
++  return text;
++}
++const DAYS_0001_TO_1900 = 693595;
+ function readTinyInt(buf, offset) {
+   return (0, _helpers.readUInt8)(buf, offset);
+ }
+@@ -48,6 +89,9 @@ function readSmallMoney(buf, offset) {
+     offset,
+     value
+   } = (0, _helpers.readInt32LE)(buf, offset));
++  if (textValues) {
++    return new _helpers.Result(scaledText(BigInt(Math.abs(value)), value < 0, 4), offset);
++  }
+   return new _helpers.Result(value / MONEY_DIVISOR, offset);
+ }
+ function readMoney(buf, offset) {
+@@ -61,6 +105,10 @@ function readMoney(buf, offset) {
+     offset,
+     value: low
+   } = (0, _helpers.readUInt32LE)(buf, offset));
++  if (textValues) {
++    const units = (BigInt(high) << 32n) + BigInt(low);
++    return new _helpers.Result(scaledText(units < 0n ? -units : units, units < 0n, 4), offset);
++  }
+   return new _helpers.Result((low + 0x100000000 * high) / MONEY_DIVISOR, offset);
+ }
+ function readBit(buf, offset) {
+@@ -483,6 +531,9 @@ function readNumeric(buf, offset, dataLength, _precision, scale) {
+   } else {
+     throw new Error(`Unsupported numeric dataLength ${dataLength}`);
+   }
++  if (textValues) {
++    return new _helpers.Result(scaledText(readUIntLEBig(buf, offset - (dataLength - 1), dataLength - 1), sign === -1, scale), offset);
++  }
+   return new _helpers.Result(value * sign / Math.pow(10, scale), offset);
+ }
+ function readVariant(buf, offset, options, dataLength) {
+@@ -727,6 +778,9 @@ function readSmallDateTime(buf, offset, useUTC) {
+     offset,
+     value: minutes
+   } = (0, _helpers.readUInt16LE)(buf, offset));
++  if (textValues) {
++    return new _helpers.Result(dateText(DAYS_0001_TO_1900 + days) + ' ' + timeText(minutes * 60 * 1e7, 0), offset);
++  }
+   let value;
+   if (useUTC) {
+     value = new Date(UTC_EPOCH_1900 + days * MILLISECONDS_PER_DAY + minutes * 60000);
+@@ -746,6 +800,16 @@ function readDateTime(buf, offset, useUTC) {
+     offset,
+     value: threeHundredthsOfSecond
+   } = (0, _helpers.readInt32LE)(buf, offset));
++  if (textValues) {
++    // 1/300 s ticks, shown to the millisecond as the server rounds them (.000, .003, .007)
++    let ms = Math.round(threeHundredthsOfSecond * 10 / 3);
++    let d = days;
++    if (ms >= 86400000) {
++      ms -= 86400000;
++      d++;
++    }
++    return new _helpers.Result(dateText(DAYS_0001_TO_1900 + d) + ' ' + timeText(ms * 1e4, 3), offset);
++  }
+   const milliseconds = Math.round(threeHundredthsOfSecond * THREE_AND_A_THIRD);
+   let value;
+   if (useUTC) {
+@@ -801,6 +865,9 @@ function readTime(buf, offset, dataLength, scale, useUTC) {
+     offset,
+     value
+   } = readTimeValue(buf, offset, dataLength, scale));
++  if (textValues) {
++    return new _helpers.Result(timeText(value, scale), offset);
++  }
+   let date;
+   if (useUTC) {
+     date = new Date(value / 10000);
+@@ -819,6 +886,9 @@ function readDate(buf, offset, useUTC) {
+     offset,
+     value: days
+   } = (0, _helpers.readUInt24LE)(buf, offset));
++  if (textValues) {
++    return new _helpers.Result(dateText(days), offset);
++  }
+   if (useUTC) {
+     return new _helpers.Result(new Date(UTC_EPOCH_2000 + (days - 730119) * MILLISECONDS_PER_DAY), offset);
+   } else {
+@@ -836,6 +906,9 @@ function readDateTime2(buf, offset, dataLength, scale, useUTC) {
+     offset,
+     value: days
+   } = (0, _helpers.readUInt24LE)(buf, offset));
++  if (textValues) {
++    return new _helpers.Result(dateText(days) + ' ' + timeText(time, scale), offset);
++  }
+   let date;
+   if (useUTC) {
+     date = new Date(UTC_EPOCH_2000 + (days - 730119) * MILLISECONDS_PER_DAY + Math.trunc(time / 10000));
+@@ -861,9 +934,24 @@ function readDateTimeOffset(buf, offset, dataLength, scale) {
+   } = (0, _helpers.readUInt24LE)(buf, offset));
+ 
+   // time offset?
++  let zone;
+   ({
+-    offset
++    offset,
++    value: zone
+   } = (0, _helpers.readUInt16LE)(buf, offset));
++  if (textValues) {
++    // stored as UTC plus the offset in minutes: show the local time and the offset, as the server does
++    const minutes = zone >= 0x8000 ? zone - 0x10000 : zone;
++    // in 100 ns ticks; beyond 2^53, so BigInt
++    const TICKS_PER_DAY = 864000000000n;
++    let local = BigInt(days) * TICKS_PER_DAY + BigInt(time) + BigInt(minutes) * 600000000n;
++    let localDays = local / TICKS_PER_DAY;
++    if (local < 0n && local % TICKS_PER_DAY !== 0n) localDays -= 1n;
++    local = Number(local - localDays * TICKS_PER_DAY);
++    localDays = Number(localDays);
++    const abs = Math.abs(minutes);
++    return new _helpers.Result(dateText(localDays) + ' ' + timeText(local, scale) + ' ' + (minutes < 0 ? '-' : '+') + pad(Math.floor(abs / 60), 2) + ':' + pad(abs % 60, 2), offset);
++  }
+   const date = new Date(UTC_EPOCH_2000 + (days - 730119) * MILLISECONDS_PER_DAY + Math.trunc(time / 10000));
+   Object.defineProperty(date, 'nanosecondsDelta', {
+     enumerable: false,
