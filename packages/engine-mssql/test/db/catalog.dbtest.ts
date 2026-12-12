@@ -294,7 +294,7 @@ describe('describe', () => {
       })
       expect(f.name_upper).toMatchObject({ generated: true, generatedKind: 'stored' })
       expect(f.rv).toMatchObject({
-        nativeType: 'timestamp',
+        nativeType: 'rowversion',
         rep: 'bytes',
         generated: true,
         native: { rowversion: true },

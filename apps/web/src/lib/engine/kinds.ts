@@ -23,6 +23,7 @@ const ICON: Readonly<Record<string, PmaIconName>> = {
   column: 'b_props',
   index: 'b_index',
   trigger: 'b_triggers',
+  synonym: 'b_relations',
   collection: 's_tbl',
 }
 
@@ -65,6 +66,9 @@ export function kindPlural(kind: string): string {
       return t('Indexes')
     case 'trigger':
       return t('Triggers')
+    case 'synonym':
+      // i18n-new: heading of a schema's synonyms (SQL Server: names that stand for other objects)
+      return t('Synonyms')
     case 'object-group':
       // i18n-new: heading over the kinds of object few databases have (collations, operators, casts, foreign servers)
       return t('More objects')
@@ -106,6 +110,9 @@ export function kindSingular(kind: string): string {
       return t('Index')
     case 'trigger':
       return t('Trigger')
+    case 'synonym':
+      // i18n-new: the word for one synonym (a name that stands for another object)
+      return t('Synonym')
     default:
       return kind
   }

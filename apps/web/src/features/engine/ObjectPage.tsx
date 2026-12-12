@@ -156,7 +156,18 @@ function NeutralDefinition({
   return (
     <section>
       <PageHeader className="mb-2 text-base">{t('Definition')}</PageHeader>
-      <CodeBlock text={q.data.query.text} editor={editor} testId="engine-object-definition" />
+      {q.data.warnings.length > 0 && (
+        <MessageBox type="notice">
+          <ul className="list-disc ps-4" data-testid="engine-object-definition-warnings">
+            {q.data.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </MessageBox>
+      )}
+      {q.data.query.text !== '' && (
+        <CodeBlock text={q.data.query.text} editor={editor} testId="engine-object-definition" />
+      )}
     </section>
   )
 }

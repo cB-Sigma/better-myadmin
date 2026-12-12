@@ -57,6 +57,7 @@ Environment variables override: `BMA__Servers__1__host=127.0.0.1 pnpm dev`.
 | Build the SPA | `pnpm --filter @bettermyadmin/web build` |
 | End-to-end tests (every Playwright suite in `tests/e2e`: shell, navigation, SQL editor/console, language; builds the SPA first; `PW_CHROMIUM` for a local Chromium) | `pnpm test:e2e` |
 | End-to-end tests of the PostgreSQL pages (`tests/e2e/pg`; a PostgreSQL on `BMA_PG_PORT`, default 5419; no MySQL needed; builds the SPA first) | `pnpm test:e2e:pg` |
+| End-to-end tests of the SQL Server pages (`tests/e2e/mssql`; a SQL Server on `BMA_MSSQL_PORT`, default 14322; no MySQL needed; builds the SPA first; see [SQL Server servers](#sql-server)) | `pnpm test:e2e:mssql` |
 | Catalogue import / msgid check | `pnpm i18n:import`, `pnpm i18n:parity` |
 | Run the server | `pnpm --filter @bettermyadmin/server start -- --config ./bettermyadmin.config.ts` |
 
@@ -89,6 +90,7 @@ CI is split so the branch-blocking per-push run is **deterministic**, and the in
 
 - **Per-push (`ci.yml`, blocking):** `check`, `parity-gate`, `integration` ×4, `browser` (`e2e` ×2 + `ui-parity`), `upstream`. These are deterministic on a shared 2-core runner. **`parity-gate`** is the per-push parity guard: `pnpm parity:check` runs `tools/parity` against the saved `baseline.json` (mapped/covered items, map targets, exception ids, inventory freshness) with no database and no PHP, so it is stable every run.
 - **PostgreSQL (`postgres` job):** per push on the oldest and newest supported major (15 and 19), nightly on all five. Each job starts `postgres<major>` from `docker/dev.compose.yml` and runs `pnpm test:pg` (the `pg` vitest project: `tests/pg`, the `pg_dump` oracles of `packages/pg-ddl` and `packages/pg-dump`, the server's API tests in `apps/server/test/pg`) and then `pnpm --filter @bettermyadmin/engine-postgresql test:pg` (the engine's ports and the shared conformance suite; it reads `BMA_PG_PORT`, set to `54<major>`). `pg_dump` and `psql` run inside the container. Nightly adds PostgreSQL's own regression database (`BMA_PG_REGRESSION=1`) and the PostGIS and PgBouncer profiles on 17.
+- **SQL Server (`sqlserver` job):** per push on 2017 and 2022. Each job starts `mssql<version>` from `docker/dev.compose.yml` (Microsoft's images, `mcr.microsoft.com`), runs `pnpm --filter @bettermyadmin/engine-mssql test:mssql` and then `pnpm test:e2e:mssql`. See [SQL Server servers](#sql-server).
 - **Engine suites on MySQL and MariaDB:** the `integration` jobs of `mysql:8.4` and `mariadb:11.4` also run `pnpm --filter @bettermyadmin/engine-mysql test:db` (the engine's ports and the conformance suite) in databases named after `BMA_DB_PREFIX`.
 - **Nightly (`nightly.yml`, `schedule` + `workflow_dispatch`):** the full golden **`parity`** matrix (mysql + mariadb) and the MariaDB **`ui-parity`** leg. These start a live reference phpMyAdmin and compare live output, which is inherently flaky on shared runners — transient Docker Hub pulls (handled with a retry + optional login), and dropped HTTP/DB sockets under 2-core concurrency that surface as async errors after a test. `retry: 2` (the `int`/`parity` vitest projects) and the socket guard (`apps/server/test/support/socket-guard.ts`, which swallows only lost-socket errors and rethrows the rest) reduce that, and a nightly re-run via `workflow_dispatch` absorbs what remains without blocking the branch. The `parity` matrix provisions PHP 8.3 (setup-php, mbstring/iconv for `export-kanji`'s goldens) and copies the reference checkout to the runner (`PMA_PATH`, `BMA_PARITY_PMA_ROOT`) so the suites that start their own phpMyAdmin (`pma-instance.ts`, `pma-shadow.ts`) run rather than skip on the `phpAvailable()` / `canStartShadow()` guard.
 
@@ -175,12 +177,9 @@ Services and ports: `mssql2017` 14317, `mssql2019` 14319, `mssql2022` 14322, `ms
 | `BMA_MSSQL_USER`, `BMA_MSSQL_PASSWORD` | `sa` and the compose password | a sysadmin login: the tests create and drop databases |
 | `BMA_MSSQL_CONTAINER` | unset | the server's container: with it the batch splitter is also checked against the `sqlcmd` inside it (`docker exec`) |
 
-The browser tests of the query page and the edit grid on SQL Server run against one server at a time, after the web app was built:
+`pnpm test:e2e:mssql` runs the browser suite (`tests/e2e/mssql/*.msspec.ts`, `tests/e2e/mssql/playwright.config.ts`) against one server: it builds the SPA, starts the server on `BMA_E2E_MSSQL_PORT` (default 8161) with `tests/e2e/mssql/bma-mssql.config.ts` (the server on `BMA_MSSQL_HOST`/`BMA_MSSQL_PORT`, its self-signed certificate trusted) and logs in as `BMA_MSSQL_USER`/`BMA_MSSQL_PASSWORD`. It covers login, the tree, structure, definitions, browsing and editing (`pages.msspec.ts`), the query page with its batches, messages and several results (`console.msspec.ts`) and the edit grid's row versions and identity values (`grid.msspec.ts`). Run it once per version, one run at a time: `BMA_MSSQL_PORT=14317 pnpm test:e2e:mssql` for 2017. The specs create databases `bmas_e2e_<port>_<pid>` and `bmac_e2e_<what>_<pid>` and drop them.
 
-```sh
-pnpm --filter @bettermyadmin/web build
-BMA_MSSQL_PORT=14322 pnpm exec playwright test -c tests/e2e/mssql/playwright.console.config.ts
-```
+CI (`sqlserver` job in `ci.yml`) runs both suites on 2017 and 2022, with the images from `mcr.microsoft.com`.
 
 Every test file works in a database of its own, named with the process id, and drops it. The recorded sqlcmd batches of `packages/mssql-sql` are refreshed with `pnpm --filter @bettermyadmin/mssql-sql sqlcmd:record`. See [SQL Server engine notes](18-multi-engine.md#sql-server-engine-notes).
 

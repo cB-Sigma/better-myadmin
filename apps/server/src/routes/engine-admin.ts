@@ -624,7 +624,10 @@ export function registerAdminRoutes(
       `${ns}/objects/kinds`,
       neutral(
         guarded([], async (_c, ctx): Promise<EngineObjectKinds> => {
-          return { kinds: ctx.port('ddl').kinds(ctx.session) }
+          // an engine without the port manages no kind of object through forms: none, not an error
+          // (the pages ask for the kinds wherever they might offer an action)
+          const ddl = ctx.engine.feature('ddl')
+          return { kinds: ddl === null ? [] : ddl.kinds(ctx.session) }
         }),
       ),
     )

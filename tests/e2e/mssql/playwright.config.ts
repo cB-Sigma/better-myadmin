@@ -4,15 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
 
 /**
- * The browser tests of the query page and the edit grid on a SQL Server
- * (`playwright test -c tests/e2e/mssql/playwright.console.config.ts`, after the web app was
- * built): the built SPA served by the real server with one SQL Server configured
- * (BMA_MSSQL_HOST/BMA_MSSQL_PORT, default 127.0.0.1:14322; `docker compose -f
- * docker/dev.compose.yml --profile mssql up -d mssql2022`). Run once per server version. The specs
- * create their own database (`bmac_e2e_…`) and drop it.
+ * The SQL Server end-to-end suite (`pnpm test:e2e:mssql`): the built SPA served by the real server
+ * with one SQL Server configured (BMA_MSSQL_HOST/BMA_MSSQL_PORT, default 127.0.0.1:14322, the
+ * `mssql` profile of docker/dev.compose.yml; sa / BMA_MSSQL_PASSWORD). Run it once per version.
+ * The specs create their own database and drop it. No MySQL server is needed or touched.
  */
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..')
-const port = Number(process.env.BMA_E2E_MSSQL_CONSOLE_PORT ?? 8161)
+const port = Number(process.env.BMA_E2E_MSSQL_PORT ?? 8161)
 const chromium =
   process.env.PW_CHROMIUM ??
   process.env.BMA_CHROMIUM ??
@@ -23,8 +21,8 @@ const chromium =
 
 export default defineConfig({
   testDir: '.',
-  testMatch: ['console.msspec.ts', 'grid.msspec.ts'],
-  outputDir: join(repo, '.data/e2e-mssql-console-results'),
+  testMatch: ['**/*.msspec.ts'],
+  outputDir: join(repo, '.data/e2e-mssql-results'),
   timeout: 60_000,
   retries: process.env.CI ? 2 : 0,
   fullyParallel: false,
