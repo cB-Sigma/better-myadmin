@@ -52,8 +52,10 @@ export function engineInfoOf(
         engine?: string | undefined
         flavor?: string | undefined
         namespaceLevels?: readonly string[] | undefined
-        /** `ServerScope.neutral`: present when the server's pages are the engine-neutral ones. */
+        /** `ServerScope.neutral`: present when the engine-neutral API answers for the server. */
         neutral?: object | undefined
+        /** `ServerScope.mysqlPages`: the server has the pages ported from phpMyAdmin. */
+        mysqlPages?: boolean | undefined
       }
     | null
     | undefined,
@@ -65,6 +67,20 @@ export function engineInfoOf(
     flavor: scope.flavor ?? scope.engine,
     namespaceLevels,
     hasSchemas: namespaceLevels.includes('schema'),
-    pmaPages: scope.neutral === undefined,
+    pmaPages: !usesNeutralPages(scope),
   }
+}
+
+/**
+ * Are the server's pages the engine-neutral ones? The server says which pages it has
+ * (`mysqlPages`): a MySQL-family server keeps the pages ported from phpMyAdmin also when the
+ * neutral API answers for it too (`neutral_api`), so the `neutral` block alone decides nothing.
+ * An answer without the flag (an older server) is read as before: neutral pages where the block is.
+ */
+export function usesNeutralPages<
+  T extends { neutral?: object | undefined; mysqlPages?: boolean | undefined },
+>(scope: T | null | undefined): scope is T & { neutral: NonNullable<T['neutral']> } {
+  if (scope === null || scope === undefined) return false
+  if (scope.mysqlPages !== undefined) return !scope.mysqlPages && scope.neutral !== undefined
+  return scope.neutral !== undefined
 }

@@ -4,18 +4,15 @@ import { describe, expect, it } from 'vitest'
 import { HISTORY_MAX, HISTORY_MAX_CHARS, addToHistory, historyKey, parseHistory } from './history.ts'
 import {
   callProblems,
-  callStatement,
-  catalogRows,
-  countStatement,
+  callValues,
   initialCallValue,
-  parseRoutineArgs,
-  pgName,
-  pgText,
-  refreshMatviewStatement,
-  routineCatalogQuery,
-  sequenceQuery,
-  speaksPostgres,
-} from './pgCatalog.ts'
+  readsObjectFacts,
+  relationExtras,
+  routineArguments,
+  routineFacts,
+  sequenceFacts,
+  typeFacts,
+} from './objectFacts.ts'
 import { cellExportText, resultCsv, resultJson, resultTsv } from './resultExport.ts'
 import { canPage, mergeApplied, resultFileName, sortableColumns, viewOf } from './results.ts'
 import { emptyEntry, entryOperator, exampleRows } from './searchForm.ts'
@@ -197,99 +194,66 @@ describe('the query history', () => {
   })
 })
 
-describe('the statements written for PostgreSQL', () => {
-  const ns = [
-    { kind: 'database', name: 'd' },
-    { kind: 'schema', name: 'my "s"' },
-  ]
-  const fn = { server: 1, path: [...ns, { kind: 'function', name: 'add(a integer, b integer)' }] }
-  it('is only used for that language', () => {
-    expect(speaksPostgres('sql:postgresql')).toBe(true)
-    expect(speaksPostgres('sql:mysql')).toBe(false)
-    expect(speaksPostgres(undefined)).toBe(false)
-  })
-  it('quotes constants whatever standard_conforming_strings is', () => {
-    expect(pgText("it's")).toBe("'it''s'")
-    expect(pgText('a\\b')).toBe("E'a\\\\b'")
-    expect(pgText("'; drop table x; --")).toBe("'''; drop table x; --'")
-    expect(pgName('a"b')).toBe('"a""b"')
-  })
-  it('names the object of a catalog query as constants, never as text of the statement', () => {
-    const evil = { server: 1, path: [...ns, { kind: 'sequence', name: "s'; drop" }] }
-    expect(sequenceQuery(evil)).toContain("s.sequencename = 's''; drop'")
-    expect(sequenceQuery(evil)).toContain('s.schemaname = \'my "s"\'')
-    expect(routineCatalogQuery(fn)).toContain("'add(a integer, b integer)'")
-  })
-  it('reads the arguments the catalog query answers', () => {
-    expect(parseRoutineArgs(null)).toEqual([])
-    expect(parseRoutineArgs('nonsense')).toEqual([])
-    expect(
-      parseRoutineArgs(
-        '[{"name":"a","mode":"i","type":"integer"},{"name":"","mode":"zz","type":"text"},{"x":1}]',
-      ),
-    ).toEqual([
-      { name: 'a', mode: 'i', type: 'integer' },
-      { name: '', mode: 'i', type: 'text' },
-    ])
-  })
-  const facts = {
-    name: 'add',
-    kind: 'function' as const,
-    args: [
-      { name: 'a', mode: 'i' as const, type: 'integer' },
-      { name: 'b', mode: 'i' as const, type: 'integer' },
-      { name: 'r', mode: 'o' as const, type: 'integer' },
+describe('what the server says of an object', () => {
+  const args = {
+    list: [
+      { map: { name: 'who', mode: 'i', type: 'text', hasDefault: 'false' } },
+      { map: { name: 'n', mode: 'i', type: 'integer', hasDefault: 'false' } },
+      { map: { name: 'sep', mode: 'i', type: 'text', hasDefault: 'true' } },
+      { map: { name: 'r', mode: 'zz', type: 'integer' } },
+      { map: { name: 'x' } },
+      'nonsense',
     ],
-  }
-  it('writes a function call with typed constants', () => {
-    expect(
-      callStatement(fn, facts, [
-        { mode: 'value', text: '1' },
-        { mode: 'null', text: '' },
-      ]),
-    ).toBe('SELECT * FROM "my ""s"""."add"(\'1\'::integer, NULL::integer);')
-  })
-  it('names the arguments after one left to its default', () => {
-    expect(
-      callStatement(fn, facts, [
-        { mode: 'default', text: '' },
-        { mode: 'value', text: "x'y" },
-      ]),
-    ).toBe('SELECT * FROM "my ""s"""."add"("b" => \'x\'\'y\'::integer);')
+  } as never
+  it('reads a routine and its arguments', () => {
+    expect(routineArguments(null)).toEqual([])
+    expect(routineArguments(args)).toEqual([
+      { name: 'who', mode: 'i', type: 'text' },
+      { name: 'n', mode: 'i', type: 'integer' },
+      { name: 'sep', mode: 'i', type: 'text', hasDefault: true },
+      { name: 'r', mode: 'i', type: 'integer' },
+    ])
+    const f = routineFacts({
+      name: 'archive',
+      routineKind: 'procedure',
+      returns: 'void',
+      strict: 'true',
+      volatility: 'stable',
+      parallel: 'nonsense',
+      definition: null,
+    })
+    expect(f).toMatchObject({
+      kind: 'procedure',
+      returns: null,
+      strict: true,
+      securityDefiner: false,
+      volatility: 'stable',
+      parallel: 'unsafe',
+      definition: null,
+    })
   })
   it('tells the empty string from nothing typed, NULL and a default', () => {
-    const greet = {
-      name: 'greet',
-      kind: 'function' as const,
-      args: parseRoutineArgs(
-        '[{"name":"who","mode":"i","type":"text"},{"name":"n","mode":"i","type":"integer"},{"name":"sep","mode":"i","type":"text"}]',
-        1,
-      ),
-    }
-    expect(greet.args.map((a) => a.hasDefault === true)).toEqual([false, false, true])
-    expect(greet.args.map(initialCallValue).map((v) => v.mode)).toEqual(['value', 'value', 'default'])
-    // nothing typed is not a constant: it is neither '' nor NULL, and the form says so
+    const greet = { args: routineArguments(args).slice(0, 3) }
     const untouched = greet.args.map(initialCallValue)
+    expect(untouched.map((v) => v.mode)).toEqual(['value', 'value', 'default'])
+    // nothing typed is not a constant: it is neither '' nor NULL, and the form says so
     expect(callProblems(greet, untouched)).toEqual(['missing', 'missing', null])
-    expect(callStatement(fn, greet, untouched)).not.toContain("''")
     const empty = { mode: 'empty' as const, text: 'ignored' }
     const nul = { mode: 'null' as const, text: '' }
     const left = { mode: 'default' as const, text: '' }
     expect(callProblems(greet, [empty, nul, left])).toEqual([null, null, null])
-    expect(callStatement(fn, greet, [empty, nul, left])).toBe(
-      `SELECT * FROM "my ""s"""."greet"(''::text, NULL::integer);`,
-    )
+    expect(
+      callValues([empty, nul, left, { mode: 'value', text: "x'y" }, { mode: 'value', text: '' }]),
+    ).toEqual([{ value: '' }, { value: null }, { default: true }, { value: "x'y" }, { default: true }])
     // an argument without a default cannot be left out
     expect(callProblems(greet, [empty, left, left])).toEqual([null, 'no-default', null])
   })
   it('refuses a gap among arguments without names', () => {
     const f = {
-      name: 'f',
-      kind: 'function' as const,
-      args: parseRoutineArgs(
-        '[{"name":"","mode":"i","type":"integer"},{"name":"","mode":"i","type":"integer"}]',
-        2,
-      ),
+      args: [
+        { name: '', mode: 'i' as const, type: 'integer', hasDefault: true },
+        { name: '', mode: 'i' as const, type: 'integer', hasDefault: true },
+      ],
     }
     const left = { mode: 'default' as const, text: '' }
     const two = { mode: 'value' as const, text: '2' }
@@ -297,61 +261,77 @@ describe('the statements written for PostgreSQL', () => {
     expect(callProblems(f, [two, left])).toEqual([null, null])
     expect(callProblems(f, [left, left])).toEqual([null, null])
   })
-  it('does not count defaults on output arguments', () => {
-    const args = parseRoutineArgs(
-      '[{"name":"a","mode":"i","type":"integer"},{"name":"r","mode":"o","type":"integer"}]',
-      1,
-    )
-    expect(args.map((a) => a.hasDefault === true)).toEqual([true, false])
-  })
-  it('calls a procedure', () => {
+  it('reads a sequence', () => {
     expect(
-      callStatement(
-        fn,
-        { name: 'archive', kind: 'procedure', args: [{ name: 'd', mode: 'b', type: 'date' }] },
-        [{ mode: 'value', text: '2026-01-01' }],
-      ),
-    ).toBe('CALL "my ""s"""."archive"(\'2026-01-01\'::date);')
+      sequenceFacts({ dataType: 'bigint', cycle: 'false', lastValue: null, ownedBy: '', comment: null }),
+    ).toMatchObject({ dataType: 'bigint', cycle: false, lastValue: null, ownedBy: null })
+    expect(sequenceFacts({ lastValue: '7', ownedBy: 'public.t.id', cycle: 'true' })).toMatchObject({
+      lastValue: '7',
+      ownedBy: 'public.t.id',
+      cycle: true,
+    })
   })
-  it('passes the rest of the arguments as one array', () => {
-    const total = {
-      name: 'total',
-      kind: 'function' as const,
-      args: [
-        { name: 'first', mode: 'i' as const, type: 'integer' },
-        { name: 'rest', mode: 'v' as const, type: 'integer[]' },
-      ],
-    }
+  it('reads a type by what it is', () => {
+    expect(typeFacts({ typeKind: 'enum', labels: { list: ['a', 'b'] } } as never)).toMatchObject({
+      kind: 'enum',
+      labels: ['a', 'b'],
+      domain: null,
+      range: null,
+    })
     expect(
-      callStatement(fn, total, [
-        { mode: 'value', text: '1' },
-        { mode: 'value', text: '{2,3}' },
-      ]),
-    ).toBe(`SELECT * FROM "my ""s"""."total"('1'::integer, VARIADIC '{2,3}'::integer[]);`)
+      typeFacts({
+        typeKind: 'domain',
+        base: 'integer',
+        notNull: 'true',
+        default: '0',
+        constraints: { list: [{ map: { name: 'pos', definition: 'CHECK (VALUE > 0)' } }] },
+      } as never).domain,
+    ).toEqual({
+      base: 'integer',
+      notNull: true,
+      default: '0',
+      constraints: [{ name: 'pos', definition: 'CHECK (VALUE > 0)' }],
+    })
+    expect(typeFacts({ typeKind: 'range', subtype: 'numeric', multirange: 'm' }).range).toEqual({
+      subtype: 'numeric',
+      multirange: 'm',
+      collation: null,
+      opclass: null,
+    })
   })
-  it('counts and refreshes', () => {
-    expect(countStatement('select * from t;\n')).toBe(
-      'SELECT count(*) FROM (\nselect * from t\n) AS bma_count',
-    )
-    expect(refreshMatviewStatement({ server: 1, path: [...ns, { kind: 'matview', name: 'mv' }] })).toBe(
-      'REFRESH MATERIALIZED VIEW "my ""s"""."mv";',
-    )
-  })
-  it('reads the rows of an answer by column name and throws its error', () => {
-    const s = {
-      error: null,
-      columns: [{ name: 'a' }, { name: 'b' }],
-      rows: [
-        ['1', null],
-        ['2', ['x']],
+  it('takes triggers, partitions and inheritance from the description', () => {
+    const ref = (name: string) => ({
+      server: 1,
+      path: [
+        { kind: 'database', name: 'd' },
+        { kind: 'schema', name: 's' },
+        { kind: 'table', name },
       ],
-    }
-    expect(catalogRows(s as never)).toEqual([
-      { a: '1', b: null },
-      { a: '2', b: '["x"]' },
-    ])
-    expect(catalogRows(undefined)).toEqual([])
-    expect(() => catalogRows({ error: { message: 'denied' }, columns: null, rows: [] } as never)).toThrow()
+    })
+    expect(relationExtras({})).toEqual({ triggers: [], partitions: [], parents: [], children: [] })
+    expect(
+      relationExtras({
+        triggers: [{ name: 'tg', enabled: false, routine: 'log()', definition: null } as never],
+        partitioning: {
+          strategy: 'range',
+          key: 'd',
+          parent: null,
+          bound: null,
+          children: [{ ref: ref('p1'), bound: 'FOR VALUES FROM (1) TO (2)' }],
+        },
+        inheritance: { parents: [ref('base')], children: [] },
+      }),
+    ).toEqual({
+      triggers: [{ name: 'tg', definition: '', enabled: false, function: 'log()' }],
+      partitions: [{ schema: 's', name: 'p1', bound: 'FOR VALUES FROM (1) TO (2)' }],
+      parents: [{ schema: 's', name: 'base' }],
+      children: [],
+    })
+  })
+  it('knows which servers read objects', () => {
+    expect(readsObjectFacts(undefined)).toBe(false)
+    expect(readsObjectFacts({ neutral: { ports: ['ddl'] } } as never)).toBe(true)
+    expect(readsObjectFacts({ neutral: { ports: [] } } as never)).toBe(false)
   })
 })
 

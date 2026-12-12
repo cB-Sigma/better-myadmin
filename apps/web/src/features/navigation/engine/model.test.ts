@@ -9,7 +9,9 @@ import {
   ancestorsToOpen,
   buildEngineRows,
   groupKey,
+  headingsToOpen,
   kindsOf,
+  listedKind,
   mergeLevel,
   nodeAddress,
   nodeHref,
@@ -71,6 +73,26 @@ describe('engine tree rows', () => {
     // a column of a table opens nothing even if it says so: there is no route below a table
     expect(nodeAddress(n(below(orders, 'column', 'id'), { features: ['open'] }))).toBeNull()
     expect(nodeHref(n(scopeRef(1, 'a/b', 'c d', 'e?')))).toBe('/s/1/db/a%2Fb/schema/c%20d/t/e%3F/')
+  })
+
+  it('opens the headings the ancestors of the shown object stand under', () => {
+    // the schema of a table stands under "Schemas" where the database lists other kinds beside them
+    expect(headingsToOpen(orders)).toEqual([groupKey(shop, 'schema')])
+    expect(headingsToOpen(pub)).toEqual([])
+    expect(headingsToOpen(shop)).toEqual([])
+  })
+
+  it('opens the list of a kind for a row that stands for all of that kind', () => {
+    const group = (parent: ObjectRef, kind: string) =>
+      n(below(parent, 'object-group', kind), {
+        kind: 'object-group',
+        hasChildren: false,
+        features: [`list:${kind}`],
+      })
+    expect(listedKind(group(shop, 'foreign-server'))).toBe('foreign-server')
+    expect(listedKind(n(orders))).toBeNull()
+    expect(nodeHref(group(shop, 'foreign-server'))).toBe('/s/1/db/shop/objects/foreign-server')
+    expect(nodeHref(group(pub, 'collation'))).toBe('/s/1/db/shop/schema/public/objects/collation')
   })
 
   it('flattens the expanded levels with depth, the schema level included', () => {
@@ -176,6 +198,59 @@ describe('a level that mixes kinds', () => {
     expect(
       open.map((r) => (r.type === 'group' ? r.kind : r.type === 'node' ? r.node.label : r.type)),
     ).toEqual(['table', 'orders', 'customers', 'view', 'sequence'])
+  })
+
+  it("shows the server's headings with their whole counts, and their children as levels of their own", () => {
+    const heading = (kind: string, count: number, actions?: string[]) =>
+      ({
+        ref: schema,
+        kind: 'group',
+        label: kind,
+        icon: 'group',
+        hasChildren: count > 0,
+        features: [],
+        group: { kinds: [kind], count },
+        ...(actions !== undefined ? { actions } : {}),
+      }) as never
+    const grouped = (expanded: string[], loaded = true): EngineTreeState => ({
+      root: schema,
+      levels: new Map<string, LoadedLevel>([
+        [
+          refKey(schema),
+          {
+            nodes: [heading('table', 700), heading('view', 0), heading('sequence', 0, ['create'])],
+            total: null,
+          },
+        ],
+        ...(loaded
+          ? ([
+              [groupKey(schema, 'table'), { nodes: nodes.filter((x) => x.kind === 'table'), total: 700 }],
+            ] as const)
+          : []),
+      ]),
+      expanded: new Set(expanded),
+      loading: new Set(),
+      current: null,
+    })
+    // an empty heading is shown only where something can be made under it
+    expect(
+      buildEngineRows(grouped([])).map((r) =>
+        r.type === 'group' ? `${r.kind}:${r.count}:${r.partial}` : r.type,
+      ),
+    ).toEqual(['table:700:false', 'sequence:0:false'])
+    const open = buildEngineRows(grouped([groupKey(schema, 'table')]))
+    expect(open.map((r) => (r.type === 'node' ? r.node.label : r.type))).toEqual([
+      'group',
+      'orders',
+      'customers',
+      'more',
+      'group',
+    ])
+    expect(open.find((r) => r.type === 'more')).toMatchObject({ pos: 2, remaining: 698, kinds: ['table'] })
+    expect(open[0]).toMatchObject({ kinds: ['table'], parent: schema, actions: [] })
+    expect(open.at(-1)).toMatchObject({ actions: ['create'], expanded: false })
+    // open before its children arrived: the heading alone
+    expect(buildEngineRows(grouped([groupKey(schema, 'table')], false))).toHaveLength(2)
   })
 
   it('marks a view as the shown object although its address says table', () => {

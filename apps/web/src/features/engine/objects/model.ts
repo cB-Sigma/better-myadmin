@@ -1,7 +1,6 @@
 import type { Cell, ObjectRef, PropertySpec } from '@bettermyadmin/engine-api'
 import type { ObjectKindSpec, ObjectProperties, ObjectSummary } from '@bettermyadmin/engine-api/server'
 import { cleanRows, recordsCell, rowsOf } from '../designer/plan.ts'
-import { newObjectName } from '../designer/workarounds.ts'
 import { type Values, cleanValues, defaultValues, fieldsFor } from './forms.tsx'
 
 /** The reference a new object of a kind will have below its parent. */
@@ -45,7 +44,8 @@ export function buildChange(
       if (s.item !== undefined && clean[s.name] !== undefined)
         clean[s.name] = recordsCell(cleanRows(s.item, rowsOf(clean[s.name])))
     return {
-      ref: childRef(parent, kind.kind, newObjectName(kind.kind, values)),
+      // the engine gives a new object the rest of its reference (the arguments of a routine)
+      ref: childRef(parent, kind.kind, typeof values.name === 'string' ? values.name : ''),
       before: null,
       after: { kind: kind.kind, values: clean },
     }
@@ -123,3 +123,27 @@ export function creatableBelow(
       (parentKind === null ? k.parentKinds.length === 0 : k.parentKinds.includes(parentKind)),
   )
 }
+
+/**
+ * The kind whose form an object of a catalog kind has: its own, or the one that covers it (a
+ * procedure is changed through the form of functions, a domain through the form of types).
+ */
+export const formKindOf = (
+  kinds: readonly ObjectKindSpec[],
+  catalogKind: string,
+): ObjectKindSpec | undefined =>
+  kinds.find((k) => k.kind === catalogKind) ?? kinds.find((k) => k.covers?.includes(catalogKind) === true)
+
+/** The reference the form of an object is asked with: the object's, under the kind that has the form. */
+export function formRef(kinds: readonly ObjectKindSpec[], ref: ObjectRef): ObjectRef {
+  const leaf = ref.path.at(-1)
+  const as = leaf === undefined ? undefined : formKindOf(kinds, leaf.kind)
+  if (leaf === undefined || as === undefined || as.kind === leaf.kind) return ref
+  return { server: ref.server, path: [...ref.path.slice(0, -1), { kind: as.kind, name: leaf.name }] }
+}
+
+/** The heading of a list of objects of a kind. */
+export const pluralOf = (kind: ObjectKindSpec): string => kind.labelPlural ?? kind.label
+
+/** True when the form of a kind has a list of records (the columns of a table): it wants a page. */
+export const hasRecords = (kind: ObjectKindSpec): boolean => kind.properties.some((p) => p.item !== undefined)

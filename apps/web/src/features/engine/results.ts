@@ -11,6 +11,8 @@ export interface ResultView {
   rows: readonly (readonly Cell[])[]
   ids: readonly (string | null)[]
   hasMore: boolean
+  /** Per row, the indexes of the columns whose cell the server cut; absent where none was. */
+  cut?: readonly (readonly number[] | undefined)[]
 }
 
 export const RESULT_PAGE_SIZES = [25, 50, 100, 250, 500, 1000] as const
@@ -18,11 +20,42 @@ export const RESULT_PAGE_DEFAULT = 250
 /** The most rows the server answers in one request (`EngineExecuteRequest.limit`). */
 export const RESULT_ALL_LIMIT = 100_000
 
-export const viewOf = (s: Pick<EngineStatementResult, 'rows' | 'editable' | 'hasMore'>): ResultView => ({
+export const viewOf = (
+  s: Pick<EngineStatementResult, 'rows' | 'editable' | 'hasMore' | 'truncated'>,
+): ResultView => ({
   rows: s.rows as Cell[][],
   ids: s.rows.map((_, i) => s.editable?.ids[i] ?? null),
   hasMore: s.hasMore,
+  ...(s.truncated !== undefined && s.truncated.length > 0
+    ? { cut: cutByRow(s.truncated, s.rows.length) }
+    : {}),
 })
+
+/** `EngineStatementResult.truncated` (`[row, column]` pairs) as one list of columns per row. */
+export function cutByRow(
+  pairs: readonly (readonly [number, number])[],
+  rows: number,
+): (readonly number[] | undefined)[] {
+  const out: (number[] | undefined)[] = new Array(rows).fill(undefined)
+  for (const [r, c] of pairs) {
+    if (!Number.isInteger(r) || r < 0 || r >= rows) continue
+    const at = out[r]
+    if (at === undefined) out[r] = [c]
+    else if (!at.includes(c)) at.push(c)
+  }
+  return out
+}
+
+/** The names of the cut columns of a row, as the grid takes them (`GridRecord.truncated`). */
+export function cutFields(
+  view: Pick<ResultView, 'cut'>,
+  row: number,
+  columns: readonly Pick<ColumnMeta, 'name'>[],
+): string[][] | undefined {
+  const at = view.cut?.[row]
+  if (at === undefined || at.length === 0) return undefined
+  return at.flatMap((c) => (columns[c] !== undefined ? [[columns[c].name]] : []))
+}
 
 /**
  * A result can be asked for again page by page, or in another order, when the server ran it with
@@ -92,6 +125,8 @@ export function mergeApplied(
     rows: rows.filter((_, i) => !gone.has(i)),
     ids: ids.filter((_, i) => !gone.has(i)),
     hasMore: view.hasMore,
+    // a cut cell is never written, so what was cut stays cut
+    ...(view.cut !== undefined ? { cut: view.cut.filter((_, i) => !gone.has(i)) } : {}),
   }
 }
 

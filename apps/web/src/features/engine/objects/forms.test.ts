@@ -24,6 +24,10 @@ describe('how the object and administration pages print a value', () => {
     expect(propertyText('size', null)).toBeNull()
     expect(propertyText('size', 'unknown')).toBeNull()
     expect(propertyText('owner', 'postgres')).toBeNull()
-    expect(propertyText('connection_limit', '-1')).toBeNull()
+    expect(propertyText('connection_limit', '5')).toBeNull()
+  })
+
+  it('says what a -1 means where it means something', () => {
+    expect(propertyText('connection_limit', '-1')).toEqual({ text: 'No limit', title: '-1' })
   })
 })

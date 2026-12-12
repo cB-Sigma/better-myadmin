@@ -1,10 +1,11 @@
 import { Button, Input, Label, Modal, NativeSelect, Radio, showMessage } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { type DbRef, api } from '../../../lib/api'
+import type { DbRef } from '../../../lib/api'
 import { t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys'
 import { PluginOptions } from '../../export/PluginOptions'
+import { backendKey, useDesignerBackend } from './backend'
 import { offlinePageList } from './offlineDb'
 
 /**
@@ -84,7 +85,11 @@ export function PromptModal({
 }
 
 function usePages(r: DbRef) {
-  return useQuery({ queryKey: qk.dbPage(r, 'designer-pages'), queryFn: () => api.designerPages(r) })
+  const be = useDesignerBackend()
+  return useQuery({
+    queryKey: backendKey(be, qk.dbPage(r, 'designer-pages')),
+    queryFn: () => be.api.designerPages(r),
+  })
 }
 
 /** page_selector.twig, plus the IndexedDB pages (DesignerPage.createPageList) without pdf pages */
@@ -321,9 +326,10 @@ export function ExportSchemaModal({
   onClose: () => void
 }) {
   const form = useRef<HTMLFormElement>(null)
+  const be = useDesignerBackend()
   const q = useQuery({
     queryKey: qk.dbPage(r, 'designer-export', { page }),
-    queryFn: () => api.designerExportForm(r, page),
+    queryFn: () => be.api.designerExportForm(r, page),
   })
   const [format, setFormat] = useState<string | null>(null)
   const current = format ?? q.data?.choice ?? ''
@@ -395,14 +401,15 @@ export function AddTablesModal({
 }) {
   const [db, setDb] = useState('')
   const [table, setTable] = useState('')
+  const be = useDesignerBackend()
   // pma: `SHOW databases;` / `SHOW tables;` through /sql
   const dbs = useQuery({
-    queryKey: qk.exportAliasNames(server, ''),
-    queryFn: () => api.exportAliasNames(server, ''),
+    queryKey: backendKey(be, qk.exportAliasNames(server, '')),
+    queryFn: () => be.api.exportAliasNames(server, ''),
   })
   const tables = useQuery({
-    queryKey: qk.exportAliasNames(server, db),
-    queryFn: () => api.exportAliasNames(server, db),
+    queryKey: backendKey(be, qk.exportAliasNames(server, db)),
+    queryFn: () => be.api.exportAliasNames(server, db),
     enabled: db !== '',
   })
   // the list shows the database's tables from the first one on (no "None" entry)
@@ -410,11 +417,11 @@ export function AddTablesModal({
   const names = db === '' ? [] : [...(tables.data?.names ?? [])].sort()
   const current = table !== '' ? table : (names[0] ?? '')
   return (
-    <GoModal title={t('Add tables from other databases')} onClose={onClose} onGo={() => onGo(db, current)}>
+    <GoModal title={be.addTables.title()} onClose={onClose} onGo={() => onGo(db, current)}>
       <form onSubmit={(e) => e.preventDefault()} className="flex gap-2">
         <NativeSelect
           id="add_table_from"
-          aria-label={t('Database')}
+          aria-label={be.addTables.from()}
           value={db}
           onChange={(e) => {
             setDb(e.currentTarget.value)

@@ -104,6 +104,9 @@ test('a table is altered: a column added, one retyped, one renamed; rows survive
   await runSql(page, 'INSERT INTO shop.orders (customer_id, total) VALUES (1, 12.50), (2, 99)', DBD)
   await page.goto(`${shop}/t/orders/structure`)
   await page.getByTestId('designer-edit').click()
+  // the designer of a table is a page of its own, under the Structure tab
+  await expect(page).toHaveURL(/\/t\/orders\/structure\?design=1$/)
+  await expect(page.getByTestId('object-editor-page')).toBeVisible()
   await expect(page.getByTestId('object-editor')).toHaveAttribute('data-kind', 'table')
   await expect(row(page, 'columns', 2).locator('[data-field="name"]')).toHaveValue('total')
   await fillRow(page, 'columns', 2, { name: 'amount', type: 'numeric(12,2)' })
@@ -121,6 +124,9 @@ test('a table is altered: a column added, one retyped, one renamed; rows survive
   await expect(page.getByTestId('plan-understood')).toHaveCount(0)
   await shot(page, 'table-alter-preview')
   await confirmChange(page, 'ALTER TABLE')
+  // done: back on the structure, which shows the columns as they are now
+  await expect(page).toHaveURL(/\/t\/orders\/structure$/)
+  await expect(page.locator('tr[data-column="amount"]')).toBeVisible()
   expect(
     await q(
       page,
@@ -133,10 +139,8 @@ test('a table is altered: a column added, one retyped, one renamed; rows survive
 test('dropping a column is destructive: the change waits for a tick', async ({ page }) => {
   await login(page)
   await page.goto(`${shop}/t/orders/structure`)
-  await page.getByTestId('designer-edit').click()
-  await expect(row(page, 'columns', 3).locator('[data-field="name"]')).toHaveValue('note')
-  await row(page, 'columns', 3).locator('[data-action="remove"]').click()
-  await page.getByTestId('object-submit').click()
+  // each column has its actions on its row; Drop asks with the statements it means
+  await page.locator('tr[data-column="note"] [data-action="column-drop"]').click()
   const plan = page.getByTestId('plan-view')
   await expect(plan).toContainText('DROP COLUMN note')
   await expect(plan.locator('[data-safety="destructive"]').first()).toBeVisible()
@@ -144,6 +148,7 @@ test('dropping a column is destructive: the change waits for a tick', async ({ p
   await shot(page, 'column-drop-preview')
   await page.getByTestId('plan-understood').check()
   await confirmChange(page, 'DROP COLUMN')
+  await expect(page.locator('tr[data-column="note"]')).toHaveCount(0)
   expect(
     await q(
       page,
@@ -158,39 +163,85 @@ test('constraints and indexes of a table: a primary key, a foreign key and an in
   await login(page)
   await page.goto(`${shop}/t/orders/structure`)
   const constraints = page.getByTestId('designer-constraint')
-  await constraints.locator('[data-create="constraint"]').click()
+  const builder = page.getByTestId('constraint-builder')
+  await page.locator('[data-create="constraint"]').first().click()
   await setField(page, 'name', 'orders_pkey')
-  await setField(page, 'definition', 'PRIMARY KEY (id)')
+  // a constraint is put together from its parts: its kind and the columns of the table
+  await expect(builder).toHaveAttribute('data-mode', 'parts')
+  await builder.locator('[data-field="constraintType"]').selectOption('primary')
+  await builder.locator('[data-picker="columns"] select').selectOption('id')
+  await expect(builder.locator('[data-picked="id"]')).toBeVisible()
+  await shot(page, 'constraint-primary')
   await page.getByTestId('object-submit').click()
   await confirmChange(page, 'ADD CONSTRAINT orders_pkey PRIMARY KEY (id)')
   await expect(constraints.locator('[data-object="orders_pkey"]')).toBeVisible()
 
   await constraints.locator('[data-create="constraint"]').click()
   await setField(page, 'name', 'orders_customer_fk')
-  await setField(
-    page,
-    'definition',
-    'FOREIGN KEY (customer_id) REFERENCES shop.customers (id) ON DELETE CASCADE',
+  await builder.locator('[data-field="constraintType"]').selectOption('foreign')
+  await builder.locator('[data-picker="columns"] select').selectOption('customer_id')
+  // the referenced table and its columns come from the catalogue
+  await builder.locator('[data-field="table"]').selectOption({ label: 'shop.customers' })
+  await builder.locator('[data-picker="refColumns"] select').selectOption('id')
+  await builder.locator('[data-field="onDelete"]').selectOption('cascade')
+  await shot(page, 'constraint-foreign')
+  // the same thing as SQL, behind a switch
+  await page.getByTestId('builder-as-sql').check()
+  await expect(page.locator('[data-field="definition"]').last()).toHaveValue(
+    'FOREIGN KEY (customer_id) REFERENCES shop.customers(id) ON DELETE CASCADE',
   )
+  await page.getByTestId('builder-as-sql').uncheck()
+  await expect(builder.locator('[data-picked="customer_id"]')).toBeVisible()
   await page.getByTestId('object-submit').click()
   await confirmChange(page, 'FOREIGN KEY (customer_id) REFERENCES shop.customers')
   await expect(constraints.locator('[data-object="orders_customer_fk"]')).toContainText('FOREIGN KEY')
   expect(
     await q(
       page,
-      `SELECT count(*)::text FROM pg_constraint WHERE conrelid='shop.orders'::regclass AND contype='f'`,
+      `SELECT confdeltype::text FROM pg_constraint WHERE conrelid='shop.orders'::regclass AND contype='f'`,
     ),
-  ).toBe('1')
+  ).toBe('c')
+
+  // a check is its expression
+  await constraints.locator('[data-create="constraint"]').click()
+  await setField(page, 'name', 'orders_amount_check')
+  await builder.locator('[data-field="constraintType"]').selectOption('check')
+  await builder.locator('[data-field="expression"]').fill('amount >= 0')
+  await page.getByTestId('object-submit').click()
+  await confirmChange(page, 'CHECK (amount >= 0)')
+  // the constraint of the table opens in its parts again
+  await constraints.locator('[data-object="orders_customer_fk"] [data-action="edit"]').click()
+  await expect(builder).toHaveAttribute('data-mode', 'parts')
+  await expect(builder.locator('[data-field="table"]')).toHaveValue('["shop","customers"]')
+  await expect(builder.locator('[data-field="table"] option:checked')).toHaveText('shop.customers')
+  await expect(builder.locator('[data-field="onDelete"]')).toHaveValue('cascade')
+  await page.keyboard.press('Escape')
 
   const indexes = page.getByTestId('designer-index')
-  await indexes.locator('[data-create="index"]').click()
+  // the index of the primary key is shown by its constraint: there is no second, read-only list
+  await expect(page.getByTestId('engine-indexes')).toHaveCount(0)
+  await page.getByTestId('designer-add').locator('[data-create="index"]').click()
   await expect(page.getByTestId('object-editor')).toHaveAttribute('data-kind', 'index')
   await setField(page, 'name', 'orders_customer_idx')
-  await setField(page, 'columns', 'customer_id')
+  // the key of an index: a column or an expression per row, each with its order
+  const key = page.getByTestId('index-builder')
+  await key.locator('[data-index-column="0"] [data-field="expression"]').fill('customer_id')
+  await page.getByTestId('index-column-add').click()
+  await key.locator('[data-index-column="1"] [data-field="expression"]').fill('amount')
+  await key.locator('[data-index-column="1"] [data-field="order"]').selectOption('desc')
+  await key.locator('[data-index-column="1"] [data-field="nulls"]').selectOption('last')
   await shot(page, 'index-create')
   await page.getByTestId('object-submit').click()
-  await confirmChange(page, 'CREATE INDEX orders_customer_idx')
+  await confirmChange(page, 'CREATE INDEX orders_customer_idx', 'customer_id, amount DESC NULLS LAST')
   await expect(indexes.locator('[data-object="orders_customer_idx"]')).toBeVisible()
+  await expect(indexes).toContainText('Indexes')
+  // what the table has nothing of takes one row, not a section each
+  await expect(page.getByTestId('designer-add').locator('[data-create]')).toHaveText([
+    /Trigger/,
+    /Rule/,
+    /Policy/,
+  ])
+  await expect(page.getByTestId('designer-trigger')).toHaveCount(0)
   await shot(page, 'table-structure')
 
   await indexes.locator('[data-object="orders_customer_idx"] [data-action="drop"]').click()
@@ -224,11 +275,16 @@ test('a function is created from its definition and changed', async ({ page }) =
   await page.goto(shop)
   await page.locator('[data-create="function"]').click()
   await setField(page, 'name', 'twice')
-  await setField(
-    page,
-    'definition',
-    'CREATE FUNCTION shop.twice(n integer) RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT n * 2 $$',
-  )
+  // a function is its arguments, what it returns, how it runs and its body
+  const routine = page.getByTestId('routine-builder')
+  await expect(routine).toHaveAttribute('data-mode', 'parts')
+  await page.getByTestId('routine-arg-add').click()
+  await routine.locator('[data-arg="0"] [data-field="argName"]').fill('n')
+  await routine.locator('[data-arg="0"] [data-field="argType"]').fill('integer')
+  await routine.locator('[data-field="returns"]').fill('integer')
+  await routine.locator('[data-field="language"]').fill('sql')
+  await routine.locator('[data-field="volatility"]').selectOption('immutable')
+  await routine.locator('[data-field="body"]').fill(' SELECT n * 2 ')
   await shot(page, 'function-create')
   await page.getByTestId('object-submit').click()
   await confirmChange(page, 'FUNCTION shop.twice')
@@ -236,6 +292,12 @@ test('a function is created from its definition and changed', async ({ page }) =
 
   await page.goto(`${shop}/objects/function`)
   await page.locator('[data-object="twice(n integer)"] [data-action="edit"]').click()
+  // what the server prints for the function reads back into the same parts
+  await expect(routine).toHaveAttribute('data-mode', 'parts')
+  await expect(routine.locator('[data-arg="0"] [data-field="argType"]')).toHaveValue('integer')
+  await expect(routine.locator('[data-field="volatility"]')).toHaveValue('immutable')
+  await shot(page, 'function-edit')
+  await page.getByTestId('builder-as-sql').check()
   const def = page.locator('[data-field="definition"]').last()
   await expect(def).toHaveValue(/n \* 2/)
   await def.fill((await def.inputValue()).replace('n * 2', 'n * 3'))
@@ -259,6 +321,11 @@ test('the page of a function changes and drops it; a procedure has the same form
 
   await page.goto(`${shop}/o/procedure/${encodeURIComponent('tidy(days integer)')}`)
   await page.getByTestId('designer-edit').click()
+  await expect(page.getByTestId('routine-builder')).toHaveAttribute('data-mode', 'parts')
+  await expect(
+    page.getByTestId('routine-builder').locator('[data-arg="0"] [data-field="argDefault"]'),
+  ).toHaveValue('7')
+  await page.getByTestId('builder-as-sql').check()
   await expect(page.locator('[data-field="definition"]').last()).toHaveValue(/PROCEDURE shop\.tidy/)
   await page.keyboard.press('Escape')
   await page.getByTestId('designer-drop').click()
@@ -279,7 +346,7 @@ test('a trigger, a materialized view with an index, and an enum type are made fr
   )
   await page.goto(`${shop}/t/orders/structure`)
   const triggers = page.getByTestId('designer-trigger')
-  await triggers.locator('[data-create="trigger"]').click()
+  await page.getByTestId('designer-add').locator('[data-create="trigger"]').click()
   await setField(page, 'name', 'orders_stamp')
   await setField(
     page,
@@ -301,9 +368,11 @@ test('a trigger, a materialized view with an index, and an enum type are made fr
   await page.getByTestId('object-submit').click()
   await confirmChange(page, 'CREATE MATERIALIZED VIEW')
   await page.goto(`${shop}/t/order_totals/structure`)
-  await page.getByTestId('designer-index').locator('[data-create="index"]').click()
+  await page.locator('[data-create="index"]').first().click()
   await setField(page, 'name', 'order_totals_customer')
   await setField(page, 'unique', true)
+  // the key can be typed as SQL as well
+  await page.getByTestId('builder-as-sql').check()
   await setField(page, 'columns', 'customer_id')
   await page.getByTestId('object-submit').click()
   await confirmChange(page, 'CREATE UNIQUE INDEX order_totals_customer')
@@ -325,6 +394,92 @@ test('a trigger, a materialized view with an index, and an enum type are made fr
   expect(await q(page, `SELECT string_agg(enumlabel, ',' ORDER BY enumsortorder) FROM pg_enum`)).toBe(
     'happy,sad',
   )
+})
+
+test('columns from the structure page: Change opens the designer on that column, Add column on a new one', async ({
+  page,
+}) => {
+  await login(page)
+  await page.goto(`${shop}/t/orders/structure`)
+  await page.locator('tr[data-column="amount"] [data-action="column-change"]').click()
+  await expect(page).toHaveURL(/structure\?design=1&column=amount$/)
+  // the row of the column is open on its less common fields
+  await expect(page.locator('[data-row-more="2"] [data-field="comment"]')).toBeVisible()
+  await page.locator('[data-row-more="2"] [data-field="comment"]').fill('What was paid')
+  // leaving with unsaved changes is asked about
+  const asked: string[] = []
+  page.once('dialog', (d) => {
+    asked.push(d.message())
+    void d.dismiss()
+  })
+  await page.getByTestId('object-cancel').click()
+  await expect.poll(() => asked.length).toBe(1)
+  expect(asked[0]).toContain('unsaved changes')
+  await expect(page).toHaveURL(/design=1&column=amount$/)
+  page.once('dialog', (d) => void d.accept())
+  await page.getByTestId('object-cancel').click()
+  await expect(page).toHaveURL(/structure$/)
+
+  await page.getByTestId('engine-column-add').click()
+  await expect(page).toHaveURL(/structure\?design=1&add=1$/)
+  await expect(row(page, 'columns', 3).locator('[data-field="name"]')).toBeFocused()
+  await fillRow(page, 'columns', 3, { name: 'paid_on', type: 'date' })
+  // generated and identity columns are among the less common fields of a column
+  await row(page, 'columns', 3).locator('[data-action="more"]').click()
+  await expect(page.locator('[data-row-more="3"] [data-field="identity"]')).toBeVisible()
+  await expect(page.locator('[data-row-more="3"] [data-field="generated"]')).toBeVisible()
+  await shot(page, 'table-designer-page')
+  await page.getByTestId('object-submit').click()
+  await confirmChange(page, 'ADD COLUMN paid_on date')
+  await expect(page).toHaveURL(/structure$/)
+  await expect(page.locator('tr[data-column="paid_on"]')).toBeVisible()
+  // the address of the designer can be opened as it is
+  await page.goto(`${shop}/t/orders/structure?design=1&column=paid_on`)
+  await expect(page.locator('[data-row-more="3"] [data-field="comment"]')).toBeVisible()
+})
+
+test('a partitioned table shows its key, which cannot be changed', async ({ page }) => {
+  await login(page)
+  await runSql(page, 'CREATE TABLE shop.events (at date NOT NULL, what text) PARTITION BY RANGE (at)', DBD)
+  await page.goto(`${shop}/t/events/structure?design=1`)
+  const key = page.locator('[data-field="partitionBy"]').last()
+  await expect(key).toHaveValue(/RANGE \(at\)/)
+  await expect(key).toBeDisabled()
+  await expect(page.locator('[data-fixed]')).toContainText('cannot be changed')
+  await shot(page, 'table-partition-fixed')
+})
+
+test('a rule and a policy are made from their forms', async ({ page }) => {
+  await login(page)
+  await page.goto(`${shop}/t/orders/structure`)
+  await page.locator('[data-create="rule"]').first().click()
+  await expect(page.getByTestId('object-editor')).toHaveAttribute('data-kind', 'rule')
+  await setField(page, 'name', 'orders_keep')
+  await setField(page, 'definition', 'CREATE RULE orders_keep AS ON DELETE TO shop.orders DO INSTEAD NOTHING')
+  await shot(page, 'rule-create')
+  await page.getByTestId('object-submit').click()
+  await confirmChange(page, 'CREATE RULE orders_keep')
+  await expect(page.getByTestId('designer-rule').locator('[data-object="orders_keep"]')).toBeVisible()
+  expect(await q(page, `SELECT count(*)::text FROM pg_rules WHERE rulename = 'orders_keep'`)).toBe('1')
+
+  await page.locator('[data-create="policy"]').first().click()
+  await expect(page.getByTestId('object-editor')).toHaveAttribute('data-kind', 'policy')
+  await setField(page, 'name', 'own_orders')
+  await setField(page, 'command', 'r')
+  await setField(page, 'using', 'customer_id = 1')
+  await shot(page, 'policy-create')
+  await page.getByTestId('object-submit').click()
+  await confirmChange(page, 'CREATE POLICY own_orders ON shop.orders', 'USING (customer_id = 1)')
+  const policies = page.getByTestId('designer-policy')
+  await expect(policies.locator('[data-object="own_orders"]')).toBeVisible()
+  await shot(page, 'table-structure-full')
+  await policies.locator('[data-object="own_orders"] [data-action="drop"]').click()
+  await expect(page.getByTestId('drop-dialog')).toContainText('DROP POLICY')
+  await page.getByTestId('drop-go').click()
+  await expect(policies).toHaveCount(0)
+  await page.getByTestId('designer-rule').locator('[data-object="orders_keep"] [data-action="drop"]').click()
+  await page.getByTestId('drop-go').click()
+  await expect(page.getByTestId('designer-rule')).toHaveCount(0)
 })
 
 test('dropping a table lists what depends on it; CASCADE is a choice', async ({ page }) => {

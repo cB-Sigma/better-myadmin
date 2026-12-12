@@ -1,6 +1,14 @@
 import { type ColumnMeta, binaryCell, listCell, mapCell, taggedCell } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
-import { cellToJson, cellView, neutralColumn, neutralGrid, toGridCell } from './grid.ts'
+import {
+  cellToJson,
+  cellView,
+  editText,
+  isSpatialHex,
+  neutralColumn,
+  neutralGrid,
+  toGridCell,
+} from './grid.ts'
 
 const col = (name: string, rep: ColumnMeta['rep'], o: Partial<ColumnMeta> = {}): ColumnMeta => ({
   name,
@@ -39,6 +47,44 @@ describe('neutral columns', () => {
     expect(neutralColumn(col('e', 'integer', { source: null }), 0).editable).toBe(false)
     expect(neutralColumn(col('b', 'bytes'), 0)).toMatchObject({ editor: null, editable: false })
     expect(neutralColumn(col('g', 'geometry'), 0).editable).toBe(false)
+  })
+
+  it('edits a spatial column as text when its values are the text of their bytes', () => {
+    expect(neutralColumn(col('g', 'geometry'), 0, { spatialText: true })).toMatchObject({
+      editor: 'text',
+      editable: true,
+    })
+    expect(neutralColumn(col('s', 'bytes'), 0, { spatialText: true }).editor).toBeNull()
+  })
+
+  it('shows a value made by functions of the engine without an editor, and says why', () => {
+    const raster = neutralColumn(col('r', 'opaque', { readOnly: 'made by functions' }), 0)
+    expect(raster).toMatchObject({ editor: null, editable: false, readOnly: 'made by functions' })
+    expect(neutralColumn(col('x', 'opaque'), 0).readOnly).toBeNull()
+    expect(neutralColumn(col('g', 'geometry', { readOnly: 'no' }), 0, { spatialText: true }).editable).toBe(
+      false,
+    )
+  })
+})
+
+describe('spatial cells', () => {
+  const g = { rep: 'geometry' as const }
+  // SRID=4326;POINT(1 2)
+  const hex = '0101000020E6100000000000000000F03F0000000000000040'
+
+  it('reads the bytes of a value as text with its reference system', () => {
+    expect(cellView(hex, g, { limitChars: 60 }).text).toBe('SRID=4326;POINT(1 2)')
+    expect(editText(hex, g)).toBe('SRID=4326;POINT(1 2)')
+    expect(isSpatialHex(hex)).toBe(true)
+  })
+
+  it('leaves alone what is not the bytes of a value, a cut value and other columns', () => {
+    expect(cellView('POINT(1 2)', g, { limitChars: 60 }).text).toBe('POINT(1 2)')
+    expect(cellView(hex, g, { limitChars: 60, partial: true }).text).toBe(hex)
+    expect(cellView(hex, { rep: 'text' }, { limitChars: 60 }).text).toBe(hex)
+    expect(editText(hex, { rep: 'text' })).toBe(hex)
+    expect(editText(null, g)).toBeNull()
+    expect(isSpatialHex('SRID=4326;POINT(1 2)')).toBe(false)
   })
 })
 

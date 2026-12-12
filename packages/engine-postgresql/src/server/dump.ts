@@ -22,11 +22,14 @@ import type {
 } from '@bettermyadmin/engine-api/server'
 import {
   type DataFormat,
+  type DataSource,
   type DumpOptions,
   LoadError,
   type LoadIssue,
   type RelationName,
   dump,
+  dumpGlobals,
+  exportQuery,
   exportStatement,
   load,
   pgConnection,
@@ -35,6 +38,7 @@ import { classify, quoteIdentAlways, quoteLiteral, quoteQualifiedAlways } from '
 import { PG_SQL } from '../descriptor/index.ts'
 import { rethrowNeutral, run } from './admin/run.ts'
 import { ENGINE, PgEngineError, kindOfSqlState } from './errors.ts'
+import { GEOJSON_FORMAT, writeGeoJson } from './geojson.ts'
 import { flag, readOptions } from './options.ts'
 import { type PgSession, pg } from './session.ts'
 
@@ -271,8 +275,44 @@ const aborted = (signal: AbortSignal | undefined) => {
   }
 }
 
+const GLOBALS_OPTIONS: readonly PropertySpec[] = [
+  flag('roles', 'Roles, their settings and memberships', { default: 'true' }),
+  flag('tablespaces', 'Tablespaces', { default: 'true' }),
+  flag('passwords', 'Password hashes', {
+    default: 'true',
+    help: 'Only a superuser can read them; any other role gets the script without them.',
+  }),
+  flag('databaseSettings', 'Settings a role has in one database (ALTER ROLE … IN DATABASE)', {
+    default: 'true',
+    help: 'The databases they name must exist where the script is loaded.',
+  }),
+  flag('privileges', 'Privileges (GRANT, REVOKE)', { default: 'true' }),
+  flag('comments', 'Comments', { default: 'true' }),
+]
+
 export function createNativeDumpPort(): NativeDumpPort {
   return {
+    globalsOptions: () => [...GLOBALS_OPTIONS],
+
+    async exportGlobals(session: Session, given) {
+      const s = pg(session)
+      const o = readOptions(GLOBALS_OPTIONS, { databaseSettings: 'true', ...given })
+      s.markDirty()
+      try {
+        const got = await dumpGlobals(pgConnection(s.driver), {
+          roles: o.roles !== false,
+          tablespaces: o.tablespaces !== false,
+          passwords: o.passwords !== false,
+          databaseSettings: o.databaseSettings !== false,
+          privileges: o.privileges !== false,
+          comments: o.comments !== false,
+        })
+        return { script: got.script, warnings: got.warnings }
+      } catch (e) {
+        return rethrowNeutral(e, 'export')
+      }
+    },
+
     exportOptions: () => [...EXPORT_OPTIONS],
 
     async export(session: Session, req: DumpRequest, out: OutputHandler): Promise<void> {
@@ -355,12 +395,13 @@ export function createNativeDumpPort(): NativeDumpPort {
       }
     },
 
-    bulkFormats: () => BULK_FORMATS.map((f) => ({ ...f, options: [...f.options] })),
+    bulkFormats: () => [...BULK_FORMATS, GEOJSON_FORMAT].map((f) => ({ ...f, options: [...f.options] })),
 
     async bulkExport(session: Session, req: BulkExportRequest, out: OutputHandler): Promise<void> {
       const s = pg(session)
-      const format = bulkFormat(req.format, req.options)
-      let statement: string
+      const geojson = req.format === GEOJSON_FORMAT.id
+      const format = geojson ? null : bulkFormat(req.format, req.options)
+      let source: DataSource
       let readOnly = false
       if ('query' in req.source) {
         const query = req.source.query
@@ -374,16 +415,19 @@ export function createNativeDumpPort(): NativeDumpPort {
         })
         if (!info.readOnly) refuse('Only a statement that reads can be exported')
         readOnly = true
-        try {
-          statement = exportStatement({ query: query.text }, format)
-        } catch {
-          return refuse('An export takes exactly one statement')
-        }
+        source = { query: query.text }
       } else {
         const table = tableOf(s, req.source.container)
         const fields = req.source.fields
-        statement = exportStatement(fields?.length ? { table, columns: [...fields] } : { table }, format)
+        source = fields?.length ? { table, columns: [...fields] } : { table }
       }
+      let inner: string
+      try {
+        inner = exportQuery(source)
+      } catch {
+        return refuse('An export takes exactly one statement')
+      }
+      const statement = format === null ? inner : exportStatement(source, format)
       const client = s.driver
       s.markDirty()
       const conn = pgConnection(client)
@@ -391,15 +435,20 @@ export function createNativeDumpPort(): NativeDumpPort {
         // what the classification cannot see (a function that writes) the server refuses:
         // the query of an export runs in a transaction that cannot change anything
         if (readOnly) await conn.query('BEGIN TRANSACTION READ ONLY')
-        for await (const piece of conn.copyOut(statement)) {
-          aborted(req.signal)
-          await out.write(piece)
+        if (format === null) {
+          await writeGeoJson(s, inner, req.options, out, () => aborted(req.signal))
+        } else {
+          for await (const piece of conn.copyOut(statement)) {
+            aborted(req.signal)
+            await out.write(piece)
+          }
         }
         if (readOnly) await conn.query('ROLLBACK')
       } catch (e) {
         // not waited for: a download that was given up may have no connection left to answer
         if (readOnly) void conn.query('ROLLBACK').catch(() => {})
         aborted(req.signal)
+        if (e instanceof PgEngineError) throw e
         rethrowNeutral(e, statement)
       }
     },

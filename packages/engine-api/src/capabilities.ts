@@ -38,6 +38,8 @@ export const CAPABILITIES = [
   'edit.replace',
   'edit.returning',
   'filter.raw',
+  /** Spatial values (`geometry` columns) can be prepared for a map and filtered by position. */
+  'types.spatial',
   'count.exact',
   'count.estimate',
   'paging.offset',
@@ -90,8 +92,12 @@ export const CAPABILITIES = [
   'charsets',
   'plugins',
   'maintenance',
+  /** Jobs the server runs on a schedule can be listed, scheduled, changed and removed. */
+  'jobs',
   // transfer
   'export.nativeDump',
+  /** What belongs to the server and not to one namespace (accounts, storage locations) can be exported as a script. */
+  'export.globals',
   'import.nativeDump',
   'import.bulk',
   'export.bulk',

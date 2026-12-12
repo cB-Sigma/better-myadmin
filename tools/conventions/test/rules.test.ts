@@ -95,6 +95,23 @@ const label = 'Select all'`
     expect(rulesOf([{ path: 'apps/server/src/x/service.ts', text: "q('SELECT 1')" }])).toEqual([])
   })
 
+  it('keeps statements and engine names out of the neutral pages', () => {
+    const at = (text: string, path = 'apps/web/src/features/engine/x.ts') => rulesOf([{ path, text }])
+    expect(at('const q = `SELECT * FROM ${name}`')).toEqual(['web/no-engine-sql'])
+    expect(at('const q = `${a};\nREFRESH MATERIALIZED VIEW ${name};`')).toEqual(['web/no-engine-sql'])
+    expect(at("ask('select 1 from pg_catalog.pg_class')")).toEqual(['web/no-engine-sql'])
+    expect(at("const pg = language === 'sql:postgresql'")).toEqual(['web/no-engine-sql'])
+    expect(at("call('x', `SELECT count(*) FROM (${text}) AS n`)", 'apps/web/src/lib/engine/y.ts')).toEqual([
+      'web/no-engine-sql',
+    ])
+    // labels, and words that only look like a statement's start
+    expect(at("t('Select all'); t('Create table'); t('Set the value'); t('DROP statements')")).toEqual([])
+    // the fallback language has one home; tests may hold statements; other pages are other rules'
+    expect(at("export const L = { id: 'sql:mysql' }", 'apps/web/src/lib/engine/language.ts')).toEqual([])
+    expect(at("run('SELECT 1')", 'apps/web/src/features/engine/x.test.ts')).toEqual([])
+    expect(at("const q = 'SELECT 1'", 'apps/web/src/features/sql/x.ts')).toEqual([])
+  })
+
   it('keeps database drivers inside the connection layer', () => {
     const imp = "import mysql from 'mysql2/promise'"
     expect(

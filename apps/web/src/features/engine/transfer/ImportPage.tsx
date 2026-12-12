@@ -5,6 +5,7 @@ import {
   Button,
   Loading,
   MessageBox,
+  NativeCheckbox,
   NativeSelect,
   PageHeader,
   PmaIcon,
@@ -32,7 +33,7 @@ import {
   defaultValues,
   isOn,
 } from '../objects/forms.tsx'
-import { byteSize, guessMapping, mappingProblem, parseDelimited } from './csv.ts'
+import { byteSize, guessMapping, importFields, mappingProblem, parseDelimited } from './csv.ts'
 
 /**
  * Import: into a database or a schema a script of statements, run as it is uploaded with its
@@ -51,6 +52,8 @@ export default function ImportPage({ target }: { target: ObjectRef }) {
   if (opts.isPending) return <Loading />
   if (opts.isError) return <EngineErrorBox error={opts.error} />
   const o = opts.data
+  // a format records only go out in (GeoJSON) is not one to import
+  const importable = (o.bulk ?? []).filter((f) => f.exportOnly !== true)
   return (
     <div className="space-y-4" data-testid="engine-import">
       <PageHeader>
@@ -63,8 +66,8 @@ export default function ImportPage({ target }: { target: ObjectRef }) {
             : t('Importing into the database "%s"').replace('%s', leaf?.name ?? '')}
       </PageHeader>
       {isTable ? (
-        o.bulk !== null && o.bulk.length > 0 ? (
-          <BulkImport target={target} formats={o.bulk} maxSize={o.maxUploadSize} />
+        importable.length > 0 ? (
+          <BulkImport target={target} formats={importable} maxSize={o.maxUploadSize} />
         ) : (
           <MessageBox type="notice">
             {
@@ -426,7 +429,9 @@ function BulkImport({
   const [mapping, setMapping] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const [done, setDone] = useState<number | null>(null)
+  const [done, setDone] = useState<{ records: number; skipped: number | null } | null>(null)
+  // rows of the file that are already in the table are passed over instead of failing the import
+  const [skipExisting, setSkipExisting] = useState(false)
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
   const format = formats.find((f) => f.id === formatId) ?? formats[0]
@@ -484,18 +489,19 @@ function BulkImport({
     abort.current = controller
     try {
       // the fields are named only when they differ from the table's own order
-      const same = map.length === fields.length && map.every((m, i) => m === fields[i])
+      const named = importFields(map, fields)
       const r = await adminApi.importBulk(
         container.data.ref,
         body,
         {
           format: format.id,
-          ...(same ? {} : { fields: map }),
+          ...(named === undefined ? {} : { fields: named }),
+          ...(skipExisting ? { onConflict: 'skip' as const } : {}),
           options: cleanValues(format.options, options),
         },
         controller.signal,
       )
-      setDone(r?.records ?? 0)
+      setDone({ records: r?.records ?? 0, skipped: skipExisting ? (r?.skipped ?? 0) : null })
       void qc.invalidateQueries({ queryKey: qk.srv(target.server) })
     } catch (e) {
       if (!controller.signal.aborted) setError(e)
@@ -575,7 +581,8 @@ function BulkImport({
                         // i18n-new: label of the list choosing the table column a file column is imported into
                         aria-label={t('Import into column')}
                       >
-                        <option value="" />
+                        {/* i18n-new: choice of the list above a file column of an import: the column is not imported */}
+                        <option value="">{t('(skip this column)')}</option>
                         {fields.map((f) => (
                           <option key={f} value={f}>
                             {f}
@@ -609,8 +616,8 @@ function BulkImport({
           </div>
           {problem === 'unmapped' && (
             <p className="text-[13px] text-error" data-testid="import-mapping-problem">
-              {/* i18n-new: a file column of an import has no table column chosen */}
-              {t('Choose a column of the table for every column of the file.')}
+              {/* i18n-new: no file column of an import has a table column chosen */}
+              {t('Choose a column of the table for at least one column of the file.')}
             </p>
           )}
           {problem === 'duplicate' && (
@@ -621,6 +628,16 @@ function BulkImport({
           )}
         </Section>
       )}
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
+      <label className="flex items-center gap-1.5 text-[13px]">
+        <NativeCheckbox
+          checked={skipExisting}
+          onChange={(e) => setSkipExisting(e.target.checked)}
+          data-testid="import-skip-existing"
+        />
+        {/* i18n-new: switch of a data import: a row whose key is already in the table is passed over instead of stopping the import */}
+        {t('Skip rows that are already in the table')}
+      </label>
       <div className="flex items-center gap-3">
         <Button
           variant="primary"
@@ -642,9 +659,19 @@ function BulkImport({
       {error !== null && <EngineErrorBox error={error} />}
       {done !== null && (
         <MessageBox type="success">
-          <span data-testid="import-done" data-records={done}>
+          <span
+            data-testid="import-done"
+            data-records={done.records}
+            data-skipped={done.skipped ?? undefined}
+          >
             {/* i18n-new: a file was imported into a table; %d is how many rows it added */}
-            {t('%d rows were imported.').replace('%d', String(done))}{' '}
+            {t('%d rows were imported.').replace('%d', String(done.records))}{' '}
+            {done.skipped !== null && (
+              <span data-testid="import-skipped">
+                {/* i18n-new: after an import that passes over rows already in the table; %d is how many were passed over */}
+                {t('%d rows were already there and were skipped.').replace('%d', String(done.skipped))}{' '}
+              </span>
+            )}
             <Link to={`${refHref(target)}/browse` as never}>{t('Browse')}</Link>
           </span>
         </MessageBox>

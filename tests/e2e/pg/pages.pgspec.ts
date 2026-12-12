@@ -57,8 +57,8 @@ test('the shell of a PostgreSQL server asks for nothing MySQL-only and shows no 
 }) => {
   const bad = watchFailures(page)
   await login(page)
-  // Databases and SQL, then the administration tabs of a superuser's connection
-  await expect(page.locator('#topmenu [data-tab]')).toHaveCount(7)
+  // Databases and SQL, then the administration tabs of a superuser's connection, Export the last
+  await expect(page.locator('#topmenu [data-tab]')).toHaveCount(8)
   await page.locator('#topmenu [data-tab]').first().click()
   await expect(page.getByTestId('engine-object-list')).toContainText(DB)
   await page.goto(shop)
@@ -85,7 +85,7 @@ test('the tree: databases, schemas, grouped kinds, the current object, and searc
   await schema.locator('button').first().click()
   await expect(tree.locator('[data-group="table"]')).toContainText('3')
   await expect(tree.locator('[data-group="view"]')).toBeVisible()
-  await tree.locator('[data-group="table"] button').click()
+  await tree.locator('[data-group="table"] button').first().click()
   await tree.locator('[data-kind="table"][data-name="orders"] a').click()
   await expect(page).toHaveURL(/\/schema\/shop\/t\/orders/)
   await expect(grid(page)).toBeVisible()
@@ -212,6 +212,8 @@ test('browse: edit in place with a preview, a refusal on its row, insert and del
   await page.getByTestId('engine-cell-null').check()
   await page.keyboard.press('Enter')
   await page.getByTestId('engine-save').click()
+  // stored and read again: a pending NULL reads the same, so the pending mark is what says so
+  await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   await expect(cell(page, 1, 'email')).toHaveText('NULL')
 
   // what the server refuses stays on the row, with the server's code

@@ -2,6 +2,7 @@ import type { ObjectRef, Representation, TypeGroup, TypeInfo } from '@bettermyad
 import type { Session, TypeCatalog } from '@bettermyadmin/engine-api/server'
 import { quoteIdent } from '@bettermyadmin/pg-sql'
 import { type PgSession, pg } from './session.ts'
+import { spatialFactsOf } from './spatial.ts'
 
 /** A row of `pg_type`, with what the engine derives from it. */
 export interface PgType {
@@ -66,6 +67,36 @@ function definedType(types: TypeMap, oid: number): PgType | null {
 }
 
 /** `{ typeRef }` for a type the tree lists (enum, domain, range, composite), nothing otherwise. */
+/**
+ * Types whose values are made by the functions of their extension, not typed: their text form is
+ * an internal serialisation (a raster's hex WKB, a topology element's ids), so the forms and the
+ * grid show them without an editor.
+ */
+const READ_ONLY: Readonly<Record<string, { rep: Representation; why: string }>> = {
+  raster: {
+    rep: 'opaque',
+    why: 'A raster is made with the PostGIS raster functions (ST_FromGDALRaster, ST_MakeEmptyRaster, ST_AddBand), not typed',
+  },
+  topogeometry: {
+    rep: 'record',
+    why: 'A topology element is made with the PostGIS topology functions (toTopoGeom, CreateTopoGeom), not typed',
+  },
+}
+
+/** Why values of the type are not typed, or null when they are. */
+export function readOnlyReason(typname: string, rep: Representation): string | null {
+  const entry = Object.hasOwn(READ_ONLY, typname) ? READ_ONLY[typname] : undefined
+  return entry !== undefined && entry.rep === rep ? entry.why : null
+}
+
+/** The `readOnly` member of a column's metadata, by its type OID. */
+export function readOnlyMember(types: TypeMap, oid: number): { readOnly?: string } {
+  const t = types.byOid.get(oid)
+  if (t === undefined) return {}
+  const why = readOnlyReason(baseOf(types, t).typname, repOf(types, t))
+  return why === null ? {} : { readOnly: why }
+}
+
 export function typeRefMember(
   s: { serverIndex: number; database: string },
   types: TypeMap,
@@ -251,6 +282,21 @@ const PATTERN = [
   o('iregex', '~*', 1),
 ]
 
+/**
+ * Tests of position, for PostGIS columns. The value is a geometry as text (WKT, with or without
+ * `SRID=n;` before it) and, for a distance, a number in the units of the column's reference system
+ * (metres for `geography`).
+ */
+const SPATIAL = [
+  o('stIntersects', 'intersects', 1),
+  o('stWithin', 'is within', 1),
+  o('stContains', 'contains', 1),
+  o('stDWithin', 'is within a distance of', 2),
+  o('stBbox', 'bounding box overlaps', 1),
+]
+/** What `geography` has of them: no containment tests on the spheroid. */
+const SPATIAL_GEODETIC = SPATIAL.filter((x) => x.op !== 'stWithin' && x.op !== 'stContains')
+
 /** Every operator id the filter compiler accepts, with its operand count. */
 export const OPERATORS: ReadonlyMap<string, Operator> = new Map(
   [
@@ -266,6 +312,7 @@ export const OPERATORS: ReadonlyMap<string, Operator> = new Map(
     o('anyEq', '= ANY', 1),
     o('jsonContains', '@>', 1),
     o('hasKey', '?', 1),
+    ...SPATIAL,
   ].map((x) => [x.op, x] as const),
 )
 
@@ -362,6 +409,10 @@ function info(
   if (!comparable.ord) operators = operators.filter((x) => !ORDER.includes(x))
   // the containment operators exist for jsonb only
   if (typname === 'jsonb') operators = [...operators, ...JSONB_ONLY]
+  if (rep === 'geometry')
+    operators = [...(typname === 'geography' ? SPATIAL_GEODETIC : SPATIAL), ...operators]
+  const spatial = rep === 'geometry' ? spatialFactsOf(nativeType) : null
+  const readOnly = readOnlyReason(typname, rep)
   let editor = EDITOR[rep]
   if (rep === 'text' && (typname === 'text' || typname === 'xml' || typname === 'citext')) editor = 'textarea'
   let functions = FUNCTIONS[rep] ?? []
@@ -377,6 +428,8 @@ function info(
     functions: functions.map((name) => ({ name, takesValue: UNARY_FUNCTIONS.has(name) })),
     ...(enumValues !== null ? { enumValues } : {}),
     alignRight: rep === 'integer' || rep === 'decimal' || rep === 'float' || typname === 'money',
+    ...(spatial !== null ? { spatial } : {}),
+    ...(readOnly !== null ? { readOnly } : {}),
   }
 }
 
@@ -568,6 +621,17 @@ const SERIAL_NOTE: Record<string, string> = {
   bigserial: 'bigint with a sequence as its default',
 }
 
+const SPATIAL_DECLARATIONS: readonly (readonly [string, string])[] = [
+  ['geometry', 'any kind of geometry, in any reference system'],
+  ['geometry(Point,4326)', 'points in WGS 84 (longitude, latitude)'],
+  ['geometry(LineString,4326)', 'lines in WGS 84'],
+  ['geometry(Polygon,4326)', 'polygons in WGS 84'],
+  ['geometry(MultiPolygon,4326)', 'sets of polygons in WGS 84'],
+  ['geometry(Geometry,4326)', 'any kind of geometry in WGS 84'],
+  ['geography', 'any kind, on the spheroid: distances and areas in metres'],
+  ['geography(Point,4326)', 'points on the spheroid'],
+]
+
 export function createTypeCatalog(): TypeCatalog {
   return {
     async list(s: Session, _scope: ObjectRef): Promise<TypeGroup[]> {
@@ -579,7 +643,17 @@ export function createTypeCatalog(): TypeCatalog {
           ...(SERIAL_NOTE[nativeType] ? { description: SERIAL_NOTE[nativeType] } : {}),
         })),
       }))
+      // PostGIS in this database: the declarations people write most, before the bare type names
+      const geometry = [...types.byOid.values()].find((t) => t.typname === 'geometry' && t.typtype === 'b')
+      if (geometry !== undefined && types.byName.has(`${geometry.schema}.geography`)) {
+        groups.push({
+          label: 'Spatial (PostGIS)',
+          types: SPATIAL_DECLARATIONS.map(([nativeType, description]) => ({ nativeType, description })),
+        })
+      }
       const listed = new Set(GROUPS.flatMap(([, names]) => names))
+      if (groups.at(-1)?.label === 'Spatial (PostGIS)')
+        for (const [name] of SPATIAL_DECLARATIONS) listed.add(name)
       const extra: Record<string, { nativeType: string }[]> = {
         Enumerated: [],
         Domains: [],

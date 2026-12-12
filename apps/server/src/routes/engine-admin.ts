@@ -7,7 +7,13 @@ import {
   type EngineDefaultPrivileges,
   EngineExplainRequest,
   type EngineExplainResponse,
+  type EngineGrantableObjects,
+  EngineGrantableQuery,
   EngineGrantsQuery,
+  EngineJobChangeRequest,
+  EngineJobRunsQuery,
+  type EngineJobRunsResponse,
+  type EngineJobsResponse,
   type EngineMaintenanceOperations,
   EngineMaintenanceRequest,
   type EngineMaintenanceResult,
@@ -17,6 +23,9 @@ import {
   type EngineObjectKinds,
   type EngineObjectList,
   EngineObjectListRequest,
+  type EngineObjectParts,
+  EngineObjectPartsRequest,
+  EngineObjectStatementRequest,
   type EngineOptionSpecs,
   EngineOwnPasswordRequest,
   EnginePrivilegesRequest,
@@ -33,6 +42,7 @@ import type { CapabilityKey, EngineError, NativeQuery, ObjectRef } from '@better
 import type {
   AccountChange,
   DdlChange,
+  JobChange,
   PrivilegeTarget,
   ReplicationReader,
   SettingScope,
@@ -60,12 +70,23 @@ import type { ServerEnv } from './server.ts'
 type Ctx = Context<ServerEnv>
 type Neutral = (handler: (c: Ctx) => Promise<Response>) => MiddlewareHandler<ServerEnv>
 
-const statements = (list: readonly NativeQuery[]): EngineStatements => ({
+/** Statements as a preview sends them: each with its plan step where the engine planned it. */
+export const statements = (list: readonly NativeQuery[]): EngineStatements => ({
   statements: list.map(
     (q): EngineNativeQuery => ({
       language: q.language,
       text: q.text,
       ...(q.params ? { params: [...q.params] } : {}),
+      ...(q.step
+        ? {
+            step: {
+              classes: [...q.step.classes],
+              note: q.step.note,
+              warnings: [...q.step.warnings],
+              statement: q.step.statement,
+            },
+          }
+        : {}),
     }),
   ),
 })
@@ -194,6 +215,17 @@ export function registerAdminRoutes(
       ),
     )
 
+    routes.get(
+      `${ns}/accounts/grantable`,
+      neutral(
+        guarded('accounts', async (c, ctx): Promise<EngineGrantableObjects> => {
+          const q = parse(EngineGrantableQuery, query(c))
+          const port = ctx.port('accounts')
+          return member(c, port.grantable?.bind(port), 'accounts')(ctx.session, q.schema)
+        }),
+      ),
+    )
+
     routes.post(
       `${ns}/privileges`,
       neutral(async (c) => {
@@ -218,6 +250,55 @@ export function registerAdminRoutes(
         })(c)
       }),
     )
+  }
+
+  // ── scheduled jobs ───────────────────────────────────────────────────────────────────────────
+
+  for (const ns of DB) {
+    routes.get(
+      `${ns}/jobs`,
+      neutral(
+        guarded('jobs', async (_c, ctx): Promise<EngineJobsResponse> => {
+          const port = ctx.port('jobs')
+          return {
+            jobs: (await port.list(ctx.session)).map((j) => ({ ...j })),
+            changeKinds: [...port.changeKinds],
+          }
+        }),
+      ),
+    )
+
+    routes.get(
+      `${ns}/jobs/runs`,
+      neutral(
+        guarded('jobs', async (c, ctx): Promise<EngineJobRunsResponse> => {
+          const q = parse(EngineJobRunsQuery, query(c))
+          const got = await ctx
+            .port('jobs')
+            .runs(ctx.session, { job: q.job ?? null, offset: q.offset, limit: q.limit })
+          return { runs: got.runs.map((r) => ({ ...r })), total: got.total }
+        }),
+      ),
+    )
+
+    for (const [path, apply] of [
+      [`${ns}/jobs/changes/preview`, false],
+      [`${ns}/jobs/changes`, true],
+    ] as const) {
+      routes.post(
+        path,
+        neutral(async (c) => {
+          const req = await parseJson(c, EngineJobChangeRequest)
+          return guarded('jobs', async (_c, ctx) => {
+            const port = ctx.port('jobs')
+            const change = req.change as JobChange
+            return statements(
+              await (apply ? port.applyChange(ctx.session, change) : port.previewChange(ctx.session, change)),
+            )
+          })(c)
+        }),
+      )
+    }
   }
 
   // ── activity ─────────────────────────────────────────────────────────────────────────────────
@@ -581,6 +662,40 @@ export function registerAdminRoutes(
             if (ctx.engine.connector.normaliseError(e)?.sqlState === '0A000') throw unsupported(c2, 'ddl')
             throw e
           }
+        })(c)
+      }),
+    )
+
+    /** POST objects/statement: a statement about an object, written and not run. */
+    routes.post(
+      `${ns}/objects/statement`,
+      neutral(async (c) => {
+        const req = await parseJson(c, EngineObjectStatementRequest)
+        const ref = objectRef(c, req.ref)
+        return guarded([], async (c2, ctx) => {
+          const port = ctx.port('ddl')
+          if (port.statement === undefined) throw unsupported(c2, 'ddl')
+          try {
+            return statements(await port.statement(ctx.session, ref, req.action, req.values))
+          } catch (e) {
+            if (ctx.engine.connector.normaliseError(e)?.sqlState === '0A000') throw unsupported(c2, 'ddl')
+            throw e
+          }
+        })(c)
+      }),
+    )
+
+    /** POST objects/parts: a definition as the parts of its form, or the parts as a definition. */
+    routes.post(
+      `${ns}/objects/parts`,
+      neutral(async (c) => {
+        const req = await parseJson(c, EngineObjectPartsRequest)
+        return guarded([], async (c2, ctx): Promise<EngineObjectParts> => {
+          const port = ctx.port('ddl')
+          if (port.takeApart === undefined || port.putTogether === undefined) throw unsupported(c2, 'ddl')
+          return 'text' in req
+            ? { parts: await port.takeApart(ctx.session, req.kind, req.property, req.text) }
+            : { text: await port.putTogether(ctx.session, req.kind, req.property, req.parts, req.named) }
         })(c)
       }),
     )

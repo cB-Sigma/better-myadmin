@@ -11,6 +11,7 @@ import {
   isMapCell,
   isTaggedCell,
 } from '@bettermyadmin/engine-api'
+import { decodeEwkb } from './ewkb.ts'
 
 /**
  * The results grid's reading of engine-neutral data: `ColumnMeta` and `Cell` envelopes
@@ -45,6 +46,8 @@ export interface NeutralColumn {
   nullable: boolean | null
   /** The value comes from a field of a container: the grid may offer to edit it. */
   editable: boolean
+  /** Why values of the column's type are not typed (a raster, a topology element); null: they are. */
+  readOnly: string | null
 }
 
 const END_ALIGNED: ReadonlySet<Representation> = new Set(['integer', 'decimal', 'float'])
@@ -67,9 +70,24 @@ const EDITORS: Readonly<Record<Representation, GridEditor>> = {
   opaque: 'text',
 }
 
-export function neutralColumn(meta: ColumnMeta, index: number): NeutralColumn {
+export interface NeutralColumnOptions {
+  /**
+   * The column's values are the hexadecimal text of their bytes, which the engine also reads back
+   * from typed text ('SRID=4326;POINT(1 2)'): the cell edits as text. Without it the cell is not edited.
+   */
+  spatialText?: boolean
+}
+
+export function neutralColumn(
+  meta: ColumnMeta,
+  index: number,
+  opts: NeutralColumnOptions = {},
+): NeutralColumn {
   // a representation this build does not know edits as text (a newer server)
-  const editor: GridEditor = Object.hasOwn(EDITORS, meta.rep) ? EDITORS[meta.rep] : 'text'
+  let editor: GridEditor = Object.hasOwn(EDITORS, meta.rep) ? EDITORS[meta.rep] : 'text'
+  if (meta.rep === 'geometry' && opts.spatialText === true) editor = 'text'
+  // values made by the engine's functions are shown, never typed
+  if (meta.readOnly !== undefined) editor = null
   return {
     index,
     name: meta.name,
@@ -79,6 +97,7 @@ export function neutralColumn(meta: ColumnMeta, index: number): NeutralColumn {
     editor,
     nullable: meta.nullable,
     editable: meta.source !== null && editor !== null,
+    readOnly: meta.readOnly ?? null,
   }
 }
 
@@ -140,6 +159,24 @@ function cut(text: string, limit: number | undefined): { text: string; cut: bool
   return { text: `${chars.slice(0, limit).join('')}…`, cut: true }
 }
 
+/**
+ * The text a spatial value is read and edited as. A `geometry` cell is the hexadecimal text of the
+ * stored bytes; a value that is not (another engine's form, a value the server cut) stays as it is.
+ */
+export function spatialText(cell: string): string {
+  return decodeEwkb(cell)?.ewkt ?? cell
+}
+
+/** Whether a cell is a spatial value as the hexadecimal text of its bytes. */
+export function isSpatialHex(cell: string): boolean {
+  return decodeEwkb(cell) !== null
+}
+
+/** What an editor starts from: a spatial value as its text, anything else as the cell holds it. */
+export function editText(cell: Cell, column: Pick<NeutralColumn, 'rep'>): Cell {
+  return typeof cell === 'string' && column.rep === 'geometry' ? spatialText(cell) : cell
+}
+
 export function cellView(
   cell: Cell,
   column: Pick<NeutralColumn, 'rep'> | null,
@@ -150,7 +187,8 @@ export function cellView(
   if (cell === null) return { ...base, kind: 'null', text: 'NULL', truncated: false, partial: false }
   if (typeof cell === 'string') {
     if (cell === '') return { ...base, kind: 'empty', text: '' }
-    const c = cut(cell, opts.limitChars)
+    // a value the server cut is half a value: it cannot be read
+    const c = cut(column?.rep === 'geometry' && !partial ? spatialText(cell) : cell, opts.limitChars)
     return {
       ...base,
       kind: 'text',
@@ -218,7 +256,7 @@ export function neutralGrid(
   opts: Pick<CellViewOptions, 'limitChars'> = {},
 ): NeutralGrid {
   if (columns !== null) {
-    const cols = columns.map(neutralColumn)
+    const cols = columns.map((c, i) => neutralColumn(c, i))
     return {
       columns: cols,
       rows: records.map((r) => {
@@ -249,7 +287,17 @@ export function neutralGrid(
   }
   const cols: NeutralColumn[] = names.map((name, index) => {
     const rep = reps.get(name) ?? 'opaque'
-    return { index, name, nativeType: '', rep, align: 'start', editor: null, nullable: null, editable: false }
+    return {
+      index,
+      name,
+      nativeType: '',
+      rep,
+      align: 'start',
+      editor: null,
+      nullable: null,
+      editable: false,
+      readOnly: null,
+    }
   })
   return {
     columns: cols,

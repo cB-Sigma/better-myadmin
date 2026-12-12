@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { granteeRows, privilegeChanges, privilegeTarget, roleChange, roleFormOf, roleOf } from './model.ts'
+import {
+  granteeRows,
+  manyChange,
+  privilegeChanges,
+  roleChange,
+  roleFormOf,
+  roleOf,
+  sharedPrivileges,
+  withheldKinds,
+} from './model.ts'
 
 const account = {
   name: 'app',
@@ -92,16 +101,16 @@ describe('roles', () => {
 
 describe('privileges', () => {
   const db = { kind: 'database', name: 'shop' }
-  it('names the target of a page', () => {
-    expect(privilegeTarget({ server: 1, path: [db] })).toEqual({ kind: 'database', name: 'shop' })
-    expect(privilegeTarget({ server: 1, path: [db, { kind: 'schema', name: 's' }] })).toEqual({
-      kind: 'schema',
-      schema: 's',
-    })
-    expect(
-      privilegeTarget({ server: 1, path: [db, { kind: 'schema', name: 's' }, { kind: 'view', name: 'v' }] }),
-    ).toEqual({ kind: 'table', schema: 's', name: 'v' })
-    expect(privilegeTarget({ server: 1, path: [] })).toBeNull()
+  it('says what the role may not change although the engine has a form for it', () => {
+    const accounts = {
+      changeKinds: ['membership'],
+      allChangeKinds: ['membership', 'privilege', 'create-role'],
+    }
+    expect(withheldKinds(accounts, ['privilege', 'default-privilege'])).toEqual(['privilege'])
+    expect(withheldKinds(accounts, ['membership'])).toEqual([])
+    // a server that does not say what it has withholds nothing that is known
+    expect(withheldKinds({ changeKinds: [] }, ['privilege'])).toEqual([])
+    expect(withheldKinds(undefined, ['privilege'])).toEqual([])
   })
   const entries = [
     { grantee: 'b', grantor: 'o', privileges: [{ privilege: 'SELECT', grantable: false }] },
@@ -156,5 +165,57 @@ describe('privileges', () => {
         new Map([...held].map(([p, h]) => [p, { grantable: h.grantable }])),
       ),
     ).toEqual([])
+  })
+})
+
+describe('grant on many objects', () => {
+  const kinds = [
+    { kind: 'schema', label: 'Schema', privileges: ['USAGE', 'CREATE'], wholeKind: null },
+    { kind: 'table', label: 'Tables', privileges: ['SELECT', 'INSERT', 'UPDATE'], wholeKind: 'tables' },
+    {
+      kind: 'sequence',
+      label: 'Sequences',
+      privileges: ['USAGE', 'SELECT', 'UPDATE'],
+      wholeKind: 'sequences',
+    },
+    { kind: 'type', label: 'Types', privileges: ['USAGE'], wholeKind: null },
+  ]
+  const objects = [
+    { target: { kind: 'table', schema: 's', name: 'a' }, name: 'a', type: 'table' },
+    { target: { kind: 'table', schema: 's', name: 'b' }, name: 'b', type: 'view' },
+    { target: { kind: 'sequence', schema: 's', name: 'q' }, name: 'q', type: 'sequence' },
+    { target: { kind: 'type', schema: 's', name: 'm' }, name: 'm', type: 'enum' },
+  ]
+
+  it('offers the privileges every selected kind has', () => {
+    expect(sharedPrivileges(kinds, new Set(['table', 'sequence']))).toEqual(['SELECT', 'UPDATE'])
+    expect(sharedPrivileges(kinds, new Set(['schema', 'sequence', 'type']))).toEqual(['USAGE'])
+    expect(sharedPrivileges(kinds, new Set(['table', 'type']))).toEqual([])
+    expect(sharedPrivileges(kinds, new Set())).toEqual([])
+  })
+
+  it('names a kind selected whole as a whole, the others one by one', () => {
+    expect(
+      manyChange('grant', 's', kinds, objects, new Set([0, 1, 2]), ['SELECT'], ['r', null], true, true),
+    ).toEqual({
+      kind: 'privilege-many',
+      action: 'grant',
+      objects: [],
+      allIn: { schema: 's', kinds: ['tables', 'sequences'] },
+      privileges: ['SELECT'],
+      grantees: ['r', null],
+      grantOption: true,
+    })
+    expect(manyChange('revoke', 's', kinds, objects, new Set([0, 3]), 'ALL', ['r'], true, true)).toEqual({
+      kind: 'privilege-many',
+      action: 'revoke',
+      objects: [objects[0]?.target, objects[3]?.target],
+      privileges: 'ALL',
+      grantees: ['r'],
+    })
+    // a list cut at its limit does not hold every object of a kind: each is named
+    expect(
+      manyChange('grant', 's', kinds, objects, new Set([0, 1]), ['SELECT'], ['r'], false, false).objects,
+    ).toHaveLength(2)
   })
 })

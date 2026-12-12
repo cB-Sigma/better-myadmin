@@ -62,9 +62,11 @@ describe('page scopes', () => {
       'export',
       'import',
       'definition',
+      'designer',
       'operation',
       'privileges',
       'engine-extensions',
+      'engine-compare',
     ])
     // the server level: what the connection may administer
     expect((await t.get('/api/servers/1')).json.neutral.adminTabs).toEqual([
@@ -73,6 +75,7 @@ describe('page scopes', () => {
       'rights',
       'engine-settings',
       'replication',
+      'export',
     ])
     expect((await plain.get('/api/servers/1')).json.neutral.adminTabs).toContain('status')
     expect(r.json.features).toEqual(expect.arrayContaining(['open', 'alter', 'drop', 'create-child:schema']))
@@ -154,6 +157,8 @@ describe('the tree: headings, facts, icons', () => {
       'Functions',
       'Procedures',
       'Types',
+      // the schema has a collation and an operator: the kinds few schemas have are one heading
+      'More objects',
     ])
     expect(groups.every((g) => g.kind === 'group' && g.icon === 'group')).toBe(true)
     for (const g of groups) {
@@ -167,7 +172,8 @@ describe('the tree: headings, facts, icons', () => {
     expect(groups.find((g) => g.label === 'Procedures')?.group.count).toBe(2)
     // a schema without objects still has its headings, empty
     const empty = await t.get(`/api/servers/1/tree${q({ parent: schemaRef('ext'), grouped: '1' })}`)
-    expect((empty.json.nodes as Json[]).length).toBe(8)
+    // (the extension kept there brings operators, which are the one further heading)
+    expect((empty.json.nodes as Json[]).filter((n) => n.label !== 'More objects').length).toBe(8)
     // where there is one kind of child the flag changes nothing
     const dbs = await t.get(`/api/servers/1/tree${q({ grouped: '1' })}`)
     expect((dbs.json.nodes as Json[]).every((n) => n.kind === 'database')).toBe(true)
@@ -280,7 +286,8 @@ describe('definitions of every kind the tree lists', () => {
     // every object of the schema's list has a definition
     const all = await t.get(`/api/servers/1/tree${q({ parent: schemaRef(), limit: 1000 })}`)
     const failed: string[] = []
-    for (const n of all.json.nodes as Json[]) {
+    // a node that stands for all objects of a kind opens their list and has no statement itself
+    for (const n of (all.json.nodes as Json[]).filter((n) => n.kind !== 'object-group')) {
       const r = await definition(n.ref.path)
       if (r.status !== 200 || typeof r.json.query?.text !== 'string' || r.json.query.text === '') {
         failed.push(`${n.kind} ${n.label}: ${r.status}`)
@@ -300,7 +307,11 @@ describe('properties of sequences, routines and types', () => {
     const kinds = (r.json.kinds as Json[]).map((k) => k.kind as string)
     expect(kinds.slice(0, 4)).toEqual(['database', 'schema', 'extension', 'sequence'])
     expect(new Set(kinds).size).toBe(kinds.length)
-    expect(kinds).toEqual(expect.arrayContaining(['function', 'procedure', 'type', 'table']))
+    expect(kinds).toEqual(expect.arrayContaining(['function', 'type', 'table']))
+    // a procedure has the form of functions: it is not listed again as a kind that is only read
+    expect(kinds).not.toContain('procedure')
+    const fn = (r.json.kinds as Json[]).find((k) => k.kind === 'function')
+    expect(fn?.covers).toEqual(expect.arrayContaining(['procedure']))
     for (const ref of [
       obj('function', 'add(a integer, b integer)'),
       obj('type', 'mood'),
@@ -351,9 +362,9 @@ describe('properties of sequences, routines and types', () => {
     })
     expect(fn.json.values.arguments).toContain('DEFAULT 1')
     expect(fn.json.values.args.list.map((a: Json) => a.map)).toEqual([
-      { name: 'a', mode: 'i', type: 'numeric' },
-      { name: 'b', mode: 'i', type: 'numeric' },
-      { name: 'rest', mode: 'v', type: 'numeric[]' },
+      { name: 'a', mode: 'i', type: 'numeric', hasDefault: 'false' },
+      { name: 'b', mode: 'i', type: 'numeric', hasDefault: 'true' },
+      { name: 'rest', mode: 'v', type: 'numeric[]', hasDefault: 'true' },
     ])
     expect(fn.json.values.definition).toMatch(/CREATE OR REPLACE FUNCTION app\.add/)
     expect(['immutable', 'stable', 'volatile']).toContain(fn.json.values.volatility)
@@ -1010,6 +1021,28 @@ describe('what can be done with a node, and what a table is', () => {
     expect(Number(r.json.values.bytes)).toBeGreaterThan(0)
     const missing = await t.post(`${dbPath}/objects/facts`, { ref: obj('table', 'no_such_table') })
     expect(missing.status).toBe(404)
+  })
+
+  it('a statement about an object is written, not run: a call, a query of a table', async () => {
+    const statement = (ref: Json[], action: string, values?: Json[]) =>
+      t.post(`${dbPath}/objects/statement`, { ref, action, ...(values !== undefined ? { values } : {}) })
+    const fn = obj('function', 'add(a integer, b integer)')
+    const read = await t.post(`${dbPath}/objects/facts`, { ref: fn })
+    expect((read.json.values.args.list as Json[]).map((a) => a.map.hasDefault)).toEqual(['false', 'false'])
+    const call = await statement(fn, 'invoke', [{ value: "4'" }, { value: null }])
+    expect(call.status, JSON.stringify(call.json)).toBe(200)
+    expect(call.json.statements).toEqual([
+      { language: 'sql:postgresql', text: `SELECT * FROM "app"."add"('4'''::integer, NULL::integer);` },
+    ])
+    // more values than the routine takes, an argument without a default left out
+    expect((await statement(fn, 'invoke', [{ value: '1' }, { value: '2' }, { value: '3' }])).status).toBe(400)
+    const select = await statement(obj('table', 'customers'), 'select')
+    expect(select.json.statements[0].text).toBe('SELECT * FROM "app"."customers"')
+    // an action the object has none for, an action that is not one, an object that is not there
+    expect((await statement(obj('table', 'customers'), 'refresh')).status).toBe(404)
+    expect((await statement(obj('table', 'customers'), 'invoke')).status).toBe(404)
+    expect((await statement(fn, 'drop')).status).toBe(400)
+    expect((await statement(obj('function', 'no_such(a integer)'), 'invoke')).status).toBe(404)
   })
 })
 

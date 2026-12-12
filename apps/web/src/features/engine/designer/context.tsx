@@ -1,4 +1,4 @@
-import type { ObjectRef } from '@bettermyadmin/engine-api'
+import { type ObjectRef, refLeaf } from '@bettermyadmin/engine-api'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, createContext, useContext, useMemo } from 'react'
 import { adminKey } from '../../../lib/engine/admin.ts'
@@ -12,12 +12,39 @@ import { engineApi } from '../../../lib/engine/api.ts'
 interface FormContext {
   types: string[]
   mode: 'create' | 'alter'
+  /** The kind of the object the form is of. */
+  kind: string
+  /** The container the object hangs on (the table of an index or constraint), when it has one. */
+  container: ObjectRef | null
+  /** The database of the object: where the tables a foreign key can point at are looked up. */
+  database: ObjectRef | null
+  /** The record of a list the form was opened for: the one of that name, or a new last one. */
+  focus: FormFocus | null
+  /** The name of a new object, once the form has one: as it was typed. */
+  newName: string | null
+  /** The schema a new object is made in, where the form is below one. */
+  namespace: string | null
 }
-const Ctx = createContext<FormContext>({ types: [], mode: 'create' })
+export interface FormFocus {
+  list: string
+  /** The name of the record to show; absent: the last one (just added). */
+  name?: string
+}
+const Ctx = createContext<FormContext>({
+  types: [],
+  mode: 'create',
+  kind: '',
+  container: null,
+  database: null,
+  focus: null,
+  newName: null,
+  namespace: null,
+})
 
 export const TYPE_LIST_ID = 'engine-type-names'
 export const useTypeNames = (): string[] => useContext(Ctx).types
 export const useFormMode = (): 'create' | 'alter' => useContext(Ctx).mode
+export const useFormContext = (): FormContext => useContext(Ctx)
 
 /** The namespace an object lives in: the database and schema parts of its reference. */
 export const formNamespace = (ref: ObjectRef): ObjectRef => ({
@@ -28,12 +55,19 @@ export const formNamespace = (ref: ObjectRef): ObjectRef => ({
 export function FormContextProvider({
   at,
   mode,
+  kind = '',
+  focus = null,
+  newName = null,
   wantsTypes,
   children,
 }: {
-  /** Where the object is or will be. */
+  /** Where the object is or will be: the object when altering, its parent when creating. */
   at: ObjectRef
   mode: 'create' | 'alter'
+  kind?: string
+  focus?: FormFocus | null
+  newName?: string | null
+
   /** Only a form with a type field asks for the catalogue. */
   wantsTypes: boolean
   children: ReactNode
@@ -45,13 +79,21 @@ export function FormContextProvider({
     enabled: wantsTypes && ns.path.length > 0,
     staleTime: 300_000,
   })
-  const value = useMemo<FormContext>(
-    () => ({
+  const value = useMemo<FormContext>(() => {
+    const parent: ObjectRef = mode === 'create' ? at : { server: at.server, path: at.path.slice(0, -1) }
+    const holds = refLeaf(parent)?.kind
+    const db = at.path.find((p) => p.kind === 'database')
+    return {
       types: [...new Set((types.data?.groups ?? []).flatMap((g) => g.types.map((x) => x.nativeType)))],
       mode,
-    }),
-    [types.data, mode],
-  )
+      kind,
+      container: holds !== undefined && holds !== 'schema' && holds !== 'database' ? parent : null,
+      database: db === undefined ? null : { server: at.server, path: [db] },
+      focus,
+      newName,
+      namespace: at.path.find((p) => p.kind === 'schema')?.name ?? null,
+    }
+  }, [types.data, mode, kind, at, focus, newName])
   return (
     <Ctx.Provider value={value}>
       {children}

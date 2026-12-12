@@ -119,11 +119,17 @@ export function deriveCapabilities(facts: ConnectionFacts, ports: ReadonlySet<Fe
   if (ports.has('replication') && (facts.superuser || facts.replication || facts.monitor))
     keys.add('replication')
   if (ports.has('maintenance')) keys.add('maintenance')
+  // pg_cron lives in one database (cron.database_name): its jobs are on a connection to that one
+  if (ports.has('jobs') && 'pg_cron' in facts.extensions) keys.add('jobs')
   // reading the catalogs is all a comparison does; applying its statements is the caller's
   if (ports.has('compare')) keys.add('structure.compare')
+  // PostGIS is an extension of one database: a connection to another one has no spatial types
+  if (ports.has('spatial') && 'postgis' in facts.extensions) keys.add('types.spatial')
   // COPY in both directions belongs to the dump port
   if (ports.has('nativeDump')) {
     keys.add('export.nativeDump').add('import.nativeDump').add('import.bulk').add('export.bulk')
+    // the roles and tablespaces of the server: any role reads them, a superuser also the password hashes
+    keys.add('export.globals')
   }
   // version differences inside the supported range (15 to 19) change data, not the vocabulary
   return [...keys]

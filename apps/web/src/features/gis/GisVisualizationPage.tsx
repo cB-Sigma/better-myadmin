@@ -215,7 +215,7 @@ function save(blob: Blob, name: string) {
 const ZOOM_FACTOR = 1.5
 
 /** SvgVisualization: wheel / double-click zoom, drag pan, the arrow and zoom buttons, tooltips */
-function SvgPlot({
+export function SvgPlot({
   shapes,
   width,
   height,

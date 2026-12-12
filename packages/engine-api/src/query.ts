@@ -10,6 +10,19 @@ export interface NativeQuery {
   text: string
   /** Positional parameters, as text. */
   params?: readonly (string | null)[]
+  /** What a planned statement costs, where the engine plans its changes. */
+  step?: PlannedStep
+}
+
+/** A statement of a planned change, apart from the comment that says the same in `text`. */
+export interface PlannedStep {
+  /** The safety classes, gravest or not, as the engine names them. */
+  classes: string[]
+  note: string
+  /** What the person should know before any of the plan runs; on its first statement. */
+  warnings: string[]
+  /** The statement alone. */
+  statement: string
 }
 
 /** How the app treats a value: its editor, alignment and formatting. `opaque` always works and edits as text. */
@@ -47,6 +60,11 @@ export interface ColumnMeta {
   source: { container: ObjectRef; field: string; path?: FieldPath } | null
   /** The object of the column's type (of its elements, for an array), when it is one the user defined. */
   typeRef?: ObjectRef | null
+  /**
+   * The values of this type are not written by typing them (a raster, a topology element): the
+   * grid offers no editor for them, and this says why.
+   */
+  readOnly?: string
   /** Engine-private metadata, read only by that engine's own code. */
   native?: unknown
 }

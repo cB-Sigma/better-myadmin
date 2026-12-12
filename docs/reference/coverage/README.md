@@ -95,6 +95,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Add DROP TABLE / VIEW / PROCEDURE / FUNCTION / EVENT / TRIGGER`
 - `Add condition`
 - `Add row`
+- `Add tables from other schemas`
 - `Admin`
 - `All categories`
 - `All settings`
@@ -103,6 +104,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `An object reference is needed.`
 - `Apply to`
 - `Arguments without names can only be left out at the end.`
+- `Arrange tables`
 - `At character %d of the statement`
 - `At most %s.`
 - `Available`
@@ -373,6 +375,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Referenced by`
 - `Refresh…`
 - `Relations`
+- `Relations cannot be changed on this server.`
 - `Relations that are not declared as foreign keys, found by fixed rules: the joins of recorded statements, the names and types of the columns, and a check of the values.`
 - `Reload configuration`
 - `Remove this condition`
@@ -397,6 +400,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Running…`
 - `Runs on its own: if a later statement fails, this one stays done.`
 - `SMART`
+- `SQL definition`
 - `SQL script`
 - `Save as internal relation`
 - `Save as…`
@@ -473,6 +477,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `The page you requested was not found.`
 - `The preview shows the start of the file, from at most 20 rows per table.`
 - `The record identity is not valid. Reload the page.`
+- `The relation was not changed.`
+- `The relation was not found. Reload the page.`
 - `The replication lag is not shown: reading the replica status needs the REPLICATION CLIENT privilege (REPLICA MONITOR or SLAVE MONITOR on MariaDB).`
 - `The result has more than one column of this name.`
 - `The server configuration`
@@ -644,4 +650,4 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 314 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3123 tests.
+Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 314 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3135 tests.

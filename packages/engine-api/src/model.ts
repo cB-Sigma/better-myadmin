@@ -402,6 +402,23 @@ export interface TypeInfo {
   functions: readonly TypeFunction[]
   enumValues?: readonly string[]
   alignRight: boolean
+  /** A spatial type's declaration: what an editor must keep to when it writes a value. */
+  spatial?: SpatialTypeFacts
+  /**
+   * Values of the type are made by functions of the engine, not typed (a raster, a topology
+   * element): forms show them without an editor, and this says why.
+   */
+  readOnly?: string
+}
+
+export interface SpatialTypeFacts {
+  /** 'POINT', 'MULTIPOLYGON', … without a dimension suffix; 'GEOMETRY' when any kind is accepted. */
+  subtype: string
+  /** The reference system values must be in; 0 when the column does not fix one. */
+  srid: number
+  dimensions: 'XY' | 'XYZ' | 'XYM' | 'XYZM'
+  /** Coordinates are longitude and latitude on the spheroid, distances are metres (`geography`). */
+  geodetic: boolean
 }
 
 /** A form field described as data: object-kind properties, dump options. */
@@ -427,4 +444,56 @@ export interface PropertySpec {
   on?: readonly ('create' | 'alter')[]
   help?: string
   group?: string
+  /** Carried with the values and never shown (the name a record was read with). */
+  hidden?: boolean
+  /** Set when the object is created; shown afterwards, and cannot be changed. */
+  fixed?: boolean
+  /** A text field the engine can take apart into the fields of a form and put together again. */
+  parts?: DefinitionPartsSpec
 }
+
+// ── Spatial values ─────────────────────────────────────────────────────────────────────────────
+
+/** What had to be done to a stored value before a flat map can draw it. Nothing stored changes. */
+export const SPATIAL_NOTES = [
+  /** Reprojected from its own reference system to WGS 84 (EPSG:4326). */
+  'reprojected',
+  /** Arcs were replaced by short straight segments. */
+  'curves-approximated',
+  /** Z and M coordinates were left out. */
+  'dimensions-dropped',
+  /** The reference system is not known to the server: drawn as plain coordinates. */
+  'unknown-srid',
+  /** A kind of geometry the viewer has no drawing for (a surface made of faces). */
+  'not-drawable',
+] as const
+export type SpatialNote = (typeof SPATIAL_NOTES)[number]
+
+export interface SpatialDisplayItem {
+  /** Two-dimensional WKT with straight segments; null for NULL and for an empty geometry. */
+  wkt: string | null
+  /** The reference system of `wkt`: 4326, 3857 or 0 (plain coordinates), unless `unknown-srid`. */
+  srid: number
+  /** The reference system the value is stored in. */
+  storedSrid: number
+  /** The stored value's type as the engine names it ('MULTIPOLYGON', 'CIRCULARSTRING'); null for NULL. */
+  type: string | null
+  notes: SpatialNote[]
+}
+
+/**
+ * How a definition kept as text is offered in parts. The page shows the fields of the shape; the
+ * engine reads the text into them (`DdlPort.takeApart`) and writes it from them (`putTogether`, or
+ * the parts sent as the field's value, a record, in a change).
+ */
+export interface DefinitionPartsSpec {
+  /** What the definition is of, which says the fields: 'constraint', 'index-key', 'routine'. */
+  shape: string
+  /** The choices of the fields that have a fixed set, by field. */
+  choices: Readonly<Record<string, readonly { value: string; label: string }[]>>
+  /** The parts a new definition starts from, by variant ('' where the shape has one). */
+  blank: Readonly<Record<string, DefinitionParts>>
+}
+
+/** The parts of a definition: plain data, by field. */
+export type DefinitionParts = { readonly [field: string]: unknown }

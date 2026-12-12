@@ -9,7 +9,10 @@ import type {
   EngineDefinitionResponse,
   EngineExecuteRequest,
   EngineExecuteResponse,
+  EngineKeepAliveResponse,
   EngineRecordResponse,
+  EngineScope,
+  EngineSpatialDisplayResponse,
   EngineTreeResponse,
   EngineTypesResponse,
 } from '@bettermyadmin/contracts'
@@ -69,6 +72,8 @@ function query(params: Record<string, string | number | undefined>): string {
 }
 
 export interface TreeChildrenQuery {
+  /** One heading per kind where the children are of several kinds, each with its count. */
+  grouped?: boolean
   kinds?: readonly string[]
   search?: string
   pos?: number
@@ -86,6 +91,7 @@ export function treeChildrenPath(parent: ObjectRef, q: TreeChildrenQuery = {}): 
   return `/servers/${parent.server}/tree${query({
     parent: parent.path.length > 0 ? refParam(parent) : undefined,
     kinds: q.kinds !== undefined && q.kinds.length > 0 ? q.kinds.join(',') : undefined,
+    grouped: q.grouped === true ? '1' : undefined,
     search: q.search,
     pos: q.pos !== undefined && q.pos > 0 ? q.pos : undefined,
     limit: q.limit,
@@ -110,6 +116,14 @@ const definitionQuery = (o: DefinitionOptions, extra: Record<string, string> = {
   })
 
 export const engineApi = {
+  /** GET scope?ref=: a database, a schema or a record container as a page scope (tabs, features, facts). */
+  scope: (ref: ObjectRef, signal?: AbortSignal) =>
+    call<EngineScope>(
+      'GET',
+      `/servers/${ref.server}/scope${query({ ref: refParam(ref) })}`,
+      undefined,
+      signal,
+    ),
   /** GET tree: the children of a node; of the server when `parent` has no path. */
   async treeChildren(parent: ObjectRef, q: TreeChildrenQuery = {}): Promise<TreeChildrenPage> {
     const r = await call<EngineTreeResponse>('GET', treeChildrenPath(parent, q))
@@ -132,6 +146,16 @@ export const engineApi = {
   types: (ns: ObjectRef) => call<EngineTypesResponse>('GET', `${nsPath(ns)}/types`),
   typeInfo: (ns: ObjectRef, nativeType: string) =>
     call<TypeInfo>('GET', `${nsPath(ns)}/types/describe${query({ type: nativeType })}`),
+  /**
+   * POST …/spatial/display: spatial values prepared for a map (reprojected, curves approximated,
+   * two dimensions). Reads only; what is stored is not changed.
+   */
+  spatialDisplay: (ns: ObjectRef, values: readonly (string | null)[]) =>
+    call<EngineSpatialDisplayResponse>(
+      'POST',
+      `${nsPath({ server: ns.server, path: ns.path.slice(0, 1) })}/spatial/display`,
+      { values },
+    ),
   /** GET …/<kind>s/:name: fields, keys, indexes, references and conditions of a record container. */
   describe: (container: ObjectRef) => call<ContainerDescription>('GET', containerPath(container)),
   browse: (container: ObjectRef, req: EngineBrowseRequest, signal?: AbortSignal) =>
@@ -162,6 +186,9 @@ export const engineApi = {
     call<EngineExecuteResponse>('POST', `${nsPath(ns)}/execute`, req, signal),
   cancel: (server: number, target: { tab?: string; runId?: string }) =>
     call<EngineCancelResponse>('POST', `/servers/${server}/execute/cancel`, target),
+  /** POST execute/keep-alive: counts as use of the tab's session; opens none. */
+  keepAlive: (server: number, tab: string, signal?: AbortSignal) =>
+    call<EngineKeepAliveResponse>('POST', `/servers/${server}/execute/keep-alive`, { tab }, signal),
   closeTab: (server: number, tab: string) =>
     call<{ ok: true }>('POST', `/servers/${server}/execute/close`, { tab }),
 }

@@ -56,7 +56,10 @@ import { parse, parseJson } from '../http/validate.ts'
 import { APP_VERSION, breadcrumbServerName, serverScope } from '../shell/scope.ts'
 import { registerAdminRoutes } from './engine-admin.ts'
 import { registerCompareRoutes } from './engine-compare.ts'
+import { registerDesignerRoutes } from './engine-designer.ts'
+import { registerGlobalsRoutes } from './engine-globals.ts'
 import { registerMarkRoutes } from './engine-marks.ts'
+import { registerSpatialRoutes } from './engine-spatial.ts'
 import { registerTransferRoutes } from './engine-transfer.ts'
 import type { ServerEnv } from './server.ts'
 import { withShell } from './shell.ts'
@@ -454,6 +457,9 @@ function adminTabs(ctx: EngineCtx, level: 'server' | 'database' | 'schema' | 'co
   const has = (key: CapabilityKey) => ctx.caps.has(key)
   const privileges = has('accounts') && port('accounts') ? ['privileges'] : []
   const operations = port('ddl') || (has('maintenance') && port('maintenance')) ? ['operation'] : []
+  const compare = has('structure.compare') && port('compare') ? ['engine-compare'] : []
+  // relations are what the Designer draws: an engine without them has no use for it
+  const designer = has('objects.foreignKey') ? ['designer'] : []
   switch (level) {
     case 'server':
       return [
@@ -462,15 +468,20 @@ function adminTabs(ctx: EngineCtx, level: 'server' | 'database' | 'schema' | 'co
         ...(has('accounts') && port('accounts') ? ['rights'] : []),
         ...(has('settings') && port('settings') ? ['engine-settings'] : []),
         ...(has('replication') && port('replication') ? ['replication'] : []),
+        ...(has('export.globals') && port('nativeDump') ? ['export'] : []),
+        ...(has('jobs') && port('jobs') ? ['engine-jobs'] : []),
       ]
     case 'database':
       return [
+        ...designer,
         ...operations,
         ...privileges,
         ...(has('objects.extension') && port('ddl') ? ['engine-extensions'] : []),
+        ...(has('jobs') && port('jobs') ? ['engine-jobs'] : []),
+        ...compare,
       ]
     case 'schema':
-      return [...operations, ...privileges]
+      return [...designer, ...operations, ...privileges, ...compare]
     case 'container':
       return [...privileges, ...operations]
   }
@@ -702,4 +713,7 @@ for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
 registerAdminRoutes(engineRoutes, neutral, refOf)
 registerTransferRoutes(engineRoutes, neutral, refOf)
 registerCompareRoutes(engineRoutes, neutral)
+registerGlobalsRoutes(engineRoutes, neutral)
+registerDesignerRoutes(engineRoutes, neutral)
+registerSpatialRoutes(engineRoutes, neutral)
 registerMarkRoutes(engineRoutes, neutral, refOf)

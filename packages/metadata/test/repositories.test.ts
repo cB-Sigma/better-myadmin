@@ -438,3 +438,59 @@ describe('SqliteDriver (local fallback store)', () => {
     store.close()
   })
 })
+
+describe('saved pages of the local store', () => {
+  it('keeps pages per server, login, kind and scope, names unique among them', () => {
+    const store = new LocalMetadataStore(':memory:')
+    const a = store.putSavedPage(1, 'ann', {
+      id: null,
+      kind: 'designer',
+      scope: 'shop',
+      name: 'main',
+      data: '[1]',
+    })
+    const b = store.putSavedPage(1, 'ann', {
+      id: null,
+      kind: 'designer',
+      scope: 'shop',
+      name: 'audit',
+      data: '[2]',
+    })
+    expect(a).not.toBeNull()
+    expect(b).not.toBeNull()
+    // the same name again is refused; elsewhere it is free
+    expect(
+      store.putSavedPage(1, 'ann', { id: null, kind: 'designer', scope: 'shop', name: 'main', data: '' }),
+    ).toBeNull()
+    expect(
+      store.putSavedPage(2, 'ann', { id: null, kind: 'designer', scope: 'shop', name: 'main', data: '' }),
+    ).not.toBeNull()
+    expect(
+      store.putSavedPage(1, 'bob', { id: null, kind: 'designer', scope: 'shop', name: 'main', data: '' }),
+    ).not.toBeNull()
+    expect(
+      store.putSavedPage(1, 'ann', { id: null, kind: 'designer', scope: 'crm', name: 'main', data: '' }),
+    ).not.toBeNull()
+    expect(store.savedPages(1, 'ann', 'designer', 'shop')).toEqual([
+      { id: b, name: 'audit' },
+      { id: a, name: 'main' },
+    ])
+    // rewriting a page keeps its id; renaming onto another page's name is refused
+    expect(
+      store.putSavedPage(1, 'ann', { id: a, kind: 'designer', scope: 'shop', name: 'main', data: '[3]' }),
+    ).toBe(a)
+    expect(store.savedPage(1, 'ann', a as number)?.data).toBe('[3]')
+    expect(
+      store.putSavedPage(1, 'ann', { id: a, kind: 'designer', scope: 'shop', name: 'audit', data: '' }),
+    ).toBeNull()
+    // a page is its owner's only
+    expect(store.savedPage(1, 'bob', a as number)).toBeNull()
+    expect(
+      store.putSavedPage(1, 'bob', { id: a, kind: 'designer', scope: 'shop', name: 'x', data: '' }),
+    ).toBeNull()
+    expect(store.deleteSavedPage(1, 'bob', a as number)).toBe(false)
+    expect(store.deleteSavedPage(1, 'ann', a as number)).toBe(true)
+    expect(store.savedPages(1, 'ann', 'designer', 'shop')).toEqual([{ id: b, name: 'audit' }])
+    store.close()
+  })
+})

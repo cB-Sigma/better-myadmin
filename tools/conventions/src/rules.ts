@@ -442,6 +442,68 @@ const webNoServer: Rule = {
   },
 }
 
+/**
+ * The neutral pages write no statement and name no engine: what a page shows of an object, and a
+ * statement it hands to the query page, come from the server
+ * (docs/architecture/18-multi-engine.md#convention-rules).
+ */
+const NEUTRAL_WEB = ['apps/web/src/features/engine/', 'apps/web/src/lib/engine/']
+/** A statement anywhere in a text: at its start, or after a line break, a `;` or a `(`. */
+const SQL_INSIDE =
+  /(?:^|[\n;(])\s*(SELECT|INSERT INTO|UPDATE|DELETE FROM|ALTER|CREATE|DROP|TRUNCATE|GRANT|REVOKE|CALL|REFRESH|COMMENT ON|VACUUM|ANALYZE|REINDEX|COPY|WITH|SHOW|SET|USE)\s+(?:[`"@\w(*$]|$)/
+const ENGINE_CATALOG = /\b(?:pg_catalog|information_schema|mysql|performance_schema)\.[a-z_]+|\bpg_[a-z_]+\(/
+const ENGINE_LANGUAGE = /^sql:[a-z]+$/
+/** The one place that names a language: the fallback for a server whose scope names none. */
+const LANGUAGE_HOME = 'apps/web/src/lib/engine/language.ts'
+
+const webNoEngineSql: Rule = {
+  id: 'web/no-engine-sql',
+  doc: 'convention-rules',
+  docFile: ENGINE_DOC,
+  summary:
+    'the neutral pages build no SQL text and compare no query language: the server writes statements and says what it can do',
+  check(files) {
+    const out: Violation[] = []
+    for (const f of files) {
+      if (!NEUTRAL_WEB.some((d) => f.path.startsWith(d)) || !isCode(f.path) || isTest(f.path)) continue
+      const sf = parse(f)
+      const hit = (n: ts.Node, symbol: string, message: string) =>
+        out.push({ rule: this.id, file: f.path, line: lineOf(sf, n), symbol, message })
+      walk(sf, (n) => {
+        // a label for a person: `t('DROP statements')`
+        if (
+          n.parent !== undefined &&
+          ts.isCallExpression(n.parent) &&
+          n.parent.arguments[0] === n &&
+          calleeName(n.parent.expression) === 't'
+        )
+          return
+        const whole = ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) ? n.text : null
+        const parts = ts.isTemplateExpression(n)
+          ? [n.head.text, ...n.templateSpans.map((span) => span.literal.text)]
+          : whole !== null
+            ? [whole]
+            : []
+        for (const text of parts) {
+          const sql = SQL_INSIDE.exec(text)
+          const catalog = ENGINE_CATALOG.exec(text)
+          if (sql !== null || catalog !== null) {
+            hit(
+              n,
+              (sql?.[1] ?? catalog?.[0] ?? '').trim(),
+              'a statement is written by the server (objects/statement, objects/definition, a preview route) and facts come from objects/facts, the description or the scope',
+            )
+            return
+          }
+        }
+        if (whole !== null && ENGINE_LANGUAGE.test(whole) && f.path !== LANGUAGE_HOME)
+          hit(n, whole, 'ask the scope (capabilities, neutral.ports, features) instead of the query language')
+      })
+    }
+    return out
+  },
+}
+
 // ------------------------------------------------------------------------------------------------
 // apps/server
 // ------------------------------------------------------------------------------------------------
@@ -1217,6 +1279,7 @@ export const RULES: Rule[] = [
   webHandMade,
   webRouteSize,
   webNoServer,
+  webNoEngineSql,
   serverNoSql,
   driverImport,
   foreignSqlPackages,

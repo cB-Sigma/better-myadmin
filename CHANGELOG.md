@@ -6,6 +6,20 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 
 ### New
 
+- **PostGIS on PostgreSQL servers.** In a database with the `postgis` extension, `geometry` and
+  `geography` values are read and edited as text with their reference system
+  (`SRID=4326;POINT(1 2)`) and are stored unchanged, including Z, M, curves and collections.
+  Browse and query results have "Visualize GIS data": the values of the rows shown as a drawing
+  or on OpenStreetMap; values in other reference systems are converted to EPSG:4326 for the
+  drawing only. The insert form opens the geometry editor for two-dimensional points, lines and
+  polygons and writes in the column's reference system. Filters offer intersects, within,
+  contains, within a distance and bounding-box operators.
+  A grid cell of a spatial column opens the geometry editor too, a spatial column of an empty
+  table is typed in the grid, and `raster` and `topogeometry` columns are shown read-only with
+  the reason. Tables and query results export as GeoJSON (RFC 7946): coordinates converted to
+  WGS 84 for the file only, values without a reference system written as stored with a warning
+  in the file.
+
 - **PostgreSQL servers (experimental).** A server whose `engine` is `postgresql` is a PostgreSQL
   server, next to MySQL and MariaDB servers in the same installation (`BMA_ENGINE` / `BMA_ENGINES`
   in the container image). PostgreSQL 15 to 19 are supported.
@@ -21,8 +35,24 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     browser.
   - Object pages for sequences, functions and procedures (with a form that builds the call) and
     types.
+  - Designer: tables, views, materialized views, constraints, indexes, triggers, rules, policies,
+    functions, procedures and types are created, changed and dropped through forms. A table's
+    form is a page under its Structure tab (columns as a grid; Change, Drop and Add column on the
+    Structure page open it on that column) and asks before unsaved changes are left. Foreign keys
+    pick their columns and the referenced table from the catalogue; primary, unique and check
+    constraints, index keys (order, NULLS FIRST / LAST) and function arguments, result, language
+    and volatility have fields of their own, with "Edit as SQL" always available and used
+    automatically for a definition the fields cannot express exactly. Every change shows its
+    statements first, each marked with what it costs (rewrites the table, long lock,
+    destructive); a destructive one waits for a tick. A partition key is shown and cannot be
+    changed after the table is created. Sequences have no form yet.
   - The four authentication modes; the server selector switches between MySQL and PostgreSQL
     servers and names the engine when both are configured. A role needs no superuser rights.
+  - Not yet: export and import, roles and privileges, administration pages, extensions, the configuration storage features (bookmarks, saved
+  - Designer on a database and on a schema: tables with their columns and keys, foreign keys as
+    lines (several columns, across schemas), arranging tables by their references, zoom, a foreign
+    key made by connecting two columns or removed, with the SQL shown before it runs, pages saved
+    per account, and the diagram as SVG or PNG.
   - Not yet: export and import, roles and privileges, administration pages, extensions, creating
     and altering objects through forms, the configuration storage features (bookmarks, saved
     preferences, two-factor authentication), the agent API.
@@ -31,12 +61,29 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     signed-in role can use. `AllowRoot: false` refuses `postgres` and every superuser.
   - Nothing changes for MySQL and MariaDB servers. The documentation has a page:
     "PostgreSQL (experimental)".
-  - Server side, without pages yet: comparing two databases or schemas (also on two servers) into
-    a script with a safety class per statement; foreign data wrappers, servers, user mappings and
-    foreign tables created, changed and dropped, with secrets in options masked; publications,
-    subscriptions and replication slots created, changed and dropped; collations, casts,
-    languages, operators, aggregates, text search objects and extended statistics listed, scripted
-    and dropped; roles and tablespaces as a script (what `pg_dumpall --globals-only` writes).
+  - Compare: a tab of a database and of a schema compares it with another one, on the same or
+    another PostgreSQL server, and writes the script that makes it alike, with what each statement
+    costs. Statements that lose data are left out until ticked. The script is copied, downloaded
+    or opened on the query page; the page runs nothing.
+  - Replication page: publications, subscriptions and replication slots are created, changed and
+    dropped there, each after its statements are shown. A subscription's connection string is
+    never shown.
+  - The tree lists the kinds few databases have under "More objects", only where there are any:
+    foreign data wrappers, foreign servers, user mappings, casts, languages, access methods,
+    transforms, publications and event triggers of a database; collations, operators, operator
+    classes and families, text search objects, extended statistics and conversions of a schema.
+    Each opens a list with the definition, dependencies and Drop.
+  - Export at server level: "Roles and tablespaces" writes what `pg_dumpall --globals-only`
+    writes, plus the settings a role has in one database. A role that may not read password
+    hashes gets the script without them and is told so.
+  - Listing a schema, searching and completion are faster on databases with many objects.
+  - Grants on many objects at once: a mode of a schema's Privileges page grants or revokes the
+    same privileges for the same accounts on a selection of its objects, or on whole kinds
+    (`ALL TABLES IN SCHEMA`), offering the privileges every selected kind shares, with a
+    preview, in one transaction.
+  - Jobs: where `pg_cron` is installed, a Jobs tab lists the scheduled jobs and their run
+    history, and schedules, edits and unschedules jobs with a preview; passwords in commands
+    and messages are never shown.
 - **The engine-neutral API on MySQL and MariaDB (experimental, off by default).** The new server
   directive `neutral_api` makes the API that serves PostgreSQL servers answer for a MySQL or MariaDB
   server too: the tree, table descriptions, rows with filters, editing rows, SQL scripts with
@@ -69,7 +116,6 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   - Examples: `apps/server/examples/signon-oidc.mjs`, `signon-cloudflare.mjs`, `signon-netbird.mjs`.
 
 ## 1.1.0 (2026-12-09)
-
 ### New
 
 - **Knowledge graph export.** A new Knowledge graph tab on every database (after Diagram, and linked

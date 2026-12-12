@@ -31,12 +31,27 @@ export type EngineRow =
       kind: string
       depth: number
       expanded: boolean
-      /** How many children of the kind are loaded. */
+      /** How many children the heading has: the server's count, or what is loaded of a level it did not group. */
       count: number
-      /** The level has children that are not loaded yet: the count is a lower bound. */
+      /** The count is of the loaded part of a level the server did not group: a lower bound. */
       partial: boolean
+      parent: ObjectRef
+      /** The kinds the server put under the heading (its children are loaded by them); null for a heading made here. */
+      kinds: readonly string[] | null
+      loading: boolean
+      /** What the engine has a form for under the heading (`create`). */
+      actions: readonly string[]
     }
-  | { type: 'more'; key: string; depth: number; parent: ObjectRef; pos: number; remaining: number | null }
+  | {
+      type: 'more'
+      key: string
+      depth: number
+      parent: ObjectRef
+      pos: number
+      remaining: number | null
+      /** The heading whose children continue; absent for a level's own list. */
+      kinds?: readonly string[]
+    }
   | { type: 'error'; key: string; depth: number; message: string }
   | { type: 'empty'; key: string; depth: number }
 
@@ -66,11 +81,27 @@ export interface EngineTreeState {
  * nothing.
  */
 export function nodeHref(node: TreeNode): string | null {
+  const listed = listedKind(node)
+  if (listed !== null) {
+    // a node that stands for every object of one kind opens the list of the kind at its level
+    try {
+      return `${refHref({ server: node.ref.server, path: node.ref.path.slice(0, -1) })}/objects/${encodeURIComponent(listed)}`
+    } catch (e) {
+      if (e instanceof UnaddressableRefError) return null
+      throw e
+    }
+  }
   const address = nodeAddress(node)
   // the scope's index route shows its default page (the trailing slash, as the MySQL tree links)
   if (address !== null) return `${refHref(address)}/`
   // a node that only groups others (it has children and no page) links nowhere
   return node.hasChildren ? null : objectHref(node.ref)
+}
+
+/** The kind a node lists (feature `list:<kind>`): one node for all the objects of a kind few places have. */
+export function listedKind(node: Pick<TreeNode, 'features'>): string | null {
+  const f = node.features.find((x) => x.startsWith('list:'))
+  return f === undefined ? null : f.slice(5)
 }
 
 const isNamespace = (kind: string) => kind === 'database' || kind === 'schema'
@@ -98,7 +129,7 @@ export function nodeAddress(node: TreeNode): ObjectRef | null {
   }
 }
 
-/** The key of the heading of one kind below a parent, in `expanded`. */
+/** The key of the heading of one kind below a parent, in `expanded`; the children of a server's heading are a level under it. */
 export const groupKey = (parent: ObjectRef, kind: string): string => `${refKey(parent)}\u0001${kind}`
 
 /** The kinds of a level in order of first appearance; a level of one kind has no headings. */
@@ -137,6 +168,54 @@ export function buildEngineRows(s: EngineTreeState): EngineRow[] {
       })
       if (expanded) walk(node.ref, at + 1)
     }
+    const more = (key: string, loaded: LoadedLevel, at: number, kinds?: readonly string[]) => {
+      const left = loaded.total === null ? null : loaded.total - loaded.nodes.length
+      if (left !== null && left > 0 && loaded.error === undefined)
+        rows.push({
+          type: 'more',
+          key: `${key}#more`,
+          depth: at,
+          parent,
+          pos: loaded.nodes.length,
+          remaining: left,
+          ...(kinds !== undefined ? { kinds } : {}),
+        })
+    }
+    // the server's headings (`tree?grouped=1`): each has its whole count, and its children are a level of their own
+    if (level.nodes.some((n) => n.group !== undefined)) {
+      for (const node of level.nodes) {
+        if (node.group === undefined) {
+          emit(node, depth)
+          continue
+        }
+        const actions = node.actions ?? []
+        // a heading with nothing under it is shown only where something can be made there
+        if (node.group.count === 0 && actions.length === 0) continue
+        const kind = node.group.kinds[0] ?? node.kind
+        const key = groupKey(parent, kind)
+        const expanded = node.group.count > 0 && s.expanded.has(key)
+        rows.push({
+          type: 'group',
+          key,
+          kind,
+          depth,
+          expanded,
+          count: node.group.count,
+          partial: false,
+          parent,
+          kinds: node.group.kinds,
+          loading: s.loading.has(key),
+          actions,
+        })
+        const members = s.levels.get(key)
+        if (!expanded || members === undefined) continue
+        if (members.error !== undefined)
+          rows.push({ type: 'error', key: `${key}#error`, depth: depth + 1, message: members.error })
+        for (const member of members.nodes) emit(member, depth + 1)
+        more(key, members, depth + 1, node.group.kinds)
+      }
+      return
+    }
     const kinds = kindsOf(level.nodes)
     const partial = level.total === null || level.total > level.nodes.length
     if (kinds.length <= 1) for (const node of level.nodes) emit(node, depth)
@@ -145,12 +224,22 @@ export function buildEngineRows(s: EngineTreeState): EngineRow[] {
         const key = groupKey(parent, kind)
         const members = level.nodes.filter((n) => n.kind === kind)
         const expanded = s.expanded.has(key)
-        rows.push({ type: 'group', key, kind, depth, expanded, count: members.length, partial })
+        rows.push({
+          type: 'group',
+          key,
+          kind,
+          depth,
+          expanded,
+          count: members.length,
+          partial,
+          parent,
+          kinds: null,
+          loading: false,
+          actions: [],
+        })
         if (expanded) for (const node of members) emit(node, depth + 1)
       }
-    const more = level.total === null ? null : level.total - level.nodes.length
-    if (more !== null && more > 0 && level.error === undefined)
-      rows.push({ type: 'more', key: `${pk}#more`, depth, parent, pos: level.nodes.length, remaining: more })
+    more(pk, level, depth)
   }
 }
 
@@ -159,6 +248,20 @@ export function ancestorsToOpen(current: ObjectRef): ObjectRef[] {
   const out: ObjectRef[] = []
   for (let i = 1; i < current.path.length; i++)
     out.push({ server: current.server, path: current.path.slice(0, i) })
+  return out
+}
+
+/**
+ * The headings over the ancestors of the shown object, as keys: where a level mixes kinds (the
+ * schemas of a database beside its other objects), the heading an ancestor stands under opens too.
+ */
+export function headingsToOpen(current: ObjectRef): string[] {
+  const out: string[] = []
+  for (let i = 1; i < current.path.length - 1; i++) {
+    const kind = current.path[i]?.kind
+    if (kind !== undefined)
+      out.push(groupKey({ server: current.server, path: current.path.slice(0, i) }, kind))
+  }
   return out
 }
 

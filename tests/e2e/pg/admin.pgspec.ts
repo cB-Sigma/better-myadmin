@@ -51,8 +51,11 @@ test('status: the server snapshot, one row per database, and the top statements'
   await page.locator('#topmenu [data-tab="status"]').click()
   const status = page.getByTestId('engine-status')
   await expect(status.getByTestId('status-tiles')).toContainText('max connections')
-  // the dev servers listen on 54<major>: any major is a two-digit number at the start
-  await expect(status.locator('[data-tile="version"]')).toContainText(/version\s*\d{2}[.\w]/)
+  // the tile shows the version of the server the tests run against, whichever that is
+  const major = (await scalar(page, 'SHOW server_version')).match(/^\d+/)?.[0] ?? ''
+  expect(major).not.toBe('')
+  await expect(status.locator('[data-tile="version"]')).toContainText(major)
+  await expect(status.locator('[data-tile="in recovery"]')).toContainText('No')
   await status.locator('[data-pill="databases"]').click()
   await expect(page.getByTestId('status-databases')).toContainText(DBA)
   await status.locator('[data-pill="statements"]').click()
@@ -62,12 +65,18 @@ test('status: the server snapshot, one row per database, and the top statements'
   expect(bad).toEqual([])
 })
 
-test('replication is shown read-only', async ({ page }) => {
+test('replication: the state of the server, its tables, and what can be created (gaps.pgspec.ts)', async ({
+  page,
+}) => {
   await login(page)
   await page.locator('#topmenu [data-tab="replication"]').click()
-  await expect(page.getByTestId('replication-state')).toContainText('walLevel')
+  const state = page.getByTestId('replication-state')
+  // the server's keys are printed as labels, a switch as Yes or No
+  await expect(state.locator('[data-key="walLevel"] th')).toHaveText('WAL level')
+  await expect(state.locator('[data-key="inRecovery"]')).toHaveText(/In recovery\s*No/)
   await expect(page.getByTestId('replication-slots')).toBeVisible()
-  await expect(page.getByTestId('engine-replication').getByRole('button')).toHaveCount(0)
+  await expect(page.getByTestId('replication-create-publication')).toBeVisible()
+  await expect(page.getByTestId('replication-create-slot')).toBeVisible()
 })
 
 test('activity: a running statement is cancelled and a session ended, each after a confirmation', async ({
@@ -194,7 +203,11 @@ test('maintenance: an operation with its switches, its statement and what the se
 
   // the schema's page lists its tables with sizes and the last maintenance
   await page.goto(`${shop}/operations`)
-  await expect(page.getByTestId('maintenance-overview')).toContainText('orders')
+  const overview = page.getByTestId('maintenance-overview')
+  await expect(overview).toContainText('orders')
+  // sizes are sizes and the columns have labels
+  await expect(overview.locator('th[data-key="total_bytes"]')).toHaveText('Total size')
+  await expect(overview.locator('tbody tr').first()).toContainText(/\d (B|kB|MB)/)
 })
 
 test('query plans: from the query page to the plan tree, estimates against what happened, raw output', async ({
@@ -245,7 +258,8 @@ test('a role that is no superuser gets the pages its connection can use, and the
   await expect(page.locator('#topmenu [data-tab="status"]')).toBeVisible()
   // no replication for this connection: no tab
   await expect(page.locator('#topmenu [data-tab="replication"]')).toHaveCount(0)
-  await expect(tabs).toHaveCount(6)
+  // Databases, SQL, Status, Activity, User accounts, Configuration, Export
+  await expect(tabs).toHaveCount(7)
   await page.locator('#topmenu [data-tab="engine-settings"]').click()
   await expect(page.getByTestId('settings-table')).toBeVisible()
   // nothing is editable server-wide, and the configuration cannot be reloaded

@@ -32,7 +32,12 @@ const ROUTINE: PropertySpec[] = [
   field('routineKind', 'Kind'),
   field('arguments', 'Arguments'),
   field('identityArguments', 'Identity arguments'),
-  list('args', 'Argument list', [field('name', 'Name'), field('mode', 'Mode'), field('type', 'Type')]),
+  list('args', 'Argument list', [
+    field('name', 'Name'),
+    field('mode', 'Mode'),
+    field('type', 'Type'),
+    field('hasDefault', 'Has a default', 'boolean'),
+  ]),
   field('returns', 'Returns'),
   field('returnsSet', 'Returns a set', 'boolean'),
   field('language', 'Language'),
@@ -132,6 +137,29 @@ const VOLATILITY: Record<string, string> = { i: 'immutable', s: 'stable', v: 'vo
 const PARALLEL: Record<string, string> = { s: 'safe', r: 'restricted', u: 'unsafe' }
 const PROKIND: Record<string, string> = { f: 'function', p: 'procedure', a: 'aggregate', w: 'window' }
 
+/** Modes of an argument a call gives a value for: in, inout, variadic. */
+export const isInputMode = (mode: string | null | undefined): boolean =>
+  mode === 'i' || mode === 'b' || mode === 'v'
+
+/**
+ * Marks the arguments a call may leave out. `defaults` is `pronargdefaults`: that many of the last
+ * input arguments have a default (the server allows defaults only at the end).
+ */
+export function argumentDefaults(
+  args: Record<string, string | null>[],
+  defaults: number,
+): Record<string, string | null>[] {
+  let left = Number.isFinite(defaults) ? defaults : 0
+  const out = args.map((a) => ({ ...a, hasDefault: 'false' }))
+  for (let i = out.length - 1; i >= 0 && left > 0; i--) {
+    const a = out[i] as Record<string, string | null>
+    if (!isInputMode(a.mode)) continue
+    a.hasDefault = 'true'
+    left--
+  }
+  return out
+}
+
 async function routine(
   s: PgSession,
   kind: 'function' | 'procedure',
@@ -154,14 +182,17 @@ async function routine(
               p.proretset, l.lanname, p.provolatile, p.proisstrict, p.prosecdef, p.proleakproof,
               p.proparallel, p.procost, p.prorows, pg_catalog.pg_get_userbyid(p.proowner),
               pg_catalog.obj_description(p.oid, 'pg_proc'), p.prosrc,
-              CASE WHEN p.prokind <> 'a' THEN pg_catalog.pg_get_functiondef(p.oid) END
+              CASE WHEN p.prokind <> 'a' THEN pg_catalog.pg_get_functiondef(p.oid) END,
+              p.pronargdefaults
          FROM pg_catalog.pg_proc p
          JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
          JOIN pg_catalog.pg_language l ON l.oid = p.prolang
         WHERE n.nspname = $1::pg_catalog.name
           AND (p.prokind = 'p') = $3::pg_catalog.bool
-          AND p.proname::pg_catalog.text || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')'
-              = $2::pg_catalog.text`,
+          AND pg_catalog.regexp_replace(
+                p.proname::pg_catalog.text || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')',
+                '([(,]\\s*)IN\\s+', '\\1', 'g')
+              = pg_catalog.regexp_replace($2::pg_catalog.text, '([(,]\\s*)IN\\s+', '\\1', 'gi')`,
       [schema, name, kind === 'procedure' ? 't' : 'f'],
       'routine',
     )
@@ -175,7 +206,7 @@ async function routine(
     routineKind: PROKIND[r[2] ?? ''] ?? null,
     arguments: r[3] ?? '',
     identityArguments: r[4] ?? '',
-    args: maps(json<Record<string, string | null>[]>(r[5], [])),
+    args: maps(argumentDefaults(json<Record<string, string | null>[]>(r[5], []), Number(r[20] ?? 0))),
     returns: r[6] ?? null,
     returnsSet: yes(r[7]),
     language: r[8] ?? null,

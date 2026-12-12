@@ -154,7 +154,9 @@ describe('children', () => {
   it('lists schemas, hiding the system ones unless the setting asks for them', async () => {
     const nodes = await catalog.children(s, at(), page)
     // `hidden` gives the role no USAGE: it is not listed
-    expect(names(nodes)).toEqual(['evil', 'public', 'shop', WEIRD_SCHEMA])
+    expect(names(nodes, 'schema')).toEqual(['evil', 'public', 'shop', WEIRD_SCHEMA])
+    // what else the database holds follows the schemas, one node per kind
+    expect(nodes.filter((n) => n.kind !== 'schema').every((n) => n.kind === 'object-group')).toBe(true)
     expect(nodes.find((n) => n.label === 'shop')?.hasChildren).toBe(true)
     const shown = await connector.open(
       request(dbScope(DB), { creds: PLAIN, server: server({ show_system_schemas: true }) }),

@@ -16,5 +16,5 @@ export {
   LoadError,
   load,
 } from './load.ts'
-export { type DataFormat, type DataSource, exportData, exportStatement } from './export-data.ts'
+export { type DataFormat, type DataSource, exportData, exportQuery, exportStatement } from './export-data.ts'
 export { type GlobalsOptions, type GlobalsResult, dumpGlobals, settingClause, splitList } from './globals.ts'

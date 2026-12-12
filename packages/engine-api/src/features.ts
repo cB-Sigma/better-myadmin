@@ -1,6 +1,7 @@
+import type { CapabilityKey } from './capabilities.ts'
 import type { Cell } from './cell.ts'
 import type { Filter } from './filter.ts'
-import type { ContainerDescription, PropertySpec } from './model.ts'
+import type { ContainerDescription, DefinitionParts, PropertySpec, SpatialDisplayItem } from './model.ts'
 import type { Catalog, Session } from './ports.ts'
 import type { ColumnMeta, NativeQuery, ResultItem } from './query.ts'
 import type { ObjectRef } from './ref.ts'
@@ -36,6 +37,10 @@ export interface FeaturePorts {
   replication: unknown
   /** The statements that make one namespace look like another (capability `structure.compare`). */
   compare: ComparePort
+  /** Stored spatial values prepared for a map, for an engine whose types include `geometry`. */
+  spatial: SpatialPort
+  /** Jobs the server runs on a schedule (capability `jobs`; PostgreSQL: pg_cron). */
+  jobs: JobsPort
 }
 export type FeatureKey = keyof FeaturePorts
 export const FEATURE_KEYS: readonly FeatureKey[] = [
@@ -53,6 +58,8 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'nativeDump',
   'replication',
   'compare',
+  'spatial',
+  'jobs',
 ]
 
 // ── SQL as a query language ────────────────────────────────────────────────────────────────────
@@ -205,6 +212,10 @@ export interface ObjectKindSpec {
   createOptions?: readonly PropertySpec[]
   /** Switches of the drop (cascade, force). */
   dropOptions?: readonly PropertySpec[]
+  /** The label of a list of such objects ('Indexes'). */
+  labelPlural?: string
+  /** The catalog kinds whose objects have this form, when not only `kind` (a procedure, a domain). */
+  covers?: readonly string[]
 }
 
 export interface ObjectSummary {
@@ -232,6 +243,9 @@ export interface ObjectFacts {
   values: Record<string, Cell>
 }
 
+/** A value of a written statement: a constant (null: the null value), or left to its declared default. */
+export type ObjectStatementArgument = { value: string | null } | { default: true }
+
 /** create (`before` null), alter, or drop (`after` null). */
 export interface DdlChange {
   /** The object; for a create, the reference the new object will have. */
@@ -242,6 +256,25 @@ export interface DdlChange {
   options?: Readonly<Record<string, Cell>>
 }
 
+/**
+ * A reference between two record containers as a diagram draws and removes it: a new one from
+ * `source` (its `fields`) to `target` (its `targetFields`), or the removal of the one named `name`.
+ */
+export type RelationChange =
+  | {
+      action: 'add'
+      source: ObjectRef
+      fields: readonly string[]
+      target: ObjectRef
+      targetFields: readonly string[]
+      /** The engine's own words for what happens to the referencing records; absent: its default. */
+      onDelete?: string
+      onUpdate?: string
+      /** Absent: the engine names the reference. */
+      name?: string
+    }
+  | { action: 'drop'; source: ObjectRef; name: string }
+
 export interface DdlPort {
   kinds(s: Session): ObjectKindSpec[]
   list(s: Session, parent: ObjectRef, kind: string): Promise<ObjectSummary[]>
@@ -251,7 +284,36 @@ export interface DdlPort {
    * refused.
    */
   facts?(s: Session, ref: ObjectRef): Promise<ObjectFacts>
+  /**
+   * A statement about the object, written for the user to read and send from the query page:
+   * `invoke` (a routine with these values, in the order of its input arguments), `refresh` (a
+   * stored query result) or `select` (the records of a record container). Nothing is run. An
+   * action the object has none for is refused.
+   */
+  statement?(
+    s: Session,
+    ref: ObjectRef,
+    action: string,
+    values?: readonly ObjectStatementArgument[],
+  ): Promise<NativeQuery[]>
   properties(s: Session, ref: ObjectRef): Promise<ObjectProperties>
+  /**
+   * The parts of the text of a field that has them (`PropertySpec.parts`); null when the engine
+   * could not write the same text back from parts, and the field stays text. Nothing is run.
+   */
+  takeApart?(s: Session, kind: string, property: string, text: string): Promise<DefinitionParts | null>
+  /**
+   * The text the parts of such a field make. Parts that are not enough for one are refused. `named`
+   * is what the form calls a new object the text has to name itself (a routine), where it differs
+   * from what the parts say.
+   */
+  putTogether?(
+    s: Session,
+    kind: string,
+    property: string,
+    parts: DefinitionParts,
+    named?: { name: string; namespace?: string | undefined },
+  ): Promise<string>
   /** The statements that would recreate the object. */
   definition(s: Session, ref: ObjectRef): Promise<NativeQuery[]>
   /** The statements of a change, without running them. */
@@ -263,6 +325,14 @@ export interface DdlPort {
   apply(s: Session, change: DdlChange): Promise<NativeQuery[]>
   /** What the object needs, and what goes when it goes. */
   dependencies?(s: Session, ref: ObjectRef): Promise<{ dependsOn: ObjectRef[]; dependents: ObjectRef[] }>
+  /**
+   * The change of a reference between two record containers, to be given to `script` and `apply`
+   * like any other: a diagram connects two fields without knowing how the engine writes a
+   * reference. A member an engine without references does not have.
+   */
+  relationChange?(s: Session, relation: RelationChange): Promise<DdlChange>
+  /** The words `RelationChange.onDelete` and `onUpdate` take, the engine's default first. */
+  relationRules?(s: Session): readonly string[]
 }
 
 // ── Definitions ────────────────────────────────────────────────────────────────────────────────
@@ -325,6 +395,30 @@ export interface DefaultPrivilegeClass {
   perNamespace: boolean
 }
 
+/**
+ * The objects of one namespace that a single change can grant on together, with what each kind
+ * of object can be granted (PostgreSQL: a grant on many objects at once).
+ */
+export interface GrantableObjects {
+  kinds: {
+    /** The kind of privilege target. */
+    kind: string
+    label: string
+    privileges: string[]
+    /** The value that names every object of the kind in the namespace at once; null when there is none. */
+    wholeKind: string | null
+  }[]
+  objects: {
+    target: PrivilegeTarget
+    /** The name to show: with a routine its argument list. */
+    name: string
+    /** What the object is, in the engine's words (view, procedure, domain, …). */
+    type: string
+  }[]
+  /** True when there were more objects than one change can name. */
+  truncated: boolean
+}
+
 export interface PrivilegeReport {
   owner: string | null
   /** False when the object has no grants of its own and `entries` are the engine's defaults. */
@@ -365,6 +459,53 @@ export interface AccountsPort {
   grantsTo?(s: Session, account: string | null): Promise<ResultTable>
   /** Privileges that objects created later will get, in the engine's shape. */
   defaultPrivileges?(s: Session): Promise<readonly unknown[]>
+  /** The objects of a namespace a grant on many objects can name. */
+  grantable?(s: Session, namespace: string): Promise<GrantableObjects>
+}
+
+// ── Scheduled jobs ─────────────────────────────────────────────────────────────────────────────
+
+/** A job the server runs on a schedule. */
+export interface ScheduledJob {
+  id: string
+  name: string | null
+  /** The schedule as the engine writes it (cron syntax, or an interval). */
+  schedule: string
+  /** What runs, with any password in it hidden. */
+  command: string
+  database: string
+  user: string
+  active: boolean
+}
+
+/** One run of a job. */
+export interface JobRun {
+  job: string
+  run: string
+  /** The engine's word for how the run went (PostgreSQL: starting, running, succeeded, failed). */
+  status: string
+  start: string | null
+  end: string | null
+  /** What the server answered, with any password hidden. */
+  message: string | null
+  database: string | null
+  user: string | null
+}
+
+/** A change of scheduled jobs. `kind` is one of `JobsPort.changeKinds`; the engine checks the rest. */
+export type JobChange = { readonly kind: string } & Readonly<Record<string, unknown>>
+
+export interface JobsPort {
+  readonly changeKinds: readonly string[]
+  list(s: Session): Promise<ScheduledJob[]>
+  /** The runs, newest first; of one job with `job`. */
+  runs(
+    s: Session,
+    q: { job: string | null; offset: number; limit: number },
+  ): Promise<{ runs: JobRun[]; total: number }>
+  /** The statements of a change, with what each costs; nothing runs. */
+  previewChange(s: Session, change: JobChange): Promise<NativeQuery[]>
+  applyChange(s: Session, change: JobChange): Promise<NativeQuery[]>
 }
 
 export interface ActivityPort {
@@ -605,6 +746,16 @@ export interface ComparePort {
   ): Promise<CompareResult>
 }
 
+// ── Spatial values ─────────────────────────────────────────────────────────────────────────────
+
+export interface SpatialPort {
+  /**
+   * Values of `geometry` columns, as cells carry them, in the form a map viewer reads. `namespace`
+   * says where the values came from (the database whose spatial types they are of).
+   */
+  display(s: Session, namespace: ObjectRef, values: readonly (string | null)[]): Promise<SpatialDisplayItem[]>
+}
+
 // ── The engine's own dump format ───────────────────────────────────────────────────────────────
 
 export interface DumpRequest {
@@ -644,6 +795,13 @@ export interface BulkFormat {
   label: string
   /** The switches of the format (delimiter, header, null text), as form fields. */
   options: readonly PropertySpec[]
+  /** Records only go out in it (GeoJSON): an import does not take it. */
+  exportOnly?: boolean
+  /** A capability the connection must have for the format (GeoJSON: `types.spatial`); without it the server leaves the format out. */
+  needs?: CapabilityKey
+  /** The file name extension and media type of an export; absent: from the id ('csv', 'txt'). */
+  extension?: string
+  mimeType?: string
 }
 export interface BulkExportRequest {
   source: { container: ObjectRef; fields?: readonly string[] } | { query: NativeQuery }
@@ -679,7 +837,17 @@ export interface BulkImportResult {
  * The dump of the engine and its bulk path. The bulk members are members an engine may not have
  * (capabilities `export.bulk`, `import.bulk`).
  */
+/** The script of what belongs to the server as a whole (capability `export.globals`). */
+export interface GlobalsExport {
+  script: string
+  /** What the script leaves out and why. */
+  warnings: string[]
+}
 export interface NativeDumpPort {
+  /** The switches of the export of what belongs to the server as a whole. */
+  globalsOptions?(s: Session): PropertySpec[]
+  /** Accounts and storage locations as one script. Changes nothing. */
+  exportGlobals?(s: Session, options?: Readonly<Record<string, Cell>>): Promise<GlobalsExport>
   exportOptions(s: Session): PropertySpec[]
   /** Needs a session of its own (`Connector.openDedicated`): the dump holds a transaction for its whole length. */
   export(s: Session, req: DumpRequest, out: OutputHandler): Promise<void>

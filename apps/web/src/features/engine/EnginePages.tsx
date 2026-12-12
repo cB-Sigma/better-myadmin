@@ -2,7 +2,7 @@ import { type ObjectRef, refLeaf } from '@bettermyadmin/engine-api'
 import { Loading, TabBar } from '@bettermyadmin/ui'
 import { useLocation, useRouter } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useMemo } from 'react'
-import { capsOf, engineInfoOf } from '../../lib/engine/caps.ts'
+import { engineInfoOf, usesNeutralPages } from '../../lib/engine/caps.ts'
 import { markNeutralServer } from '../../lib/engine/neutralServers.ts'
 import { objectFromRest, refFromPathname, refHref } from '../../lib/engine/ref.ts'
 import { useTableVisit } from '../navigation/engine/EngineQuickWarp.tsx'
@@ -22,8 +22,9 @@ import { ServerHomePage } from './ServerHomePage.tsx'
 import { SqlConsolePage } from './SqlConsolePage.tsx'
 import { TableSearchPage } from './TableSearchPage.tsx'
 import { LevelActions, adminPage } from './admin/pages.tsx'
-import { adminTabKeys } from './admin/tabs.ts'
+import { levelTabKeys, useEngineScope } from './admin/tabs.ts'
 import { EngineErrorBox, NotAvailable, isNotFound, useContainer } from './common.tsx'
+import { EngineDesignerPage } from './erd/EngineDesignerPage.tsx'
 
 // The Definition tab: the statements that recreate an object. Only the neutral pages have it.
 registerTab('table', 'definition', { text: 'Definition', icon: 'b_report', path: 'definition' })
@@ -53,7 +54,7 @@ export default function EnginePages({ server }: { server: number }) {
   // the ported page at `/s/N/databases` has search parameters with defaults; this server's page at
   // that address has none: once the server is known as neutral they are taken out of the address
   const router = useRouter()
-  const isNeutral = scope.data?.neutral !== undefined
+  const isNeutral = usesNeutralPages(scope.data)
   const search = useLocation({ select: (l) => l.searchStr })
   useEffect(() => {
     if (!isNeutral) return
@@ -62,7 +63,7 @@ export default function EnginePages({ server }: { server: number }) {
   }, [isNeutral, server, pathname, search, router])
   if (scope.isPending) return <Loading />
   if (scope.isError) return <EngineErrorBox error={scope.error} />
-  if (at === null || scope.data.neutral === undefined) return <NotAvailable />
+  if (at === null || !usesNeutralPages(scope.data)) return <NotAvailable />
   const { ref, rest, object } = at
   const leaf = refLeaf(ref)
   const key = `${pathname}`
@@ -177,14 +178,12 @@ function NamespaceLevel({
   /** The object of an `o/<kind>/<name>` address: its page shows below the namespace's tabs. */
   object?: ObjectRef
 }) {
-  const scope = useServerScope(ns.server).data
-  const keys = [
+  const keys = levelTabKeys(useEngineScope(ns).data, [
     'structure',
     'sql',
     'search',
     ...(definitions ? ['definition'] : []),
-    ...adminTabKeys(level, capsOf(scope), scope?.neutral?.ports ?? []),
-  ]
+  ])
   let page: ReactNode
   if (object !== undefined) page = <ObjectPage key={pathname} target={object} />
   else if (rest === '' || rest === 'structure')
@@ -197,6 +196,7 @@ function NamespaceLevel({
   else if (rest === 'search') page = <ObjectSearchPage scope={ns} />
   else if (rest === 'sql') page = <SqlConsolePage ns={ns} />
   else if (rest === 'definition' && definitions) page = <DefinitionPage target={ns} of="namespace" />
+  else if (rest === 'designer' && keys.includes('designer')) page = <EngineDesignerPage ns={ns} />
   else page = adminPage(level, ns, rest) ?? <NotAvailable />
   // without a page of its own the address still shows Structure as the tab in use; so does the
   // page of an object, which is reached from that list
@@ -230,19 +230,18 @@ function ContainerLevel({
 }) {
   const q = useContainer(pageRef, kinds)
   useTableVisit(pageRef, q.isSuccess ? 'found' : q.isError && isNotFound(q.error) ? 'missing' : 'pending')
-  const scope = useServerScope(pageRef.server).data
   const d = q.data
   const features = d?.features ?? []
   const browsable = d === undefined || features.includes('browse')
-  const keys = [
+  // the scope is asked for once the container is known by its kind (`q.data.ref`)
+  const keys = levelTabKeys(useEngineScope(d?.ref ?? pageRef, d !== undefined).data, [
     ...(browsable ? ['browse'] : []),
     'structure',
     'sql',
     ...(browsable ? ['search'] : []),
     ...(features.includes('insert') ? ['insert'] : []),
     ...(definitions ? ['definition'] : []),
-    ...adminTabKeys('table', capsOf(scope), scope?.neutral?.ports ?? []),
-  ]
+  ])
   const page = rest === '' ? (browsable ? 'browse' : 'structure') : rest
   const ns: ObjectRef = { server: pageRef.server, path: pageRef.path.slice(0, -1) }
   let body: ReactNode

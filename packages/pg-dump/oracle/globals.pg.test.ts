@@ -145,6 +145,34 @@ describe('roles and tablespaces against pg_dumpall --globals-only', () => {
     expect(spacesOnly.tablespaces).toBe(2)
   })
 
+  it('writes the settings a role has in one database as pg_dump writes them with that database', async () => {
+    const db = `${A}_db`
+    await psql('postgres', `CREATE DATABASE ${db};`)
+    try {
+      await psql(
+        'postgres',
+        `ALTER ROLE ${A}_a IN DATABASE ${db} SET work_mem = '4MB';
+         ALTER ROLE ${A}_a IN DATABASE ${db} SET search_path TO public, "x y";
+         ALTER ROLE "${A} B" IN DATABASE ${db} SET application_name = 'it''s here';`,
+      )
+      // not unless asked for: pg_dumpall --globals-only does not write them either
+      expect((await globalsOf(A)).script).not.toContain('IN DATABASE')
+      const ours = await globalsOf(A, 'super', { databaseSettings: true })
+      const mine = statements(ours.script).filter((l) => l.includes(' IN DATABASE '))
+      expect(mine).toHaveLength(3)
+      const r = await dockerExec(['pg_dump', '-U', 'postgres', '--create', '--schema-only', db])
+      if (r.code !== 0) throw new Error(`pg_dump exited with ${r.code}:\n${r.stderr}`)
+      const theirs = statements(r.stdout).filter((l) => l.includes(' IN DATABASE '))
+      expect(sorted(mine)).toEqual(sorted(theirs))
+      // everything else of the script is what it was without them
+      expect(statements(ours.script).filter((l) => !l.includes(' IN DATABASE '))).toEqual(
+        statements((await globalsOf(A)).script),
+      )
+    } finally {
+      await psql('postgres', `DROP DATABASE IF EXISTS ${db} WITH (FORCE);`)
+    }
+  })
+
   it('gives a role that is no superuser the script without password hashes, and says so', async () => {
     const r = await globalsOf(A, 'plain')
     expect(r.warnings).toEqual(['Passwords are left out: only a superuser can read them.'])

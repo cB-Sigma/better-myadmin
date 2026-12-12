@@ -1,6 +1,6 @@
 import { PageHeader, PmaIcon, Table } from '@bettermyadmin/ui'
 import { Link } from '@tanstack/react-router'
-import { capsOf } from '../../lib/engine/caps.ts'
+import { capsOf, usesNeutralPages } from '../../lib/engine/caps.ts'
 import { t } from '../../lib/i18n'
 import { useServerScope } from '../shell/scope.ts'
 
@@ -11,7 +11,7 @@ import { useServerScope } from '../shell/scope.ts'
  */
 export function ServerHomePage({ server }: { server: number }) {
   const scope = useServerScope(server).data
-  if (scope === undefined || scope.neutral === undefined) return null
+  if (scope === undefined || !usesNeutralPages(scope)) return null
   const caps: string[] = capsOf(scope).toJSON()
   const areas = new Map<string, string[]>()
   for (const key of caps) {

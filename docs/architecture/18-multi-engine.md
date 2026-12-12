@@ -473,7 +473,7 @@ The vocabulary is one constant in `packages/engine-api`. A key names a product f
 |---|---|
 | Structure | `schemas`, `structure.create`, `structure.alter`, `structure.rename`, `structure.comments`, `ddl.transactional`, `ddl.preview` |
 | Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab), `query.transactionStatus` (the session knows whether a transaction is open or failed) |
-| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `filter.raw`, `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
+| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `filter.raw`, `types.spatial` (spatial values travel as the text of their bytes and can be prepared for a map), `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
 | Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey`, `objects.foreignTable` |
 | Accounts | `accounts`, `accounts.hosts` (`user@host`), `accounts.roles`, `accounts.memberships`, `accounts.changeOwnPassword`, `accounts.locking`, `accounts.authPlugins` (the authentication plugin of an account can be chosen), `accounts.activeRoles` (privileges held through the session's active roles count) |
 | Sign-on | `signon.provision` (this connection may create and lock logins) |
@@ -507,6 +507,9 @@ interface FeaturePorts {
   explain: ExplainPort
   nativeDump: NativeDumpPort
   replication: unknown        // MySQL only: the existing server-admin services, typed by engine-mysql
+  spatial: SpatialPort        // spatial values prepared for a map ('types.spatial'; see PostGIS below)
+  compare: ComparePort
+  jobs: JobsPort              // jobs the server runs on a schedule (PostgreSQL: pg_cron); capability `jobs`
 }
 
 /** `format` and `lint` are members an engine may not have ('query.format', 'query.lint'): absent, never a function that throws. */
@@ -820,7 +823,7 @@ The routers for pages that several engines share are mounted under both prefixes
 
 phpMyAdmin's configuration storage (`pmadb`) is a set of MySQL tables on the MySQL server, addressed by `(db_name, table_name)`. It stays exactly that, for MySQL servers that have it.
 
-For every other server the store is the local SQLite store (`DataDir/local-metadata.sqlite`), already behind `MetadataDriver` for seven per-user features. Its tables are keyed by server, user and `refKey(ObjectRef)`. The features that are pmadb-only today move behind the same driver interface one by one, as PostgreSQL needs them: internal relations and display columns first (the designer, the knowledge graph and suggested relations read them), then column comments and transformations, export templates, saved designer pages. Tracking and central columns stay MySQL features until asked for.
+For every other server the store is the local SQLite store (`DataDir/local-metadata.sqlite`), already behind `MetadataDriver` for seven per-user features. Its tables are keyed by server, user and `refKey(ObjectRef)`. The features that are pmadb-only today move behind the same driver interface one by one, as PostgreSQL needs them: internal relations and display columns first (the designer, the knowledge graph and suggested relations read them), then column comments and transformations, export templates, saved designer pages (the neutral Designer already keeps its pages there: [The Designer on an engine-neutral server](#the-designer-on-an-engine-neutral-server)). Tracking and central columns stay MySQL features until asked for.
 
 A PostgreSQL-side store (a `bettermyadmin` schema on the server, shared between installations) is possible behind the same interface and is not planned for the first releases ([open decision 7](#open-decisions)).
 
@@ -1085,7 +1088,9 @@ Additions to the neutral API made for the pages of single objects; every one is 
 |---|---|
 | Administration tabs from the server | `ServerScope.neutral.adminTabs` (server level) and the same keys at the end of `EngineScope.tabs` (database, schema, container), from the connection's capabilities and the engine's ports. |
 | What can be done with a tree node | `TreeNode.actions`: the actions of the node's object kind (`create` on a group heading, the others on an object); a member of an extension has none. |
-| What a table, routine or type is, read only | `POST [ns]/objects/facts {ref}` → `{kind, properties, values}`: the `PropertySpec[]` and the values in one answer. The kinds with a form of their own (`objects/kinds`) are not repeated there. |
+| What a table, routine or type is, read only | `POST [ns]/objects/facts {ref}` → `{kind, properties, values}`: the `PropertySpec[]` and the values in one answer. The kinds with a form of their own (`objects/kinds`) are not repeated there. An argument of a routine says whether it has a default (`args[].hasDefault`). |
+| A definition as the parts of a form | `POST [ns]/objects/parts {kind, property, text}` → `{parts}` (`DdlPort.takeApart`; `null`: the definition stays text), or `{kind, property, parts, named?}` → `{text}` (`DdlPort.putTogether`; parts that are no definition are `400`). `named` is what the form calls a new object the text has to name (`{name, namespace?}`). Nothing is run; a field without parts is `400`, an engine without the methods `404 UNSUPPORTED`. |
+| A statement about an object, for the query page | `POST [ns]/objects/statement {ref, action, values?}` → `EngineStatements` (`DdlPort.statement`): `invoke` a function or a procedure with the values of a form, `refresh` a materialized view, `select` the records of a record container. The engine writes it and runs nothing; an action the object has none for is `404 UNSUPPORTED`. |
 | A marker comment after a statement | `execute` sends a trailing comment with the statement, limited or not; the position of an error is still the statement's. |
 | Privileges of the object a page shows | `POST [db]/privileges {ref}` in place of `{target}`: the engine names the target (`AccountsPort.targetOf`) and the report carries it as `target` for the changes that follow. A reference without privileges of its own is a `VALIDATION` error. |
 | A grant in the database of the page | `POST databases/:db/accounts/changes` and `…/preview`: the same change, run on a connection to that database. |
@@ -1110,6 +1115,18 @@ These are the decisions the design above depends on. The feature list and page d
 - **Cancel**: `pg_cancel_backend(pid)` from the maintenance connection.
 - **Non-superuser is the normal case** (managed services): `pg_roles` not `pg_authid`, statistics views degrade without `pg_read_all_stats`, `ALTER SYSTEM` may be disabled.
 - **External programs**: none. Export, import and maintenance run over the connection; `pg_dump` and `psql` are used only by tests.
+
+### PostGIS
+
+Where the `postgis` extension is installed in a database, the connection to that database has the capability `types.spatial` and the engine serves the feature port `spatial`. Nothing is decided on the engine's name: a page offers the map when a column of representation `geometry` holds values in the form described here, and the route refuses with the capability missing.
+
+- **Values.** A `geometry` or `geography` cell is the hexadecimal text of the value's EWKB, as the server sends it: the reference system (SRID), Z and M, empty values, collections and curves are all in it, so reading a cell and writing it back stores the same bytes. The web application decodes that text to EWKT for reading and editing (`apps/web/src/lib/engine/ewkb.ts`: every PostGIS kind including curves, TIN and polyhedral surfaces, numbers printed as the shortest text that reads back to the same double). Writes are text parameters cast to the column's type, so both forms are accepted, and the server refuses a kind or a reference system the column does not allow.
+- **Type facts.** `TypeInfo.spatial` gives the kind, the SRID, the dimensions and whether the type is geodetic, parsed from the declared type (`geometry(PointZ,4326)`). The type list has a group "Spatial (PostGIS)" with declarations to start from. `raster` and `topogeometry` stay in "Extension and other types"; their values are made by functions (`ST_MakeEmptyRaster`, `toTopoGeom`), not typed, so `TypeInfo.readOnly` and `ColumnMeta.readOnly` carry a short explanation, the insert form leaves the column out (`editable: false`) and the grid gives it no editor and marks its header "read-only" with the explanation as its title. Both members are engine-neutral: any engine may set them for a type of the same nature.
+- **Filters.** The type catalogue declares `stIntersects`, `stWithin`, `stContains`, `stDWithin` (two operands) and `stBbox` for `geometry`, and the same without within and contains for `geography`. They compile to `ST_Intersects` and the others, schema-qualified with the schema of the column's type, with the value and the distance as parameters.
+- **Display.** `SpatialPort.display` prepares values for a map in one reading statement: a value whose SRID is neither 0, 4326 nor 3857 and is known in `spatial_ref_sys` is transformed to EPSG:4326 with `ST_Transform`; curves become line segments (`ST_CurveToLine`); Z and M are dropped (`ST_Force2D`). Each item says what was done (`reprojected`, `curves-approximated`, `dimensions-dropped`, `unknown-srid`, `not-drawable`). 4326 was chosen as the target because the map's base layer and the existing viewer read it without a projection library, so no dependency was added. The statement reads only; stored values are never changed. A value with an SRID the server does not know, or with none, is drawn as plain coordinates without the base map. TIN, polyhedral surfaces and triangles are not drawn and are counted as such.
+- **Pages.** Browse and the result panel show EWKT in the grid and offer "Visualize GIS data" (the viewer of the MySQL pages: SVG, or OpenStreetMap when every drawn value is in 4326 or 3857). A cell is edited as EWKT text, and its editor has the geometry editor's **Edit/Insert** button too; whether a spatial column is typed as text is decided from its type (`TypeInfo.spatial`), so a column of an empty table is filled in the grid as well. When the geometry editor closes, focus returns to the cell's value, where Enter stores it. In the insert form a spatial field is a text line with the geometry editor of the MySQL pages next to it; the editor holds two-dimensional points, lines, polygons, their multiples and collections, and what it answers is written with the SRID of the column. Values with Z or M, curves and surfaces are typed as text. Structure shows the declared type with kind and SRID, and the access method of an index (`gist`, `spgist`, `brin`).
+- **Export.** The engine's bulk formats include `geojson` (`packages/engine-postgresql/src/server/geojson.ts`) with `needs: 'types.spatial'`, `exportOnly: true`, extension `geojson` and media type `application/geo+json`: the transfer routes read these members of `BulkFormat` and decide nothing on a format's id, the options list and the result formats leave out a format whose capability the connection lacks, and the bulk import route and the import page leave out export-only formats. A table or a query becomes an RFC 7946 FeatureCollection streamed through COPY: one Feature per row, the geometry of the chosen spatial column (option `geometry`; empty: the first one) transformed to EPSG:4326 with `ST_Transform` for the file only, curves as lines, exterior rings counterclockwise, coordinates with up to nine decimals and no `crs` member; the other columns are the properties (another spatial column as EWKT text). A value without a reference system (SRID 0), or in one `spatial_ref_sys` does not have, is written as stored and counted in a `warnings` member of the collection (a foreign member, which RFC 7946 allows). A query is exported only when it reads, in a read-only transaction, like the CSV export. The result panel offers "GeoJSON — all rows" when the result has a spatial column and the connection's result formats include `geojson`. KML is not offered: no export plugin of the MySQL pages writes it.
+- **Tests.** `docker/dev.compose.yml` has a `postgis` service (profile `postgis`, port 5420). `packages/engine-postgresql/test/pg/spatial.pgtest.ts`, `apps/server/test/pg/spatial-api.pg.test.ts` (the `spatial/display` route and the GeoJSON export over HTTP) and `tests/e2e/pg/spatial.pgspec.ts` run against it with `BMA_PG_PORT=5420` and skip on a server without the extension.
 
 ### A connection that ends under the application
 
@@ -1152,6 +1169,7 @@ Rules for borrowed files:
 - **`engine/no-foreign-sql-packages`** (in force). The packages that know one engine's SQL are imported only by that engine's code: `sql-gen`, `sql-lexer`, `mysql-types` and `kbs` by MySQL's, `pg-sql` and `pg-ddl` by `engine-postgresql` and each other. The owners are a list in the rule (`SQL_PACKAGE_OWNERS` in `tools/conventions/src/rules.ts`), not allow-list entries: for MySQL it is `engine-mysql`, the four packages themselves, the page-service directories that are ports of phpMyAdmin's controllers (`browse`, `database`, `db`, `export`, `import`, `insert-edit`, `metadata`, `navigation`, `pmadb`, `privileges`, `query`, `server-admin`, `table`), `packages/export` and `packages/metadata`, and the single files in otherwise neutral places that imported them when the rule was written (three route modules, four `shell` files, two `preferences` files, two `util` files, `agent/service.ts`, four `packages/import` files, one `graph-export` file and six web files). **Code meant to work for every engine is never added to that list**: it asks the engine's `sqlLanguage`, `catalog` or `types` instead. An entry is deleted when phase 1 has moved its directory behind the ports. Type-only imports count, because the dependency on the engine's model is the same.
 - **`engine/descriptor-is-browser-safe`** (in force). The half of an engine package that the web app bundles loads no `node:` module (or a built-in by its bare name), no database driver, and not a server half: neither its own `src/server/` nor another engine package's server entry point. The browser half is everything reachable through relative imports from `src/descriptor/` (or, in `engine-api`, from `src/index.ts`, whose server half is `src/server.ts`). `import type` is not followed and not flagged: it is erased before bundling.
 - **`engine/no-flavour-checks`** (in force for `apps/server/src`, outside `engines/`). The server makes no decision on a flavour or a version itself: a flavour flag (`isMariaDb`, `isPercona`, …) used as a condition, a comparison with `'mariadb'` or `'percona'`, and a version compared with a version number are violations; a value that is only passed on is not. What the server asks instead is in `engine-mysql`: `mysqlCapabilitiesOf(serverInfo).has(key)` for a product feature (`accounts.locking`, `accounts.authPlugins`, `accounts.activeRoles`, `activity.progress`, `storageEngines.disabled`), and `mysqlDialectFact(serverInfo, fact)` for a difference in the SQL a server accepts or answers (`server/dialect-facts.ts`: window functions, spatial function names, collation catalogue, …), which is not a capability and never reaches the client. Each key and fact carries the bounds of the comparison it replaced, and `packages/engine-mysql/test/flavour-equivalence.test.ts` proves the two equal over every flavour around every version boundary. Six files remain allow-listed (57 sites): the account statements of `privileges/privileges.ts`, `shell/password.ts` and `server-admin/replica-user.ts`, which move as a whole with the MySQL accounts port, and manual links and the server type label (`server-admin/context.ts`, `navigation/service.ts`, `shell/home.ts`), which become descriptor data. The web app and the other packages are not covered yet.
+- **`web/no-engine-sql`** (in force for `apps/web/src/features/engine/` and `apps/web/src/lib/engine/`). The neutral pages build no SQL text and compare no query language. A string or template that holds a statement (`SELECT`, `CALL`, `REFRESH`, … at its start or after a line break, a `;` or a `(`), or that names an engine's catalogue (`pg_catalog.…`, `information_schema.…`, a `pg_…(` function), is a violation; so is a language id (`'sql:postgresql'`) anywhere but the fallback in `lib/engine/language.ts`. What a page shows of an object comes from `objects/facts`, `objects/properties`, the container description and the scope; a statement it hands to the query page is written by the server (`objects/statement`, `objects/definition`, a preview route). Tests are exempt. Its allow-list is empty.
 - **`contracts/no-sql-predicates`** (phase 2). No new contract field named `where`, `whereClause` or `sql` that the client sends.
 
 ## Phases
@@ -1244,7 +1262,7 @@ The pages of a server that the scope marks with a `neutral` block are in `apps/w
 
 **Browse.** The page, the order and the filter are in the query string (`pos`, `limit`, `sort=-total,name`, `match`, `filter=<rows as JSON>`; `records.ts` parses and formats it), so a reload or a link shows the same rows. A click on a heading orders ascending, then descending, then not; Shift adds a column to the order. The filter builder offers, per column, the operators `types/describe` declares for its type; an operator with two operands or a list sends `values`. The count is the server's `auto` count, labelled exact or estimated; an estimate has "Count exactly", which calls `count` with `mode: 'exact'`. Values are asked cut at 200 characters (`truncate`); a cut, binary or JSON cell has a viewer that fetches the whole record through `record` (bytes as a hex dump, JSON indented).
 
-**Editing.** A double click edits a cell (a choice for booleans and enumerations, text otherwise, NULL for a nullable column); a cut value is fetched whole first. "Add row" adds a line whose untouched cells take their defaults; ticked rows are deleted after a confirmation. Nothing is written until Save: the pending edits become one change set (`buildChanges`: updates, inserts, deletes), `changes/preview` shows its statements, and `changes` applies it. A refusal comes back as `ok: false` with an error per change; the grid shows each under the row it belongs to, with the server's SQLSTATE, detail and hint. A row whose `id` is null has a lock and is not edited; a table without a key says that its rows are addressed by place and content.
+**Editing.** A double click edits a cell (a choice for booleans and enumerations, text otherwise, NULL for a nullable column); a cut value is fetched whole first. "Add row" adds a line whose untouched cells take their defaults; ticked rows are deleted after a confirmation. Nothing is written until Save: the pending edits become one change set (`buildChanges`: updates, inserts, deletes), `changes/preview` shows its statements, and `changes` applies it. A refusal comes back as `ok: false` with an error per change; the grid shows each under the row it belongs to, with the server's SQLSTATE, detail and hint. A row whose `id` is null has a lock and is not edited; a table without a key says that its rows are addressed by place and content. After a save that stored something the page reads its records again, and the grid waits for that (`aria-busy`, `onApplied` returns the reload): until the new records are there no cell is opened, so an edit is never started on a row that is about to be replaced and then thrown away with it.
 
 **SQL.** The editor runs the server's language (`neutral.languages[0]`), completes from `…/completion`, and sends the whole script to `execute` with the page's `tab` when the connection has `query.session` (a `runId` otherwise). Each statement of the answer is a panel: its text, time, then its error (with a caret under a one-line statement), its notices, its message, or its rows in the same grid — editable when the server sent `editable`. The places of errors are marked in the editor (`SqlEditorHandle.markErrors`, CodeMirror diagnostics) from `scriptPosition`. "Continue after an error" sends `onError: 'continue'`. The transaction state of the session is shown after every run, with Commit and Rollback while one is open; Stop calls `execute/cancel`; leaving the page calls `execute/close`.
 
@@ -1252,21 +1270,15 @@ The pages of a server that the scope marks with a `neutral` block are in `apps/w
 
 **Not built yet** (each address says "not available"): Export, Import, Operations, Privileges and the administration pages; creating and altering objects; saved queries; uploading binary values. The second slice below adds Search, the pages of sequences, functions and types, the query history and paging of query results.
 
-**What the client works around**, to be settled in the contracts:
+**What the client works around**, to be settled in the contracts. The rows that the server's later answers settled are gone from this table (the list of them is under [The client on the server's answers](#the-client-on-the-servers-answers)):
 
 | Gap | Workaround |
 |---|---|
-| No scope payload for a database, a schema or a table | tab bars computed in the client |
+| A table's columns, indexes and triggers come as one mixed list (`tree?grouped=1` groups a schema's objects only) | that one level is still grouped in the client, with counts of what is loaded |
 | A container's API path needs its kind; a page address does not carry it | `useContainer` looks it up, then probes each kind |
-| `tree` returns a schema's objects as one mixed list, without group nodes or per-kind counts | grouped in the client; a count is of the loaded part until every page is loaded |
-| `TreeNode.icon` is a generic word (`table`, `matview`) | `lib/engine/kinds.ts` maps words to icons and labels |
 | No sizes or row estimates in `tree`; no server encoding in the scope | the lists show names and comments only |
 | `InsertFormField.nativeType` and `ColumnMeta.nativeType` are unqualified for a type of another schema | `types/describe` is asked in the container's schema |
 | A login failure carries the SQLSTATE inside the message (`28P01: …`) and no `hint` | shown as sent |
-| `GET /servers/:s/definition?ref=` answers for a sequence and a record container only: a function, a procedure, an enum, a domain or a range type is "not found", a composite type is a 500 | the object pages take a routine's definition from `pg_get_functiondef` and describe a type from the catalog (`pgCatalog.ts`); a type has no CREATE statement on its page |
-| No neutral route describes a sequence, a routine or a type, nor a table's triggers, partitions and inheritance | catalog queries through `execute`, written in one module (`pgCatalog.ts`) and used only when the server's language is `sql:postgresql` — the one place the pages go by the query language's id |
-| `execute` takes no parameters | names in those catalog queries are written as quoted constants (`pgText`), never as text of the statement |
-| `execute` counts no rows of a paged result | "Count rows" wraps the statement in `SELECT count(*) FROM (…)`, for `sql:postgresql` only |
 | A change set answers a stored record as a list of values in the container's field order, while a result's columns are a selection of them | `mergeApplied` maps by `ColumnMeta.source.field` after asking the container's description for the order |
 | The ported `/s/N/databases` route validates search parameters with defaults, which the router writes into the address | `lib/engine/neutralServers.ts`: the neutral pages mark their server, the route's `validateSearch` then returns none |
 | Recent and favourite tables are a MySQL route keyed by `(db, table)` and stored in the configuration storage | not shown on a neutral server |
@@ -1290,6 +1302,26 @@ The pages of a server that the scope marks with a `neutral` block are in `apps/w
 | Choosing another server under sign-on asks to log in | [One sign-on, several servers](#one-sign-on-several-servers) | one redirect in the API client |
 
 Still open: `execute` takes no parameters (the catalog queries that needed them are gone with `pgCatalog.ts`); a change set's stored record is still in the container's field order.
+
+#### The client on the server's answers
+
+The web client was moved onto the rows above (`eng/pg-web-contracts`). `features/engine/pgCatalog.ts` is deleted and nothing under `features/engine` or `lib/engine` writes a statement or compares a query language any more (`web/no-engine-sql`, [Convention rules](#convention-rules)).
+
+| Page | What it asks now | What went |
+|---|---|---|
+| API client | A `401 AUTH_REQUIRED` with `error.signon`, and a reload failure with `signon`, go to the sign-on address with the page as `returnParam` (`lib/signon.ts`); a second redirect to the same place within ten seconds is refused and the login page is shown | the "log in" prompt when a server under sign-on is chosen for the first time |
+| Tab bars | `ServerScope.neutral.adminTabs`; `GET scope?ref=` → `EngineScope.tabs` for a database, a schema and a container | the tab lists computed from capabilities in `admin/tabs.ts` and `EnginePages.tsx` (they remain only as what is shown until the scope has answered) |
+| Which pages serve a server | `ServerScope.mysqlPages` and `ServerListEntry.mysqlPages` (`usesNeutralPages` in `lib/engine/caps.ts`) | inferring the ported pages from the absence of `neutral` |
+| Tree | `tree?grouped=1`: the server's headings with whole counts; a heading's children are paged with `kinds`; `TreeNode.icon`; a row's menu (its button or a right click) lists `TreeNode.actions` — Create under a heading, Change and Drop of an object — and opens the forms of the object lists | grouping a schema's objects in the client and counts of the loaded part; reaching create and drop only through the pages |
+| Sequence, routine, type pages | `objects/properties` (a sequence), `objects/facts` (a routine with `args[].hasDefault`, a type) | the catalog queries through `execute` |
+| Structure page | `ContainerDescription.triggers`, `.partitioning`, `.inheritance` | the same |
+| Execute form, Refresh, the query page of a table | `POST [ns]/objects/statement {ref, action, values?}` → `EngineStatements`: `invoke` writes the call of a function or a procedure (`values` in the order of the input arguments, `{value}` or `{default: true}`), `refresh` the statement for a materialized view, `select` the query a table's query page starts with. Nothing is run | statements built in the browser (`callStatement`, `refreshMatviewStatement`, `starterQuery`) |
+| Query page | `execute/keep-alive` every third of the shorter idle limit while the tab is visible and a transaction is open; a countdown from `idleExpiresAt` before an open transaction would be rolled back; `409 CONSOLE_EXPIRED` shown as "ended after being left alone"; `truncated` cells marked (`data-cut`, a tooltip, a note in the viewer) and not editable in a result; "Count rows" sends `count: true`; "export this result" sends `source.query` in a format of `resultFormats` | the counting query written in the client; the copies of a whole result made by running the query again page by page (kept only where the server offers no result format) |
+| Privileges | `POST [db]/privileges {ref}` and the `target` of the report; `POST databases/:db/accounts/changes[/preview]` for grants, default privileges, reassign owned and drop owned (the role page runs the last two in the database chosen for its grants); `classes` of `accounts/default-privileges`; `changeKinds` against `allChangeKinds`: what the role may not do is not offered and the page says so once | the target built in the client; statements of a preview run through `execute`; the constant of default-privilege classes |
+| Import | `fields` with `null` for a column of the file that is left out; `onConflict=skip` and the `skipped` count | "every column of the file needs a column of the table" |
+| Browse | an estimated count carries the limit up to which the server counts exactly (`Count.exactLimit`) as its tooltip | — |
+
+Not taken up by the client yet: `tree?facts=1` in the lists, `typeRef`, the parts of a login failure, `marks` (the navigation keeps its lists in the browser), `search` with `parts` and `comments`. On a MySQL server with `neutral_api` the scope still sends the neutral `tabs`; the client goes by `mysqlPages` and shows the ported pages.
 
 **How PostgreSQL pages fit the shell.** The shell is the same: breadcrumb (with a Schema crumb), tab bars, the page area. Tabs whose concept is the same keep their key, label, icon and place: Browse, Structure, SQL, Insert. What differs: a schema level with its own tab bar between database and table; tree headings for sequences, functions, types, materialized views and foreign tables under each schema; a Definition tab.
 
@@ -1317,7 +1349,7 @@ More pages over the routes the first slice used; no server route was added for t
 
 **Structure.** Next to what `describe` gives, a PostgreSQL table shows its triggers (definition, function linked to its page, enabled or not), the partitions of a partitioned table with their bounds, and the tables it inherits from or that inherit from it (`readRelationExtras`). The engine's `native` facts are shown by what they are (`structureFacts.ts`): keys as words, byte counts as sizes, a reference (`partitionOf`) as a link, a multi-line text (a view's query) as highlighted code. The column list has a filter over name, type and comment and "Copy column names"; a column of a foreign key shows its target as a link, and "Referenced by" links back.
 
-**Navigation.** The breadcrumb names the kind of a record container from its description ("Materialized view: order_totals") and has a crumb for an object page (`features/shell/neutralCrumb.ts`; it reads the query cache and asks nothing, and returns nothing on a MySQL or MariaDB server). The tree marks the object of an object page as current, and is one stop of the Tab order with the arrow keys, Home, End, Enter and Space of the ARIA tree pattern (`features/navigation/engine/keys.ts`). Recent and favourite tables are not on a neutral server: the existing implementation is a MySQL route over `(db, table)` pairs in the configuration storage.
+**Navigation.** The breadcrumb names the kind of a record container from its description ("Materialized view: order_totals") and has a crumb for an object page (`features/shell/neutralCrumb.ts`; it reads the query cache and asks nothing, and returns nothing on a MySQL or MariaDB server). The tree marks the object of an object page as current, and is one stop of the Tab order with the arrow keys, Home, End, Enter and Space of the ARIA tree pattern (`features/navigation/engine/keys.ts`). Recent and favourite tables are not on a neutral server: the existing implementation is a MySQL route over `(db, table)` pairs in the configuration storage. When a page changes what a tree level shows (a form made or renamed an object, a drop took one away), the tree reads again in place: the form or dialog notes the parent whose children changed (`lib/engine/treeChanges.ts`) and only the levels below that parent are asked again; a reload nothing was noted for reads every loaded level again. Either way what is open stays open.
 
 **Tests.** `features/engine/secondSlice.test.ts`, `features/navigation/engine/keys.test.ts`, the object-page cases of `lib/engine/ref.test.ts`; `tests/e2e/pg/more.pgspec.ts` (12 tests, its own database). The catalog queries were run against PostgreSQL 15 and 19.
 
@@ -1367,18 +1399,11 @@ Two more addresses have no tab: `…/explain` (reached from "Explain" beside Go 
 
 **Tests.** Unit tests beside the pure parts (`admin/plan.test.ts`, `admin/tabs.test.ts`, `objects/model.test.ts`, `accounts/model.test.ts`, `transfer/csv.test.ts`). `tests/e2e/pg/{admin,accounts,objects,transfer}.pgspec.ts` drive the pages against a real server as a superuser and as a role with no attributes: every database, role and extension a spec makes has the run's name and is dropped at the end; the one session cancelled and ended is a connection of the test process.
 
-**What the client works around here**, to be settled in the contracts:
+**What the client works around here**, to be settled in the contracts (the rows the server settled since are gone, see [The client on the server's answers](#the-client-on-the-servers-answers)):
 
 | Gap | Workaround |
 |---|---|
-| The server scope sends only `databases` and `sql` as tab keys of a neutral server | the administration tabs are computed in the client |
-| `accounts/changes` has no database in its path, so a grant, a default privilege, "reassign owned" and "drop owned" act in the connection's default database | Privileges and default privileges preview the change and run its statements through `execute` in the object's database; reassign and drop owned act in the default database and say so |
-| `privileges` takes a target in the engine's own shape, not an object reference | built from the reference in `accounts/model.ts` |
-| Nothing describes the object classes and privileges of default privileges | a constant in `accounts/model.ts` |
-| A bulk import has no "skip duplicates", and `fields` cannot leave a column of the file out | every column of the file must be given a column of the table |
-| `changeKinds` of accounts is the same for a role that may change nothing | the buttons are shown; the server's refusal is displayed |
 | There is no object kind description for a table | a table's Operations page has maintenance only |
-| The tree has no hook for actions on a node | create, manage and drop are reached from the pages |
 
 ### Phase 2 and 3 progress: PostgreSQL in the server
 
@@ -1417,9 +1442,33 @@ The PostgreSQL engine has `accounts`, `activity`, `settings`, `status`, `mainten
 - **Status.** One snapshot under names that do not change between versions: the checkpoint counters are `checkpointer.*` whether they come from `pg_stat_checkpointer` (17) or `pg_stat_bgwriter`; `io.*` exists from 16. Statement statistics come from `pg_stat_statements` wherever the extension was created, and are null when it is not usable.
 - **Maintenance.** VACUUM, ANALYZE, REINDEX and CLUSTER with the options of the server's version (`maintenance-sql.ts`); what cannot run inside a transaction block is refused before it is sent; sizes, row estimates, last (auto)vacuum and analyze per table, and the indexes of a table.
 - **Explain.** `EXPLAIN (FORMAT JSON, …)` read into `PgPlan`, a tree of `PgPlanNode` with per-node exclusive times. With ANALYZE the statement runs inside a transaction that is rolled back, or a savepoint when the session already has one open.
-- **Replication**, read only: recovery state, `pg_stat_replication`, the WAL receiver, slots, publications and subscriptions (never the connection strings).
+- **Replication**: recovery state, `pg_stat_replication`, the WAL receiver, slots, publications and subscriptions (never the connection strings).
+- **Grants on many objects** (accounts change kind `privilege-many`, `grantable`): the objects of a schema named one by one or, a kind selected whole, as `ALL TABLES / SEQUENCES / ROUTINES IN SCHEMA`; one statement per kind in one transaction; the preview's steps carry the `metadata` class. `AccountsPort.grantable` (optional) lists what such a grant can name with the privileges of each kind, so the page offers their intersection without knowing the engine's privilege names.
+- **Jobs** (`jobs.ts`, port `jobs`, capability `jobs`): pg_cron's `cron.job` and `cron.job_run_details`, and changes `schedule`, `alter`, `unschedule` (calls of `cron.schedule`, `cron.schedule_in_database`, `cron.alter_job`, `cron.unschedule`) previewed with their safety classes. The capability is on only where the extension is installed in the connection's database (pg_cron keeps its jobs in the one database of `cron.database_name`). A password in a command or a run message (connection string, URI, `PASSWORD '…'`) is replaced by `********` in what the port returns and in the statement log. Routes: `GET [db]/jobs`, `GET [db]/jobs/runs?job&offset&limit`, `POST [db]/jobs/changes/preview` and `POST [db]/jobs/changes`.
 
 Interface requests from this work, not applied to `engine-api`: `AccountsPort`, `SettingsPort`, `MaintenancePort` and `ExplainPort` carry only the lowest common shape (`ExplainPort.explain` takes `{ analyze }` and returns `plan: unknown`; `MaintenancePort` has no options; `SettingsPort.set` has no reset and no scope), so a generic page can list and run but every option goes through the engine's own types; `StatusSnapshot.values` is flat text, which is enough for both engines; `FeaturePorts.replication` is `unknown` for both.
+
+### Compare, replication actions, the rarer kinds and the server export (web)
+
+- **Compare** (`features/engine/compare/`, capability `structure.compare`): a tab of the database and of the schema. The other side is a database (and schema) of this server or of another configured server of the same engine. The answer of `POST /compare` is shown grouped by object (`compare/model.ts`), each group with the read-only plan view of the designer and its safety classes. The page never applies anything: the kept statements are copied, downloaded or handed to the query page (`sqlDraft`), and a group that loses data is unticked until asked for and then needs an acknowledgement before anything leaves the page.
+- **Replication actions** (`admin/ReplicationPage.tsx`): publications and subscriptions belong to one database, so the page has a database picker. The kinds and actions come from `GET [db]/replication/actions`; an action is a described form, then the statements from `…/preview` in the change dialog, then `…/apply`. An engine without actions keeps the page a report.
+- **The rarer kinds in the tree** (`packages/engine-postgresql/src/server/catalog-more.ts`): not one node per object but one node per kind that has any, kind `object-group`, feature `list:<kind>`, with the count as its badge; the web turns it into a link to the list page of the kind (`…/objects/<kind>`). Below a schema: collations, operators, operator classes and families, text search configurations and dictionaries, extended statistics, conversions. Below a database, after its schemas: foreign data wrappers, foreign servers, user mappings, casts, languages, access methods, transforms, publications, event triggers (only those of the database: object ids from 16384). In the grouped tree they are one further heading, *More objects*, present only where there are any. They are left out of a list asked for by kind or by name, and they count what the role can use unless `show_inaccessible` is set.
+- **Server export** (`export.globals`, an optional pair of methods on the `nativeDump` port): `GET /transfer/globals/options` and `POST /transfer/globals` answer `dumpGlobals`' script whole; the server-level Export tab shows or downloads it and repeats the engine's warnings (a role that may not read `pg_authid` gets the script without password hashes).
+
+### What a listing costs when it hides what the role cannot use
+
+Measured as a role with grants on half of 200 schemas of 100 tables each (median of five, a shared machine; PostgreSQL 19 / 15, milliseconds). *Before* is the filter written as a plain condition over a listing whose schema column had two types across its branches.
+
+| Request | all, before | filtered, before | all, after | filtered, after |
+| --- | --- | --- | --- | --- |
+| Objects of one schema | 102 / 725 | 174 / 147 | 20 / 19 | 15 / 19 |
+| Headings of one schema (grouped) | 93 / 548 | 104 / 183 | 15 / 20 | 13 / 16 |
+| Search in the database | 52 / 121 | 152 / 289 | 52 / 114 | 51 / 131 |
+| Search in one schema | 39 / 118 | 87 / 135 | 28 / 37 | 28 / 36 |
+| Completion, database | 29 / 30 | 84 / 108 | 24 / 35 | 56 / 63 |
+| Completion, one schema | 38 / 14 | 28 / 32 | 12 / 18 | 34 / 37 |
+
+Two things were wrong. The schema column was `text` in one branch of the listing and `name` in the others, which keeps the planner from moving `schema = $1` into the branches: every request for one schema read every relation, routine and type of the database. And the privilege test, as a plain condition, was moved into the catalogue scans and asked first, of everything. It is now a scalar sub-select, which stays where it is written and is asked of the rows the other conditions left over. Completion still costs about twice as much filtered: a relation without a table privilege is asked for column privileges, which is what lets a column grant show a table.
 
 ## Testing
 
@@ -1492,24 +1541,111 @@ Creating and altering objects is one form, drawn from the object kinds an engine
   columns of a table, the checks of a domain. The first short fields of a record are the cells of its
   row; the rest open below it. A record keeps the name it was read with, so a new name is a rename.
 - A property of type `type` suggests the types of the type catalogue (`designer/context.tsx`).
-- A preview whose statements carry their safety classes (`-- [rewrite, long-lock] why`) is shown
-  statement by statement with the classes as marks (`designer/plan.ts`, `PlanView.tsx`); a plan with
-  a `destructive` statement waits for a tick before Go.
+- A preview's statements carry what they cost as data (`NativeQuery.step`: classes, note,
+  warnings, the statement without its comment) and are shown statement by statement with the classes
+  as marks (`designer/plan.ts`, `PlanView.tsx`); a plan with a `destructive` statement waits for a
+  tick before Go.
 - A drop lists what depends on the object and offers the kind's drop options (CASCADE).
-- The Structure page of a record container has Change and Drop for the container and a list, with
-  create, edit and drop, for every kind the engine keeps below it (`designer/TableObjects.tsx`); the
-  page of any other object has Change and Drop where its kind has a form (`designer/SelfActions.tsx`).
+- The Structure page of a record container has Change and Drop for the container, Change and Drop on
+  each column, Add column, and a list with create, edit and drop for every kind the engine keeps
+  below it (`designer/TableObjects.tsx`, titled with the kind's `labelPlural`); kinds the container
+  has nothing of share one "Add:" row. The page of any other object has Change and Drop where its
+  kind has a form (`designer/SelfActions.tsx`).
+- A kind whose form has a grid of records opens as a page, not a dialog (`designer/TableDesigner.tsx`,
+  `ObjectEditorPage`): the Structure page's address with `?design=1`, `&column=<name>` to open on a
+  record, `&add=1` on a new one (`designer/design-address.ts`). Leaving with something typed asks.
+- `PropertySpec.hidden` is carried and never shown; `PropertySpec.fixed` is set at creation and shown
+  locked afterwards, with the reason (a partition key). `ObjectKindSpec.covers` names the tree kinds
+  a form serves besides its own (`function` covers `procedure`, `type` covers `domain`).
+- Definitions as forms (`designer/builders/`). An engine keeps some definitions as one text (a
+  constraint, the key of an index, a routine). Where a kind says a field has parts
+  (`PropertySpec.parts`: a `shape`, the `choices` of its fields in the engine's own words, and what
+  a new definition of each variant starts with), the page shows the parts as fields. The engine does
+  the reading and the writing: `POST [ns]/objects/parts {kind, property, text}` answers the parts of
+  a definition, or `null` when it could not write the same text back from them (the field then
+  stays text, with the reason shown); the same route with `{kind, property, parts, named?}` answers
+  the text the parts make ("Edit as SQL"); and a change may carry the parts as the value of the
+  field (a map cell), which the change planner puts together before it plans (`DdlPort.takeApart`,
+  `DdlPort.putTogether`). The page holds no definition text and asks no query language: which form
+  a field gets is decided by `parts.shape` alone (`constraint`, `index-key`, `routine`), and a shape
+  the page has no form for stays text. A row of an index key that is the name of a column is sent
+  as the column, so the engine writes the name its way.
+  In the PostgreSQL engine the parts are in `packages/engine-postgresql/src/server/objects/parts/`
+  (`constraint.ts`, `indexColumns.ts`, `routine.ts`; `lossless` in `sqltext.ts` is the test that a
+  definition round-trips). Keys can be deferrable; the clauses of newer servers (`WITHOUT OVERLAPS`,
+  `PERIOD`, `NOT ENFORCED`) are parts only of a definition that has them. What stays text:
+  `EXCLUDE`, a routine with `TRANSFORM FOR TYPE`. The round trip is tested over fixed definitions
+  (`test/parts.test.ts`) and over every constraint, index key and routine of the server's own
+  `regression` database where a server has one (`test/pg/parts.pgtest.ts`; 19: constraints 266 of
+  266, index keys 302 of 302, routines 289 of 290; 15: 205 of 205, 248 of 248, 264 of 265).
+- A new routine. Its form has a name and a definition; the engine writes the name of the form into
+  the definition, gives the reference the arguments the definition says, finds a routine under
+  either way its arguments are printed (with the default `IN` or without), and under its name alone
+  while no other routine of the schema shares it. The pages work none of that out.
 
-What the pages work out themselves is in one file, `designer/workarounds.ts`, each with the request
-that removes it:
-
-| Workaround | Request |
-| --- | --- |
-| The reference of a new routine is built from its name and the arguments of its definition | The engine derives the reference of a new object from its properties |
-| A procedure's page asks the form of kind `function`; a domain's, of kind `type` | `ObjectKindSpec` names the tree kinds it covers |
-| A routine is matched to the kinds list with or without the `IN` of its arguments | The tree and the object kinds name a routine alike |
+Removed by contract changes: the hidden record field (`PropertySpec.hidden`), the table of tree kinds
+per form (`ObjectKindSpec.covers`), and the classes read out of statement comments
+(`NativeQuery.step`).
 | The record field `was` is carried and never shown (`HIDDEN_ITEM_FIELDS` in `designer/plan.ts`) | A hidden flag on `PropertySpec` |
 | Safety classes, notes and warnings are read out of the comment above each statement | A structured preview on the `ddl` port |
+### The Designer on an engine-neutral server
+
+The Designer (the diagram of tables and relations: `apps/web/src/features/database/designer/`) is one
+component for every engine. What differs between engines is behind `DesignerBackend`
+(`designer/backend.ts`): the calls that load tables, relations and pages, the statements a relation
+becomes, where the links of the canvas lead, which MySQL-only parts are shown (display column, the
+relational schema export plugins, the Help link), the owner printed before a table's name, and the
+buttons a backend adds. The default backend is phpMyAdmin's Designer for MySQL, call for call; a
+MySQL server's page never sets another.
+
+A server with the engine-neutral pages has the tab `Designer` on a database and on a schema where
+the connection has `objects.foreignKey`. Its backend is `apps/web/src/features/engine/erd/`:
+
+- **Data.** `GET /api/servers/:s/databases/:db/designer[?schema=]` answers the Designer's contract
+  (`packages/contracts/src/engine-designer.ts`) from `Catalog.children` and `Catalog.describe`: a
+  table's owner is its schema, a column's key mark comes from keys and unique indexes, a reference
+  of several columns is one relation per pair of columns with the constraint's name. References
+  to another schema are drawn when both tables are on the canvas (the database's Designer; tables
+  of another schema can be added to a schema's). The schema is printed before a table's name when
+  the canvas has tables of more than one. At most 300 tables per schema are read (`truncated`).
+- **Relations.** Connecting two columns, or deleting a line, is a `RelationChange` the engine turns
+  into an ordinary change of its `constraint` kind (`DdlPort.relationChange`, optional; PostgreSQL:
+  `objects/relations.ts`). `POST …/designer/relation` previews it (`script`) or runs it (`apply`),
+  so the page shows the statements with their safety classes (`PlanView`) before anything runs and
+  no statement is written outside the engine. The canvas connects one column to one; a reference
+  of several columns is made in the table's form.
+- **Buttons the backend adds.** Arrange tables (columns by reference depth, `erd/layout.ts`), zoom,
+  the diagram as SVG or PNG (`erd/svg.ts`, drawn from the canvas as it stands, in the page's
+  colours), and the schema's Definition page for its SQL. Create table and a table's title lead to
+  the schema's object list and the table's Structure page.
+- **Not there.** The visual query builder, the display column and the relational schema export
+  plugins: they are phpMyAdmin features over MySQL and its configuration storage.
+
+#### Saved pages
+
+A Designer page (a name and where each table stands, shown or hidden) is not the database's: it is
+kept by BetterMyAdmin. For engine-neutral servers there is one store for such named layouts, the
+table `saved_pages` of the local store (`DataDir/local-metadata.sqlite`, `LocalMetadataStore`):
+
+| Column | |
+| --- | --- |
+| `server`, `username` | the server entry and the login (under the neutral pages' own prefix, as recent and favourite tables) |
+| `kind` | whose pages they are: `designer` |
+| `scope` | what they are of: the database |
+| `name` | unique within the four above |
+| `data` | the page, JSON the owning feature reads and writes |
+
+The store is engine-independent and server-side, so a page follows the account, not the browser.
+Without a `DataDir` the pages are kept in the session and end with it; the answer says which
+(`pageStore`: `local` or `session`). The Designer's own browser storage (IndexedDB, used on MySQL
+when the configuration storage is missing) is not used on these servers. The pages of a database
+are shared by its Designer and the Designers of its schemas. The side menu's switches are kept in
+the session.
+
+Follow-ups: the pages behind `MetadataDriver` with the other per-user features when the neutral
+pages get their metadata interface (then a store on the PostgreSQL server becomes possible, open
+decision 7); export templates and saved compare settings as further `kind`s.
+
 ### Recent and favourite tables
 
 A server with the engine-neutral pages has the same two lists above the tree as phpMyAdmin's (`Recent`, `Favorites`), kept differently: in the browser's storage, one shelf per server, by the page address of the table (database, schema where the engine has schemas, table) — `apps/web/src/features/navigation/engine/recents.ts`, shown by `EngineQuickWarp.tsx`. A table's page puts it at the front of Recent once its description loaded; a table the server no longer has leaves both lists when its page is asked for. The star in the list of a schema's objects adds a record container to Favorites. Each shelf holds ten tables. Nothing is sent to the server: the lists are of one browser, not of one account, until the neutral pages have a metadata store.
@@ -1517,6 +1653,6 @@ A server with the engine-neutral pages has the same two lists above the tree as 
 ### Follow-ups on the pages
 
 - **Session loss.** `sessionLost` and `transactionLost` of an execute answer, or of its error, make the query page say that its connection is gone and whether an open transaction was rolled back; the transaction mark goes back to "No transaction" and the next run starts a new session (`sessionLost.ts`).
-- **Execute form.** An argument is given as a value, the empty string, NULL, or left to its default; the last is offered only where the catalog says the argument has one (`pronargdefaults`) and is what such an argument starts as. Nothing typed is not a value: the form says so and offers no statement until every argument is settled. Unnamed arguments can only be left out at the end (`callProblems` in `pgCatalog.ts`).
+- **Execute form.** An argument is given as a value, the empty string, NULL, or left to its default; the last is offered only where the catalog says the argument has one (`pronargdefaults`) and is what such an argument starts as. Nothing typed is not a value: the form says so and offers no statement until every argument is settled. Unnamed arguments can only be left out at the end (`callProblems` in `objectFacts.ts`; the statement itself is written by the server, `objects/statement`).
 - **Printed values.** On the administration and object pages a list without members prints as nothing, a switch as Yes or No, a property that is a count of bytes as a size with the exact number in its title. The Activity table keeps a statement on one line unless full queries are asked for.
 - **A missing table** is reported with the server's message for a table, not for the last kind of container that was tried.

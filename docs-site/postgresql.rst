@@ -282,6 +282,93 @@ Sequences, functions and types
   attributes of a composite type, the base type, default and constraints of a
   domain, the subtype of a range.
 
+Spatial values (PostGIS)
+++++++++++++++++++++++++
+
+In a database where the ``postgis`` extension is installed, ``geometry`` and
+``geography`` columns are read as text with their reference system, for
+example ``SRID=4326;POINT(2.3522 48.8566)``. Z and M coordinates, empty
+values, collections and curves are shown as PostGIS writes them. Nothing is
+rounded: a value you read and save again is stored as the same bytes.
+
+* **Visualize GIS data**, above a Browse page or a query result with a spatial
+  column, draws the values of the rows shown. Choose the spatial column and a
+  column to label the shapes with. Values in EPSG:4326 or EPSG:3857 can be
+  drawn on OpenStreetMap. Values in another reference system are converted to
+  EPSG:4326 by the server for the drawing; **the stored values are not
+  changed**, and the dialog says how many were converted. Curves are drawn as
+  short straight segments and Z and M coordinates are left out. Values without
+  a reference system, or in one the server does not know, are drawn as plain
+  coordinates without the map. TIN, polyhedral surface and triangle values
+  are not drawn; the dialog counts them.
+* **Editing.** Double-click a cell and type the value as text
+  (``SRID=4326;POINT(1 2)``), also in a new row of a table that has no rows
+  yet. The server refuses a value of another kind or reference system than
+  the column allows, and the message is shown on the row. The cell editor and
+  the Insert form have an **Edit/Insert** button that opens the geometry
+  editor for two-dimensional points, lines and polygons (and their multiples
+  and collections). The value is written in the reference system of the
+  column; in the grid, press Enter after **Copy** to keep it. Values with Z or
+  M, curves and surfaces are typed as text.
+* **Filter.** A spatial column offers *intersects*, *is within*, *contains*,
+  *is within a distance of* (a value and a distance, in the units of the
+  reference system, or metres for ``geography``) and *bounding box overlaps*.
+  The value is written like a cell value.
+* **Structure** shows the declared type with its kind and reference system
+  (``geometry(Point,4326)``) and the access method of each index (``gist``,
+  ``spgist``, ``brin``).
+
+* **Export as GeoJSON.** On the Export page of a table, or with a query,
+  choose *GeoJSON*; a query result with a spatial column also has
+  *GeoJSON — all rows* in its **Save as…** menu. Each row becomes a feature:
+  the spatial column (the first one, or the one named in *Geometry column*) is
+  the geometry, the other columns are its properties. Coordinates are
+  converted to WGS 84 longitude and latitude (EPSG:4326) for the file only;
+  **the stored values are not changed**. Values without a reference system
+  (SRID 0), or in one the server does not know, are written as stored, and
+  the file's ``warnings`` member says how many there were. Curves are written
+  as short straight segments. KML is not offered.
+
+``raster`` and ``topogeometry`` values are made with PostGIS functions, not
+typed: their columns are shown *read-only* in the grid, with the reason in the
+header's tooltip, and the Insert form does not ask for them. They have no
+viewer.
+
+.. _postgresql-grant-many:
+
+Grants on many objects at once
+------------------------------
+
+On a schema's :guilabel:`Privileges` page, :guilabel:`Grant on many objects`
+grants or revokes the same privileges for the same accounts on many objects
+of the schema at once: the schema itself, tables and views, sequences,
+functions and procedures, types and domains. Filter the list by kind, tick
+objects one by one or all those shown, choose accounts and privileges, then
+:guilabel:`Preview SQL`. Only the privileges that every selected kind of
+object has are offered (a table and a sequence share ``SELECT`` and
+``UPDATE``; a table and a function share none). When every object of a kind
+is ticked, the statement names the whole kind (``ALL TABLES IN SCHEMA``),
+which also covers objects created since the list was read but not objects
+created later; use default privileges for those. All the statements run in
+one transaction: if one fails, nothing changes.
+
+.. _postgresql-jobs:
+
+Scheduled jobs (pg_cron)
+------------------------
+
+When the `pg_cron <https://github.com/citusdata/pg_cron>`_ extension is
+installed, a :guilabel:`Jobs` tab appears at the server level and in the
+database that holds pg_cron's jobs (``cron.database_name``, normally
+``postgres``). It lists the jobs with their schedule, command, database, user
+and whether they are active, and their run history from
+``cron.job_run_details``, newest first, 25 runs to a page. A job can be
+scheduled (in another database or as another user, if your role may), edited
+and unscheduled; each change shows its statement first. A password in a
+command or a run message is shown as ``********``; editing such a job leaves
+its command as it is unless you type a new one. pg_cron must be in
+``shared_preload_libraries``; BetterMyAdmin does not install it.
+
 .. _postgresql-permissions:
 
 Permissions a role needs
@@ -383,6 +470,47 @@ Agents
     The :ref:`agent API and MCP server <agents>` serve MySQL and MariaDB
     servers only.
 
+.. _postgresql-more:
+
+Compare, replication, rarer objects, server export
+---------------------------------------------------
+
+:guilabel:`Compare` (a tab of a database and of a schema) compares it with
+another database or schema, on the same server or on another PostgreSQL
+server you are signed in to. The result is the list of objects that differ,
+each with the statements that would make this side like the other one and
+what each statement costs (a quick change of the catalogue, a scan of the
+table, a rewrite, a loss of data). Statements that lose data are left out of
+the script until you tick their object and confirm that you understand.
+:guilabel:`Copy to clipboard`, :guilabel:`Download` and
+:guilabel:`Open in the query page` give you the script; the page itself runs
+nothing.
+
+:guilabel:`Replication` (server level) shows the state of the server and its
+standbys, slots, publications and subscriptions. Publications and
+subscriptions belong to one database: choose it at the top of the page. A
+publication, a subscription or a slot is created with the button above its
+table and changed or dropped with the links in its row; each action shows
+its statements and waits for a confirmation. The connection string of a
+subscription is never shown, neither in the table nor in the statements.
+
+The navigation tree shows the kinds of object few databases have under
+:guilabel:`More objects`, one row per kind with the number of objects, and
+only for kinds that have any: foreign data wrappers, foreign servers, user
+mappings, casts, languages, access methods, transforms, publications and
+event triggers below a database; collations, operators, operator classes and
+families, text search configurations and dictionaries, extended statistics
+and conversions below a schema. A row opens the list of that kind. They
+follow :config:option:`$cfg['Servers'][$i]['show_inaccessible']` like the
+rest of the tree.
+
+:guilabel:`Export` at server level offers :guilabel:`Roles and tablespaces`:
+a script of the roles with their attributes, memberships and settings
+(including the settings a role has in one database) and of the tablespaces,
+the same as ``pg_dumpall --globals-only`` writes. Reading password hashes
+needs a superuser; another role gets the script without them, and the page
+says so.
+
 .. _postgresql-status:
 
 Status and known limitations
@@ -402,8 +530,14 @@ Known limitations of what is built:
 * A result with two columns of the same name cannot be ordered by either.
 * "Save as… all rows" stops at 100,000 rows.
 * Binary values can be viewed but not uploaded.
-* Aggregates, operators, foreign servers, publications and the other kinds
-  the tree does not list have no page; use the SQL page.
+* Operators, casts, foreign servers, publications and the other kinds listed
+  under :guilabel:`More objects` have a list with Edit, Dependencies and Drop
+  but no page of their own.
+* :guilabel:`Compare` does not compare privileges, and between two major
+  versions a view can be reported as changed because the two servers print
+  its query differently. The page writes a script; it does not run it.
+* :guilabel:`Roles and tablespaces` on the server's Export page does not
+  write the databases themselves; export each database from its own page.
 * The interface text added for PostgreSQL is English until it is translated.
 * PostgreSQL 13 and 14 are not supported (see :ref:`postgresql-versions`).
 
