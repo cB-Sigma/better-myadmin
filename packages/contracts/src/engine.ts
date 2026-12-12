@@ -339,6 +339,41 @@ export const EngineExecuteRequest = z.object({
 })
 export type EngineExecuteRequest = z.input<typeof EngineExecuteRequest>
 
+/** One tabular result of a unit that returned several (a T-SQL batch, a procedure). Read-only. */
+export interface EngineResultSet {
+  columns: ColumnMeta[]
+  rows: EngineCell[][]
+  /** More rows exist beyond `rows`. */
+  hasMore: boolean
+  /** As `EngineStatementResult.truncated`. */
+  truncated?: Array<[number, number]>
+}
+
+/**
+ * What the server said while a unit ran, one entry per thing said, in its order (capability
+ * `query.messages`):
+ * - `info`, `warning`: what the script printed or the server remarked. `label` is the heading the
+ *   engine's own tools print over it, when they print one.
+ * - `error`: a failure. The unit may have gone on after it. `line` is the 1-based line within the
+ *   unit and `scriptLine` within the script; both null when the server named none or the line is
+ *   of something else (the body of a procedure, named in `label`).
+ * - `affected`: a statement that returned no rows changed this many.
+ * - `result`: a tabular result came here. `set` counts the unit's results from 0: the last one is
+ *   `columns`/`rows` of the statement result, those before it are `earlier[set]`.
+ */
+export type EngineMessage =
+  | { kind: 'info' | 'warning'; text: string; code?: string; label?: string }
+  | {
+      kind: 'error'
+      text: string
+      code?: string
+      label?: string
+      line: number | null
+      scriptLine?: number | null
+    }
+  | { kind: 'affected'; rows: number }
+  | { kind: 'result'; set: number; rows: number; hasMore: boolean }
+
 export interface EngineStatementResult {
   /** Position in the script. */
   index: number
@@ -364,6 +399,20 @@ export interface EngineStatementResult {
   documents: Record<string, EngineCell>[] | null
   /** More rows exist beyond `rows` (the limit, or the server's own cap). */
   hasMore: boolean
+  /**
+   * With the capability `query.messages`, when the unit returned several tabular results: those
+   * before the last, in order. `columns`/`rows` are the last one. Absent otherwise: an engine
+   * without the capability answers the last result only.
+   */
+  earlier?: EngineResultSet[]
+  /** Results the unit returned beyond the hundred an answer carries; absent when none. */
+  resultsDropped?: number
+  /**
+   * With the capability `query.messages`: what the server said, in its order, the unit's errors
+   * among them (`error` below is the first). Absent for an engine without the capability, whose
+   * messages are `message` and `notices`.
+   */
+  messages?: EngineMessage[]
   /**
    * The cells that were cut to the request's `truncate`, as `[row, column]`; absent when none was.
    * A cut cell holds the beginning of its value and must not be written back as the value.

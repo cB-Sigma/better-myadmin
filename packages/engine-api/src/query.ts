@@ -85,6 +85,21 @@ export type ResultItem =
   | { kind: 'documents'; documents: CellMap[] }
   /** Ends one result (or one statement that returned none). */
   | { kind: 'done'; affected: number | null; insertId: string | null; message: string | null; ms: number }
-  | { kind: 'notice'; level: 'info' | 'warning'; message: string; code?: string }
+  /**
+   * Something the server said beside its results, where in the stream it said it. `error` is a
+   * failure message of a unit that may go on after it (a T-SQL batch; capability `query.messages`):
+   * it is reported in its place, and the unit's first error is still the `error` item that ends the
+   * stream. `line` is the line within the unit that ran (1-based), as `EngineError.line`. `label`
+   * is the heading the engine's own tools print over the message (`Msg 208, Level 16, State 1,
+   * Line 3`), for a console to show as it is.
+   */
+  | {
+      kind: 'notice'
+      level: 'info' | 'warning' | 'error'
+      message: string
+      code?: string
+      line?: number
+      label?: string
+    }
   /** `line`: where the failing statement starts in the input, when the input is a script read as a stream (1-based). */
   | { kind: 'error'; error: EngineError; line?: number }

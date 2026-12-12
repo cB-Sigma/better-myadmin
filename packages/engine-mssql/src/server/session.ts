@@ -18,7 +18,7 @@ import type {
 import { classifyBatch, splitBatches } from '@bettermyadmin/mssql-sql'
 import { MSSQL_TSQL } from '../descriptor/index.ts'
 import { type MssqlConn, type Param, type TdsColumn, cellsOf, tdsColumnMeta } from './conn.ts'
-import { MssqlEngineError, normaliseMssqlError } from './errors.ts'
+import { MssqlEngineError, type ServerMessage, normaliseMssqlError } from './errors.ts'
 
 /** The session behind the neutral interface; every port of this engine starts with this. */
 export const ms = (s: Session): MssqlSession => {
@@ -37,6 +37,14 @@ export function paramOfCell(cell: Cell): Param {
 const QUIET = new Set([5701, 5703])
 
 const ROW_BATCH = 500
+
+/** The heading sqlcmd and Management Studio print over a message: `Msg 208, Level 16, State 1, Line 3`. */
+export function messageLabel(m: ServerMessage): string {
+  const parts = [`Msg ${m.number ?? 0}`, `Level ${m.class ?? 0}`, `State ${m.state ?? 0}`]
+  if (m.procName !== undefined && m.procName !== '') parts.push(`Procedure ${m.procName}`)
+  if (m.lineNumber !== undefined && m.lineNumber > 0) parts.push(`Line ${m.lineNumber}`)
+  return parts.join(', ')
+}
 
 export interface SessionInit {
   conn: MssqlConn
@@ -212,6 +220,19 @@ export class MssqlSession implements Session {
             ms: performance.now() - started,
           }
           columns = undefined
+        } else if (e.t === 'error') {
+          // where the server said it: the batch may go on, and its first error still ends the stream
+          const m = e.message
+          const inProcedure = m.procName !== undefined && m.procName !== ''
+          const line = m.lineNumber !== undefined && m.lineNumber > 0 ? m.lineNumber : null
+          yield {
+            kind: 'notice',
+            level: 'error',
+            message: m.message,
+            ...(m.number !== undefined ? { code: String(m.number) } : {}),
+            ...(line !== null && !inProcedure ? { line } : {}),
+            label: messageLabel(m),
+          }
         } else if (!QUIET.has(e.message.number ?? 0)) {
           yield {
             kind: 'notice',
@@ -219,6 +240,10 @@ export class MssqlSession implements Session {
             message: e.message.message,
             ...(e.message.number !== undefined && e.message.number !== 0
               ? { code: String(e.message.number) }
+              : {}),
+            // severities 1 to 9 have a heading in the server's tools; PRINT and severity 10 have none
+            ...((e.message.class ?? 0) > 0 && (e.message.class ?? 0) < 10
+              ? { label: messageLabel(e.message) }
               : {}),
           }
         }

@@ -31,6 +31,12 @@ export const CAPABILITIES = [
   'query.lint',
   'query.session',
   'query.transactionStatus',
+  /**
+   * A unit of a script can yield several results and messages whose order matters (a T-SQL batch:
+   * result sets, row counts, PRINT, errors after which it goes on). The console keeps every result
+   * and the messages in the order they came, instead of the last result and the notices.
+   */
+  'query.messages',
   // records
   'edit.rows',
   'edit.keyless',

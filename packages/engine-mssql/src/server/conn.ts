@@ -149,6 +149,8 @@ export type RunEvent =
   /** A statement ended: with the rows it affected, or null when it reports none (a result, NOCOUNT). */
   | { t: 'done'; rowCount: number | null; hadResult: boolean }
   | { t: 'info'; message: ServerMessage }
+  /** A failure message where the server sent it; the request is still rejected with the first one. */
+  | { t: 'error'; message: ServerMessage }
 
 /** Rows handed over at a time, and how many such pieces may wait before the server is paused. */
 const CHUNK = 500
@@ -291,6 +293,7 @@ export class MssqlConn {
     let open = false
     const request = new tedious.Request(text, (err) => {
       this.c.removeListener('infoMessage', onInfo)
+      this.c.removeListener('errorMessage', onError)
       this.request = null
       flush()
       failure = err ?? null
@@ -298,7 +301,9 @@ export class MssqlConn {
       notify()
     })
     const onInfo = (m: ServerMessage) => push({ t: 'info', message: m })
+    const onError = (m: ServerMessage) => push({ t: 'error', message: m })
     this.c.on('infoMessage', onInfo)
+    this.c.on('errorMessage', onError)
     params?.forEach((p, i) => {
       if (p instanceof Uint8Array) {
         request.addParameter(`p${i}`, tedious.TYPES.VarBinary, Buffer.from(p), {

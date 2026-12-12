@@ -540,7 +540,12 @@ export function registerTransferRoutes(
               issues++
               if (issues <= MAX_ISSUES) send({ type: 'issue', line: item.line ?? null, error: item.error })
             } else if (item.kind === 'notice') {
-              send({ type: 'notice', level: item.level, message: item.message })
+              // a failure message in its place is a warning here: the error that ends the stream follows
+              send({
+                type: 'notice',
+                level: item.level === 'error' ? 'warning' : item.level,
+                message: item.message,
+              })
             } else if (item.kind === 'done') {
               send({ type: 'progress', ...progress })
               send({

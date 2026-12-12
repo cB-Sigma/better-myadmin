@@ -101,6 +101,43 @@ describe('a batch', () => {
     })
   })
 
+  it('says every failure where it happened, with the heading of the server tools', async () => {
+    await h.using(async (s) => {
+      const items = await run(
+        s,
+        "PRINT 'one'\nSELECT 1/0 AS a\nPRINT 'two'\nRAISERROR('again', 16, 3)\nRAISERROR('mild', 5, 2)\nSELECT 2 AS b",
+      )
+      const said = items.flatMap((i) =>
+        i.kind === 'notice' ? [`${i.level}:${i.message}`] : i.kind === 'columns' ? ['columns'] : [],
+      )
+      expect(said).toEqual([
+        'info:one',
+        'columns',
+        'error:Divide by zero error encountered.',
+        'info:two',
+        'error:again',
+        'warning:mild',
+        'columns',
+      ])
+      const errors = items.flatMap((i) => (i.kind === 'notice' && i.level === 'error' ? [i] : []))
+      expect(errors[0]).toMatchObject({ code: '8134', line: 2, label: 'Msg 8134, Level 16, State 1, Line 2' })
+      expect(errors[1]).toMatchObject({
+        code: '50000',
+        line: 4,
+        label: 'Msg 50000, Level 16, State 3, Line 4',
+      })
+      const mild = items.find((i) => i.kind === 'notice' && i.level === 'warning')
+      expect(mild).toMatchObject({ label: 'Msg 50000, Level 5, State 2, Line 5' })
+      // the first failure is still what ends the stream
+      expect(errorOf(items)).toMatchObject({ code: '8134', line: 2 })
+      expect(items.find((i) => i.kind === 'notice' && i.message === 'one')).toEqual({
+        kind: 'notice',
+        level: 'info',
+        message: 'one',
+      })
+    })
+  })
+
   it('names the procedure, not a line of the batch, when the error is inside one', async () => {
     await h.using(async (s) => {
       await run(s, 'CREATE PROCEDURE dbo.fails AS\nBEGIN\n  SELECT 1 / 0\nEND')

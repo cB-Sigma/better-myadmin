@@ -27,6 +27,7 @@ export const MSSQL_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'query.cancel',
   'query.session',
   'query.transactionStatus',
+  'query.messages',
   'ddl.transactional',
   'transactions',
   'edit.rows',

@@ -4,12 +4,13 @@ import type {
   EngineKeepAliveResponse,
   EngineStatementResult,
 } from '@bettermyadmin/contracts'
-import type { Cell, ColumnMeta, EngineError } from '@bettermyadmin/engine-api'
+import type { EngineError } from '@bettermyadmin/engine-api'
 import type { Scope, Session, StatementInfo } from '@bettermyadmin/engine-api/server'
 import type { Context } from 'hono'
 import type { z } from 'zod'
 import { BmaError, ValidationError } from '../http/errors.ts'
 import type { ServerEnv } from '../routes/server.ts'
+import { type Collected, ResultCollector, cutRows, sameLines } from './collect.ts'
 import { ConsoleBusyError, ConsoleExpiredError, ConsoleLimitError } from './console-sessions.ts'
 import {
   type EngineCtx,
@@ -86,18 +87,10 @@ async function runStatement(
     return safe === sent ? undefined : safe
   }
   const signal = statementSignal(c)
-  // what the kept rows weigh, cells counted up to where they are cut
-  let weight = 0
-  let overflow = false
-  const execute = async (sent: string, contained: boolean) => {
-    let columns: ColumnMeta[] | null = null
-    let rows: Cell[][] = []
-    let documents: Record<string, Cell>[] | null = null
-    let affected: number | null = null
-    let message: string | null = null
-    let ms = 0
-    let error: EngineError | null = null
-    const notices: EngineStatementResult['notices'] = []
+  // an engine whose unit says several things in an order that matters keeps all of them
+  const ordered = ctx.caps.has('query.messages')
+  const execute = async (sent: string, contained: boolean): Promise<Collected> => {
+    const collector = new ResultCollector({ limit: req.limit, truncate: req.truncate, ordered })
     const started = performance.now()
     for await (const item of session.execute(
       { language: req.query.language, text: sent },
@@ -109,36 +102,9 @@ async function runStatement(
         ...(loggable(sent) !== undefined ? { logAs: loggable(sent) as string } : {}),
       },
     )) {
-      if (item.kind === 'columns') {
-        // a statement with several results (a rule that adds commands): the last one is shown
-        columns = item.columns
-        rows = []
-        documents = null
-        weight = 0
-        overflow = false
-      } else if (item.kind === 'rows') {
-        for (const row of item.rows) {
-          if (rows.length > req.limit || overflow) continue
-          for (const cell of row) weight += Math.min(cellSize(cell), req.truncate)
-          // the first row is always shown, whatever it weighs
-          if (weight > RESULT_BYTES && rows.length > 0) overflow = true
-          else rows.push(row)
-        }
-      } else if (item.kind === 'documents') {
-        documents ??= []
-        for (const doc of item.documents) if (documents.length <= req.limit) documents.push(doc)
-      } else if (item.kind === 'done') {
-        affected = item.affected
-        message = item.message
-        ms = item.ms
-      } else if (item.kind === 'notice') {
-        notices.push({ level: item.level, message: item.message, ...(item.code ? { code: item.code } : {}) })
-      } else if (item.kind === 'error') {
-        error = item.error
-      }
+      collector.add(item)
     }
-    if (error !== null) ms = performance.now() - started
-    return { columns, rows, documents, affected, message, ms, error: error as EngineError | null, notices }
+    return collector.finish(performance.now() - started)
   }
   // Inside an open transaction the limited attempt is contained: its failure must not be what
   // aborts the transaction, or the statement could not be sent again as it was written.
@@ -151,14 +117,8 @@ async function runStatement(
     paged = false
     ran = await execute(text, false)
   }
-  const { columns, affected, message, ms, error, notices } = ran
+  const { columns, affected, message, ms, error, notices, hasMore, documents } = ran
   let rows = ran.rows
-  let documents = ran.documents
-  const hasMore = overflow || rows.length > req.limit || (documents !== null && documents.length > req.limit)
-  if (hasMore) {
-    rows = rows.slice(0, req.limit)
-    if (documents !== null) documents = documents.slice(0, req.limit)
-  }
 
   // the rows of the whole result, when asked: the statement inside a counting query
   let total: number | null = null
@@ -205,17 +165,15 @@ async function runStatement(
   }
 
   // after the identities were read from the whole values: long cells are cut
-  const truncated: Array<[number, number]> = []
-  rows = rows.map((row, r) =>
-    row.some((cell) => cellSize(cell) > req.truncate)
-      ? row.map((cell, n) => {
-          if (cellSize(cell) <= req.truncate) return cell
-          truncated.push([r, n])
-          return cutCell(cell, req.truncate)
-        })
-      : row,
-  )
+  const cut = cutRows(rows, req.truncate)
+  rows = cut.rows
+  const truncated = cut.truncated
 
+  // a line the server names is a line of the text that was sent: of the unit as written when the
+  // two are the same up to that line (a row limit comes after the query's last word)
+  const firstLine = lineAt(script, part.start)
+  const lineOf = (line: number | null): number | null =>
+    line !== null && sameLines(part.text, text, line) ? line : null
   let shown: EngineStatementResult['error'] = null
   if (error !== null) {
     let position = error.position
@@ -232,9 +190,7 @@ async function runStatement(
       }
       position = at >= 0 && position >= at && position <= at + body.length ? position - at : null
     }
-    // a line the server names is a line of the text that was sent: of the statement as written
-    // only when that is what ran
-    const line = paged ? null : error.line
+    const line = lineOf(error.line)
     shown = {
       ...error,
       statement: part.text,
@@ -245,7 +201,7 @@ async function runStatement(
         position !== null
           ? lineAt(script, part.start + position)
           : line !== null
-            ? lineAt(script, part.start) + line - 1
+            ? firstLine + line - 1
             : null,
     }
   }
@@ -263,6 +219,17 @@ async function runStatement(
     rows,
     documents,
     hasMore,
+    ...(ordered && ran.earlier.length > 0 ? { earlier: ran.earlier } : {}),
+    ...(ordered && ran.dropped > 0 ? { resultsDropped: ran.dropped } : {}),
+    ...(ordered
+      ? {
+          messages: ran.messages.map((m) => {
+            if (m.kind !== 'error') return m
+            const at = lineOf(m.line)
+            return { ...m, line: at, scriptLine: at === null ? null : firstLine + at - 1 }
+          }),
+        }
+      : {}),
     ...(truncated.length > 0 ? { truncated } : {}),
     ...(req.count ? { total, totalError } : {}),
     editable,
@@ -272,30 +239,6 @@ async function runStatement(
     notices,
     error: shown,
   }
-}
-
-/** Where a result stops being read into the answer: what its cells weigh together. */
-const RESULT_BYTES = 32 * 1024 * 1024
-
-/** What a cell weighs in the answer: characters of text, bytes of binary data, the JSON of anything else. */
-function cellSize(cell: Cell): number {
-  if (cell === null) return 0
-  if (typeof cell === 'string') return cell.length
-  if ('b64' in cell) return cell.bytes
-  if ('t' in cell) return cell.v.length
-  return JSON.stringify(cell).length
-}
-
-/** The beginning of a cell. A structured value becomes the beginning of its JSON text. */
-function cutCell(cell: Cell, max: number): Cell {
-  if (cell === null) return cell
-  if (typeof cell === 'string') return cell.slice(0, max)
-  if ('b64' in cell) {
-    const bytes = Math.floor(max / 3) * 3
-    return { b64: cell.b64.slice(0, (bytes / 3) * 4), bytes: cell.bytes }
-  }
-  if ('t' in cell) return { t: cell.t, v: cell.v.slice(0, max) }
-  return JSON.stringify(cell).slice(0, max)
 }
 
 /**

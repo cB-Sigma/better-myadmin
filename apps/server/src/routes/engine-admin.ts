@@ -538,7 +538,7 @@ export function registerAdminRoutes(
           else if (item.kind === 'rows') out.table?.rows.push(...item.rows)
           else if (item.kind === 'notice') {
             out.notices.push({
-              level: item.level,
+              level: item.level === 'error' ? 'warning' : item.level,
               message: item.message,
               ...(item.code ? { code: item.code } : {}),
             })
