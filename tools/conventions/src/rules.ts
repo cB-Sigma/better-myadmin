@@ -558,6 +558,7 @@ export const DRIVERS: ReadonlyArray<{ module: string; homes: readonly string[] }
   { module: 'pg-pool', homes: PG_HOMES },
   { module: 'pg-protocol', homes: PG_HOMES },
   { module: 'pg-types', homes: PG_HOMES },
+  { module: 'tedious', homes: ['packages/engine-mssql/src/server/'] },
 ]
 
 /** The module an import, re-export, `import()` or `require()` names; null for any other node. */
@@ -709,6 +710,11 @@ export const SQL_PACKAGE_OWNERS: ReadonlyArray<{
       'apps/web/src/features/sql/editor/dialects/postgresql.ts',
     ],
   },
+  {
+    engine: 'SQL Server',
+    packages: ['@bettermyadmin/mssql-sql'],
+    owners: ['packages/mssql-sql/', 'packages/engine-mssql/'],
+  },
 ]
 
 const ownedBy = (owners: readonly string[], path: string) =>
@@ -719,7 +725,7 @@ const foreignSqlPackages: Rule = {
   doc: 'convention-rules',
   docFile: ENGINE_DOC,
   summary:
-    "one engine's SQL packages (sql-gen, sql-lexer, mysql-types, kbs; pg-sql, pg-ddl, pg-dump) are imported only by that engine's code",
+    "one engine's SQL packages (sql-gen, sql-lexer, mysql-types, kbs; pg-sql, pg-ddl, pg-dump; mssql-sql) are imported only by that engine's code",
   check(files) {
     const out: Violation[] = []
     for (const f of files) {
