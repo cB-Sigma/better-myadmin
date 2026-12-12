@@ -14,7 +14,15 @@ export interface EngineDescriptor {
   readonly namespaces: readonly NamespaceKind[]
   /** The record container kinds: what Browse opens. */
   readonly containers: readonly string[]
+  /** The port a server of this engine listens on by default; 0 for an engine that is not reached over a network. */
   readonly defaultPort: number
+  /**
+   * 'credentials' (the default): a session is opened as an account, with a user name and a
+   * password the server checks. 'none': the engine has no accounts (files the application's own
+   * process opens); `Credentials` are not read, a sign-in form asks for none, and who may use the
+   * server is decided by the application alone (its sign-on and access rules).
+   */
+  readonly authentication?: 'credentials' | 'none'
   /**
    * Extra per-server settings the engine reads from `Servers[i]`. An engine whose connections are
    * to one database each names the database its server-wide pages use here (`maintenance_db`,
@@ -49,7 +57,14 @@ export interface EngineDescriptor {
  * build of the web app has: a client without the pack of a language edits it as plain text of the
  * nearest kind (`sql-*` as SQL), so an engine may name its pack before the client ships it.
  */
-export const EDITOR_LANGUAGES = ['sql-mysql', 'sql-postgresql', 'sql-mssql', 'json', 'javascript'] as const
+export const EDITOR_LANGUAGES = [
+  'sql-mysql',
+  'sql-postgresql',
+  'sql-mssql',
+  'sql-sqlite',
+  'json',
+  'javascript',
+] as const
 export interface QueryLanguage {
   /** 'sql:mysql', 'sql:postgresql', … Unique within the engine. */
   readonly id: string
@@ -69,6 +84,14 @@ export type SettingSpec =
       readonly values: readonly string[]
       /** '' when the engine derives the value from other settings. */
       readonly default: string
+      readonly doc: string
+    }
+  | {
+      readonly name: string
+      /** A list of records, each with the settings of `item` (which are not lists themselves). */
+      readonly type: 'list'
+      readonly item: readonly Exclude<SettingSpec, { type: 'list' }>[]
+      readonly default: readonly []
       readonly doc: string
     }
 
@@ -94,11 +117,26 @@ export function descriptorIssues(d: EngineDescriptor): string[] {
   if (new Set(d.connectionSettings.map((s) => s.name)).size !== d.connectionSettings.length) {
     out.push('connection setting names repeat')
   }
-  for (const s of d.connectionSettings) {
+  const enumIssue = (s: SettingSpec, name: string) => {
     if (s.type === 'enum' && s.default !== '' && !s.values.includes(s.default)) {
-      out.push(`setting ${s.name}: the default is not one of its values`)
+      out.push(`setting ${name}: the default is not one of its values`)
     }
   }
+  for (const s of d.connectionSettings) {
+    enumIssue(s, s.name)
+    if (s.type !== 'list') continue
+    if (s.item.length === 0) out.push(`setting ${s.name}: a list needs the settings of its items`)
+    if (new Set(s.item.map((i) => i.name)).size !== s.item.length)
+      out.push(`setting ${s.name}: the names of its items' settings repeat`)
+    for (const i of s.item) {
+      if ((i.type as string) === 'list') out.push(`setting ${s.name}.${i.name}: a list cannot hold lists`)
+      enumIssue(i, `${s.name}.${i.name}`)
+    }
+  }
+  if (d.authentication !== undefined && d.authentication !== 'credentials' && d.authentication !== 'none')
+    out.push('authentication must be "credentials" or "none"')
+  if (d.authentication === 'none' && (d.rootAccounts ?? []).length > 0)
+    out.push('an engine without accounts has no root accounts')
   for (const key of d.staticCapabilities) {
     if (!isCapabilityKey(key)) out.push(`unknown capability "${String(key)}"`)
   }

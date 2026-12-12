@@ -11,6 +11,12 @@ export const ERROR_KINDS = [
   'cancelled',
   'connection',
   'timeout',
+  /**
+   * What the statement needs is locked by another connection and the engine gave up waiting (a
+   * lock wait that ran out, a database file another process is writing). Nothing was done, and the
+   * same request can be made again.
+   */
+  'busy',
   'other',
 ] as const
 export type EngineErrorKind = (typeof ERROR_KINDS)[number]

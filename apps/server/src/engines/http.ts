@@ -43,6 +43,8 @@ const STATUS: Partial<Record<EngineError['kind'], number>> = {
   conflict: 409,
   connection: 502,
   timeout: 504,
+  // locked by someone else: nothing was done, the same request can be made again
+  busy: 503,
 }
 
 /** An engine's error as the JSON envelope: `ENGINE_ERROR` with the engine and the neutral kind. */

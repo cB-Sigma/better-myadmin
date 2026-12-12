@@ -432,6 +432,14 @@ export interface TypeInfo {
   functions: readonly TypeFunction[]
   enumValues?: readonly string[]
   alignRight: boolean
+  /**
+   * For an engine whose fields hold values of more kinds than the field's type says (SQLite: any
+   * storage class in any column that is not STRICT): the tags of the `TaggedCell`s a field of this
+   * type can hold and take beside plain text, which is a value of the type's own kind. A cell
+   * `{ t: 'integer', v: '5' }` is the whole number 5 where the field's own kind would make '5' text.
+   * Absent: a value is plain text, bytes or null, as the type says.
+   */
+  valueTags?: readonly string[]
   /** A spatial type's declaration: what an editor must keep to when it writes a value. */
   spatial?: SpatialTypeFacts
   /**

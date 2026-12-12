@@ -298,9 +298,19 @@ export function engineConformance(
           const identity = await engine().connector.probe(req.server, req.creds)
           plain(identity)
           expect(identity.versionInt).toBeGreaterThan(0)
+          if (engine().descriptor.authentication === 'none') {
+            // no accounts: there is nothing to refuse, and what is given as credentials is not read
+            expect(target.wrongCredentials).toBeUndefined()
+            expect(engine().descriptor.rootAccounts ?? []).toEqual([])
+            const other = await engine().connector.probe(req.server, { user: 'anyone', password: 'x' })
+            expect(other).toEqual(identity)
+            return
+          }
+          const wrong = target.wrongCredentials
+          if (wrong === undefined) throw new Error('The target has no credentials the server refuses')
           let thrown: unknown = null
           await engine()
-            .connector.probe(req.server, target.wrongCredentials)
+            .connector.probe(req.server, wrong)
             .catch((e: unknown) => {
               thrown = e
             })

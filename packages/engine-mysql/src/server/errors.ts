@@ -30,8 +30,10 @@ const KINDS: ReadonlyArray<readonly [EngineErrorKind, readonly number[]]> = [
   // ER_CON_COUNT_ERROR, ER_SERVER_SHUTDOWN, CR_CONNECTION_ERROR, CR_CONN_HOST_ERROR, CR_UNKNOWN_HOST,
   // CR_SERVER_GONE_ERROR, CR_SERVER_LOST
   ['connection', [1040, 1053, 2002, 2003, 2005, 2006, 2013]],
-  // ER_LOCK_WAIT_TIMEOUT, ER_QUERY_TIMEOUT, MariaDB ER_STATEMENT_TIMEOUT
-  ['timeout', [1205, 3024, 1969]],
+  // ER_QUERY_TIMEOUT, MariaDB ER_STATEMENT_TIMEOUT
+  ['timeout', [3024, 1969]],
+  // a lock that was not given in the time allowed: ER_LOCK_WAIT_TIMEOUT, ER_LOCK_NOWAIT
+  ['busy', [1205, 3572]],
 ]
 
 const NETWORK: Readonly<Record<string, EngineErrorKind>> = {

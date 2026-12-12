@@ -210,8 +210,11 @@ export interface ConformanceTarget {
   engine: Engine
   /** An open request of a login that owns the fixture, in the given scope. */
   request(scope: Scope): OpenRequest
-  /** Credentials the server refuses. */
-  wrongCredentials: Credentials
+  /**
+   * Credentials the server refuses. Absent exactly when the engine has no accounts
+   * (`EngineDescriptor.authentication` 'none').
+   */
+  wrongCredentials?: Credentials
   /** Creates the fixture afresh, replacing what an earlier call made. */
   load(fixture: FixtureDefinition): Promise<LoadedFixture>
   /** Creates the typed container for these types of the type catalogue, empty, replacing an earlier one. */

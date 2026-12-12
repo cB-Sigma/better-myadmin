@@ -91,7 +91,9 @@ describe('error mapping', () => {
     expect(mysqlErrorKind(1062)).toBe('constraint')
     expect(mysqlErrorKind(1317)).toBe('cancelled')
     expect(mysqlErrorKind(2002)).toBe('connection')
-    expect(mysqlErrorKind(1205)).toBe('timeout')
+    expect(mysqlErrorKind(1205)).toBe('busy')
+    expect(mysqlErrorKind(3572)).toBe('busy')
+    expect(mysqlErrorKind(3024)).toBe('timeout')
     expect(mysqlErrorKind(1)).toBe('other')
   })
 

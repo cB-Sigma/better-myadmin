@@ -20,7 +20,7 @@ describe('kindOfSqlState', () => {
       ['42P07', 'conflict'],
       ['40001', 'conflict'],
       ['40P01', 'conflict'],
-      ['55P03', 'conflict'],
+      ['55P03', 'busy'],
       ['23505', 'constraint'],
       ['23503', 'constraint'],
       ['23502', 'constraint'],

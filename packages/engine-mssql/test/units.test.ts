@@ -119,7 +119,7 @@ describe('errors', () => {
     expect(kindOfNumber(9420)).toBe('invalid-value')
     expect(kindOfNumber(229)).toBe('permission')
     expect(kindOfNumber(1205)).toBe('conflict')
-    expect(kindOfNumber(1222)).toBe('timeout')
+    expect(kindOfNumber(1222)).toBe('busy')
     expect(kindOfNumber(50000)).toBe('other')
     expect(kindOfNumber(undefined)).toBe('other')
   })

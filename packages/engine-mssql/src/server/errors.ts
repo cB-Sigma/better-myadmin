@@ -58,7 +58,8 @@ const KINDS: ReadonlyMap<number, EngineErrorKind> = new Map([
   ...numbers('permission', [229, 230, 262, 297, 300, 916, 3704, 15247, 15406, 21089, 5011, 1834]),
   // the object, database, column, index, login or user is already there; deadlock victim; snapshot conflict
   ...numbers('conflict', [2714, 1801, 2705, 1913, 15025, 15023, 2759, 1205, 3960, 1779, 1781]),
-  ...numbers('timeout', [1222]),
+  // lock request time out period exceeded (SET LOCK_TIMEOUT)
+  ...numbers('busy', [1222]),
 ])
 
 export function kindOfNumber(n: number | undefined): EngineErrorKind {
