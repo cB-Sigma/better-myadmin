@@ -22,6 +22,9 @@ jobs:
       - run: pnpm i18n:parity
       - run: pnpm typecheck
       - run: pnpm test
+      # the SQLite engine against database files in temporary directories: no container
+      # (docs/architecture/18-multi-engine.md#sqlite-engine-notes)
+      - run: pnpm test:sqlite
       - run: pnpm --filter @bettermyadmin/web build
 
   # Parity ratchet (tools/parity): mapped/covered items, map targets, exception ids and inventory
