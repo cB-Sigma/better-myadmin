@@ -160,6 +160,13 @@ export interface PendingChanges {
   updates: ReadonlyMap<string, ReadonlyMap<string, Cell>>
   inserts: readonly NewRecord[]
   deletes: readonly string[]
+  /**
+   * By record identity, the version each record had when it was read (`RecordData.version`: a
+   * rowversion, a document's revision). An update or a delete of a record that has one is sent
+   * with it, so the server refuses the change when the record is no longer that version. A record
+   * left out is changed whatever its version is now.
+   */
+  versions?: ReadonlyMap<string, string>
 }
 
 /** Which pending thing a change of the set came from, to put its result on the right row. */
@@ -174,7 +181,13 @@ export function buildChanges(p: PendingChanges): { changes: Change[]; origins: C
   const origins: ChangeOrigin[] = []
   for (const [id, cells] of p.updates) {
     if (cells.size === 0 || p.deletes.includes(id)) continue
-    changes.push({ op: 'update', id, set: [...cells].map(([field, value]) => ({ field: [field], value })) })
+    const version = p.versions?.get(id)
+    changes.push({
+      op: 'update',
+      id,
+      set: [...cells].map(([field, value]) => ({ field: [field], value })),
+      ...(version !== undefined ? { version } : {}),
+    })
     origins.push({ kind: 'update', id })
   }
   p.inserts.forEach((record, index) => {
@@ -182,7 +195,8 @@ export function buildChanges(p: PendingChanges): { changes: Change[]; origins: C
     origins.push({ kind: 'insert', index })
   })
   for (const id of p.deletes) {
-    changes.push({ op: 'delete', id })
+    const version = p.versions?.get(id)
+    changes.push({ op: 'delete', id, ...(version !== undefined ? { version } : {}) })
     origins.push({ kind: 'delete', id })
   }
   return { changes, origins }
@@ -235,6 +249,16 @@ export function prettyJson(text: string): string {
   }
 }
 
+/**
+ * Whether the server refused a change because the record is not the version the change was made
+ * on: the change carried a version and the answer is a conflict.
+ */
+export const isVersionConflict = (change: Change | undefined, error: Pick<EngineError, 'kind'>): boolean =>
+  error.kind === 'conflict' &&
+  change !== undefined &&
+  (change.op === 'update' || change.op === 'delete') &&
+  change.version !== undefined
+
 /** What one field of the form holds: how it is filled, and the text when it is a value. */
 export interface InsertEntry {
   mode: 'default' | 'null' | 'value'
@@ -266,6 +290,25 @@ export function insertValues(
   return out
 }
 
+/**
+ * The insert of the form. A field the engine numbers unless asked (`identity: 'on-request'`: SQL
+ * Server's IDENTITY) that was given a value makes the insert one with an explicit identity; the
+ * form only lets such a field be filled after the user asked for it.
+ */
+export function insertChange(
+  fields: readonly InsertFormField[],
+  entries: Readonly<Record<string, InsertEntry>>,
+  functionsOf: (f: InsertFormField) => TypeInfo['functions'],
+): Change {
+  const values = insertValues(fields, entries, functionsOf)
+  const explicit = fields.some(
+    (f) =>
+      f.identity === 'on-request' &&
+      values.some((v) => v.field.length === f.path.length && v.field.every((p, i) => p === f.path[i])),
+  )
+  return { op: 'insert', values, ...(explicit ? { explicitIdentity: true } : {}) }
+}
+
 /** The marks of the editor for the errors of a run: from the place the server named to the end of the word there. */
 export function errorMarks(
   script: string,
@@ -275,33 +318,51 @@ export function errorMarks(
     error:
       | (Pick<EngineError, 'message'> & { scriptPosition: number | null; scriptLine?: number | null })
       | null
+    /** `EngineStatementResult.messages`: every failure of a unit that went on after one. */
+    messages?: readonly ({ kind: string } & { text?: string; scriptLine?: number | null })[] | undefined
   }[],
 ): { from: number; to: number; message: string }[] {
   const marks: { from: number; to: number; message: string }[] = []
+  const seen = new Set<string>()
+  const add = (from: number, to: number, message: string) => {
+    // a unit the script repeats fails in the same place each time
+    const key = `${from}:${to}:${message}`
+    if (seen.has(key)) return
+    seen.add(key)
+    marks.push({ from, to, message })
+  }
+  /** The words of a line of the script (1-based); false when the script has no such line. */
+  const markLine = (line: number, message: string): boolean => {
+    let from = 0
+    for (let n = 1; n < line && from >= 0; n++) from = script.indexOf('\n', from) + 1 || -1
+    if (from < 0) return false
+    const end = script.indexOf('\n', from)
+    const text = script.slice(from, end < 0 ? script.length : end)
+    const lead = text.length - text.trimStart().length
+    const length = Math.max(1, text.trim().length)
+    add(from + lead, from + lead + length, message)
+    return true
+  }
   for (const s of statements) {
     if (s.error === null) continue
+    // a unit that says its failures in order (a T-SQL batch): each one that names a line
+    let placed = false
+    for (const m of s.messages ?? []) {
+      if (m.kind !== 'error' || m.scriptLine == null) continue
+      if (markLine(m.scriptLine, m.text ?? s.error.message)) placed = true
+    }
+    if (placed) continue
     const at = s.error.scriptPosition
     const line = s.error.scriptLine ?? null
-    if (at === null && line !== null) {
-      // the server named a line and no offset (a T-SQL batch): the words of that line
-      let from = 0
-      for (let n = 1; n < line && from >= 0; n++) from = script.indexOf('\n', from) + 1 || -1
-      if (from >= 0) {
-        const end = script.indexOf('\n', from)
-        const text = script.slice(from, end < 0 ? script.length : end)
-        const lead = text.length - text.trimStart().length
-        const length = Math.max(1, text.trim().length)
-        marks.push({ from: from + lead, to: from + lead + length, message: s.error.message })
-        continue
-      }
-    }
+    // the server named a line and no offset (a T-SQL batch): the words of that line
+    if (at === null && line !== null && markLine(line, s.error.message)) continue
     if (at === null) {
       // no place named: the statement is the place
-      marks.push({ from: s.start, to: Math.max(s.end, s.start + 1), message: s.error.message })
+      add(s.start, Math.max(s.end, s.start + 1), s.error.message)
       continue
     }
     const word = /^[\w$]+|^\S/.exec(script.slice(at, s.end))
-    marks.push({ from: at, to: at + Math.max(1, word?.[0].length ?? 1), message: s.error.message })
+    add(at, at + Math.max(1, word?.[0].length ?? 1), s.error.message)
   }
   return marks
 }

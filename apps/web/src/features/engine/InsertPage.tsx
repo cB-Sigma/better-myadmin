@@ -14,10 +14,12 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { engineApi } from '../../lib/engine/api.ts'
+import { capsOf } from '../../lib/engine/caps.ts'
 import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
+import { useServerScope } from '../shell/scope.ts'
 import { EngineErrorBox, fill } from './common.tsx'
-import { type InsertEntry, initialEntry, insertValues, previewText } from './records.ts'
+import { type InsertEntry, initialEntry, insertChange, previewText } from './records.ts'
 import { SpatialField } from './spatial/SpatialField.tsx'
 
 const nsOf = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
@@ -27,11 +29,18 @@ const nsOf = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.pat
  * server's insert form — the type, how the field starts (its default, NULL, or a value to type),
  * the functions the type catalogue offers for it, and an editor by the type's kind. The record goes
  * through a change set, so what is refused is shown as the server said it.
+ *
+ * A field the engine numbers unless the insert asks otherwise (`identity: 'on-request'`) starts as
+ * "numbered by the server"; with the capability `edit.explicitIdentity` a tick lets a value be
+ * typed for it, and the insert is then sent as one with an explicit identity.
  */
 export function InsertPage({ description: d, base }: { description: ContainerDescription; base: string }) {
   const router = useRouter()
   const qc = useQueryClient()
   const ns = nsOf(d.ref)
+  const explicitIdentity = capsOf(useServerScope(d.ref.server).data).has('edit.explicitIdentity')
+  // the on-request identity fields the user chose to give a value
+  const [explicit, setExplicit] = useState<ReadonlySet<string>>(new Set())
   const form = useQuery({
     queryKey: qk.engineInsertForm(d.ref),
     queryFn: () => engineApi.insertForm(d.ref),
@@ -64,9 +73,7 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
       const key = f.path.join('.')
       return { ...prev, [key]: { ...(prev[key] ?? initialEntry(f)), ...patch } }
     })
-  const changes = () => [
-    { op: 'insert' as const, values: insertValues(fields, entries, (f) => info(f)?.functions ?? []) },
-  ]
+  const changes = () => [insertChange(fields, entries, (f) => info(f)?.functions ?? [])]
   const submit = async () => {
     setBusy(true)
     setError(null)
@@ -80,7 +87,10 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
       showMessage(fill(ngettext('%1$d row inserted.', '%1$d rows inserted.', 1), 1), null, 'success')
       await qc.invalidateQueries({ queryKey: qk.engineContainer(d.ref) })
       if (after === 'browse') router.history.push(`${base}/browse`)
-      else setEntries(Object.fromEntries(fields.map((f) => [f.path.join('.'), initialEntry(f)])))
+      else {
+        setEntries(Object.fromEntries(fields.map((f) => [f.path.join('.'), initialEntry(f)])))
+        setExplicit(new Set())
+      }
     } catch (e) {
       setError(e)
     } finally {
@@ -124,6 +134,10 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
             const fn = type?.functions.find((x) => x.name === e.fn)
             const noValue = fn !== undefined && !fn.takesValue
             const id = `engine_field_${key}`
+            // numbered by the server unless the insert asks: typed only after the user asked
+            const onRequest = f.identity === 'on-request'
+            const numbered = onRequest && !explicit.has(key)
+            const editable = f.editable && !numbered
             return (
               <tr key={key} data-field={key}>
                 <th scope="row">
@@ -131,7 +145,7 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                 </th>
                 <td className="font-mono text-xs text-fg-muted">{f.nativeType}</td>
                 <td>
-                  {f.editable && type !== undefined && type.functions.length > 0 && (
+                  {editable && type !== undefined && type.functions.length > 0 && (
                     <NativeSelect
                       aria-label={t('Function')}
                       value={e.fn}
@@ -147,7 +161,7 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                   )}
                 </td>
                 <td>
-                  {f.editable && f.nullable !== false && (
+                  {editable && f.nullable !== false && (
                     <NativeCheckbox
                       aria-label={`${key} NULL`}
                       checked={e.mode === 'null'}
@@ -166,8 +180,12 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                   )}
                 </td>
                 <td className="min-w-72">
-                  {!f.editable ? (
-                    <span className="text-fg-muted italic" title={type?.readOnly}>
+                  {!editable ? (
+                    <span
+                      className="text-fg-muted italic"
+                      title={type?.readOnly}
+                      data-testid={numbered ? 'engine-insert-numbered' : undefined}
+                    >
                       {f.generated
                         ? // i18n-new: in the insert form, a column whose value the server computes from other columns
                           t('computed by the server')
@@ -200,7 +218,29 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                       onChange={(text) => set(f, { text, mode: 'value' })}
                     />
                   )}
-                  {f.editable && e.mode === 'value' && f.initial !== 'value' && e.fn === '' && (
+                  {f.editable && onRequest && explicitIdentity && (
+                    // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
+                    <label className="ms-3 inline-flex items-center gap-1 text-xs">
+                      <NativeCheckbox
+                        checked={explicit.has(key)}
+                        data-testid="engine-insert-explicit"
+                        onChange={(ev) => {
+                          const on = ev.target.checked
+                          setExplicit((prev) => {
+                            const next = new Set(prev)
+                            if (on) next.add(key)
+                            else next.delete(key)
+                            return next
+                          })
+                          // unticked: the field goes back to what the server gives it
+                          if (!on) set(f, { mode: f.initial, text: '', fn: '' })
+                        }}
+                      />
+                      {/* i18n-new: in the insert form, beside a column the server numbers: lets the user type its value instead */}
+                      {t('Set an explicit value')}
+                    </label>
+                  )}
+                  {editable && e.mode === 'value' && f.initial !== 'value' && e.fn === '' && (
                     <button
                       type="button"
                       className="ms-2 cursor-pointer text-accent text-xs hover:underline"

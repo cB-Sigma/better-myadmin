@@ -25,7 +25,15 @@ import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { GisEditor } from '../gis/GisEditor'
 import { EngineErrorBox, errorParts, fill } from './common.tsx'
-import { type ChangeOrigin, type SortKey, buildChanges, hexDump, prettyJson, previewText } from './records.ts'
+import {
+  type ChangeOrigin,
+  type SortKey,
+  buildChanges,
+  hexDump,
+  isVersionConflict,
+  prettyJson,
+  previewText,
+} from './records.ts'
 import { cellExportText, copyText } from './resultExport.ts'
 import { editorInput, editorOutput, editorTakes } from './spatial/spatialEdit.ts'
 
@@ -34,6 +42,11 @@ export interface GridRecord {
   id: string | null
   values: readonly Cell[]
   truncated?: readonly FieldPath[] | undefined
+  /**
+   * The version the record had when it was read, where its container keeps one
+   * (`RecordData.version`). Opaque: it is only sent back with a change of the record.
+   */
+  version?: string | undefined
 }
 
 export interface RecordGridProps {
@@ -57,6 +70,11 @@ export interface RecordGridProps {
    * returns, so nothing is typed into rows that are about to be replaced.
    */
   onApplied?: (applied: AppliedChanges) => Promise<unknown>
+  /**
+   * Reads the records again without anything having been stored: offered where the server refused
+   * a change because someone else changed the record first.
+   */
+  onReload?: () => Promise<unknown>
   /** Ask the server for each stored record (capability `edit.returning`). */
   returning?: boolean
   /** Texts longer than this are cut for display. */
@@ -94,6 +112,7 @@ export function RecordGrid({
   sort = [],
   onSort,
   onApplied,
+  onReload,
   returning = false,
   limitChars = 60,
   cutLocked = false,
@@ -139,6 +158,12 @@ export function RecordGrid({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [editing, setEditing] = useState<{ row: string; col: number; initial: Cell } | null>(null)
   const [errors, setErrors] = useState<Map<string, EngineError>>(new Map())
+  // rows whose change the server refused because the record is not the version that was read, and
+  // the deletes of that request (they are not pending: the request is what is sent again)
+  const [conflicts, setConflicts] = useState<{ rows: Set<string>; deletes: readonly string[] }>({
+    rows: new Set(),
+    deletes: [],
+  })
   const [failure, setFailure] = useState<unknown>(null)
   const [viewer, setViewer] = useState<{ record: GridRecord; col: number } | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
@@ -152,6 +177,7 @@ export function RecordGrid({
     setSelected(new Set())
     setEditing(null)
     setErrors(new Map())
+    setConflicts({ rows: new Set(), deletes: [] })
     setFailure(null)
   }, [records])
 
@@ -218,18 +244,24 @@ export function RecordGrid({
     }
   }
 
-  const requestOf = (deletes: readonly string[] = []) =>
-    buildChanges({
+  /** `overwrite`: records changed whatever their version is now (the user chose to after a conflict). */
+  const requestOf = (deletes: readonly string[] = [], overwrite: ReadonlySet<string> = new Set()) => {
+    const versions = new Map<string, string>()
+    for (const r of records)
+      if (r.id !== null && r.version !== undefined && !overwrite.has(r.id)) versions.set(r.id, r.version)
+    return buildChanges({
       updates: deletes.length > 0 ? new Map() : updates,
       inserts: deletes.length > 0 ? [] : inserts,
       deletes,
+      versions,
     })
+  }
 
   const rowKeyOf = (o: ChangeOrigin) => (o.kind === 'insert' ? `new:${o.index}` : `id:${o.id}`)
 
-  const apply = async (deletes: readonly string[] = []) => {
+  const apply = async (deletes: readonly string[] = [], overwrite: ReadonlySet<string> = new Set()) => {
     if (container === null) return
-    const { changes, origins } = requestOf(deletes)
+    const { changes, origins } = requestOf(deletes, overwrite)
     if (changes.length === 0) return
     setBusy(true)
     setFailure(null)
@@ -239,11 +271,15 @@ export function RecordGrid({
         returning ? { changes, returning: true } : { changes },
       )
       const refused = new Map<string, EngineError>()
+      const stale = new Set<string>()
       r.results.forEach((res, i) => {
         const origin = origins[i]
-        if (res.error !== undefined && origin !== undefined) refused.set(rowKeyOf(origin), res.error)
+        if (res.error === undefined || origin === undefined) return
+        refused.set(rowKeyOf(origin), res.error)
+        if (isVersionConflict(changes[i], res.error)) stale.add(rowKeyOf(origin))
       })
       setErrors(refused)
+      setConflicts({ rows: stale, deletes })
       if (r.ok) {
         const affected = r.results.reduce((n, res) => n + res.affected, 0)
         showMessage(
@@ -296,10 +332,23 @@ export function RecordGrid({
     if (ok) await apply(ids)
   }
 
+  /** After a conflict: the rows as they are now. What is pending goes, it was typed over old values. */
+  const reload = async () => {
+    if (onReload === undefined) return
+    setBusy(true)
+    try {
+      await onReload()
+      discard()
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const discard = () => {
     setUpdates(new Map())
     setInserts([])
     setErrors(new Map())
+    setConflicts({ rows: new Set(), deletes: [] })
     setFailure(null)
     setEditing(null)
   }
@@ -410,7 +459,21 @@ export function RecordGrid({
               const error = errors.get(rowKey)
               const cut = new Set((record.truncated ?? []).map((p) => p.join('\u0000')))
               return (
-                <RowFragment key={rowKey} error={error} span={span}>
+                <RowFragment
+                  key={rowKey}
+                  error={error}
+                  span={span}
+                  conflict={
+                    conflicts.rows.has(rowKey) && record.id !== null
+                      ? {
+                          deleting: conflicts.deletes.length > 0,
+                          busy,
+                          ...(onReload !== undefined ? { onReload: () => void reload() } : {}),
+                          onOverwrite: () => void apply(conflicts.deletes, new Set([record.id as string])),
+                        }
+                      : undefined
+                  }
+                >
                   <tr
                     data-row={ri}
                     data-dirty={cells !== undefined && cells.size > 0 ? 'true' : undefined}
@@ -658,24 +721,85 @@ export function RecordGrid({
 }
 
 /** A row, then what the server said when it refused the row's change. */
+/** What a row offers after the server refused its change for the record's version. */
+interface RowConflict {
+  /** The refused change was a delete. */
+  deleting: boolean
+  busy: boolean
+  onReload?: () => void
+  onOverwrite: () => void
+}
+
 function RowFragment({
   children,
   error,
   span,
+  conflict,
 }: {
   children: ReactNode
   error: EngineError | undefined
   span: number
+  conflict?: RowConflict | undefined
 }) {
   return (
     <>
       {children}
-      {error !== undefined && (
-        <tr data-testid="engine-row-error">
+      {error !== undefined && conflict !== undefined ? (
+        <tr data-testid="engine-row-conflict">
           <td colSpan={span}>
-            <EngineErrorBox error={error} />
+            <MessageBox type="error">
+              <div className="space-y-2">
+                <p>
+                  {conflict.deleting
+                    ? // i18n-new: a row of the grid could not be deleted because its stored version is newer than the one the page read
+                      t(
+                        'This row was changed by someone else since you opened it, so it was not deleted. Nothing was saved.',
+                      )
+                    : // i18n-new: an edited row of the grid could not be saved because its stored version is newer than the one the page read
+                      t(
+                        'This row was changed by someone else since you opened it, so your edit was not saved. Nothing was saved.',
+                      )}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {conflict.onReload !== undefined && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={conflict.busy}
+                      onClick={conflict.onReload}
+                      // i18n-new: tooltip of the button that reads a grid's rows again after a conflict
+                      title={t('Shows the rows as they are stored now. Your unsaved edits are discarded.')}
+                      data-testid="engine-conflict-reload"
+                    >
+                      {/* i18n-new: button under a conflict message of the grid: reads the rows again */}
+                      {t('Reload the rows')}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    disabled={conflict.busy}
+                    onClick={conflict.onOverwrite}
+                    data-testid="engine-conflict-overwrite"
+                  >
+                    {conflict.deleting
+                      ? // i18n-new: button under a conflict message of the grid: deletes the row although someone else changed it
+                        t('Delete it anyway')
+                      : // i18n-new: button under a conflict message of the grid: stores the typed values over the other person's change
+                        t('Save my values anyway')}
+                  </Button>
+                </div>
+              </div>
+            </MessageBox>
           </td>
         </tr>
+      ) : (
+        error !== undefined && (
+          <tr data-testid="engine-row-error">
+            <td colSpan={span}>
+              <EngineErrorBox error={error} />
+            </td>
+          </tr>
+        )
       )}
     </>
   )

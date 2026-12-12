@@ -8,7 +8,9 @@ import {
   formatBrowseState,
   hexDump,
   initialEntry,
+  insertChange,
   insertValues,
+  isVersionConflict,
   listValues,
   nextSort,
   parseBrowseState,
@@ -265,5 +267,134 @@ describe('the value viewer', () => {
   it('indents JSON and leaves what is not JSON alone', () => {
     expect(prettyJson('{"a": [1, 2]}')).toBe('{\n  "a": [\n    1,\n    2\n  ]\n}')
     expect(prettyJson('{"a": [1, 2')).toBe('{"a": [1, 2')
+  })
+})
+
+describe('a record version in the change set', () => {
+  it('goes with the update and the delete of a record that has one', () => {
+    const { changes } = buildChanges({
+      updates: new Map([
+        ['a', new Map([['name', 'x']])],
+        ['b', new Map([['name', 'y']])],
+      ]),
+      inserts: [new Map([['name', 'new']])],
+      deletes: ['c', 'd'],
+      versions: new Map([
+        ['a', '0x00000000000007D1'],
+        ['c', 'rev-3'],
+      ]),
+    })
+    expect(changes).toEqual([
+      { op: 'update', id: 'a', set: [{ field: ['name'], value: 'x' }], version: '0x00000000000007D1' },
+      { op: 'update', id: 'b', set: [{ field: ['name'], value: 'y' }] },
+      { op: 'insert', values: [{ field: ['name'], value: 'new' }] },
+      { op: 'delete', id: 'c', version: 'rev-3' },
+      { op: 'delete', id: 'd' },
+    ])
+  })
+
+  it('is absent for an engine whose records have none', () => {
+    const { changes } = buildChanges({
+      updates: new Map([['a', new Map([['n', '1']])]]),
+      inserts: [],
+      deletes: ['b'],
+      versions: new Map(),
+    })
+    expect(changes.every((c) => !('version' in c))).toBe(true)
+  })
+
+  it('tells a refusal for the version from any other', () => {
+    const versioned = { op: 'update' as const, id: 'a', set: [], version: 'v1' }
+    const plain = { op: 'update' as const, id: 'a', set: [] }
+    expect(isVersionConflict(versioned, { kind: 'conflict' })).toBe(true)
+    expect(isVersionConflict({ op: 'delete', id: 'a', version: 'v1' }, { kind: 'conflict' })).toBe(true)
+    // a conflict of a change that carried no version is the server's own (a duplicate, a deadlock)
+    expect(isVersionConflict(plain, { kind: 'conflict' })).toBe(false)
+    expect(isVersionConflict(versioned, { kind: 'constraint' })).toBe(false)
+    expect(isVersionConflict({ op: 'insert', values: [] }, { kind: 'conflict' })).toBe(false)
+    expect(isVersionConflict(undefined, { kind: 'conflict' })).toBe(false)
+  })
+})
+
+describe('the insert of the form', () => {
+  const field = (name: string, identity: InsertFormField['identity']): InsertFormField => ({
+    path: [name],
+    nativeType: 'int',
+    nullable: false,
+    default: null,
+    identity,
+    generated: false,
+    initial: identity === null ? 'value' : 'default',
+    editable: true,
+  })
+  const fields = [field('id', 'on-request'), field('n', null)]
+  const none = () => []
+
+  it('is a plain insert while the numbered field is left to the server', () => {
+    const entries = {
+      id: initialEntry(fields[0] as InsertFormField),
+      n: { mode: 'value', text: '5', fn: '' },
+    }
+    expect(insertChange(fields, entries as never, none)).toEqual({
+      op: 'insert',
+      values: [{ field: ['n'], value: '5' }],
+    })
+  })
+
+  it('asks for an explicit identity when the numbered field has a value', () => {
+    const entries = {
+      id: { mode: 'value', text: '900', fn: '' },
+      n: { mode: 'value', text: '5', fn: '' },
+    }
+    expect(insertChange(fields, entries as never, none)).toEqual({
+      op: 'insert',
+      values: [
+        { field: ['id'], value: '900' },
+        { field: ['n'], value: '5' },
+      ],
+      explicitIdentity: true,
+    })
+  })
+
+  it('does not for an identity the engine takes a value for anyway', () => {
+    const other = [field('id', 'by-default'), field('n', null)]
+    const entries = { id: { mode: 'value', text: '900', fn: '' }, n: { mode: 'value', text: '5', fn: '' } }
+    expect(insertChange(other, entries as never, none)).not.toHaveProperty('explicitIdentity')
+  })
+})
+
+describe('the marks of a batch that said its failures in order', () => {
+  const script = 'SELECT 1\nGO\nPRINT 1\nSELECT 1/0\nSELECT * FROM nope\nGO 2'
+  const at = (line: number) =>
+    script
+      .split('\n')
+      .slice(0, line - 1)
+      .join('\n').length + (line > 1 ? 1 : 0)
+  it('marks every line a failure names, once', () => {
+    const batch = {
+      start: at(3),
+      end: at(5) + 18,
+      error: { message: 'Divide by zero', scriptPosition: null, scriptLine: 4 },
+      messages: [
+        { kind: 'info', text: '1' },
+        { kind: 'error', text: 'Divide by zero', scriptLine: 4 },
+        { kind: 'error', text: 'Invalid object name', scriptLine: 5 },
+      ],
+    }
+    // the batch ran twice and failed the same way
+    expect(errorMarks(script, [batch, batch])).toEqual([
+      { from: at(4), to: at(4) + 10, message: 'Divide by zero' },
+      { from: at(5), to: at(5) + 18, message: 'Invalid object name' },
+    ])
+  })
+
+  it('falls back to the place of the error when no message names a line', () => {
+    const batch = {
+      start: at(3),
+      end: script.length - 5,
+      error: { message: 'boom', scriptPosition: null, scriptLine: null },
+      messages: [{ kind: 'error', text: 'boom', scriptLine: null }],
+    }
+    expect(errorMarks(script, [batch])).toEqual([{ from: at(3), to: script.length - 5, message: 'boom' }])
   })
 })

@@ -102,6 +102,7 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
         id: r.id,
         values: Array.isArray(r.values) ? r.values : [],
         truncated: r.truncated,
+        version: r.version,
       })),
     [q.data],
   )
@@ -216,6 +217,7 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
             sort={state.sort}
             onSort={(field, add) => go({ ...state, sort: nextSort(state.sort, field, add), pos: 0 })}
             onApplied={() => qc.invalidateQueries({ queryKey: qk.engineContainer(d.ref) })}
+            onReload={() => qc.invalidateQueries({ queryKey: qk.engineContainer(d.ref) })}
           />
         </div>
       )}
