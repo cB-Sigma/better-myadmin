@@ -181,10 +181,7 @@ export class MssqlSession implements Session {
     let inResult = 0
     /** The reader has all the rows it asked for and the batch has nothing else to say. */
     let cut = false
-    const run = this.conn.run(query.text, params)
-    const abort = () => void this.conn.cancel()
-    if (opts.signal?.aborted) queueMicrotask(abort)
-    opts.signal?.addEventListener('abort', abort, { once: true })
+    const run = this.conn.run(query.text, params, opts.signal)
     try {
       for await (const e of run) {
         if (e.t === 'columns') {
@@ -236,8 +233,6 @@ export class MssqlSession implements Session {
       if (error === null) throw e
       record(null, error)
       yield { kind: 'error', error }
-    } finally {
-      opts.signal?.removeEventListener('abort', abort)
     }
   }
 

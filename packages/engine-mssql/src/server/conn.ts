@@ -251,13 +251,23 @@ export class MssqlConn {
    * Runs text and yields what comes back. Without parameters the text is sent as a batch, which
    * keeps what it SETs for the session; with parameters (`@p0`, `@p1`, …) it goes through
    * sp_executesql. A failure is thrown after everything that arrived before it was yielded. When
-   * the reader stops early, the request is cancelled and the connection stays usable.
+   * the reader stops early, the request is cancelled and the connection stays usable. The signal
+   * cancels this request and no other: one that fired while the run waited for its turn keeps the
+   * text from being sent at all.
    */
-  async *run(text: string, params?: readonly Param[]): AsyncGenerator<RunEvent, void, void> {
+  async *run(
+    text: string,
+    params?: readonly Param[],
+    signal?: AbortSignal,
+  ): AsyncGenerator<RunEvent, void, void> {
     const free = await this.lock()
     if (this.closed) {
       free()
       throw new MssqlEngineError('connection', 'The connection to the server is closed')
+    }
+    if (signal?.aborted) {
+      free()
+      throw new MssqlEngineError('cancelled', 'The statement was cancelled before it was sent')
     }
     const queue: RunEvent[] = []
     let rows: unknown[][] = []
@@ -319,6 +329,10 @@ export class MssqlConn {
     request.on('doneInProc', done)
     this.serverErrors = []
     this.request = request
+    const abort = () => {
+      if (this.request === request && !this.closed) this.c.cancel()
+    }
+    signal?.addEventListener('abort', abort, { once: true })
     try {
       if (params === undefined || params.length === 0) this.c.execSqlBatch(request)
       else this.c.execSql(request)
@@ -352,6 +366,7 @@ export class MssqlConn {
           })
         }
       }
+      signal?.removeEventListener('abort', abort)
       free()
     }
   }
