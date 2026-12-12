@@ -171,6 +171,10 @@ function withoutDefaultPrivileges(model: Snapshot): string {
   return out.join('\n')
 }
 
+// these walk every object of a database, dumping it and restoring it object by object: about
+// 20 s here, but several times that on a shared CI runner beside the other pg test files
+const LOOP_TIMEOUT = 600_000
+
 function singleObjects(name: string, source: () => Promise<string>, except: string[] = []) {
   it(`${name}: every relation's own script brings the relation back as pg_dump -t showed it`, async () => {
     const model = await snapshotOf(await source())
@@ -204,7 +208,7 @@ function singleObjects(name: string, source: () => Promise<string>, except: stri
   })
 }
 
-describe('single relations', () => {
+describe('single relations', { timeout: LOOP_TIMEOUT }, () => {
   singleObjects('kitchen-sink', () => createFromTemplate(KITCHEN_SINK))
   singleObjects('Pagila', () => createFromTemplate(PAGILA))
   // dropping one of these takes the function its own definition calls with it (the function takes
@@ -275,7 +279,7 @@ function routinesAndTypes(name: string, source: () => Promise<string>) {
   })
 }
 
-describe('single routines and types', () => {
+describe('single routines and types', { timeout: LOOP_TIMEOUT }, () => {
   routinesAndTypes('kitchen-sink', () => createFromTemplate(KITCHEN_SINK))
   routinesAndTypes('Pagila', () => createFromTemplate(PAGILA))
   routinesAndTypes('corner cases', cornerDatabase)
