@@ -192,7 +192,8 @@ function attach(file: string | null, alias: string | null): void {
 function guard(sql: string): { attach: { file: string | null; alias: string | null } } | null {
   const facts = classifyStatement(sql)
   if (facts.explain) return null
-  if (facts.kind === 'attach' && facts.attach !== null) return { attach: facts.attach }
+  // never SQLite's own ATTACH on the user's text, however little of the statement was understood
+  if (facts.kind === 'attach') return { attach: facts.attach ?? { file: null, alias: null } }
   if (facts.kind === 'vacuum' && facts.vacuumInto)
     throw new Refusal('permission', 'VACUUM INTO writes a file: it is not allowed here')
   if (

@@ -229,6 +229,13 @@ describe('SQL of the console', () => {
     expect((await run(s, "DELETE FROM deep.deep WHERE v = 'none'")).error).toBeNull()
   })
 
+  it('attaches by name in the middle of a script', async () => {
+    const s = await open('a.db')
+    const r = await run(s, "SELECT 1; ATTACH 'b.sqlite' AS o; SELECT count(*) > 0 FROM o.b; DETACH o;")
+    expect(r.error).toBeNull()
+    expect(r.rows).toEqual([['1']])
+  })
+
   it('attaches a read-only database read-only', async () => {
     const s = await open('a.db')
     expect((await run(s, "ATTACH 'ro/fixed.db' AS fixed")).error).toBeNull()
