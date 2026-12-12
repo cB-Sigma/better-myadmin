@@ -8,7 +8,9 @@ import { engineApi } from '../../lib/engine/api.ts'
 import { ngettext, pgettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { type AppliedChanges, type GridRecord, RecordGrid } from './RecordGrid.tsx'
+import { EarlierResult, ResultHeading, ResultMessages } from './ResultMessages.tsx'
 import { EngineCode, EngineErrorBox, fill } from './common.tsx'
+import { Pills } from './objects/forms.tsx'
 import { type SortKey, nextSort } from './records.ts'
 import { copyText, resultCsv, resultJson, resultTsv, saveTextFile } from './resultExport.ts'
 import {
@@ -41,6 +43,11 @@ export interface ResultSession {
  * browsed here page by page and re-ordered by its columns — each time the statement alone is sent
  * again with a limit, an offset and an order — and can be saved as CSV or JSON, the page shown or
  * all of it. Edits of an editable result are put in place from what the server stored.
+ *
+ * A unit of an engine that says several things in an order that matters (`s.messages`: a T-SQL
+ * batch) is shown as that engine's own tools show it: its results, each in a grid of its own, and
+ * its messages — counts, what the script printed, every failure with its line — as two views of
+ * the panel. Results come first when there are any and nothing failed; Messages otherwise.
  */
 export function ResultPanel({
   s,
@@ -49,6 +56,8 @@ export function ResultPanel({
   onChanged,
   onStale,
   replacing = false,
+  runs = 1,
+  onGoToLine,
 }: {
   s: EngineStatementResult
   editorLanguage: string
@@ -59,6 +68,10 @@ export function ResultPanel({
   onStale: () => void
   /** The page is running a script whose results replace this one: nothing is sent for it meanwhile. */
   replacing?: boolean
+  /** How many times the script ran this unit (`GO 5`); `s.run` says which of them this is. */
+  runs?: number
+  /** Selects a line of the script in the editor (a failure of a batch names one). */
+  onGoToLine?: (line: number) => void
 }) {
   const qc = useQueryClient()
   const [view, setView] = useState<ResultView>(() => viewOf(s))
@@ -72,8 +85,25 @@ export function ResultPanel({
   current.current = s
   const [failure, setFailure] = useState<unknown>(null)
   const [total, setTotal] = useState<number | null>(null)
+  // an engine that orders what a unit said: its results and its messages are two views of the panel
+  const ordered = s.messages !== undefined
+  const earlier = s.earlier ?? []
+  const resultCount = earlier.length + (s.columns !== null ? 1 : 0)
+  const startPane = (): 'results' | 'messages' =>
+    resultCount > 0 && s.error === null ? 'results' : 'messages'
+  const [pane, setPane] = useState<'results' | 'messages'>(startPane)
+  const panel = useRef<HTMLDivElement>(null)
+  const showResult = (set: number) => {
+    setPane('results')
+    // once the grids are there
+    window.setTimeout(() => {
+      panel.current?.querySelector(`[data-set="${set}"]`)?.scrollIntoView({ block: 'nearest' })
+    }, 0)
+  }
   // a new run of the script starts from its first page
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the statement is the trigger
   useEffect(() => {
+    setPane(startPane())
     setView(viewOf(s))
     setOffset(0)
     setLimit(RESULT_PAGE_DEFAULT)
@@ -295,7 +325,16 @@ export function ResultPanel({
       data-error={s.error !== null ? 'true' : undefined}
       title={
         <span className="flex items-start gap-3 font-normal">
-          <span className="text-fg-muted text-xs tabular-nums">#{s.index + 1}</span>
+          <span className="whitespace-nowrap text-fg-muted text-xs tabular-nums">
+            #{s.index + 1}
+            {s.run !== undefined && (
+              <span data-testid="engine-statement-run">
+                {' · '}
+                {/* i18n-new: beside the number of a batch the script repeats (GO 5): which run this is, of how many */}
+                {t('run %1$d of %2$d', s.run, Math.max(runs, s.run))}
+              </span>
+            )}
+          </span>
           <EngineCode
             text={s.text.length > 600 ? `${s.text.slice(0, 600)}…` : s.text}
             editor={editorLanguage}
@@ -307,17 +346,70 @@ export function ResultPanel({
       }
     >
       <PanelBody className="space-y-2">
-        {s.error !== null && <EngineErrorBox error={s.error} />}
-        {s.notices.map((n, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: notices are positional
-          <MessageBox key={i} type={n.level === 'warning' ? 'error' : 'notice'}>
-            <span data-testid="engine-notice">
-              {n.message}
-              {n.code !== undefined && <span className="ml-2 font-mono text-xs opacity-80">[{n.code}]</span>}
-            </span>
-          </MessageBox>
-        ))}
-        {s.error === null && columns === null && (
+        {ordered && (
+          <div ref={panel} className="space-y-2">
+            {resultCount > 0 && (
+              <Pills
+                testId="engine-result-panes"
+                value={pane}
+                onChange={setPane}
+                items={[
+                  {
+                    key: 'results',
+                    // i18n-new: the view of a batch's panel that shows its result grids; %d is how many
+                    label: t('Results (%d)', resultCount + (s.resultsDropped ?? 0)),
+                  },
+                  {
+                    key: 'messages',
+                    // i18n-new: the view of a batch's panel that lists what the server said; %d is how many entries
+                    label: t('Messages (%d)', s.messages?.length ?? 0),
+                  },
+                ]}
+              />
+            )}
+            {(pane === 'messages' || resultCount === 0) && (
+              <ResultMessages
+                messages={s.messages ?? []}
+                onGoToLine={onGoToLine}
+                onShowResult={resultCount > 0 ? showResult : undefined}
+              />
+            )}
+            {pane === 'results' &&
+              earlier.map((set, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: results are positional
+                <EarlierResult key={i} set={set} number={i + 1} of={resultCount} />
+              ))}
+            {pane === 'results' && (s.resultsDropped ?? 0) > 0 && (
+              <MessageBox type="notice">
+                <span data-testid="engine-results-dropped">
+                  {fill(
+                    // i18n-new: a batch returned more results than the page carries; %1$d is how many are not shown
+                    ngettext(
+                      '%1$d more result of this batch is not shown.',
+                      '%1$d more results of this batch are not shown.',
+                      s.resultsDropped ?? 0,
+                    ),
+                    s.resultsDropped ?? 0,
+                  )}
+                </span>
+              </MessageBox>
+            )}
+          </div>
+        )}
+        {!ordered && s.error !== null && <EngineErrorBox error={s.error} />}
+        {!ordered &&
+          s.notices.map((n, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: notices are positional
+            <MessageBox key={i} type={n.level === 'warning' ? 'error' : 'notice'}>
+              <span data-testid="engine-notice">
+                {n.message}
+                {n.code !== undefined && (
+                  <span className="ml-2 font-mono text-xs opacity-80">[{n.code}]</span>
+                )}
+              </span>
+            </MessageBox>
+          ))}
+        {!ordered && s.error === null && columns === null && (
           <MessageBox type="success">
             <span data-testid="engine-message">
               {s.message ?? s.type}
@@ -327,8 +419,9 @@ export function ResultPanel({
             </span>
           </MessageBox>
         )}
-        {columns !== null && (
-          <>
+        {columns !== null && (!ordered || pane === 'results') && (
+          <section className="space-y-2" data-set={ordered ? earlier.length : undefined}>
+            {ordered && resultCount > 1 && <ResultHeading number={resultCount} of={resultCount} />}
             {failure !== null && <EngineErrorBox error={failure} />}
             <div
               className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]"
@@ -494,7 +587,7 @@ export function ResultPanel({
                 testId="engine-result-grid"
               />
             </div>
-          </>
+          </section>
         )}
       </PanelBody>
     </Panel>

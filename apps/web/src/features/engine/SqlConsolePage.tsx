@@ -104,12 +104,22 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   })
   const autocomplete = useMemo(() => {
     if (completion.data === undefined) return null
-    const tables: Record<string, { field: string; columnHint: string }[]> = {}
+    type Columns = { field: string; columnHint: string }[]
+    const tables: Record<string, Columns> = {}
+    // the same objects by the namespace each is in, for a language that writes `schema.name`
+    const namespaces: Record<string, Record<string, Columns>> = {}
     for (const c of completion.data.containers) {
       const name = c.ref.path.at(-1)?.name
-      if (name !== undefined) tables[name] = c.fields.map((field) => ({ field, columnHint: '' }))
+      if (name === undefined) continue
+      const columns = c.fields.map((field) => ({ field, columnHint: '' }))
+      tables[name] = columns
+      const space = c.ref.path.at(-2)?.name
+      if (space === undefined) continue
+      const inside = namespaces[space] ?? {}
+      inside[name] = columns
+      namespaces[space] = inside
     }
-    return { tables, defaultTable: container?.ref.path.at(-1)?.name ?? '' }
+    return { tables, namespaces, defaultTable: container?.ref.path.at(-1)?.name ?? '' }
   }, [completion.data, container])
 
   // the page's session ends with the page: an open transaction is rolled back by the server
@@ -378,9 +388,11 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
         <div className="space-y-4" data-testid="engine-results">
           {result.statements.map((s) => (
             <ResultPanel
-              key={s.index}
+              key={`${s.index}:${s.run ?? 0}`}
               s={s}
               replacing={running}
+              runs={result.statements.filter((x) => x.index === s.index).length}
+              onGoToLine={(line) => editor.current?.goToLine?.(line)}
               editorLanguage={language.editor}
               session={{
                 ns,
