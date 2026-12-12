@@ -8,7 +8,9 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "sqlcmd:record": "tsx scripts/sqlcmd-oracle.ts",
+    "sqlcmd:check": "tsx scripts/sqlcmd-oracle.ts --check"
   },
   "devDependencies": {
     "@types/node": "22.15.3",

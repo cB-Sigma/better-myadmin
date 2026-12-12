@@ -1,0 +1,227 @@
+{
+  "no GO": {
+    "batches": [
+      "SELECT 1; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))"
+    ]
+  },
+  "GO between batches": {
+    "batches": [
+      "SELECT 1; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "SELECT 2; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n"
+    ]
+  },
+  "last batch without GO": {
+    "batches": [
+      "SELECT 1; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "SELECT 2; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))"
+    ]
+  },
+  "letter case and white space": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --3\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --4\n"
+    ]
+  },
+  "CRLF line ends": {
+    "batches": [
+      "SELECT 1; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\r\n",
+      "SELECT 2;\r\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\r\n"
+    ]
+  },
+  "blank lines around a batch": {
+    "batches": [
+      "\n\n  INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))  \n\n",
+      "\n\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n\n"
+    ]
+  },
+  "empty batches": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "count": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --3\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --3\n"
+    ]
+  },
+  "count of one": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "comment after GO": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --3\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --3\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --4\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --4\n"
+    ]
+  },
+  "GO after other text on the line": {
+    "batches": [
+      "SELECT 1 GO; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "SELECT 1\n AS GO; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n"
+    ]
+  },
+  "a name that starts with GO": {
+    "batches": [
+      "SELECT 1 AS\nGO2; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "SELECT 1 AS\nGOTO_; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "SELECT 1 AS\n[GO]; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n"
+    ]
+  },
+  "GO in a string": {
+    "batches": [
+      "SELECT 'a\nGO\nb'; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO in a string with doubled quotes": {
+    "batches": [
+      "SELECT 'it''s\nGO\n''', N'\nGO\n'; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO in a quoted name": {
+    "batches": [
+      "SELECT 1 AS \"a\nGO\nb\", 2 AS \"c\"\"\nGO\n\"; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO in a bracketed name": {
+    "batches": [
+      "SELECT 1 AS [a\nGO\nb], 2 AS [c]]\nGO\n]; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO in a block comment": {
+    "batches": [
+      "/* one\nGO\ntwo */ INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "SELECT 1 /* a\nGO 2\n*/; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n"
+    ]
+  },
+  "GO in a line comment": {
+    "batches": [
+      "-- GO\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) -- GO\n",
+      "--\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "quotes inside other quotes": {
+    "batches": [
+      "SELECT 1 AS [it's], 2 AS \"it's\", '[', '\"', ']'; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "a quote in a comment": {
+    "batches": [
+      "-- it's\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "/* it's [ \" */ INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --3\n"
+    ]
+  },
+  "comment marks in a string": {
+    "batches": [
+      "SELECT '--', '/*'; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n",
+      "SELECT '*/'; INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n"
+    ]
+  },
+  "semicolon before the GO line": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID));\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID));\n;\n"
+    ]
+  },
+  "GO after a block comment on its line": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n/* c */",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO after a block comment that ends on its line": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n/* a\nb */",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO after a block comment after other text": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) /* a\nb */ GO\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) /* a\nb */ GO\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO after other text and a block comment": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) /* a */ GO\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) /* a */ GO\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO between block comments": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n/* a */ /* b */ GO\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n/* a */ /* b */ GO\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO with a count after a block comment": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n/* a */",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n/* a */",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO after a block comment and no space": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n/* a */",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO after white space and a block comment": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n  /* a */  GO\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n  /* a */  GO\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO before a block comment that goes on": {
+    "batches": [],
+    "error": "Sqlcmd: Error: Syntax error at line 2 near command 'GO' in file '/tmp/bma-case.sql'."
+  },
+  "nested block comment": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --in\n"
+    ]
+  },
+  "GO with a semicolon": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\nGO;\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n",
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\nGO;\nINSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID)) --2\n"
+    ]
+  },
+  "GO with a word": {
+    "batches": [
+      "INSERT INTO dbo.batches SELECT text FROM sys.dm_exec_sql_text((SELECT sql_handle FROM sys.dm_exec_requests WHERE session_id = @@SPID))\n"
+    ],
+    "error": "Sqlcmd: Error: Syntax error at line 4 near command 'GO' in file '/tmp/bma-case.sql'."
+  },
+  "GO with two counts": {
+    "batches": [],
+    "error": "Sqlcmd: Error: Syntax error at line 2 near command 'GO' in file '/tmp/bma-case.sql'."
+  },
+  "GO with a signed count": {
+    "batches": [],
+    "error": "Sqlcmd: Error: Syntax error at line 2 near command 'GO' in file '/tmp/bma-case.sql'."
+  },
+  "GO with a block comment": {
+    "batches": [],
+    "error": "Sqlcmd: Error: Syntax error at line 2 near command 'GO' in file '/tmp/bma-case.sql'."
+  }
+}

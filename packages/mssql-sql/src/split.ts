@@ -4,11 +4,13 @@
  * by how many times to run the batch and by a `--` comment. A `GO` line inside a string, a quoted
  * or bracketed name or a block comment is text of the batch.
  *
- * Checked against sqlcmd itself (test/differential.test.ts), with these differences:
+ * Checked against what sqlcmd sends (test/differential.test.ts), down to its odd corner: a `GO`
+ * that follows one block comment which began at the start of a line is a separator too. The
+ * differences, each on purpose:
  * - sqlcmd does not nest block comments and the server does: a `GO` line inside a nested comment
  *   is a separator for sqlcmd and text of the batch here, which is how the server reads it;
- * - sqlcmd refuses a script with a malformed `GO` line (`GO;`, `GO x`, `GO 1 2`); here the line
- *   stays in the batch and the server reports it;
+ * - sqlcmd stops at a `GO` line it cannot read (`GO x`, `GO 1 2`, `GO +2`, `GO` and a block comment); here
+ *   the line stays in the batch and the server reports it;
  * - sqlcmd's own commands (`:r`, `:setvar`, `!!`, `EXIT`, `QUIT`, …) and `$(variables)` are not
  *   read: they are of that program, not of the language.
  */
@@ -103,15 +105,19 @@ export function splitBatches(script: string, options: { keepComments?: boolean }
     unterminated = false
   }
 
-  /** Nothing but white space since the last line break (or the start). */
-  let lineStart = true
+  /**
+   * Where a `GO` may stand: `fresh` after nothing but white space since the last line break (or the
+   * start), `comment` after one block comment that began at the start of a line (sqlcmd takes a
+   * `GO` there too), false anywhere else.
+   */
+  let lineStart: 'fresh' | 'comment' | false = 'fresh'
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i] as Token
     if (t.kind === 'whitespace') {
-      if (/[\r\n]/.test(t.text)) lineStart = true
+      if (/[\r\n]/.test(t.text)) lineStart = 'fresh'
       continue
     }
-    if (lineStart) {
+    if (lineStart !== false) {
       const go = goLine(tokens, i)
       if (go !== null) {
         const end = (tokens[go.last] as Token).end
@@ -121,8 +127,11 @@ export function splitBatches(script: string, options: { keepComments?: boolean }
         continue
       }
     }
-    // a token that spans lines (a comment, a string) ends in the middle of one
-    lineStart = false
+    const before = t.start === 0 ? '\n' : script.charAt(t.start - 1)
+    lineStart =
+      t.kind === 'blockComment' && lineStart === 'fresh' && (before === '\n' || before === '\r')
+        ? 'comment'
+        : false
     if (t.unterminated) unterminated = true
     first ??= t
     last = t
