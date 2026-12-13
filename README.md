@@ -19,6 +19,20 @@ No PHP, no Apache: one Node.js process or one Docker image. Ready for AI agents,
 
 </div>
 
+## Supported databases
+
+| Database | Versions | Status | What works |
+|----------|----------|--------|------------|
+| **MySQL** | 8.0, 8.4 | ✅ Stable | Everything phpMyAdmin does, [measured](docs/parity.md) against 707 checklist items |
+| **MariaDB** | 10.11, 11.4 | ✅ Stable | Everything phpMyAdmin does |
+| **PostgreSQL** | 15 – 19 | 🧪 Experimental | Tree, structure and definitions, browse and edit rows, search, SQL with transactions, ER diagram, PostGIS ([docs](https://cb-sigma.github.io/better-myadmin/postgresql.html)) |
+| **SQL Server** | 2017 – 2025 (2012+ expected) | 🧪 Experimental | SQL logins, tree, structure and definitions, browse and edit rows (identity, `rowversion`), SQL with `GO` batches and messages ([docs](https://cb-sigma.github.io/better-myadmin/sqlserver.html)) |
+| **SQLite** | files on the server | 🧪 Experimental | Configured files and folders with per-person access rules, structure, browse and edit rows, SQL ([docs](https://cb-sigma.github.io/better-myadmin/sqlite.html)) |
+
+On the experimental engines, export and import, accounts and administration pages, and the forms
+that create and alter objects are still to come. All engines can share one installation, each
+server set with its `engine`.
+
 ## Quick start
 
 ```bash
@@ -29,10 +43,9 @@ Open http://localhost:8080 and log in with your MySQL or MariaDB account. Alread
 `phpmyadmin` image? Swap the image name and keep your `PMA_*` variables, because both naming
 schemes work ([variables](https://cb-sigma.github.io/better-myadmin/setup.html#docker-vars)).
 
-PostgreSQL servers (15 to 19) can be configured next to MySQL and MariaDB ones: browse the tree of
-schemas, edit rows, run SQL with transactions. That support is experimental; export and import,
-administration and the forms that create objects are still to come. See
-[PostgreSQL](https://cb-sigma.github.io/better-myadmin/postgresql.html).
+For PostgreSQL or SQL Server, set `BMA_ENGINE` (or `BMA_ENGINES`, one per host); for SQLite, mount
+a folder and set `BMA_SQLITE_DIRECTORY` and `BMA_SQLITE_AUTH`. The pages linked in the table above
+have the details.
 
 Or try it in your browser with a demo database, with nothing to install:
 
