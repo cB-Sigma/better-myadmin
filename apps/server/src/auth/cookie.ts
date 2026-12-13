@@ -43,10 +43,10 @@ export async function cookieLogin(
     throw new LoginFailure('form', tr.gettext(AuthMessages.passwordTooLong))
   }
 
-  // an engine without accounts would take any name and password: such a server is opened through
-  // its sign-on or its configuration, never through the login form (whatever the form posts)
+  // an engine without accounts would take any name and password: the login form of such a server
+  // is checked by the accounts of its login_server, and refused without one (whatever it posts)
   if (engines.authentication(input.serverIndex) === 'none')
-    throw new LoginFailure('form', tr.gettext(AuthMessages.noAccounts))
+    return accountlessLogin(engines, input.serverIndex, user, input.password, input.remoteIp, tr)
 
   const creds: Credentials = { user, password: input.password }
 
@@ -72,4 +72,28 @@ export async function cookieLogin(
   checkRules(server, user, creds.password, input.remoteIp, tr, engines.rootAccounts(input.serverIndex))
   await connectLogin(engines, input.serverIndex, creds, tr)
   return creds
+}
+
+/**
+ * The login of a server without accounts (SQLite) whose `login_server` checks the password: the
+ * name and password must log in to that server, and the person is that user. Nothing of the
+ * password is kept for the server itself, which reads only who the person is.
+ */
+export async function accountlessLogin(
+  engines: ServerEngines,
+  serverIndex: number,
+  user: string,
+  password: string,
+  remoteIp: string | false,
+  tr: Gettext,
+): Promise<Credentials> {
+  const server = engines.configured(serverIndex)
+  const checker = server.login_server
+  if (checker === 0 || checker === serverIndex || engines.authentication(checker) === 'none')
+    throw new LoginFailure('form', tr.gettext(AuthMessages.noAccounts))
+  checkRules(server, user, password, remoteIp, tr, engines.rootAccounts(checker))
+  // and the rules of the server whose account it is
+  checkRules(engines.configured(checker), user, password, remoteIp, tr, engines.rootAccounts(checker))
+  await connectLogin(engines, checker, { user, password }, tr)
+  return { user, password: '' }
 }

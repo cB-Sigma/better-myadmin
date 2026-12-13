@@ -61,11 +61,29 @@ export interface StatementLog {
   }): void
 }
 
+/**
+ * The person a login stands for, as the application knows them: the name they signed in with, and
+ * the e-mail address and groups their sign-on vouched for. For an engine without accounts
+ * (`authentication: 'none'`), which decides itself what the person may open and change.
+ */
+export interface Person {
+  /** The login's user name: the sign-on login, the account typed at the login form, the configured user. */
+  user: string
+  email?: string
+  /** The sign-on groups or roles; none for a login that did not come through sign-on. */
+  groups: readonly string[]
+}
+
 export interface OpenRequest {
   /** Identifies the login the pools belong to: session id and server index. */
   loginKey: string
   server: ServerConfig
   creds: Credentials
+  /**
+   * Who the login is, for an engine whose descriptor says `authentication: 'none'`; absent for the
+   * others. Such an engine opens nothing for a request without it.
+   */
+  person?: Person
   scope: Scope
   locale?: string
   log: StatementLog

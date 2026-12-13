@@ -5,7 +5,8 @@
  *
  *   PMA_HOST / PMA_HOSTS, PMA_VERBOSE(S), PMA_PORT(S), PMA_SOCKET(S)   -> Servers[i]
  *   BMA_ENGINE / BMA_ENGINES (BetterMyAdmin only)                      -> Servers[i].engine
- *   BMA_SQLITE_DIRECTORY, _AUTH, _WRITABLE, _RECURSIVE, _LABEL (BetterMyAdmin only)
+ *   BMA_SQLITE_DIRECTORY, _AUTH, _LOGIN_SERVER, _SINGLE_USER, _WRITABLE, _RECURSIVE, _LABEL
+ *                                              (BetterMyAdmin only)
  *                                              -> one more server: SQLite over a mounted directory
  *   PMA_USER, PMA_PASSWORD                     -> auth_type config + user / password (else cookie)
  *   PMA_SSL(S), PMA_SSL_VERIFY / _VERIFIES, PMA_SSL_CA(S) / _KEY(S) / _CERT(S) [_BASE64], PMA_SSL_DIR
@@ -349,20 +350,23 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
   })
 
   // BetterMyAdmin only: a SQLite server over a directory mounted into the container, after the
-  // others. It has no accounts, so who may open it is stated, never defaulted (BMA_SQLITE_AUTH);
-  // its files are read-only unless BMA_SQLITE_WRITABLE=1.
+  // others. It has no accounts, so how the person is known is stated, never defaulted
+  // (BMA_SQLITE_AUTH: signon; cookie or http checked by another server's accounts, server 1 unless
+  // BMA_SQLITE_LOGIN_SERVER names another; config only with BMA_SQLITE_SINGLE_USER=1). Its files
+  // are read-only unless BMA_SQLITE_WRITABLE=1, which lets everyone signed in change them.
   const sqliteDir = env.BMA_SQLITE_DIRECTORY?.trim()
   if (sqliteDir !== undefined && sqliteDir !== '') {
-    const n = String(Math.max(hosts.length, sockets.length) + 1)
+    const index = Math.max(hosts.length, sockets.length) + 1
+    const n = String(index)
     const s = (k: string, v: unknown, from: string) => set(['Servers', n, k], v, from)
     const auth = env.BMA_SQLITE_AUTH?.trim() ?? ''
-    if (auth !== 'config' && auth !== 'signon') {
+    if (!['signon', 'cookie', 'http', 'config'].includes(auth)) {
       issues.push({
         path: `Servers.${n}.auth_type`,
         message:
-          'BMA_SQLITE_AUTH must say who may open the SQLite server: "config" (anyone who can reach BetterMyAdmin) or "signon" (your sign-on decides; set its SignonURL with BMA__Servers__' +
+          'BMA_SQLITE_AUTH must say how the person who opens the SQLite server is known: "signon" (your sign-on; set its SignonURL with BMA__Servers__' +
           n +
-          '__SignonURL)',
+          '__SignonURL), "cookie" or "http" (a user name and password checked by the accounts of server 1, or of BMA_SQLITE_LOGIN_SERVER), or "config" with BMA_SQLITE_SINGLE_USER=1 (one person uses this BetterMyAdmin)',
         source: 'env BMA_SQLITE_DIRECTORY',
       })
     }
@@ -373,14 +377,29 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
       env.BMA_SQLITE_LABEL ?? 'SQLite',
       env.BMA_SQLITE_LABEL !== undefined ? 'BMA_SQLITE_LABEL' : 'BMA_SQLITE_DIRECTORY',
     )
-    if (auth === 'config' || auth === 'signon') s('auth_type', auth, 'BMA_SQLITE_AUTH')
+    if (auth !== '') s('auth_type', auth, 'BMA_SQLITE_AUTH')
+    if (auth === 'cookie' || auth === 'http') {
+      const named = env.BMA_SQLITE_LOGIN_SERVER?.trim()
+      if (named !== undefined && named !== '') {
+        if (/^\d+$/.test(named)) s('login_server', Number(named), 'BMA_SQLITE_LOGIN_SERVER')
+        else
+          issues.push({
+            path: `Servers.${n}.login_server`,
+            message: 'BMA_SQLITE_LOGIN_SERVER must be the number of a server',
+            source: 'env BMA_SQLITE_LOGIN_SERVER',
+          })
+      } else if (index > 1) s('login_server', 1, 'BMA_SQLITE_AUTH')
+    }
+    if (env.BMA_SQLITE_SINGLE_USER === '1') s('single_user', true, 'BMA_SQLITE_SINGLE_USER')
+    const writable = env.BMA_SQLITE_WRITABLE === '1'
     s(
       'sqlite_directories',
       [
         {
           path: sqliteDir,
           recursive: env.BMA_SQLITE_RECURSIVE === '1',
-          read_only: env.BMA_SQLITE_WRITABLE !== '1',
+          read_only: !writable,
+          ...(writable ? { allow: { write: '*' } } : {}),
         },
       ],
       'BMA_SQLITE_DIRECTORY',

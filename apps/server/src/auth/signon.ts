@@ -50,6 +50,27 @@ export interface SignonSessionData {
    * page. Absent with a single source (the cookie is then as phpMyAdmin's).
    */
   BMA_signon_source?: string
+  /**
+   * BetterMyAdmin only: what the identity source vouched for about the person beside the login
+   * name, their e-mail address and their groups or roles. Written by the sign-on pipeline for a
+   * server of an engine without accounts (SQLite), whose `allow` blocks are matched against them;
+   * another application may write them too. Absent otherwise.
+   */
+  BMA_signon_email?: string
+  BMA_signon_groups?: string[]
+}
+
+/** The person a signon session vouches for beside the login name; undefined when it says nothing. */
+export function signonPerson(data: SignonSessionData): Credentials['person'] {
+  const email =
+    typeof data.BMA_signon_email === 'string' && data.BMA_signon_email !== ''
+      ? data.BMA_signon_email
+      : undefined
+  const groups = Array.isArray(data.BMA_signon_groups)
+    ? data.BMA_signon_groups.filter((g): g is string => typeof g === 'string' && g !== '')
+    : undefined
+  if (email === undefined && groups === undefined) return undefined
+  return { ...(email !== undefined ? { email } : {}), ...(groups !== undefined ? { groups } : {}) }
 }
 
 /** Whether a signon session carries a limit that has passed. */
@@ -181,6 +202,8 @@ export async function signonPageAuth(c: Context<AppEnv>, server: number): Promis
     if (data.PMA_single_signon_port !== undefined && String(data.PMA_single_signon_port) !== '')
       creds.port = Number(data.PMA_single_signon_port)
     if (data.PMA_single_signon_cfgupdate !== undefined) creds.overrides = data.PMA_single_signon_cfgupdate
+    const person = signonPerson(data)
+    if (person !== undefined) creds.person = person
   }
   if (creds.user === '') return loginForm()
 
@@ -193,7 +216,9 @@ export async function signonPageAuth(c: Context<AppEnv>, server: number): Promis
       kept.user === creds.user &&
       safeEqual(kept.password, creds.password) &&
       kept.host === creds.host &&
-      kept.port === creds.port
+      kept.port === creds.port &&
+      // other groups are another person as far as the rules go: the login is made again
+      JSON.stringify(kept.person ?? null) === JSON.stringify(creds.person ?? null)
     )
       return 'ok'
   }

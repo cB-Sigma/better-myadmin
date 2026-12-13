@@ -46,7 +46,7 @@ export function pageHelper(
 ): SignonHelper {
   return createSignonHelper(
     { cfg, engines: ENGINES },
-    signonServers(cfg, base, signonPagePath, ENGINES),
+    signonServers(cfg, base, signonPagePath, ENGINES, accountless(c)),
     {
       clientIp: requestClientIp(c, cfg.TrustedProxies) || '',
       peerIp: requestPeerIp(c),
@@ -73,6 +73,7 @@ export function serverHelper(cfg: AppConfig, c: AnyContext, server: number): Sig
             engine: srv.engine,
             canProvision: srv.engine in ENGINES,
             config: srv,
+            ...(accountless(c)(server) ? { accounts: false } : {}),
           },
         ]
   return createSignonHelper(
@@ -94,3 +95,18 @@ export function scriptContext(c: AnyContext, server: number): { request: Request
   return { request: c.req.raw, signon: serverHelper(cfg(c), c, server) }
 }
 const cfg = (c: AnyContext): AppConfig => (c.get('deps') as { cfg: AppConfig }).cfg
+
+/** Whether a server's engine has no accounts of its own (the registry's descriptor says so). */
+function accountless(c: AnyContext): (index: number) => boolean {
+  const deps = c.get('deps') as
+    | { engines?: { authentication(i: number): 'credentials' | 'none' } }
+    | undefined
+  const engines = deps?.engines
+  return (index) => {
+    try {
+      return engines?.authentication(index) === 'none'
+    } catch {
+      return false
+    }
+  }
+}

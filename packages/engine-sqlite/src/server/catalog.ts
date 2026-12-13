@@ -21,7 +21,6 @@ import {
   parseTriggerHead,
   quoteSqliteName,
 } from '@bettermyadmin/sqlite-sql'
-import { sqliteServerSettings } from './connector.ts'
 import { SqliteEngineError, errorOfFileRule } from './errors.ts'
 import { FileRuleError, listDatabaseFiles, resolveDatabase } from './files.ts'
 import type { SqlValue } from './protocol.ts'
@@ -340,7 +339,7 @@ export function createSqliteCatalog(): Catalog {
   }
 
   function databases(s: Session, server: number, req: ChildrenRequest, search: string | null): TreeNode[] {
-    const all = listDatabaseFiles(sqliteServerSettings(s.server).files).filter((d) => matches(d.name, search))
+    const all = listDatabaseFiles(sq(s).files).filter((d) => matches(d.name, search))
     return window(all, req).map((d) => {
       const n = node({ server, path: [{ kind: 'database', name: d.name }] }, 'database', d.name, true)
       if (d.readOnly) n.badges = [{ text: 'read-only' }]
@@ -358,7 +357,7 @@ export function createSqliteCatalog(): Catalog {
       return false
     }
     try {
-      resolveDatabase(sqliteServerSettings(session.server).files, p.db)
+      resolveDatabase(sq(session).files, p.db)
     } catch (e) {
       if (e instanceof FileRuleError) return false
       throw e
@@ -763,7 +762,7 @@ export function createSqliteCatalog(): Catalog {
 async function databaseSummary(session: Session, r: ObjectRef, db: string): Promise<ScopeSummary> {
   let file: ReturnType<typeof resolveDatabase>
   try {
-    file = resolveDatabase(sqliteServerSettings(session.server).files, db)
+    file = resolveDatabase(sq(session).files, db)
   } catch (e) {
     if (e instanceof FileRuleError) throw errorOfFileRule(e)
     throw e

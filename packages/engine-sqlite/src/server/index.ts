@@ -66,16 +66,20 @@ export {
   normaliseSqliteError,
 } from './errors.ts'
 export {
+  type AllowRule,
   DEFAULT_EXTENSIONS,
   type DatabaseFile,
   type DirectoryRule,
   type FileRule,
   FileRuleError,
+  type FilePerson,
   type FileSettings,
+  allowedBy,
   listDatabaseFiles,
   readFileSettings,
   readOnlyUri,
   resolveDatabase,
+  rulesForPerson,
   sameFile,
 } from './files.ts'
 export { type FilterColumn, SqliteParams, compileSqliteFilter } from './filter.ts'

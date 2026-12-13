@@ -16,12 +16,31 @@
 import { constants, accessSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 
+/**
+ * Who may use the databases of a rule (its `allow` block). An entry is `*` (everyone signed in),
+ * `group:<name>` (a sign-on group or role), or a user name or e-mail address.
+ */
+export interface AllowRule {
+  /** Who may open them; null when the rule does not say: everyone signed in. */
+  open: string[] | null
+  /** Who may change them (and open them); nobody when the rule does not say. */
+  write: string[]
+}
+
+/** The person a request is for: what an `allow` block is matched against. */
+export interface FilePerson {
+  user: string
+  email?: string
+  groups: readonly string[]
+}
+
 export interface FileRule {
   path: string
   /** The name the database is listed under; the file name when absent. */
   name: string | null
   /** True unless the rule says `read_only: false`: writing is granted, never assumed. */
   readOnly: boolean
+  allow: AllowRule
 }
 
 export interface DirectoryRule {
@@ -32,6 +51,7 @@ export interface DirectoryRule {
   extensions: string[]
   recursive: boolean
   readOnly: boolean
+  allow: AllowRule
 }
 
 /** The file rules of a server: plain data, sent to a connection process as they are. */
@@ -73,8 +93,9 @@ const MAX_DEPTH = 8
 /** How many databases one server lists. */
 export const MAX_DATABASES = 5000
 
-const FILE_KEYS = ['path', 'name', 'read_only']
-const DIRECTORY_KEYS = ['path', 'name', 'extensions', 'recursive', 'read_only']
+const FILE_KEYS = ['path', 'name', 'read_only', 'allow']
+const DIRECTORY_KEYS = ['path', 'name', 'extensions', 'recursive', 'read_only', 'allow']
+const ALLOW_KEYS = ['open', 'write']
 
 const config = (message: string) => new FileRuleError('config', message)
 
@@ -108,6 +129,28 @@ function absolutePath(value: unknown, what: string): string {
   return path
 }
 
+/** One list of an `allow` block: a name or a list of names, each `*`, `group:<name>`, a user or an e-mail address. */
+function people(value: unknown, what: string): string[] {
+  const list = typeof value === 'string' ? [value] : value
+  if (!Array.isArray(list)) throw config(`${what} must be a name or a list of names`)
+  return list.map((entry, i) => {
+    if (typeof entry !== 'string') throw config(`${what}[${i}] must be text`)
+    const name = entry.trim()
+    if (name === '' || name === 'group:') throw config(`${what}[${i}] names nobody`)
+    if (name.includes('\0')) throw config(`${what}[${i}] contains a NUL character`)
+    return name
+  })
+}
+
+function allowRule(value: unknown, what: string): AllowRule {
+  if (value === undefined || value === null) return { open: null, write: [] }
+  const r = record(value, what, ALLOW_KEYS)
+  return {
+    open: r.open === undefined || r.open === null ? null : people(r.open, `${what}.open`),
+    write: r.write === undefined || r.write === null ? [] : people(r.write, `${what}.write`),
+  }
+}
+
 /** A database name, or a prefix of names: segments separated by `/`, none of them empty or dotted. */
 function nameIssue(name: string): string | null {
   if (name === '') return 'is empty'
@@ -139,6 +182,7 @@ export function readFileSettings(server: { readonly [setting: string]: unknown }
       path: absolutePath(r.path, `${what}.path`),
       name: name === '' ? null : name,
       readOnly: flag(r.read_only, `${what}.read_only`, true),
+      allow: allowRule(r.allow, `${what}.allow`),
     }
   })
   const directories = list(server.sqlite_directories, 'sqlite_directories').map((item, i): DirectoryRule => {
@@ -171,9 +215,41 @@ export function readFileSettings(server: { readonly [setting: string]: unknown }
       extensions,
       recursive: flag(r.recursive, `${what}.recursive`),
       readOnly: flag(r.read_only, `${what}.read_only`, true),
+      allow: allowRule(r.allow, `${what}.allow`),
     }
   })
   return { files, directories }
+}
+
+/** Whether one of the entries of an `allow` list names the person. */
+export function allowedBy(entries: readonly string[], person: FilePerson): boolean {
+  return entries.some((entry) => {
+    if (entry === '*') return true
+    if (entry.startsWith('group:')) return person.groups.includes(entry.slice('group:'.length))
+    if (entry === person.user) return true
+    // an address is matched without regard to case, as mail systems treat it
+    return (
+      entry.includes('@') && person.email !== undefined && entry.toLowerCase() === person.email.toLowerCase()
+    )
+  })
+}
+
+/**
+ * The rules as one person has them: a rule whose `allow` block does not name them is left out, as
+ * if it were not configured (its databases are neither listed nor opened), and a rule that does
+ * not grant them writing is read-only for them whatever `read_only` says. Without a person
+ * (a request nobody signed in for) there are no rules at all.
+ */
+export function rulesForPerson(settings: FileSettings, person: FilePerson | undefined): FileSettings {
+  if (person === undefined) return { files: [], directories: [] }
+  const mayOpen = (a: AllowRule) => a.open === null || allowedBy(a.open, person) || allowedBy(a.write, person)
+  const readOnly = (rule: FileRule | DirectoryRule) => rule.readOnly || !allowedBy(rule.allow.write, person)
+  return {
+    files: settings.files.filter((r) => mayOpen(r.allow)).map((r) => ({ ...r, readOnly: readOnly(r) })),
+    directories: settings.directories
+      .filter((r) => mayOpen(r.allow))
+      .map((r) => ({ ...r, readOnly: readOnly(r) })),
+  }
 }
 
 const hasExtension = (name: string, extensions: readonly string[]) => {

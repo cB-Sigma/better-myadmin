@@ -249,22 +249,37 @@ describe('phpMyAdmin docker image variables', () => {
   it('BMA_SQLITE_DIRECTORY adds a SQLite server, read-only, with the access it states', () => {
     type S = Record<
       string,
-      { engine?: string; host?: string; auth_type?: string; sqlite_directories?: unknown }
+      {
+        engine?: string
+        host?: string
+        auth_type?: string
+        sqlite_directories?: unknown
+        login_server?: number
+        single_user?: boolean
+      }
     >
     const both = parseDockerEnv({
       BMA_DOCKER: '1',
       BMA_HOST: 'mysql',
       BMA_SQLITE_DIRECTORY: '/sqlite',
-      BMA_SQLITE_AUTH: 'config',
+      BMA_SQLITE_AUTH: 'cookie',
     })
     expect(both.issues).toEqual([])
     const servers = (both.value as { Servers: S }).Servers
     expect(servers['1']?.host).toBe('mysql')
+    // the password typed for it is checked by the accounts of server 1
     expect(servers['2']).toMatchObject({
       engine: 'sqlite',
-      auth_type: 'config',
+      auth_type: 'cookie',
+      login_server: 1,
       sqlite_directories: [{ path: '/sqlite', recursive: false, read_only: true }],
     })
+    const local = parseDockerEnv({
+      BMA_SQLITE_DIRECTORY: '/sqlite',
+      BMA_SQLITE_AUTH: 'config',
+      BMA_SQLITE_SINGLE_USER: '1',
+    }).value as { Servers: S }
+    expect(local.Servers['1']).toMatchObject({ auth_type: 'config', single_user: true })
     // alone in the image: no linked `db` server is assumed
     const alone = parseDockerEnv({
       BMA_DOCKER: '1',
@@ -279,12 +294,20 @@ describe('phpMyAdmin docker image variables', () => {
       engine: 'sqlite',
       verbose: 'Files',
       auth_type: 'signon',
-      sqlite_directories: [{ path: '/sqlite', recursive: true, read_only: false }],
+      // writable for everyone signed in: the grant is stated with it
+      sqlite_directories: [{ path: '/sqlite', recursive: true, read_only: false, allow: { write: '*' } }],
     })
     // who may open it is never defaulted
     const unstated = parseDockerEnv({ BMA_DOCKER: '1', BMA_SQLITE_DIRECTORY: '/sqlite' })
     expect(unstated.issues.map((i) => i.path)).toEqual(['Servers.1.auth_type'])
-    const cookie = parseDockerEnv({ BMA_SQLITE_DIRECTORY: '/sqlite', BMA_SQLITE_AUTH: 'cookie' })
-    expect(cookie.issues).toHaveLength(1)
+    const other = parseDockerEnv({ BMA_SQLITE_DIRECTORY: '/sqlite', BMA_SQLITE_AUTH: 'none' })
+    expect(other.issues).toHaveLength(1)
+    const named = parseDockerEnv({
+      BMA_HOST: 'mysql',
+      BMA_SQLITE_DIRECTORY: '/sqlite',
+      BMA_SQLITE_AUTH: 'http',
+      BMA_SQLITE_LOGIN_SERVER: 'one',
+    })
+    expect(named.issues.map((i) => i.path)).toEqual(['Servers.2.login_server'])
   })
 })

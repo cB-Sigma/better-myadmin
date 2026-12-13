@@ -73,7 +73,7 @@ export const sqliteDescriptor: EngineDescriptor = {
       name: 'sqlite_files',
       type: 'list',
       default: [],
-      doc: 'Database files this server offers, one record each. Nothing else can be opened: the browser names a database by the name listed here, never by a path.',
+      doc: 'Database files this server offers, one record each. Nothing else can be opened: the browser names a database by the name listed here, never by a path. Its `allow` block names who may open it and who may change it (`open`, `write`: user names, e-mail addresses, `group:<name>`, `*`); without one everyone signed in may open it and nobody may change it, and a person it does not name does not see it.',
       item: [
         {
           name: 'path',
@@ -91,7 +91,7 @@ export const sqliteDescriptor: EngineDescriptor = {
           name: 'read_only',
           type: 'boolean',
           default: true,
-          doc: 'Open the file read-only, whatever the file system would allow. On unless set to false: writing is granted, never assumed.',
+          doc: 'Open the file read-only, whatever the file system would allow. On unless set to false: writing is granted, never assumed, and only to the people `allow.write` names.',
         },
       ],
     },
@@ -99,7 +99,7 @@ export const sqliteDescriptor: EngineDescriptor = {
       name: 'sqlite_directories',
       type: 'list',
       default: [],
-      doc: 'Directories whose database files this server offers, one record each. A file is offered when its name ends in one of the extensions; symbolic links are never followed.',
+      doc: 'Directories whose database files this server offers, one record each. A file is offered when its name ends in one of the extensions; symbolic links are never followed. Its `allow` block names who may open it and who may change it (`open`, `write`: user names, e-mail addresses, `group:<name>`, `*`); without one everyone signed in may open it and nobody may change it, and a person it does not name does not see it.',
       item: [
         { name: 'path', type: 'string', default: '', doc: 'The absolute path of the directory.' },
         {
@@ -124,7 +124,7 @@ export const sqliteDescriptor: EngineDescriptor = {
           name: 'read_only',
           type: 'boolean',
           default: true,
-          doc: 'Open every file of the directory read-only. On unless set to false: writing is granted, never assumed.',
+          doc: 'Open every file of the directory read-only. On unless set to false: writing is granted, never assumed, and only to the people `allow.write` names.',
         },
       ],
     },

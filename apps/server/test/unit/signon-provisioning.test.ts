@@ -12,7 +12,12 @@ import {
   createSignonHelper,
   signonServers,
 } from '../../src/auth/signon-provisioning.ts'
-import { decodeSignonSession, encodeSignonSession, signonExpired } from '../../src/auth/signon.ts'
+import {
+  decodeSignonSession,
+  encodeSignonSession,
+  signonExpired,
+  signonPerson,
+} from '../../src/auth/signon.ts'
 import type { AppConfig, ServerConfig } from '../../src/config.ts'
 
 const NOW = 1_800_000_000_000
@@ -180,6 +185,38 @@ describe('signOn', () => {
     expect(
       decodeSignonSession(SECRET, decodeURIComponent((pair as string).replace('SignonSession=', ''))),
     ).toEqual(r.data)
+  })
+
+  it('makes no login on a server without accounts: the person and their groups go in the session', async () => {
+    const cfg = {
+      blowfish_secret: SECRET,
+      Servers: { '1': srv({ engine: 'sqlite' as never, host: '', SignonSession: 'SignonFiles' }) },
+    } as unknown as AppConfig
+    const mysql = fakeEngine()
+    const helper = createSignonHelper(
+      { cfg, engines: { mysql: mysql.engine }, now: () => NOW },
+      signonServers(cfg, '/signon', signonPagePath, { mysql: mysql.engine }, (i) => i === 1),
+      { clientIp: '203.0.113.9', peerIp: '10.0.0.2', defaultServer: 1, base: '/signon', returnTo: '/' },
+    )
+    const policy = helper.policies.legacy({ salt: 'unused-salt', suffix: '' })
+    const r = await helper.signOn(get(), { sources: fixed(person), policy, admin })
+    expect(r).toMatchObject({
+      status: 'ok',
+      credentials: { user: 'ada@example.com', password: '' },
+      data: {
+        PMA_single_signon_user: 'ada@example.com',
+        PMA_single_signon_password: '',
+        BMA_signon_email: 'ada@example.com',
+        BMA_signon_groups: ['dba'],
+      },
+      provisioned: 'cached',
+    })
+    expect(mysql.log).toEqual([])
+    // and what the session vouches for reaches the login
+    if (r?.status !== 'ok') throw new Error('not ok')
+    expect(signonPerson(r.data)).toEqual({ email: 'ada@example.com', groups: ['dba'] })
+    expect(signonPerson({ PMA_single_signon_user: 'x' })).toBeUndefined()
+    expect(signonPerson({ BMA_signon_groups: ['a', 3 as never, ''] })).toEqual({ groups: ['a'] })
   })
 
   it('selects the server by option, then ?server=N, then the page default', async () => {

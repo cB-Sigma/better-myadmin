@@ -185,10 +185,13 @@ Each also has a BetterMyAdmin name, which is the one to use in new setups (the
      - a directory mounted into the container whose SQLite files become one more server, after those of ``BMA_HOST(S)`` (without them, no ``db`` server is assumed); see :ref:`sqlite-docker`
    * - ``BMA_SQLITE_AUTH``
      - (none)
-     - required with ``BMA_SQLITE_DIRECTORY``: who may open it, ``config`` (anyone who reaches BetterMyAdmin) or ``signon`` (your sign-on decides)
+     - required with ``BMA_SQLITE_DIRECTORY``: how the person who opens it is known (:ref:`sqlite-login`): ``signon`` (your sign-on), ``cookie`` or ``http`` (a user name and password checked by the accounts of server 1, or of ``BMA_SQLITE_LOGIN_SERVER``), or ``config`` with ``BMA_SQLITE_SINGLE_USER=1`` (one person uses this BetterMyAdmin)
+   * - ``BMA_SQLITE_LOGIN_SERVER``, ``BMA_SQLITE_SINGLE_USER``
+     - ``1``, (none)
+     - the number of the server whose accounts check a ``cookie`` or ``http`` login; ``1``: a ``config`` login stands for the one person who uses this BetterMyAdmin
    * - ``BMA_SQLITE_WRITABLE``, ``BMA_SQLITE_RECURSIVE``, ``BMA_SQLITE_LABEL``
      - (none)
-     - ``1``: the files can be written (read-only otherwise); ``1``: also the directories below it; the server's name in the server list (default ``SQLite``)
+     - ``1``: everyone signed in can change the files (read-only otherwise); ``1``: also the directories below it; the server's name in the server list (default ``SQLite``)
    * - ``BMA_USER_FILE``, ``BMA_PASSWORD_FILE``, ``BMA_HOST_FILE``, ``BMA_HOSTS_FILE``, ``BMA_CONTROL_HOST_FILE``, ``BMA_CONTROL_USER_FILE``, ``BMA_CONTROL_PASSWORD_FILE``
      - ``PMA_USER_FILE``, ``PMA_PASSWORD_FILE``, …
      - the same values read from files (Docker secrets)

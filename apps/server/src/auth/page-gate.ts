@@ -42,6 +42,12 @@ export function authPageGate(): MiddlewareHandler<AppEnv> {
     const m = /^\/s\/(\d+)(?:\/|$)/.exec(c.req.path)
     const server = m !== null ? Number(m[1]) : session.currentServer
     const s = getServer(cfg, server)
+    // a config server named in the address is the current one: its login needs nobody's input
+    // (AuthenticationConfig), so the page opens it rather than the form of the session's server
+    if (s !== undefined && s.auth_type === 'config' && m !== null) {
+      session.currentServer = server
+      return next()
+    }
     if (s === undefined || (s.auth_type !== 'http' && s.auth_type !== 'signon')) return next()
     session.currentServer = server
 

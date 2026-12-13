@@ -21,6 +21,16 @@ export interface Credentials {
   collation?: string
   /** Server settings merged over Servers[i] for this login (signon `PMA_single_signon_cfgupdate`). */
   overrides?: Record<string, unknown>
+  /**
+   * What a sign-on vouched for about the person beside the login name: their e-mail address and
+   * groups. Read by engines without accounts, which decide themselves what a person may use.
+   */
+  person?: LoginPerson
+}
+
+export interface LoginPerson {
+  email?: string
+  groups?: readonly string[]
 }
 
 /** Map Servers[i] to mysql2 options. pma: src/Config.php::getConnectionParams, src/Dbal/DbiMysqli.php::connect */

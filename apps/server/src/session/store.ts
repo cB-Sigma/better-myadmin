@@ -15,6 +15,8 @@ export interface ServerLogin {
   cfgUpdate?: Record<string, unknown>
   /** DefaultConnectionCollation chosen on the home page (session-level user preference). */
   collation?: string
+  /** What the sign-on vouched for about the person: e-mail address and groups (Credentials.person). */
+  person?: { email?: string; groups?: string[] }
   /** SessionCache equivalent for this server: is_superuser, binary_logs, menu-levels-*, … (pma: Utils/SessionCache.php) */
   cache?: Record<string, unknown>
 }

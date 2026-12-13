@@ -302,6 +302,9 @@ export function compileSqliteChange(p: Plan, change: Change): Statement {
       'other',
       'The records of a virtual table are not changed here: it is browsed only',
     )
+  // the session's connection was opened for what the person may do with the file: read-only unless
+  // the rule grants them writing; the change is refused here as SQLite would refuse it
+  if (p.readOnly) throw new SqliteEngineError('permission', 'This database is read-only for you')
   const params = new SqliteParams()
   const target = p.qualified
   const ids = idExpressions(p)

@@ -2,6 +2,7 @@ import type { EngineError } from '@bettermyadmin/engine-api'
 import type {
   Connector,
   OpenRequest,
+  Person,
   ServerConfig,
   ServerIdentity,
   Session,
@@ -9,7 +10,13 @@ import type {
 } from '@bettermyadmin/engine-api/server'
 import { SqliteConn } from './conn.ts'
 import { SqliteEngineError, errorOfFileRule, normaliseSqliteError } from './errors.ts'
-import { FileRuleError, type FileSettings, readFileSettings, resolveDatabase } from './files.ts'
+import {
+  FileRuleError,
+  type FileSettings,
+  readFileSettings,
+  resolveDatabase,
+  rulesForPerson,
+} from './files.ts'
 import { SqliteSession } from './session.ts'
 
 export interface SqliteConnectorOptions {
@@ -29,11 +36,14 @@ export interface SqliteServerSettings {
   showSystemObjects: boolean
 }
 
-/** The settings of a server this engine reads (the descriptor's `connectionSettings`), with their defaults. */
-export function sqliteServerSettings(server: ServerConfig): SqliteServerSettings {
+/**
+ * The settings of a server this engine reads (the descriptor's `connectionSettings`), with their
+ * defaults. `files` are the rules as `person` has them (rulesForPerson): none without a person.
+ */
+export function sqliteServerSettings(server: ServerConfig, person: Person | undefined): SqliteServerSettings {
   let files: FileSettings
   try {
-    files = readFileSettings(server)
+    files = rulesForPerson(readFileSettings(server), person)
   } catch (e) {
     if (e instanceof FileRuleError) throw errorOfFileRule(e)
     throw e
@@ -90,7 +100,7 @@ export class SqliteConnector implements Connector {
 
   async probe(server: ServerConfig): Promise<ServerIdentity> {
     // the rules are read, so a server whose rules are malformed is refused before anyone uses it
-    sqliteServerSettings(server)
+    sqliteServerSettings(server, undefined)
     return sqliteIdentity()
   }
 
@@ -112,7 +122,7 @@ export class SqliteConnector implements Connector {
   }
 
   async #connect(req: OpenRequest, database: string | null): Promise<SqliteConn> {
-    const settings = sqliteServerSettings(req.server)
+    const settings = sqliteServerSettings(req.server, req.person)
     if (database !== null) {
       // checked here for a clear answer; the connection process checks again when it opens the file
       try {
@@ -163,13 +173,15 @@ export class SqliteConnector implements Connector {
   }
 
   #session(req: OpenRequest, conn: SqliteConn, schema: string, key: string | null): SqliteSession {
+    const settings = sqliteServerSettings(req.server, req.person)
     return new SqliteSession({
       conn,
       server: req.server,
       identity: sqliteIdentity(),
       scope: req.scope,
       schema,
-      showSystemObjects: sqliteServerSettings(req.server).showSystemObjects,
+      showSystemObjects: settings.showSystemObjects,
+      files: settings.files,
       log: req.log,
       pool:
         key === null
@@ -194,7 +206,8 @@ export class SqliteConnector implements Connector {
 
   async open(req: OpenRequest): Promise<Session> {
     const { database, schema } = this.#place(req)
-    const key = JSON.stringify([req.loginKey, req.server.index, database])
+    // the person is part of the key: a connection opened for what one person may do is not another's
+    const key = JSON.stringify([req.loginKey, req.server.index, database, req.person ?? null])
     const list = this.#idle.get(key)
     while (list !== undefined && list.length > 0) {
       const idle = list.pop() as Idle
@@ -204,7 +217,7 @@ export class SqliteConnector implements Connector {
       // the file is checked against the rules each time it is used, not only when it was opened
       if (database !== null) {
         try {
-          resolveDatabase(sqliteServerSettings(req.server).files, database)
+          resolveDatabase(sqliteServerSettings(req.server, req.person).files, database)
         } catch (e) {
           void this.#drop(idle.conn)
           if (e instanceof FileRuleError) throw errorOfFileRule(e)
