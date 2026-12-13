@@ -37,6 +37,8 @@ export function textParams(params: readonly Cell[] | undefined): (string | null)
 export function kindOfSqlState(state: string): EngineErrorKind {
   switch (state) {
     case '42501':
+    // read_only_sql_transaction: the statement would change something and may only read
+    case '25006':
       return 'permission'
     case '42601':
     case '42804':
