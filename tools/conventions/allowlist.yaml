@@ -66,6 +66,13 @@ allow:
       (resources/templates/console/display.twig), not a card header; a
       Console-specific toolbar primitive is due when the console is reworked
   - rule: web/no-hand-made-ui
+    file: apps/web/src/features/console/OptionsCard.tsx
+    reason: >-
+      the Options card of the console drawer, moved out of Console.tsx with its
+      `.toolbar` row so that the drawer of the engine-neutral pages shows the
+      same card without loading the MySQL console; goes with the entry of
+      Console.tsx
+  - rule: web/no-hand-made-ui
     file: apps/web/src/features/sql/SqlMessage.tsx
     reason: >-
       ErrorCard is Generator::mysqlDie (heading, static analysis list,

@@ -17,11 +17,11 @@ import {
   containerHref,
   foreignHref,
   foreignRows,
-  keyText,
   pickedValues,
   pickerFields,
   pickerFilter,
   referenceHref,
+  referenceText,
   relationsOfField,
 } from './foreign.ts'
 import {
@@ -77,11 +77,11 @@ describe('references in the data pages', () => {
     expect(relationsOfField([single, pair], 'total')).toEqual([])
   })
   it('reads the text a filter compares with from a cell', () => {
-    expect(keyText('7')).toBe('7')
-    expect(keyText({ t: 'numeric', v: '1.5' } as Cell)).toBe('1.5')
-    expect(keyText(null)).toBeNull()
-    expect(keyText(undefined)).toBeNull()
-    expect(keyText({ b64: 'AA==', bytes: 1 } as Cell)).toBeNull()
+    expect(referenceText('7')).toBe('7')
+    expect(referenceText({ t: 'numeric', v: '1.5' } as Cell)).toBe('1.5')
+    expect(referenceText(null)).toBeNull()
+    expect(referenceText(undefined)).toBeNull()
+    expect(referenceText({ b64: 'AA==', bytes: 1 } as Cell)).toBeNull()
   })
   it('links a value to the record it names, by equality on the field of the target', () => {
     const href = foreignHref(single, (f) => (f === 'customer_id' ? '7' : undefined))

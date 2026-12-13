@@ -13,7 +13,7 @@ import { t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { ForeignPicker, ForeignPickerButton } from './ForeignPicker.tsx'
 import { EngineErrorBox } from './common.tsx'
-import { keyText, relationsOfField } from './foreign.ts'
+import { referenceText, relationsOfField } from './foreign.ts'
 import { emptyBrowseState, formatBrowseState } from './records.ts'
 import { type ExampleEntry, emptyEntry, entryOperator, exampleRows } from './searchForm.ts'
 
@@ -210,7 +210,7 @@ export function TableSearchPage({
             setEntries((prev) => {
               const next = new Map(prev)
               for (const [field, cell] of values) {
-                const text = keyText(cell)
+                const text = referenceText(cell)
                 if (text === null) continue
                 const entry = next.get(field) ?? emptyEntry()
                 next.set(field, { ...entry, values: [text, ...entry.values.slice(1)] })

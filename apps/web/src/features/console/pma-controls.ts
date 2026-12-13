@@ -9,15 +9,15 @@ export const pmaControls = {
   'console/display.twig#shared': { file: 'Console.tsx', match: 'name="shared"' },
   'console/display.twig#submit': { file: 'Console.tsx', match: 'name="submit"' },
   // the Options card
-  'console/display.twig#always_expand': { file: 'Console.tsx', match: "'Always expand query messages'" },
-  'console/display.twig#start_history': { file: 'Console.tsx', match: "'Show query history at start'" },
-  'console/display.twig#current_query': { file: 'Console.tsx', match: "'Show current browsing query'" },
+  'console/display.twig#always_expand': { file: 'OptionsCard.tsx', match: "'Always expand query messages'" },
+  'console/display.twig#start_history': { file: 'OptionsCard.tsx', match: "'Show query history at start'" },
+  'console/display.twig#current_query': { file: 'OptionsCard.tsx', match: "'Show current browsing query'" },
   'console/display.twig#enter_executes': {
-    file: 'Console.tsx',
+    file: 'OptionsCard.tsx',
     match:
       "'Execute queries on Enter and insert new line with Shift+Enter. To make this permanent, view settings.'",
   },
-  'console/display.twig#dark_theme': { file: 'Console.tsx', match: "'Switch to dark theme'" },
+  'console/display.twig#dark_theme': { file: 'OptionsCard.tsx', match: "'Switch to dark theme'" },
   // pma: resources/js/modules/console.ts, resources/js/modules/console/config.ts
   'js:modules/console.ts#ajax:GET /console/bookmark/refresh': {
     file: '../bookmarks/provider.ts',
@@ -33,23 +33,23 @@ export const pmaControls = {
   'js:modules/console.ts#ajaxSuccess:document': { file: 'Console.tsx', match: 'DEBUG_SQL_EVENT' },
   'js:modules/console.ts#alert:strFormEmpty': { file: 'Console.tsx', match: 'window.alert(t(FORM_EMPTY))' },
   'js:modules/console.ts#change:<consoleOptionsAlwaysExpandCheckbox>': {
-    file: 'Console.tsx',
+    file: 'OptionsCard.tsx',
     match: "sw('AlwaysExpand'",
   },
   'js:modules/console.ts#change:<consoleOptionsCurrentQueryCheckbox>': {
-    file: 'Console.tsx',
+    file: 'OptionsCard.tsx',
     match: "sw('CurrentQuery'",
   },
   'js:modules/console.ts#change:<consoleOptionsDarkThemeCheckbox>': {
-    file: 'Console.tsx',
+    file: 'OptionsCard.tsx',
     match: "sw('DarkTheme'",
   },
   'js:modules/console.ts#change:<consoleOptionsEnterExecutesCheckbox>': {
-    file: 'Console.tsx',
+    file: 'OptionsCard.tsx',
     match: "sw(\n          'EnterExecutes'",
   },
   'js:modules/console.ts#change:<consoleOptionsStartHistoryCheckbox>': {
-    file: 'Console.tsx',
+    file: 'OptionsCard.tsx',
     match: "sw('StartHistory'",
   },
   'js:modules/console.ts#click:#debug_console .button.group_queries': {
@@ -110,7 +110,7 @@ export const pmaControls = {
   },
   'js:modules/console.ts#click:#pma_console .mid_layer': { file: 'Console.tsx', match: 'mid_layer' },
   'js:modules/console.ts#click:#pma_console_options .switch_button': {
-    file: 'Console.tsx',
+    file: 'OptionsCard.tsx',
     match: "{t('Options')}\n        </button>",
   },
   'js:modules/console.ts#click:<$targetMessage> .action.bookmark': {
@@ -158,7 +158,7 @@ export const pmaControls = {
     match: 'onClick={toggle}',
   },
   'js:modules/console.ts#click:<restoreConsoleOptionsButton>': {
-    file: 'Console.tsx',
+    file: 'OptionsCard.tsx',
     match: "{t('Restore default values')}",
   },
   'js:modules/console.ts#confirm:strConsoleDeleteBookmarkConfirm': {

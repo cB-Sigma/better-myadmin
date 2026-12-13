@@ -30,7 +30,7 @@ import { qk } from '../../lib/queryKeys.ts'
 import { useServerScope } from '../shell/scope.ts'
 import { ForeignPicker, ForeignPickerButton } from './ForeignPicker.tsx'
 import { EngineErrorBox, fill } from './common.tsx'
-import { keyText, relationsOfField } from './foreign.ts'
+import { referenceText, relationsOfField } from './foreign.ts'
 import {
   type FormBase,
   baseOfRecord,
@@ -120,7 +120,7 @@ export function InsertPage({
   )
   const sources = useQueries({
     queries: sourceIds.map((id) => ({
-      queryKey: [...qk.engineContainer(d.ref), 'record', id],
+      queryKey: qk.engineWholeRecord(d.ref, id),
       queryFn: () => engineApi.record(d.ref, id),
       staleTime: 0,
       retry: false,
@@ -267,7 +267,7 @@ export function InsertPage({
         for (const f of fields) {
           const k = f.path.join('.')
           if (!values.has(k) || !f.editable) continue
-          const text = keyText(values.get(k))
+          const text = referenceText(values.get(k))
           entries[k] = text === null ? { mode: 'null', text: '', fn: '' } : { mode: 'value', text, fn: '' }
         }
         return { ...x, entries }

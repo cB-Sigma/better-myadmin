@@ -34,7 +34,7 @@ export function relationsOfField(
 }
 
 /** A cell as the text a filter compares with; null when it has none (NULL, bytes, a structure). */
-export function keyText(cell: Cell | undefined): string | null {
+export function referenceText(cell: Cell | undefined): string | null {
   if (cell === undefined || cell === null) return null
   if (typeof cell === 'string') return cell
   if (isTaggedCell(cell)) return cell.v
@@ -65,7 +65,7 @@ export function foreignRows(
 ): FilterRow[] | null {
   const rows: FilterRow[] = []
   for (let i = 0; i < relation.fields.length; i++) {
-    const text = keyText(cellOf(name(relation.fields[i] as FieldPath)))
+    const text = referenceText(cellOf(name(relation.fields[i] as FieldPath)))
     if (text === null) return null
     rows.push({ field: name(relation.targetFields[i] as FieldPath), op: 'eq', values: [text] })
   }

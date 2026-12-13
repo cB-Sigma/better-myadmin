@@ -19,7 +19,7 @@ import { pgettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { useServerScope } from '../shell/scope.ts'
 import { EngineErrorBox } from './common.tsx'
-import { keyText, pickedValues, pickerFields, pickerFilter } from './foreign.ts'
+import { pickedValues, pickerFields, pickerFilter, referenceText } from './foreign.ts'
 
 const PAGE = 25
 
@@ -90,7 +90,7 @@ export function ForeignPicker({
     current !== undefined &&
     relation.fields.every((f, i) => {
       const at = columns.indexOf(keys[i] as string)
-      return at !== -1 && current.get(f.join('.')) === keyText(values[at] ?? null)
+      return at !== -1 && current.get(f.join('.')) === referenceText(values[at] ?? null)
     })
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -143,7 +143,9 @@ export function ForeignPicker({
                     {records.map((r, i) => {
                       const values = Array.isArray(r.values) ? (r.values as Cell[]) : []
                       const picked = pickedValues(relation, columns, values)
-                      const label = keys.map((k) => keyText(values[columns.indexOf(k)] ?? null) ?? 'NULL')
+                      const label = keys.map(
+                        (k) => referenceText(values[columns.indexOf(k)] ?? null) ?? 'NULL',
+                      )
                       return (
                         <tr
                           // biome-ignore lint/suspicious/noArrayIndexKey: a page of rows in the order the server sent them
