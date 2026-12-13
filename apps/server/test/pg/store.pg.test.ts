@@ -260,7 +260,8 @@ describe('central columns', () => {
     const twice = await plain.post(`${dbPath}/central-columns`, {
       column: { name: 'created_at', type: 'date' },
     })
-    expect(twice.status).toBe(409)
+    expect(twice.status).toBe(200)
+    expect(twice.json.ok).toBe(false)
     expect(twice.json.message).toBe('Could not add created_at as they already exist in central list!')
 
     const from = await t.post(`${app}/tables/customers/central-columns`, {
@@ -288,7 +289,7 @@ describe('central columns', () => {
       original: 'mail',
       column: { name: 'id', type: 'text' },
     })
-    expect(taken.status).toBe(409)
+    expect(taken.json).toMatchObject({ ok: false, skipped: ['id'] })
     expect(
       (
         await t.post(`${dbPath}/central-columns/update`, {

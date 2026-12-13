@@ -44,10 +44,15 @@ type Neutral = (handler: (c: Ctx) => Promise<Response>) => MiddlewareHandler<Ser
 
 /**
  * The plugins a server of the engine-neutral pages does not offer: they need a program on the
- * server, a file upload, or write a value in MySQL's own notation.
+ * server, a file upload, a link to the server's wrapper of one cell (the image and download
+ * plugins), or they write a value in MySQL's own notation.
  */
 const NOT_NEUTRAL = new Set([
   'Output/Text_Plain_External',
+  'Output/Application_Octetstream_Download',
+  'Output/Image_JPEG_Inline',
+  'Output/Image_JPEG_Link',
+  'Output/Image_PNG_Inline',
   'Input/Image_JPEG_Upload',
   'Input/Text_Plain_FileUpload',
   'Input/Text_Plain_Iptobinary',
@@ -289,7 +294,7 @@ export function registerStoreRoutes(
           ? result(true, r.added, [], tr(c).gettext('Success!'))
           : result(false, [], r.existing, exists(c, r.existing))
       })
-      return c.json(body, body.ok ? 200 : 409)
+      return c.json(body)
     }),
   )
 
@@ -306,7 +311,7 @@ export function registerStoreRoutes(
           ? result(false, [], [req.column.name], exists(c, [req.column.name]))
           : result(true, [req.column.name], [], tr(c).gettext('Success!'))
       })
-      return c.json(body, body.ok ? 200 : 409)
+      return c.json(body)
     }),
   )
 
