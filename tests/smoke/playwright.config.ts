@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
@@ -40,9 +40,15 @@ export const MSSQL = {
 /** the files of the SQLite server, written before the server starts */
 const SQLITE_DIR = join(repo, '.data/smoke-sqlite')
 
+/**
+ * The directory itself is kept: Playwright reads this configuration again in its worker, while the
+ * container has it mounted, and a directory made anew would leave the mount on the removed one.
+ * The file is written beside its place and renamed over it.
+ */
 function writeSqliteFiles(): void {
-  rmSync(SQLITE_DIR, { recursive: true, force: true })
   mkdirSync(SQLITE_DIR, { recursive: true })
+  const next = join(SQLITE_DIR, `.smoke-${process.pid}.tmp`)
+  rmSync(next, { force: true })
   // node:sqlite in a process of its own, as the server keeps it out of its own
   execFileSync(
     process.execPath,
@@ -52,13 +58,14 @@ function writeSqliteFiles(): void {
       `const { DatabaseSync } = require('node:sqlite'); const d = new DatabaseSync(process.argv[1]);
        d.exec("CREATE TABLE fruit (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO fruit (name) VALUES ('apple'), ('banana'), ('cherry')");
        d.close()`,
-      join(SQLITE_DIR, 'smoke.db'),
+      next,
     ],
     { stdio: 'inherit' },
   )
   // the container's user reads the files of the mounted directory
   chmodSync(SQLITE_DIR, 0o755)
-  chmodSync(join(SQLITE_DIR, 'smoke.db'), 0o644)
+  chmodSync(next, 0o644)
+  renameSync(next, join(SQLITE_DIR, 'smoke.db'))
 }
 if (SQLITE.enabled) writeSqliteFiles()
 
