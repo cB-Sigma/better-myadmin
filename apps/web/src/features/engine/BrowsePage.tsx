@@ -1,21 +1,52 @@
 import type { ContainerDescription, Count, ObjectRef, TypeInfo } from '@bettermyadmin/engine-api'
-import { Button, Input, Loading, NativeSelect, Textarea } from '@bettermyadmin/ui'
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Loading,
+  NativeCheckbox,
+  NativeSelect,
+  Textarea,
+  useConfirm,
+} from '@bettermyadmin/ui'
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useRouter } from '@tanstack/react-router'
-import { Plus, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useConfig } from '../../lib/config.ts'
 import { engineApi } from '../../lib/engine/api.ts'
 import { ngettext, pgettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { type GridRecord, RecordGrid } from './RecordGrid.tsx'
+import {
+  type ColumnView,
+  columnViewKey,
+  emptyColumnView,
+  loadColumnView,
+  moveColumn,
+  orderedNames,
+  saveColumnView,
+  stepColumn,
+  toggleColumn,
+} from './columnView.ts'
 import { EngineErrorBox, fill } from './common.tsx'
+import { columnReferences } from './foreign.ts'
+import { copySelection } from './recordForm.ts'
 import {
   type BrowseState,
   type FilterRow,
   LIMITS,
+  MAX_LIMIT,
   buildFilter,
+  defaultLimitOf,
   formatBrowseState,
   nextSort,
+  pageSizeOf,
   parseBrowseState,
 } from './records.ts'
 import { SpatialMapButton } from './spatial/SpatialMap.tsx'
@@ -32,9 +63,24 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
   const router = useRouter()
   const qc = useQueryClient()
   const search = useLocation({ select: (l) => l.searchStr })
-  const state = useMemo(() => parseBrowseState(search), [search])
-  const go = (next: BrowseState) => router.history.push(`${base}/browse${formatBrowseState(next)}`)
+  // the page size of an address that names none is the user's preference (Settings, Main panel)
+  const defaultLimit = defaultLimitOf(useConfig().MaxRows)
+  const state = useMemo(() => parseBrowseState(search, defaultLimit), [search, defaultLimit])
+  const go = (next: BrowseState) =>
+    router.history.push(`${base}/browse${formatBrowseState(next, defaultLimit)}`)
   const ns = nsOf(d.ref)
+  const confirm = useConfirm()
+
+  // which columns are shown and in what order: this browser's, per container
+  const viewKey = columnViewKey(d.ref.server, d.ref.path)
+  const [view, setView] = useState<ColumnView>(() => loadColumnView(viewKey))
+  useEffect(() => setView(loadColumnView(viewKey)), [viewKey])
+  const arrange = (next: ColumnView) => {
+    setView(next)
+    saveColumnView(viewKey, next)
+  }
+  const [columnsOpen, setColumnsOpen] = useState(false)
+  const [customSize, setCustomSize] = useState('')
 
   // the operators of the types the filter uses (and of every column once the builder is open)
   const [builderOpen, setBuilderOpen] = useState(state.rows.length > 0)
@@ -106,6 +152,30 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
       })),
     [q.data],
   )
+  const columnNames = useMemo(
+    () => [...new Set((q.data?.columns ?? []).map((c) => c.name))],
+    [q.data?.columns],
+  )
+  // a value of a referencing column links to the record it names
+  const references = useMemo(
+    () => columnReferences(q.data?.columns ?? [], () => d.relations),
+    [q.data?.columns, d.relations],
+  )
+  const hiddenCount = view.hidden.filter((n) => columnNames.includes(n)).length
+  /** Show all: every record at once, as far as one request brings them; asked first when they are many. */
+  const showAll = async () => {
+    const known = (exact ?? q.data?.count ?? null)?.value ?? null
+    if (known === null || known > 500) {
+      const ok = await confirm({
+        question: t(
+          'Do you really want to see all of the rows? For a big table this could crash the browser.',
+        ),
+        force: true,
+      })
+      if (!ok) return
+    }
+    go({ ...state, limit: MAX_LIMIT, pos: 0 })
+  }
   const count = exact ?? q.data?.count ?? null
   // up to how many expected rows the server counts exactly by itself: said where a count is an estimate
   const estimateLimit = q.data?.count?.exactLimit
@@ -168,6 +238,10 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
           {q.data !== undefined && q.data.columns !== null && (
             <SpatialMapButton ns={ns} columns={q.data.columns} records={records} />
           )}
+          <Button size="sm" onClick={() => setColumnsOpen(true)} data-testid="engine-columns-toggle">
+            {t('Columns')}
+            {hiddenCount > 0 ? ` (${columnNames.length - hiddenCount}/${columnNames.length})` : ''}
+          </Button>
           <Button
             size="sm"
             variant={builderOpen ? 'primary' : 'secondary'}
@@ -218,6 +292,15 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
             onSort={(field, add) => go({ ...state, sort: nextSort(state.sort, field, add), pos: 0 })}
             onApplied={() => qc.invalidateQueries({ queryKey: qk.engineContainer(d.ref) })}
             onReload={() => qc.invalidateQueries({ queryKey: qk.engineContainer(d.ref) })}
+            references={references}
+            view={view}
+            onMoveColumn={(name, before) => arrange(moveColumn(columnNames, view, name, before))}
+            rowLinks={{
+              edit: (id) => `${base}/edit?id=${encodeURIComponent(id)}`,
+              copy: (id) => `${base}/insert?copy=${encodeURIComponent(id)}`,
+            }}
+            onCopySelected={(ids) => router.history.push(`${base}/insert${copySelection.hand(ids)}`)}
+            exportName={d.ref.path.at(-1)?.name ?? 'rows'}
           />
         </div>
       )}
@@ -269,17 +352,152 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
             onChange={(e) => go({ ...state, limit: Number(e.target.value), pos: 0 })}
             data-testid="engine-limit"
           >
-            {[...new Set([...LIMITS, state.limit])]
+            {[...new Set([...LIMITS, defaultLimit, state.limit])]
               .sort((a, b) => a - b)
               .map((n) => (
                 <option key={n} value={n}>
-                  {n}
+                  {n === MAX_LIMIT ? t('All') : n}
                 </option>
               ))}
           </NativeSelect>
         </label>
+        <form
+          className="flex items-center gap-1"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const n = pageSizeOf(customSize)
+            if (n === null) return
+            setCustomSize('')
+            go({ ...state, limit: n, pos: 0 })
+          }}
+        >
+          <input
+            type="number"
+            min={1}
+            max={MAX_LIMIT}
+            className="h-7 w-24 rounded border border-border bg-bg px-2"
+            // i18n-new: placeholder of the box of the browse page where a number of rows per page is typed
+            placeholder={t('other')}
+            // i18n-new: label of the box of the browse page where a number of rows per page is typed
+            aria-label={t('Another number of rows')}
+            value={customSize}
+            onChange={(e) => setCustomSize(e.target.value)}
+            data-testid="engine-page-size"
+          />
+          <Button
+            size="sm"
+            type="submit"
+            disabled={pageSizeOf(customSize) === null}
+            data-testid="engine-page-size-go"
+          >
+            {t('Go')}
+          </Button>
+        </form>
+        {state.limit === MAX_LIMIT ? (
+          <Button
+            size="sm"
+            onClick={() => go({ ...state, limit: defaultLimit, pos: 0 })}
+            data-testid="engine-show-paged"
+          >
+            {/* i18n-new: on the browse page while every row is shown: goes back to pages */}
+            {t('Show in pages')}
+          </Button>
+        ) : (
+          <Button size="sm" onClick={() => void showAll()} data-testid="engine-show-all">
+            {t('Show all')}
+          </Button>
+        )}
+        {state.limit === MAX_LIMIT && hasNext && (
+          <span className="text-fg-muted" data-testid="engine-show-all-more">
+            {/* i18n-new: on the browse page with Show all, when the table holds more rows than one request brings; %d is that number */}
+            {t('The server sends at most %d rows at once; the others are on the next pages.', MAX_LIMIT)}
+          </span>
+        )}
       </nav>
+      {columnsOpen && (
+        <ColumnsDialog
+          names={columnNames}
+          view={view}
+          onChange={arrange}
+          onClose={() => setColumnsOpen(false)}
+        />
+      )}
     </div>
+  )
+}
+
+/**
+ * Which columns the grid shows and in what order: a tick per column, and a column moved up or down
+ * the list (a heading can also be dragged onto another in the grid). "Show all" puts everything
+ * back as the table has it.
+ */
+function ColumnsDialog({
+  names,
+  view,
+  onChange,
+  onClose,
+}: {
+  names: readonly string[]
+  view: ColumnView
+  onChange: (view: ColumnView) => void
+  onClose: () => void
+}) {
+  const ordered = orderedNames(names, view)
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="sm" aria-describedby={undefined} closeLabel={t('Close')}>
+        <DialogHeader>
+          <DialogTitle>{t('Columns')}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <ul className="space-y-0.5 text-[13px]" data-testid="engine-columns">
+            {ordered.map((n, i) => (
+              <li key={n} className="flex items-center gap-2" data-column={n}>
+                {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
+                <label className="flex min-w-0 flex-1 items-center gap-2">
+                  <NativeCheckbox
+                    checked={!view.hidden.includes(n)}
+                    onChange={() => onChange(toggleColumn(names, view, n))}
+                    data-testid="engine-column-shown"
+                  />
+                  <span className="truncate">{n}</span>
+                </label>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  disabled={i === 0}
+                  // i18n-new: in the Columns dialog of the browse page: moves a column one place towards the start; %s is the column
+                  aria-label={t('Move %s up', n)}
+                  onClick={() => onChange(stepColumn(names, view, n, -1))}
+                  data-testid="engine-column-up"
+                >
+                  <ArrowUp aria-hidden />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  disabled={i === ordered.length - 1}
+                  // i18n-new: in the Columns dialog of the browse page: moves a column one place towards the end; %s is the column
+                  aria-label={t('Move %s down', n)}
+                  onClick={() => onChange(stepColumn(names, view, n, 1))}
+                  data-testid="engine-column-down"
+                >
+                  <ArrowDown aria-hidden />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </DialogBody>
+        <DialogFooter>
+          <Button onClick={() => onChange(emptyColumnView())} data-testid="engine-columns-reset">
+            {t('Show all')}
+          </Button>
+          <Button variant="primary" onClick={onClose} data-testid="engine-columns-done">
+            {t('Close')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

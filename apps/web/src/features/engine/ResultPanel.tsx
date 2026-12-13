@@ -26,6 +26,7 @@ import {
   viewOf,
 } from './results.ts'
 import { SpatialMapButton } from './spatial/SpatialMap.tsx'
+import { useResultReferences } from './useReferences.ts'
 
 /** How a statement of the page is sent again: the language and the page's session. */
 export interface ResultSession {
@@ -116,6 +117,8 @@ export function ResultPanel({
   }, [s])
 
   const columns = s.columns
+  // a value that comes from a referencing field of a table links to the record it names
+  const references = useResultReferences(columns as readonly ColumnMeta[] | null)
   // a result is exported by the server through its database's route
   const dbAt = session.ns.path.findIndex((p) => p.kind === 'database')
   const database: ObjectRef | null =
@@ -579,6 +582,7 @@ export function ResultPanel({
                 can={{ update: s.editable !== null, delete: s.editable !== null, insert: false }}
                 returning={session.returning}
                 cutLocked
+                {...(references !== undefined ? { references } : {})}
                 onApplied={applied}
                 sort={sort}
                 {...(pageable
