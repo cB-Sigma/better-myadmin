@@ -506,8 +506,9 @@ BetterMyAdmin adds :config:option:`$cfg['Servers'][$i]['SignonPage']`,
 
     BetterMyAdmin only. Enables the agent API and its MCP endpoint
     (``/api/agent/v1/…``) for AI agents and scripts: see :ref:`agents`. Each
-    request authenticates on its own as a MySQL user, with that user's
-    privileges.
+    request authenticates on its own as a database user of the server it
+    names, with that user's privileges (on a SQLite server: as a person, by
+    its access rules).
 
 .. config:option:: $cfg['SuggestRelationsInterval']
 

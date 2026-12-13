@@ -247,6 +247,15 @@ export interface PgSessionInit {
 /** The savepoint around a statement run with `contained`. */
 const CONTAINED = 'bma_contained_statement'
 
+/**
+ * What a statement run with `readOnly` runs inside. The transaction is read-only, so the server
+ * refuses every change (25006). The savepoint makes the statement a subtransaction, where the
+ * server never lets the mode go back to read-write: at the top level `SET TRANSACTION READ WRITE`
+ * is still taken until the first query has run.
+ */
+const READ_ONLY = 'bma_read_only_statement'
+const BEGIN_READ_ONLY = `BEGIN TRANSACTION READ ONLY; SAVEPOINT ${READ_ONLY}`
+
 export class PgSession implements Session {
   readonly identity: ServerIdentity
   readonly scope: Scope
@@ -541,11 +550,14 @@ export class PgSession implements Session {
     this.#dirty = true
     const started = performance.now()
     const notices: ResultItem[] = []
+    // what the server says to this session's own statements around the user's is not the user's
+    let own = false
     const onNotice = (n: {
       severity?: string | undefined
       message?: string | undefined
       code?: string | undefined
     }) => {
+      if (own) return
       notices.push({
         kind: 'notice',
         level: n.severity === 'WARNING' ? 'warning' : 'info',
@@ -567,7 +579,28 @@ export class PgSession implements Session {
     const tags: string[] = []
     // what the parser refuses of a contained statement is undone to here, so the caller can send another form
     let savepoint = false
+    let readOnly = false
+    // Ends the read-only transaction whatever the statement did to it (it may have ended it itself).
+    const endReadOnly = async () => {
+      if (!readOnly) return
+      readOnly = false
+      own = true
+      await client.query('ROLLBACK').catch(() => {})
+      await settled(client)
+      own = false
+    }
     try {
+      if (opts.readOnly === true) {
+        const refused = (message: string) => new PgEngineError('other', message, { statement: logged.text })
+        if (opts.unbuffered === true) throw refused('A read-only statement is not read unbuffered')
+        if (st.tx !== 'I') throw refused('A read-only statement cannot run inside a transaction')
+        if (split(query.text, { standardConformingStrings: st.scs, psql: false }).length !== 1)
+          throw refused('A read-only query takes one statement')
+        own = true
+        await client.query(BEGIN_READ_ONLY)
+        own = false
+        readOnly = true
+      }
       if (opts.contained === true && opts.unbuffered !== true && st.tx === 'T') {
         await client.query(`SAVEPOINT ${CONTAINED}`)
         savepoint = true
@@ -587,10 +620,13 @@ export class PgSession implements Session {
       const res = (await client.query({
         text: query.text,
         ...(params.length > 0 ? { values: params as (string | null)[] } : {}),
+        // the extended protocol takes one statement, whatever the text holds: the server's own rule
+        ...(readOnly ? { queryMode: 'extended' } : {}),
         rowMode: 'array',
       } as QueryArrayConfig<(string | null)[]>)) as unknown as QueryResult<TextRow> | QueryResult<TextRow>[]
       const list = Array.isArray(res) ? res : [res]
       st.tags = null
+      await endReadOnly()
       if (savepoint && st.tx === 'T') await client.query(`RELEASE SAVEPOINT ${CONTAINED}`).catch(() => {})
       yield* notices.splice(0)
       for (const [n, r] of list.entries()) {
@@ -624,6 +660,8 @@ export class PgSession implements Session {
       // the error is reported before the server says in which state it left the transaction
       await settled(client)
       st.tags = null
+      own = false
+      await endReadOnly()
       const error = normalisePgError(e, logged.text)
       // only what the parser refused is undone: any other failure is the transaction's, as without the savepoint
       if (savepoint && st.tx === 'E' && error?.kind === 'syntax') {
@@ -645,6 +683,8 @@ export class PgSession implements Session {
       yield { kind: 'error', error }
     } finally {
       st.tags = null
+      // a reader that stopped before the statement's end: the transaction does not stay
+      if (readOnly && stateOf(client).lost === null) await endReadOnly()
       client.off('notice', onNotice)
       opts.signal?.removeEventListener('abort', abort)
     }

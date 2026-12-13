@@ -12,10 +12,16 @@ import {
   isFilterTest,
   isFilterText,
   normaliseFilter,
+  isCapabilityKey,
+  parseCapabilities,
   searchKindsOf,
 } from '../src/index.ts'
+import { CAPABILITY_PORT } from '../src/server.ts'
 
-/** Interface revision 5: a text search as a filter node, and the kinds a search form offers. */
+/**
+ * Interface revision 5 (docs/architecture/18-multi-engine.md#interface-revisions): a text search as
+ * a filter node, the kinds a search form offers, and a statement run read-only.
+ */
 
 const text: Filter = { text: 'ada', fields: [['name'], ['address', 'city']] }
 
@@ -88,5 +94,17 @@ describe('the kinds a search form offers', () => {
     expect(descriptorIssues({ ...descriptor, searchKinds: ['type', 'type'] })).toEqual(['searchKinds repeat'])
     expect(descriptorIssues({ ...descriptor, searchKinds: ['view'] })).toHaveLength(1)
     expect(descriptorIssues({ ...descriptor, searchKinds: ['schema'] })).toHaveLength(1)
+  })
+})
+
+describe('a statement run read-only', () => {
+  it('a connection can say that it runs a statement read-only', () => {
+    expect(isCapabilityKey('query.readOnly')).toBe(true)
+    expect(parseCapabilities(['query.readOnly']).has('query.readOnly')).toBe(true)
+    expect(parseCapabilities(['query.sql']).has('query.readOnly')).toBe(false)
+  })
+
+  it('the session keeps that promise itself: no feature port serves it', () => {
+    expect(CAPABILITY_PORT['query.readOnly']).toBeUndefined()
   })
 })

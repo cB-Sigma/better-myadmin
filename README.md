@@ -63,7 +63,7 @@ Or try it in your browser with a demo database, with nothing to install:
 | 📱 **Works on phones** | Every page fits a phone: a slide-in navigation drawer, tables that scroll in place, full-screen dialogs and 40px touch targets. The desktop layout is unchanged. |
 | 🎨 **Good-looking** | phpMyAdmin's themes plus Modern, Classic and Native, each with light and dark modes. |
 | ✨ **Beyond phpMyAdmin** | [Query tabs, a command palette, an ER diagram, knowledge graph export, a live dashboard and slow query analysis](#beyond-phpmyadmin), added on top of everything phpMyAdmin does. |
-| 🤖 **Agent-ready** | A built-in [MCP server](#ai-agents-and-mcp) and JSON API let Claude Code and other agents explore schemas and run SQL, as a MySQL user with that user's privileges. |
+| 🤖 **Agent-ready** | A built-in [MCP server](#ai-agents-and-mcp) and JSON API let Claude Code and other agents explore schemas and run SQL on MySQL, MariaDB, PostgreSQL, SQL Server and SQLite, as a database user with that user's privileges. |
 | 🔒 **Safer defaults** | Session-id-only cookies, login rate limiting, and no PHP to patch. |
 | 📦 **Simple to run** | One process and one port, with sessions in SQLite or Redis. Runs on Node 22.5+ (22.16+ for SQLite servers), or from the Docker image. |
 
@@ -119,11 +119,15 @@ BetterMyAdmin serves an MCP server and a small JSON API next to the UI:
 
 | Tool | What it does |
 |---|---|
-| `list_databases` | The databases this MySQL user can see |
-| `list_tables` | Tables and views, with engine, row estimate and comment |
-| `describe_table` | Columns, indexes and the `CREATE TABLE` statement |
-| `query` | Runs SQL and returns rows as JSON, with a row limit |
-| `explain` | The server's query plan |
+| `list_databases` | The databases this user can see |
+| `list_schemas` | The schemas of a database (PostgreSQL, SQL Server, SQLite) |
+| `list_tables` | Tables and views, with row estimate and comment |
+| `describe_table` | Columns, keys, indexes, foreign keys and the `CREATE TABLE` statement |
+| `query` | Runs SQL and returns rows as JSON, with a row limit and, on PostgreSQL and SQLite, a read-only option |
+| `explain` | The server's query plan (MySQL, MariaDB, PostgreSQL) |
+
+It works with every kind of server BetterMyAdmin connects to. Each server lists the tools and
+arguments it has.
 
 Connect Claude Code with a `.mcp.json` in your project:
 
@@ -139,9 +143,13 @@ Connect Claude Code with a `.mcp.json` in your project:
 }
 ```
 
-- **Same rules as people.** Each request signs in as a MySQL user. The usual login checks apply
-  (AllowDeny, AllowRoot, the failed-login limiter), and MySQL's grants decide what an agent can
-  see and change.
+- **Same rules as people.** Each request signs in as its own database user: a MySQL user, a
+  PostgreSQL role, a SQL Server login. The usual login checks apply (AllowDeny, AllowRoot, the
+  failed-login limiter), and the database server's grants decide what an agent can see and
+  change. There is no shared account. On SQLite, which has no accounts, the access rules of the
+  configuration decide per person.
+- **Read-only when you ask.** With `read_only: true`, PostgreSQL runs the query in a read-only
+  transaction and SQLite with `query_only`, so the server itself refuses every change.
 - **No new exposure.** It uses the same port and the same authentication as the UI. It works
   with HTTP Basic, a configured user, or a single sign-on module such as Cloudflare Access with
   service tokens. Requests from other websites are refused.

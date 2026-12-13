@@ -229,6 +229,7 @@ function target(): ConformanceTarget {
       rawFilter: '[qty] > 250',
       failsOnLine: { text: 'SELECT 1,\n  2,\n  FROM nowhere', line: 3 },
       echo: { text: 'SELECT @p0', bytes: 'SELECT @p0' },
+      removeTags: `DELETE FROM ${at('tags')}`,
     },
   }
 }

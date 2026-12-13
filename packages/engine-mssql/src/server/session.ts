@@ -173,6 +173,12 @@ export class MssqlSession implements Session {
       yield fail(e)
       return
     }
+    // SQL Server has no read-only transaction, and no setting a batch could not undo: nothing here
+    // could keep a statement from changing, so none is run that was asked not to
+    if (opts.readOnly === true) {
+      yield fail(new MssqlEngineError('other', 'SQL Server does not run a statement read-only'))
+      return
+    }
     const info = classifyBatch(query.text)
     if (opts.unbuffered === true) {
       const batches = splitBatches(query.text)

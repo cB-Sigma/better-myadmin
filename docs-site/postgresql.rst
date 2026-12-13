@@ -564,8 +564,10 @@ The server switcher
     way round.
 
 Agents
-    The :ref:`agent API and MCP server <agents>` serve MySQL and MariaDB
-    servers only.
+    The :ref:`agent API and MCP server <agents>` serve PostgreSQL servers:
+    an agent signs in as a role, and that role's grants decide what it sees
+    and changes. Tables are named with their schema, and a query can be run
+    in a read-only transaction.
 
 .. _postgresql-more:
 
@@ -652,8 +654,7 @@ Not available on PostgreSQL servers yet, and being built:
   values;
 * the normalization wizard, Zoom search, and Find and Replace;
 * the live monitor charts and the advisor;
-* export formats other than SQL, CSV, ``COPY`` text and GeoJSON;
-* the agent API and MCP server.
+* export formats other than SQL, CSV, ``COPY`` text and GeoJSON.
 
 Until these are done the support stays marked experimental. MySQL and MariaDB
 servers of the same installation are not affected.

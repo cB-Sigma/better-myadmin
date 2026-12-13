@@ -230,6 +230,71 @@ describe("agent API: reading and querying with the user's privileges", () => {
   })
 })
 
+describe('agent API: what a MySQL server does not have is refused, never ignored', () => {
+  it('says what this server has', async () => {
+    t = testApp(testConfig({ AgentApi: true }))
+    const r = await call('')
+    expect(r.status).toBe(200)
+    expect(r.json).toMatchObject({
+      label: 'MySQL',
+      accounts: true,
+      schemas: false,
+      readOnly: false,
+      explain: true,
+      analyze: false,
+    })
+  })
+
+  it('readOnly, a schema and analyze answer UNSUPPORTED, and nothing runs', async () => {
+    t = testApp(testConfig({ AgentApi: true }))
+    const [[before]] = (await root.query(`SELECT COUNT(*) AS n FROM ${DB}.items`)) as Any
+    const ro = await call('/query', { body: { sql: 'DELETE FROM items', db: DB, readOnly: true } })
+    expect(ro.status).toBe(404)
+    expect(ro.json.error.code).toBe('UNSUPPORTED')
+    const [[after]] = (await root.query(`SELECT COUNT(*) AS n FROM ${DB}.items`)) as Any
+    expect(after.n).toBe(before.n)
+    // false asks for nothing
+    expect((await call('/query', { body: { sql: 'SELECT 1', db: DB, readOnly: false } })).status).toBe(200)
+    expect((await call('/query', { body: { sql: 'SELECT 1', db: DB, schema: 'public' } })).status).toBe(404)
+    expect((await call('/explain', { body: { sql: 'SELECT 1', db: DB, analyze: true } })).status).toBe(404)
+    expect((await call(`/databases/${DB}/schemas`)).status).toBe(404)
+    expect((await call(`/databases/${DB}/tables?schema=public`)).status).toBe(404)
+    // a member this API does not know
+    expect((await call('/query', { body: { sql: 'SELECT 1', db: DB, read_only: true } })).status).toBe(400)
+  })
+
+  it('MCP: the tool list is unchanged, and an argument it does not list is an error', async () => {
+    t = testApp(testConfig({ AgentApi: true }))
+    const list = await mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+    expect(list.json.result.tools.map((x: Any) => x.name)).toEqual([
+      'list_databases',
+      'list_tables',
+      'describe_table',
+      'query',
+      'explain',
+    ])
+    const query = list.json.result.tools.find((x: Any) => x.name === 'query')
+    expect(Object.keys(query.inputSchema.properties)).toEqual(['sql', 'database', 'max_rows'])
+    const [[before]] = (await root.query(`SELECT COUNT(*) AS n FROM ${DB}.items`)) as Any
+    const ro = await mcp({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'query', arguments: { sql: 'DELETE FROM items', database: DB, read_only: true } },
+    })
+    expect(ro.json.error.code).toBe(-32602)
+    const [[after]] = (await root.query(`SELECT COUNT(*) AS n FROM ${DB}.items`)) as Any
+    expect(after.n).toBe(before.n)
+    const unknown = await mcp({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: { name: 'list_schemas', arguments: { database: DB } },
+    })
+    expect(unknown.json.error.code).toBe(-32602)
+  })
+})
+
 describe('MCP endpoint', () => {
   it('initialize, tools/list, notifications, a tool call, errors', async () => {
     t = testApp(testConfig({ AgentApi: true }))

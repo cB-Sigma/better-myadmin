@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 
-// The tiers, run one at a time with --project (package.json: test, test:int, test:parity, test:pg)
+// The tiers, run one at a time with --project (package.json: test, test:int, test:parity, test:pg, test:mssql)
 export default defineConfig({
   test: {
     projects: [
@@ -75,6 +75,18 @@ export default defineConfig({
           hookTimeout: 180000,
           // files run side by side: each works in databases of its own (tests/pg/support/database.ts)
           pool: 'forks',
+        },
+      },
+      {
+        test: {
+          // SQL Server (BMA_MSSQL_HOST/BMA_MSSQL_PORT, packages/engine-mssql/vitest.db.config.ts):
+          // the server's API against a mssql<version> container of docker/dev.compose.yml
+          name: 'mssql',
+          include: ['apps/*/test/mssql/**/*.mssql.test.ts'],
+          testTimeout: 60000,
+          hookTimeout: 90000,
+          pool: 'forks',
+          fileParallelism: false,
         },
       },
     ],

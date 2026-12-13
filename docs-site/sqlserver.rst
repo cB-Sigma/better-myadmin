@@ -122,8 +122,12 @@ administration pages (activity, settings, jobs), the forms that create and
 alter objects (and with them changing relations in the Designer), executing a
 procedure from a form, query plans, searching the data of a whole database,
 sequences, the spatial types (``geometry`` and ``geography`` are shown as
-values, with no editor or map), and the agent API and MCP server. BetterMyAdmin
-does not yet warn when a table without a key is paged without an order.
+values, with no editor or map). BetterMyAdmin does not yet warn when a table
+without a key is paged without an order.
+
+The :ref:`agent API and MCP server <agents>` serve SQL Server: an agent signs
+in as a login, and that login's permissions decide. Query plans and read-only
+queries are not offered there.
 
 Bookmarks, preferences and tracking
 -----------------------------------

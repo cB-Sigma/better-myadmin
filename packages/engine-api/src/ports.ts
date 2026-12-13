@@ -136,6 +136,19 @@ export interface ExecuteOptions {
    * changes nothing.
    */
   contained?: boolean
+  /**
+   * The statement may read and must not change anything (capability `query.readOnly`). The engine
+   * runs it so that the server refuses a change, in whatever way its server has (a read-only
+   * transaction, a connection that only reads), and leaves nothing of it behind: no open
+   * transaction, and no setting the statement made. A change that was refused is an `error` item of
+   * kind 'permission'.
+   *
+   * The text is one statement. The session yields a single `error` item and runs nothing when the
+   * text holds more than one, when the session is inside a transaction, with `unbuffered`, and on
+   * an engine or a connection without the capability: a statement asked to be read-only is never
+   * run in any other way.
+   */
+  readOnly?: boolean
 }
 
 /**

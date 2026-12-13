@@ -203,6 +203,8 @@ function target(): ConformanceTarget {
           { text: `DROP TABLE ${q}`, effect: 'structure' },
         ]
       },
+      removeTags: `DELETE FROM ${at('tags')}`,
+      readThenRemove: `SELECT 1; DELETE FROM ${at('tags')}`,
     },
   }
 }

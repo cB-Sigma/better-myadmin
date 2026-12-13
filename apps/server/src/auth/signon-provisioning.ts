@@ -51,6 +51,7 @@ import {
   encodeSignonSession,
   signonCookieOptions,
   signonExpired,
+  signonPerson,
 } from './signon.ts'
 
 /**
@@ -276,7 +277,15 @@ export interface SignonHelper extends SignonProvisioning {
    */
   page(request: Request, opts: PageOptions): Promise<Response>
   /** `signOn` for the agent API: the credentials, or null (also for a refused or gated identity). */
-  agentCredentials(request: Request, opts: SignOnOptions): Promise<{ user: string; password: string } | null>
+  agentCredentials(
+    request: Request,
+    opts: SignOnOptions,
+  ): Promise<{
+    user: string
+    password: string
+    /** For a server without accounts: the e-mail address and groups the source vouched for. */
+    person?: { email?: string; groups?: readonly string[] }
+  } | null>
   lockLogin(req: {
     server?: number
     admin: { user: string; password: string }
@@ -1065,7 +1074,10 @@ export function createSignonHelper(
     async agentCredentials(request, opts) {
       try {
         const r = await signOn(request, { reuse: true, ...opts })
-        return r !== null && r.status === 'ok' ? r.credentials : null
+        if (r === null || r.status !== 'ok') return null
+        // a server without accounts goes by who the person is: what the session would carry
+        const person = signonPerson(r.data)
+        return person === undefined ? r.credentials : { ...r.credentials, person }
       } catch (e) {
         if (e instanceof IdentityRejected) return null
         throw e

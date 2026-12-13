@@ -292,5 +292,12 @@ export interface ConformanceTarget {
      * changes: for an engine whose query language has `changes`. Absent for one that has not.
      */
     changing?: (items: ObjectRef) => readonly { text: string; effect: 'structure' | 'data' }[]
+    /** Removes every record of `tags`, for the tests of a read-only statement (`ExecuteOptions.readOnly`). */
+    removeTags: string
+    /**
+     * `selectOne` and `removeTags` as one text of two statements. Absent for an engine without the
+     * capability `query.readOnly`.
+     */
+    readThenRemove?: string
   }
 }

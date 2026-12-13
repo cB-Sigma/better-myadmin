@@ -167,6 +167,8 @@ interface ExecuteOptions {
   unbuffered?: boolean
   maxRows?: number
   signal?: AbortSignal
+  /** The statement may read and must not change anything (capability `query.readOnly`, revision 5). */
+  readOnly?: boolean
 }
 ```
 
@@ -478,9 +480,15 @@ The vocabulary is one constant in `packages/engine-api`. A key names a product f
 
 | Area | Keys |
 |---|---|
+<<<<<<< HEAD
 | Structure | `schemas`, `structure.create`, `structure.alter`, `structure.rename`, `structure.comments`, `structure.compare`, `structure.duplicate` (a container or a database is copied, `DdlPort.copy`), `structure.normalize` (the normalization wizard, `NormalizationPort`), `ddl.transactional`, `ddl.preview` |
 | Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab), `query.transactionStatus` (the session knows whether a transaction is open or failed) |
 | Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `edit.explicitIdentity` (an insert may give a value to a field numbered on request), `edit.version` (records carry a version a change can be tied to), `edit.findReplace` (text is found and replaced in one field of every record, `DataPort.replaceText`), `filter.raw`, `filter.text` (a filter can look for a text in several fields at once, whatever their types), `types.spatial` (spatial values travel as the text of their bytes and can be prepared for a map), `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
+=======
+| Structure | `schemas`, `structure.create`, `structure.alter`, `structure.rename`, `structure.comments`, `ddl.transactional`, `ddl.preview` |
+| Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab), `query.transactionStatus` (the session knows whether a transaction is open or failed), `query.readOnly` (a statement can be run so that the server refuses whatever it would change) |
+| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `edit.explicitIdentity` (an insert may give a value to a field numbered on request), `edit.version` (records carry a version a change can be tied to), `filter.raw`, `types.spatial` (spatial values travel as the text of their bytes and can be prepared for a map), `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
+>>>>>>> eng/pg-agent
 | Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey`, `objects.foreignTable`, `objects.synonym` |
 | Accounts | `accounts`, `accounts.hosts` (`user@host`), `accounts.roles`, `accounts.memberships`, `accounts.changeOwnPassword`, `accounts.locking`, `accounts.authPlugins` (the authentication plugin of an account can be chosen), `accounts.activeRoles` (privileges held through the session's active roles count) |
 | Sign-on | `signon.provision` (this connection may create and lock logins) |
@@ -806,6 +814,7 @@ Conformance kit:
 
 Turned down while building it: a per-container `recordIdentity`. A SQLite record is addressed by its rowid or by its key depending on the table, and the suite's key tests assume an identity that changes with the key. The engine keeps that promise instead of asking for a way out of it ([notes](#sqlite-engine-notes), *Record identity*).
 
+<<<<<<< HEAD
 **Revision 5** (1.4.0: the configuration store of servers that are not MySQL, [doc 22](22-configuration-store.md); the shared shell, foreign keys in data and the browse grid on the engine-neutral pages; the tools of the PostgreSQL pages; the agent API on every engine). Every member is optional, and no engine's existing answers changed.
 
 | Change | Reason | In the engines, server, web |
@@ -822,6 +831,14 @@ Turned down while building it: a per-container `recordIdentity`. A SQLite record
 | `ExecuteOptions.readOnly`; capability `query.readOnly` | The agent API's read-only query must hold whatever the statement is: the engine guarantees it or refuses the option. | PostgreSQL (a read-only transaction around a savepoint), SQLite (`PRAGMA query_only`, refusing what it does not cover); MySQL and SQL Server refuse it. |
 
 Nothing was added for the links themselves: `ContainerDescription.relations`, `ColumnMeta.source` and `BrowseRequest.projection` already carry what the grid, the insert form and the search form need.
+=======
+**Revision 5** (the agent API and the MCP server on the engine interface: the first caller that runs a statement for someone who asked that it change nothing). One optional member and one capability; an engine without the capability changed only in that it now refuses.
+
+| Change | Reason | MySQL, PostgreSQL, SQL Server, SQLite; server |
+|---|---|---|
+| `ExecuteOptions.readOnly`, capability `query.readOnly` | "Run this, and it must not change anything" is a promise only the server can keep: a list of statement types kept by the application is a guess about a language it does not parse (a function that writes, a `WITH` clause that deletes, a procedure). The engine runs the statement the way its server has for it and leaves nothing behind: no open transaction, no setting the statement made. A refused change is an `error` item of kind `permission`. The text is one statement; with more than one, inside a transaction, with `unbuffered`, and without the capability the session yields one `error` item and runs nothing, so a statement asked to be read-only is never run in any other way, whatever the engine. | **PostgreSQL**: `BEGIN TRANSACTION READ ONLY`, a savepoint, the statement by the extended protocol (one statement by the server's own rule), `ROLLBACK`. The savepoint is what makes `SET TRANSACTION READ WRITE` fail: at the top level the server takes it until the first query has run. `25006` is now kind `permission` (was `other`). **SQLite**: `PRAGMA query_only` around the statement; a PRAGMA that sets a value, `ATTACH`, `DETACH` and `VACUUM` are refused by what they are, because `query_only` does not cover them (the journal mode is written to the file regardless). **SQL Server**: no capability. It has no read-only transaction and no setting a batch could not undo. **MySQL**: no capability. `START TRANSACTION READ ONLY` ends at the first statement that commits implicitly, which then runs (`CREATE TABLE` does, on 8.4), and the session's read-only mode is a setting the statement can change back. Both refuse the option. Server: `agent/neutral.ts` is the caller. |
+| Conformance: `native.removeTags`, `native.readThenRemove?` | Four tests. With the capability: a read-only statement reads and leaves the session idle; a change is refused as `permission` and the records are all there; a text of two statements runs neither. Without it: the option is refused for a reading statement as for a changing one, and nothing ran. | Every engine's target gives `removeTags`; PostgreSQL and SQLite give `readThenRemove`. |
+>>>>>>> eng/pg-agent
 
 **Requested for a later revision:**
 
@@ -896,7 +913,7 @@ The routers for pages that several engines share are mounted under both prefixes
 - *Errors.* Two codes were added to the envelope: `ENGINE_ERROR` (an `EngineError`, with the HTTP status chosen by its `kind`) and `UNSUPPORTED` (with the missing `capability`). `MYSQL_ERROR` is unchanged.
 - *`ServerScope.neutral`* (`label`, `containers`, `languages`, `ports`, `definitions`, `user`) is present only for a neutral server, and `ServerListEntry.engine` likewise: the payloads of a MySQL server are byte for byte what they were.
 - *The console* runs a script statement by statement on one session. A tab's session is held by the application (`engines/console-sessions.ts`: one per login and tab, eight per login, ten idle minutes), outside the connector's pool. A statement that failed inside the limiting query with a syntax error is sent again as written, so that the message and the place are those of the user's text.
-- *What is not there yet:* preferences, the home page, navigation settings, two-factor and the stored metadata for a neutral server; the query history of the console; export and import; the agent API (it answers `UNSUPPORTED`); DDL other than reading definitions.
+- *What is not there yet:* preferences, the home page, navigation settings, two-factor and the stored metadata for a neutral server; the query history of the console; export and import; DDL other than reading definitions. (The agent API has been served through the interface since revision 5.)
 
 ## Configuration
 
@@ -1135,7 +1152,7 @@ What the first deployment of the pipeline asked for, all in `apps/server/src/aut
 - **The ready-made page** can show a choice instead of redirecting (`landing: 'choose'`) and a user name / password form (`passwordForm`), with a token bound to a `SameSite=Strict` cookie and an origin check.
 - **`signon.identify`** answers the identity or the rejection before the gate; `signon.request` has `clientIp` and `peerIp`.
 - **Key rotation**: an unknown key id refetches the JWKS at once, at most twice in 10 s and once per key id in 10 s.
-- **The agent API stays MySQL and MariaDB only.** Porting it is the work of the neutral API, not of sign-on. A machine client of a PostgreSQL server signs on at the `SignonURL` with its token (it becomes `svc-<client>` like on MySQL) and uses `/api/servers/N` with the cookie; the refusal says so (`apps/server/test/pg/auth.pg.test.ts`).
+- **The agent API serves every engine** (`docs/features/16-agent-api.md`). `agentCredentials` is the sign-on of a machine client on each: on an engine with accounts it returns the login the pipeline made (`svc-<client>`), on SQLite the person (`person: {email, groups}`), and the request then runs as exactly that.
 
 ### One sign-on, several servers
 
@@ -1610,12 +1627,12 @@ Two more addresses have no tab: `…/explain` (reached from "Explain" beside Go 
 - *Neutral API.* Tree, search, completion, the type catalogue, descriptions, browse with filters, sorting, paging, counts and truncation, signed record tokens, change sets with preview, the insert form, the console (split, per-statement results, error places, limit and offset, editable results, sticky tabs, cancel) and definitions through `pg-ddl`.
 - *Tests.* `apps/server/test/pg/*.pg.test.ts` in the `pg` project (`BMA_PG_VERSION=<major> pnpm vitest run --project pg apps/server/test/pg`), over HTTP against PostgreSQL 15 and 19; unit tests of the contracts, the registry, the console sessions and the record tokens.
 
-**Not done.** The web pages (a parallel track consumes these contracts); the SQL dump (`nativeDump` is null, `packages/pg-dump` is not wired); export and import; preferences, home, two-factor and stored metadata on a neutral server; the query history; the agent API on PostgreSQL; the `server/no-engine-id-checks` rule (the word `engine` is MySQL's storage engine in too many places for a cheap rule; it comes with `engine/no-flavour-checks`); definitions on PostgreSQL 13 and 14 (`pg-ddl` starts at 15).
+**Not done.** The web pages (a parallel track consumes these contracts); the SQL dump (`nativeDump` is null, `packages/pg-dump` is not wired); export and import; preferences, home, two-factor and stored metadata on a neutral server; the query history; the `server/no-engine-id-checks` rule (the word `engine` is MySQL's storage engine in too many places for a cheap rule; it comes with `engine/no-flavour-checks`); definitions on PostgreSQL 13 and 14 (`pg-ddl` starts at 15).
 ### The neutral API on a MySQL server
 
 **Done (experimental, off by default).** `Servers[i].neutral_api` makes the engine-neutral routes answer for a MySQL or MariaDB server through `createMysqlEngine`, which is the boundary seen from the other side: the routes, the contracts and the record tokens that were written against PostgreSQL serve a second engine without a change to them.
 
-- *Two questions, two answers.* `ServerEngines.mysqlPages(i)` says whether the phpMyAdmin-ported page services serve a server (their login and probe, the user preferences and the tracker of the configuration storage, the agent API, every MySQL router): true for every MySQL-family server. `ServerEngines.neutral(i)` says whether the neutral API answers for it: the PostgreSQL engine always, the MySQL engine only with the directive. Before the directive the second was used for both.
+- *Two questions, two answers.* `ServerEngines.mysqlPages(i)` says whether the phpMyAdmin-ported page services serve a server (their login and probe, the user preferences and the tracker of the configuration storage, the MySQL service of the agent API, every MySQL router): true for every MySQL-family server. `ServerEngines.neutral(i)` says whether the neutral API answers for it: the PostgreSQL engine always, the MySQL engine only with the directive. Before the directive the second was used for both.
 - *One login, one pool.* The engine is built on the connector of the page services (`engines/mysql-neutral.ts`), so a login has the pools it had. A session opened by a neutral route joins the user link the request already holds, and takes the login's own collation, so the pool is not rebuilt between a request of one API and one of the other.
 - *What the wiring settles.* A statement the server refuses is thrown by the connection layer as the API's `MysqlError`; it is thrown again in the engine's form, so the answer is `ENGINE_ERROR` as for every engine. The connection layer writes the request's statement list itself; the statements are passed on to the `StatementLog` of the open request.
 - *What the engine gained (revision 2).* The `definitions` port (`SHOW CREATE` for a table, view, sequence, routine, trigger, event and for the database alone; a body is wrapped in `DELIMITER`), `DataPort.identify` (a result's rows are records when the key of their table is among the columns; a table without a key is not editable from a result), `Session.account` (`CURRENT_USER()` without its host; an administrator reads `mysql.user`, phpMyAdmin's test), `Catalog.resolveContainer`, the place of a syntax error (from the text and the line the server names), and `split` leaves out what is comments alone.

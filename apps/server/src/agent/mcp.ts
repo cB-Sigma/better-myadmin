@@ -1,9 +1,10 @@
-import type { AgentCtx } from './service.ts'
-import { describeTable, explain, listDatabases, listTables, runAgentQuery } from './service.ts'
+import { AGENT_MAX_ROWS, type AgentOps, type AgentProfile } from './ops.ts'
 
 /**
  * The agent API as an MCP server (Model Context Protocol, Streamable HTTP transport, stateless):
- * one JSON-RPC request per POST, answered with JSON. Its tools are the agent API's endpoints.
+ * one JSON-RPC request per POST, answered with JSON. Its tools are the agent API's operations, and
+ * which tools and arguments a server has follows from its profile: a tool or an argument is listed
+ * only where the server can keep what it says.
  * https://modelcontextprotocol.io/specification
  */
 
@@ -22,6 +23,7 @@ type JsonRpcResponse =
 
 const str = (description: string) => ({ type: 'string', description })
 
+/** The tools of a MySQL or MariaDB server. */
 export const MCP_TOOLS = [
   {
     name: 'list_databases',
@@ -86,6 +88,186 @@ export const MCP_TOOLS = [
   },
 ] as const
 
+interface Tool {
+  name: string
+  description: string
+  inputSchema: {
+    type: 'object'
+    properties: Record<string, unknown>
+    required?: string[]
+    additionalProperties: false
+  }
+  annotations: Record<string, boolean>
+}
+
+/**
+ * The tools of a server served through the engine interface: the same names as on MySQL, with what
+ * the engine has between a database and a table (schemas), and what its connection can promise
+ * (a read-only run, a plan of a statement that ran).
+ */
+function neutralTools(p: AgentProfile): Tool[] {
+  const who = p.accounts ? `this ${p.label} user` : 'you'
+  const grants = p.accounts ? `with this ${p.label} user's privileges` : 'with what you may do on this server'
+  const database = str('The database name.')
+  const schema = p.schemas
+    ? { schema: str('The schema name. Without it: every schema you can see.') }
+    : ({} as Record<string, unknown>)
+  const defaultSchema = p.schemas
+    ? { schema: str('The schema unqualified names are looked up in first (needs database).') }
+    : ({} as Record<string, unknown>)
+  const tools: Tool[] = [
+    {
+      name: 'list_databases',
+      description: `The databases ${who} can see.`,
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      annotations: { readOnlyHint: true },
+    },
+  ]
+  if (p.schemas)
+    tools.push({
+      name: 'list_schemas',
+      description: 'The schemas of a database, with owner and comment.',
+      inputSchema: {
+        type: 'object',
+        properties: { database },
+        required: ['database'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true },
+    })
+  tools.push(
+    {
+      name: 'list_tables',
+      description: `The tables and other relations (${p.kinds.join(', ')}) of a database${p.schemas ? ', or of one of its schemas' : ''}, with kind, estimated row count and comment.`,
+      inputSchema: {
+        type: 'object',
+        properties: { database, ...schema },
+        required: ['database'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true },
+    },
+    {
+      name: 'describe_table',
+      description:
+        "A table's columns (type, nullability, default, comment), primary key and unique keys, indexes, foreign keys (its own and those that reference it), check constraints and, where the server gives one, its CREATE statement.",
+      inputSchema: {
+        type: 'object',
+        properties: {
+          database,
+          ...(p.schemas
+            ? {
+                schema: str(
+                  'The schema name. Without it the table is looked up in every schema, and must be in one only.',
+                ),
+              }
+            : {}),
+          table: str('The name of the table, view or other relation.'),
+        },
+        required: ['database', 'table'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true },
+    },
+    {
+      name: 'query',
+      description: `Runs SQL (one or more statements) ${grants} and returns each statement's rows or affected-row count. A query without a row limit returns at most max_rows rows ("truncated" says when there were more). Execution stops at the first error.${
+        p.readOnly
+          ? ' With read_only the server itself refuses every statement that would change data or structure.'
+          : ''
+      }`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          sql: str('The SQL to run.'),
+          database: str(
+            `The database to run it in.${p.schemas ? " Without it: the server's default database." : ''}`,
+          ),
+          ...defaultSchema,
+          max_rows: {
+            type: 'integer',
+            minimum: 1,
+            maximum: AGENT_MAX_ROWS,
+            description: 'Row limit per result (default: MaxRows).',
+          },
+          ...(p.readOnly
+            ? {
+                read_only: {
+                  type: 'boolean',
+                  description:
+                    'Run every statement so that the server refuses a change (default false). Each statement then runs on its own: nothing a statement sets, and no transaction, carries over to the next.',
+                },
+              }
+            : {}),
+        },
+        required: ['sql'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+  )
+  if (p.explain)
+    tools.push({
+      name: 'explain',
+      description: "The server's plan of one statement.",
+      inputSchema: {
+        type: 'object',
+        properties: {
+          sql: str('The statement to explain.'),
+          database: str('The database to plan it in.'),
+          ...defaultSchema,
+          ...(p.analyze
+            ? {
+                analyze: {
+                  type: 'boolean',
+                  description:
+                    'Run the statement and report actual times and row counts (default false). What a statement that changes data did is rolled back.',
+                },
+              }
+            : {}),
+        },
+        required: ['sql'],
+        additionalProperties: false,
+      },
+      // with analyze the statement runs: its changes are rolled back, what its functions did elsewhere is not
+      annotations: { readOnlyHint: !p.analyze },
+    })
+  return tools
+}
+
+/** The words of `initialize` for a MySQL or MariaDB server. */
+export const MCP_INSTRUCTIONS =
+  'Tools for one MySQL / MariaDB server, as the signed-in MySQL user: list_databases, list_tables and describe_table to explore, query to run SQL (with that user\'s privileges), explain for query plans. Values come back as text (numbers exactly as the server sent them), NULL as null, binary data as {"base64": …}.'
+
+/** What an MCP client is told of a server: its tools, and how to use them. */
+export interface McpFace {
+  tools: readonly Tool[]
+  instructions: string
+}
+
+/** The face of a server: the one its service gives (MySQL's own), or the one its profile makes. */
+export function mcpFace(ops: Pick<AgentOps, 'profile' | 'mcp'>): McpFace {
+  if (ops.mcp !== undefined) return ops.mcp as McpFace
+  const p = ops.profile
+  const tools = neutralTools(p)
+  const has = (name: string) => tools.some((t) => t.name === name)
+  const instructions = [
+    `Tools for one ${p.label} server, ${p.accounts ? `as the signed-in ${p.label} user` : 'as the person this request signs in as'}:`,
+    `list_databases${has('list_schemas') ? ', list_schemas' : ''}, list_tables and describe_table to explore,`,
+    `query to run SQL (${p.accounts ? "with that user's privileges" : "with that person's access to each database"})${has('explain') ? ', explain for query plans' : ''}.`,
+    p.schemas
+      ? 'Tables are in schemas inside a database: pass schema where a name could be in more than one.'
+      : '',
+    p.readOnly
+      ? 'Pass read_only: true to query whenever you only mean to read: the server then refuses any change.'
+      : '',
+    'Values come back as text (numbers exactly as the server sent them), NULL as null, binary data as {"base64": …}.',
+  ]
+    .filter((line) => line !== '')
+    .join(' ')
+  return { tools, instructions }
+}
+
 class ToolInputError extends Error {}
 
 function arg(args: Record<string, unknown>, name: string, required: true): string
@@ -100,28 +282,55 @@ function arg(args: Record<string, unknown>, name: string, required = false): str
   return v
 }
 
-async function callTool(ctx: AgentCtx, name: string, args: Record<string, unknown>) {
+function flag(args: Record<string, unknown>, name: string): boolean | undefined {
+  const v = args[name]
+  if (v === undefined || v === null) return undefined
+  if (typeof v !== 'boolean') throw new ToolInputError(`Argument ${name} must be true or false`)
+  return v
+}
+
+/** The arguments a tool of this server does not list are refused, never dropped: `read_only` must not be. */
+function checkArguments(tool: Tool, args: Record<string, unknown>): void {
+  for (const name of Object.keys(args)) {
+    if (!(name in tool.inputSchema.properties))
+      throw new ToolInputError(`Unknown argument for ${tool.name} on this server: ${name}`)
+  }
+}
+
+async function callTool(ops: AgentOps, name: string, args: Record<string, unknown>) {
+  const schema = arg(args, 'schema')
   switch (name) {
     case 'list_databases':
-      return { databases: await listDatabases(ctx) }
+      return { databases: await ops.listDatabases() }
+    case 'list_schemas':
+      return { schemas: await ops.listSchemas(arg(args, 'database', true)) }
     case 'list_tables':
-      return { tables: await listTables(ctx, arg(args, 'database', true)) }
+      return ops.listTables(arg(args, 'database', true), schema)
     case 'describe_table':
-      return describeTable(ctx, arg(args, 'database', true), arg(args, 'table', true))
+      return ops.describeTable(arg(args, 'database', true), arg(args, 'table', true), schema)
     case 'query': {
       const max = args.max_rows
       if (max !== undefined && (typeof max !== 'number' || !Number.isInteger(max) || max < 1))
         throw new ToolInputError('Argument max_rows must be a positive integer')
       const db = arg(args, 'database')
-      return runAgentQuery(ctx, {
+      const readOnly = flag(args, 'read_only')
+      return ops.query({
         sql: arg(args, 'sql', true),
         ...(db !== undefined ? { db } : {}),
+        ...(schema !== undefined ? { schema } : {}),
         ...(max !== undefined ? { maxRows: max as number } : {}),
+        ...(readOnly !== undefined ? { readOnly } : {}),
       })
     }
     case 'explain': {
       const db = arg(args, 'database')
-      return explain(ctx, { sql: arg(args, 'sql', true), ...(db !== undefined ? { db } : {}) })
+      const analyze = flag(args, 'analyze')
+      return ops.explain({
+        sql: arg(args, 'sql', true),
+        ...(db !== undefined ? { db } : {}),
+        ...(schema !== undefined ? { schema } : {}),
+        ...(analyze !== undefined ? { analyze } : {}),
+      })
     }
     default:
       return undefined
@@ -145,14 +354,15 @@ function toolResult(value: unknown) {
 }
 
 /**
- * One JSON-RPC message. `connect` authenticates and opens the connection only for the methods that
- * need the database (tools/call), so initialize and tools/list answer without credentials checks
- * beyond the route's own.
+ * One JSON-RPC message. `face` is what the request's login found the server to offer (the route
+ * authenticates every message); `connect` runs the operations for the methods that need the
+ * database (tools/call).
  */
 export async function handleMcp(
   msg: unknown,
   version: string,
-  connect: <T>(fn: (ctx: AgentCtx) => Promise<T>) => Promise<T>,
+  face: McpFace,
+  connect: <T>(fn: (ops: AgentOps) => Promise<T>) => Promise<T>,
 ): Promise<JsonRpcResponse | null> {
   if (typeof msg !== 'object' || msg === null || (msg as JsonRpcRequest).jsonrpc !== '2.0')
     return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } }
@@ -166,6 +376,7 @@ export async function handleMcp(
     id,
     error: { code, message },
   })
+  const { tools } = face
   switch (req.method) {
     case 'initialize': {
       const asked = String(req.params?.protocolVersion ?? '')
@@ -176,22 +387,23 @@ export async function handleMcp(
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'bettermyadmin', title: 'BetterMyAdmin', version },
-        instructions:
-          'Tools for one MySQL / MariaDB server, as the signed-in MySQL user: list_databases, list_tables and describe_table to explore, query to run SQL (with that user\'s privileges), explain for query plans. Values come back as text (numbers exactly as the server sent them), NULL as null, binary data as {"base64": …}.',
+        instructions: face.instructions,
       })
     }
     case 'ping':
       return ok({})
     case 'tools/list':
-      return ok({ tools: MCP_TOOLS })
+      return ok({ tools })
     case 'tools/call': {
       const name = String(req.params?.name ?? '')
       const args = (req.params?.arguments ?? {}) as Record<string, unknown>
-      if (!MCP_TOOLS.some((t) => t.name === name)) return fail(-32602, `Unknown tool: ${name}`)
+      const tool = tools.find((t) => t.name === name)
+      if (tool === undefined) return fail(-32602, `Unknown tool: ${name}`)
       if (typeof args !== 'object' || args === null || Array.isArray(args))
         return fail(-32602, 'arguments must be an object')
       try {
-        return ok(toolResult(await connect((ctx) => callTool(ctx, name, args))))
+        checkArguments(tool, args)
+        return ok(toolResult(await connect((ops) => callTool(ops, name, args))))
       } catch (e) {
         if (e instanceof ToolInputError) return fail(-32602, e.message)
         // an error of the database (unknown database, a privilege): the tool's result, not the protocol's

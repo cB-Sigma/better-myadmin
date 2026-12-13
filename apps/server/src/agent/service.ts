@@ -3,14 +3,19 @@ import type { Translator } from '@bettermyadmin/i18n'
 import { backquote } from '@bettermyadmin/sql-gen'
 import { parseAnalyze, replaceClause, splitSql } from '@bettermyadmin/sql-lexer'
 import type { AppConfig, ServerConfig } from '../config.ts'
+import { UnsupportedError } from '../engines/http.ts'
 import { MysqlError, ValidationError } from '../http/errors.ts'
 import { NavDbi } from '../navigation/dbi.ts'
 import { isAppendLimitClause, isSuperUser } from '../query/pipeline.ts'
 import { databaseList } from '../server-admin/databases.ts'
+import { MCP_INSTRUCTIONS, MCP_TOOLS } from './mcp.ts'
+import { AGENT_MAX_ROWS, type AgentOps } from './ops.ts'
 
 /**
- * The agent API's operations (docs/features/16-agent-api.md): plain JSON for programs, on the
- * request's own connection, so the MySQL user's privileges decide what each one may see and do.
+ * The agent API's operations on a MySQL or MariaDB server (docs/features/16-agent-api.md): plain
+ * JSON for programs, on the request's own connection, so the MySQL user's privileges decide what
+ * each one may see and do. These are the MySQL page services' statements and rules (the SQL box's
+ * LIMIT, `only_db`, AllowUserDropDatabase); every other engine is served by `neutral.ts`.
  */
 export interface AgentCtx {
   cfg: AppConfig
@@ -21,7 +26,7 @@ export interface AgentCtx {
 }
 
 /** A cell: text, a number kept as text (exact), null, or bytes that are not text. */
-export type AgentValue = string | null | { base64: string }
+type AgentValue = string | null | { base64: string }
 
 const BINARY_TYPES = new Set<number>([
   T.TINY_BLOB,
@@ -161,8 +166,6 @@ export interface AgentStatement {
   ms: number
 }
 
-export const AGENT_MAX_ROWS = 10_000
-
 /**
  * Runs SQL as the SQL box does (split on the delimiter, `USE db` first, a SELECT without LIMIT gets
  * one), stopping at the first error. Each statement runs with the user's privileges; DROP DATABASE
@@ -234,4 +237,44 @@ export async function explain(ctx: AgentCtx, input: { sql: string; db?: string |
   return (
     await runAgentQuery(ctx, { sql: `EXPLAIN ${q}`, ...(input.db !== undefined ? { db: input.db } : {}) })
   ).statements[0]!
+}
+
+const notHere = (what: string, capability: string) =>
+  new UnsupportedError(`${what} is not available on a MySQL or MariaDB server.`, capability)
+
+/** The operations on the request's connection. */
+export function mysqlAgent(ctx: AgentCtx): AgentOps {
+  return {
+    profile: {
+      label: 'MySQL',
+      accounts: true,
+      schemas: false,
+      readOnly: false,
+      explain: true,
+      analyze: false,
+      kinds: ['table', 'view'],
+    },
+    mcp: { tools: MCP_TOOLS, instructions: MCP_INSTRUCTIONS },
+    listDatabases: () => listDatabases(ctx),
+    listSchemas: () => Promise.reject(notHere('A list of schemas', 'schemas')),
+    listTables: async (db, schema) => {
+      if (schema !== undefined) throw notHere('A schema', 'schemas')
+      return { tables: await listTables(ctx, db) }
+    },
+    describeTable: async (db, table, schema) => {
+      if (schema !== undefined) throw notHere('A schema', 'schemas')
+      return describeTable(ctx, db, table)
+    },
+    query: async (input) => {
+      if (input.schema !== undefined) throw notHere('A schema', 'schemas')
+      // never run as if it had not been asked for
+      if (input.readOnly === true) throw notHere('A read-only query', 'query.readOnly')
+      return runAgentQuery(ctx, input)
+    },
+    explain: async (input) => {
+      if (input.schema !== undefined) throw notHere('A schema', 'schemas')
+      if (input.analyze === true) throw notHere('EXPLAIN ANALYZE through this API', 'query.explain')
+      return explain(ctx, input)
+    },
+  }
 }
