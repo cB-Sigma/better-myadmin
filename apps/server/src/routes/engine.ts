@@ -648,10 +648,16 @@ for (const CONTAINER of CONTAINERS) {
 
   /** The change set of a request: the container of the path, each identity checked and unwrapped. */
   async function changeSet(c: Ctx, ref: ObjectRef): Promise<{ change: ChangeSet; returning: boolean }> {
-    const body: unknown = await c.req.json().catch(() => null)
+    const raw = await c.req.text().catch(() => '')
+    let body: unknown = null
+    try {
+      body = JSON.parse(raw)
+    } catch {
+      // not JSON: the parse below refuses it
+    }
     // a value read from a file travels as base64, a third larger than its bytes: MaxUploadSize bounds it
     const max = c.get('deps').cfg.MaxUploadSize
-    const size = Number(c.req.header('content-length') ?? '') || JSON.stringify(body ?? null).length
+    const size = Number(c.req.header('content-length') ?? '') || raw.length
     if (max > 0 && size > Math.ceil((max * 4) / 3) + 16_384) {
       throw new ValidationError(
         c
