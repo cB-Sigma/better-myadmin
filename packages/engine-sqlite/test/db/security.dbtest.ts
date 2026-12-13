@@ -18,11 +18,13 @@ const SERVER = {
   index: 1,
   engine: 'sqlite',
   sqlite_directories: [
-    { path: ALLOWED, read_only: false },
-    { path: ws.path('tree'), name: 'tree', recursive: true, read_only: false },
+    { path: ALLOWED, read_only: false, allow: { write: '*' } },
+    { path: ws.path('tree'), name: 'tree', recursive: true, read_only: false, allow: { write: '*' } },
     { path: ws.path('ro'), name: 'ro', read_only: true },
   ],
-  sqlite_files: [{ path: ws.path('single', 'one.data'), name: 'one', read_only: false }],
+  sqlite_files: [
+    { path: ws.path('single', 'one.data'), name: 'one', read_only: false, allow: { write: '*' } },
+  ],
 }
 
 let engine: Engine
@@ -286,6 +288,139 @@ describe('SQL of the console', () => {
       expect((await run(second, 'PRAGMA database_list')).rows.map((r) => r[1])).toEqual(['main'])
     } finally {
       second.release()
+    }
+  })
+})
+
+describe('who may open and change a database', () => {
+  // one server whose entries name different people: the same files, other rules per person
+  const PEOPLE = {
+    index: 3,
+    engine: 'sqlite',
+    sqlite_files: [
+      // writable, but only the owners group may change it; ann may read it
+      {
+        path: ws.path('allowed', 'a.db'),
+        name: 'shared',
+        read_only: false,
+        allow: { open: ['ann', 'Bob@Example.com'], write: ['group:owners'] },
+      },
+      // nobody is named for writing: read-only for everyone who may see it
+      { path: ws.path('allowed', 'b.sqlite'), name: 'open', read_only: false },
+      // read_only wins over a write grant
+      { path: ws.path('ro', 'fixed.db'), name: 'fixed', allow: { write: '*' } },
+    ],
+    sqlite_directories: [
+      { path: ws.path('tree'), name: 'tree', recursive: true, allow: { open: 'group:tree' } },
+    ],
+  }
+  const ann = { user: 'ann', groups: [] }
+  const bob = { user: 'bob', email: 'bob@example.com', groups: ['staff'] }
+  const owner = { user: 'olga', groups: ['owners'] }
+  const nobody = { user: 'zed', groups: [] }
+
+  async function as(person: { user: string; email?: string; groups: string[] } | null, db: string) {
+    const s = await engine.connector.openDedicated(
+      request(PEOPLE, inDatabase(db), `people-${person?.user ?? 'none'}`, undefined, person),
+    )
+    sessions.push(s)
+    return s
+  }
+  async function names(person: { user: string; email?: string; groups: string[] } | null) {
+    const s = await engine.connector.open(
+      request(PEOPLE, { level: 'server' }, `people-${person?.user ?? 'none'}`, undefined, person),
+    )
+    try {
+      return (await engine.catalog.children(s, null, { pos: 0, limit: 100 })).map((n) => n.label).sort()
+    } finally {
+      s.release()
+    }
+  }
+  async function kindOf(p: Promise<unknown>): Promise<string> {
+    try {
+      await p
+      return 'opened'
+    } catch (e) {
+      return engine.connector.normaliseError(e)?.kind ?? `threw ${String(e)}`
+    }
+  }
+
+  it('hides an entry from a person it does not name', async () => {
+    expect(await names(ann)).toEqual(['fixed', 'open', 'shared'])
+    expect(await names(nobody)).toEqual(['fixed', 'open'])
+    expect(await names({ user: 'tim', groups: ['tree'] })).toEqual([
+      'fixed',
+      'open',
+      'tree/a/b/deep.db',
+      'tree/top.db',
+    ])
+    expect(await kindOf(as(nobody, 'shared'))).toBe('not-found')
+    expect(await kindOf(as(nobody, 'tree/top.db'))).toBe('not-found')
+  })
+
+  it('matches an e-mail address without regard to case, and groups by name', async () => {
+    expect(await names(bob)).toContain('shared')
+    expect(await names(owner)).toContain('shared')
+    expect(await names({ user: 'x', groups: ['Owners'] })).not.toContain('shared')
+  })
+
+  it('lets a person read a writable file the rule does not let them write', async () => {
+    const s = await as(ann, 'shared')
+    expect((await run(s, 'SELECT v FROM a')).rows).toEqual([['a']])
+    expect((await run(s, "INSERT INTO a VALUES ('ann')")).error?.kind).toBe('permission')
+    const plan = await engine.catalog.describe(s, {
+      server: 3,
+      path: [
+        { kind: 'database', name: 'shared' },
+        { kind: 'schema', name: 'main' },
+        { kind: 'table', name: 'a' },
+      ],
+    })
+    expect(plan.features).not.toContain('insert')
+  })
+
+  it('lets the group the rule names write', async () => {
+    const s = await as(owner, 'shared')
+    expect((await run(s, "INSERT INTO a VALUES ('olga')")).error).toBeNull()
+    expect((await run(s, "DELETE FROM a WHERE v = 'olga'")).error).toBeNull()
+  })
+
+  it('needs a write grant even on a file the rule makes writable', async () => {
+    const s = await as(owner, 'open')
+    expect((await run(s, "INSERT INTO b VALUES ('x')")).error?.kind).toBe('permission')
+  })
+
+  it('does not let a write grant open a read-only entry for writing', async () => {
+    const s = await as(owner, 'fixed')
+    expect((await run(s, "INSERT INTO fixed VALUES ('x')")).error?.kind).toBe('permission')
+  })
+
+  it('opens nothing for a request without a person', async () => {
+    expect(await names(null)).toEqual([])
+    expect(await kindOf(as(null, 'open'))).toBe('not-found')
+  })
+
+  it('does not hand one person a connection opened for another', async () => {
+    const login = 'people-shared-login'
+    const first = await engine.connector.open(request(PEOPLE, inDatabase('shared'), login, undefined, owner))
+    first.release()
+    const second = await engine.connector.open(request(PEOPLE, inDatabase('shared'), login, undefined, ann))
+    try {
+      expect((second as { readOnly?: boolean }).readOnly).toBe(true)
+      expect((await run(second, "INSERT INTO a VALUES ('ann')")).error?.kind).toBe('permission')
+    } finally {
+      second.release()
+    }
+  })
+
+  it('refuses an allow block it cannot read', async () => {
+    for (const allow of [{ read: ['ann'] }, { open: ['ann'], write: [1] }, { open: '' }, 'ann']) {
+      const server = {
+        index: 4,
+        engine: 'sqlite',
+        sqlite_files: [{ path: ws.path('allowed', 'a.db'), allow }],
+      }
+      await expect(engine.connector.probe(server, { user: '', password: '' })).rejects.toThrow()
     }
   })
 })

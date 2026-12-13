@@ -276,6 +276,16 @@ export class ServerEngines {
       ...(locale !== undefined && this.#entry(serverIndex).mysqlPages ? { locale } : {}),
       loginKey: key,
       server: this.server(serverIndex, creds),
+      // an engine without accounts decides itself what the person may use: it is told who they are
+      ...(this.authentication(serverIndex) === 'none'
+        ? {
+            person: {
+              user: creds.user,
+              ...(creds.person?.email !== undefined ? { email: creds.person.email } : {}),
+              groups: [...(creds.person?.groups ?? [])],
+            },
+          }
+        : {}),
       // the MySQL connection layer reads the login's own settings (its collation, the server it
       // named) from the credentials: without them the request would not be the login's pool's
       creds: this.#entry(serverIndex).mysqlPages ? creds : { user: creds.user, password: creds.password },

@@ -21,6 +21,7 @@ export function loginCredentials(credBox: SecretBox, login: ServerLogin): Creden
   if (login.port !== undefined) creds.port = login.port
   if (login.collation !== undefined) creds.collation = login.collation
   if (login.cfgUpdate !== undefined) creds.overrides = login.cfgUpdate
+  if (login.person !== undefined) creds.person = login.person
   return creds
 }
 
@@ -92,6 +93,14 @@ export async function storeLogin(
     ...(creds.host !== undefined ? { host: creds.host } : {}),
     ...(creds.port !== undefined ? { port: creds.port } : {}),
     ...(creds.overrides !== undefined ? { cfgUpdate: creds.overrides } : {}),
+    ...(creds.person !== undefined
+      ? {
+          person: {
+            ...(creds.person.email !== undefined ? { email: creds.person.email } : {}),
+            ...(creds.person.groups !== undefined ? { groups: [...creds.person.groups] } : {}),
+          },
+        }
+      : {}),
   }
   session.servers[String(server)] = login
   delete session.expired

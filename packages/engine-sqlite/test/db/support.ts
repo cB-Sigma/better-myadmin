@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Cell, ResultItem } from '@bettermyadmin/engine-api'
-import type { OpenRequest, Scope, ServerConfig, Session } from '@bettermyadmin/engine-api/server'
+import type { OpenRequest, Person, Scope, ServerConfig, Session } from '@bettermyadmin/engine-api/server'
 import { SQLITE_SQL } from '../../src/server/index.ts'
 
 /**
@@ -19,24 +19,29 @@ export function workspace(what: string): { root: string; path(...parts: string[]
   }
 }
 
-/** A server over one directory of database files. */
+/** A server over one directory of database files, which everyone may change. */
 export const serverOf = (directory: string, more: Record<string, unknown> = {}): ServerConfig => ({
   index: 1,
   engine: 'sqlite',
-  sqlite_directories: [{ path: directory, read_only: false }],
+  sqlite_directories: [{ path: directory, read_only: false, allow: { write: '*' } }],
   ...more,
 })
+
+/** The person the tests' requests are for, unless a test names another. */
+export const TESTER: Person = { user: 'tester', groups: [] }
 
 export const request = (
   server: ServerConfig,
   scope: Scope,
   loginKey = `tests-${process.pid}`,
   log?: OpenRequest['log'],
+  person: Person | null = TESTER,
 ): OpenRequest => ({
   loginKey,
   server,
   // an engine without accounts reads none
-  creds: { user: '', password: '' },
+  creds: { user: person?.user ?? '', password: '' },
+  ...(person === null ? {} : { person }),
   scope,
   log: log ?? { record: () => {} },
 })

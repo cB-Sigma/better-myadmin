@@ -12,6 +12,7 @@ import { classifyStatement, splitStatements } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL } from '../descriptor/index.ts'
 import type { SqliteConn } from './conn.ts'
 import { SqliteEngineError, normaliseSqliteError } from './errors.ts'
+import type { FileSettings } from './files.ts'
 import type { ColumnInfo, SqlValue } from './protocol.ts'
 import { type StorageClass, type TypeSpec, specOfValues, sqliteSpecOf } from './types.ts'
 import { bindOf, cellOf, classOf } from './values.ts'
@@ -30,6 +31,8 @@ export interface SessionInit {
   /** The schema of a namespace scope; 'main' when the scope names none. */
   schema: string
   showSystemObjects: boolean
+  /** The server's file rules as the request's person has them. */
+  files: FileSettings
   log: OpenRequest['log']
   /** Where the connection goes back to when the session is released; null for a dedicated session. */
   pool: { release(c: SqliteConn): void } | null
@@ -95,6 +98,8 @@ export class SqliteSession implements Session {
   readonly database: string | null
   readonly schema: string
   readonly showSystemObjects: boolean
+  /** The server's file rules as the session's person has them. */
+  readonly files: FileSettings
   readonly #log: OpenRequest['log']
   readonly #pool: SessionInit['pool']
   #ended = false
@@ -107,6 +112,7 @@ export class SqliteSession implements Session {
     this.database = init.conn.database
     this.schema = init.schema
     this.showSystemObjects = init.showSystemObjects
+    this.files = init.files
     this.target = { conn: init.conn.id }
     this.settings = {
       database: init.conn.database ?? '',

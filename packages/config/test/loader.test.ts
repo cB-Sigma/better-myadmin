@@ -263,7 +263,10 @@ describe('validation errors are readable', () => {
         {
           engine: 'sqlite',
           auth_type: 'config',
-          sqlite_files: [{ path: '/srv/one.db', name: 'one' }],
+          single_user: true,
+          sqlite_files: [
+            { path: '/srv/one.db', name: 'one', allow: { open: ['ann', 'group:staff'], write: 'ann' } },
+          ],
           sqlite_directories: [
             { path: '/srv/data', extensions: ['.db', '.sqlite'], recursive: true, read_only: false },
           ],
@@ -271,7 +274,9 @@ describe('validation errors are readable', () => {
       ],
     }).Servers[1]
     expect(sq?.engine).toBe('sqlite')
-    expect(sq?.sqlite_files).toEqual([{ path: '/srv/one.db', name: 'one' }])
+    expect(sq?.sqlite_files).toEqual([
+      { path: '/srv/one.db', name: 'one', allow: { open: ['ann', 'group:staff'], write: 'ann' } },
+    ])
     expect(sq?.busy_timeout).toBe(5000)
     expect(sq?.foreign_keys).toBe(true)
     expect(sq?.double_quoted_strings).toBe(false)
@@ -282,7 +287,7 @@ describe('validation errors are readable', () => {
     expect(php?.sqlite_files).toEqual([{ path: '/a.db' }])
     const bad = (server: Record<string, unknown>) => {
       const r = validateConfig({
-        Servers: [{ engine: 'sqlite', auth_type: 'config', ...server }],
+        Servers: [{ engine: 'sqlite', auth_type: 'signon', ...server }],
       } as unknown as ConfigInput)
       return r.ok ? [] : r.issues.map((i) => i.path)
     }
@@ -302,26 +307,51 @@ describe('validation errors are readable', () => {
     ])
     expect(bad({ sqlite_directories: '/d' })).toEqual(['Servers.1.sqlite_directories'])
     expect(bad({ busy_timeout: -1 })).toEqual(['Servers.1.busy_timeout'])
+    // an allow block knows two lists of names, and every name names somebody
+    expect(bad({ sqlite_files: [{ path: '/a.db', allow: { read: 'ann' } }] })).toEqual([
+      'Servers.1.sqlite_files.0.allow',
+    ])
+    expect(bad({ sqlite_files: [{ path: '/a.db', allow: { write: ['group:'] } }] })).toEqual([
+      'Servers.1.sqlite_files.0.allow.write',
+    ])
+    expect(bad({ sqlite_directories: [{ path: '/d', allow: { open: [''] } }] })).toEqual([
+      'Servers.1.sqlite_directories.0.allow.open',
+    ])
   })
 
-  it('a SQLite server states who may open it: signon or config, never a password nobody checks', () => {
+  it('a SQLite server is refused unless its login names a person', () => {
+    const issues = (servers: Record<string, unknown>[]) => {
+      const r = validateConfig({ Servers: servers } as unknown as ConfigInput)
+      return r.ok ? [] : r.issues.map((i) => `${i.path}: ${i.message}`)
+    }
+    // cookie and http without another server's accounts: a password nobody checks
     for (const auth_type of ['cookie', 'http'] as const) {
-      const r = validateConfig({
-        Servers: [{ engine: 'sqlite', auth_type, sqlite_files: [{ path: '/a.db' }] }],
-      })
-      expect(r.ok).toBe(false)
-      if (!r.ok) {
-        expect(r.issues.map((i) => i.path)).toEqual(['Servers.1.auth_type'])
-        expect(r.issues[0]?.message).toContain('"signon"')
-      }
+      const found = issues([{ engine: 'sqlite', auth_type }])
+      expect(found).toHaveLength(1)
+      expect(found[0]).toMatch(/^Servers\.1\.auth_type: .*login_server/)
     }
     // the default auth_type (cookie) is refused too: there is no open default
-    expect(validateConfig({ Servers: [{ engine: 'sqlite' }] }).ok).toBe(false)
-    expect(validateConfig({ Servers: [{ engine: 'sqlite', auth_type: 'signon' }] }).ok).toBe(true)
-    // a MySQL server beside it keeps its cookie login
-    expect(validateConfig({ Servers: [{ host: 'db' }, { engine: 'sqlite', auth_type: 'config' }] }).ok).toBe(
-      true,
+    expect(issues([{ engine: 'sqlite' }])).toHaveLength(1)
+    // config: the same person for everyone, unless this BetterMyAdmin has one user
+    expect(issues([{ engine: 'sqlite', auth_type: 'config' }])[0]).toMatch(/single_user/)
+    expect(issues([{ engine: 'sqlite', auth_type: 'config', single_user: true }])).toEqual([])
+    expect(issues([{ engine: 'sqlite', auth_type: 'signon' }])).toEqual([])
+    // cookie checked by a MySQL server's accounts
+    expect(issues([{ host: 'db' }, { engine: 'sqlite', auth_type: 'cookie', login_server: 1 }])).toEqual([])
+    expect(issues([{ host: 'db' }, { engine: 'sqlite', auth_type: 'http', login_server: 3 }])[0]).toMatch(
+      /^Servers\.2\.login_server: names no other/,
     )
+    expect(issues([{ host: 'db' }, { engine: 'sqlite', auth_type: 'cookie', login_server: 2 }])).toHaveLength(
+      1,
+    )
+    expect(
+      issues([
+        { engine: 'sqlite', auth_type: 'signon' },
+        { engine: 'sqlite', auth_type: 'cookie', login_server: 1 },
+      ])[0],
+    ).toMatch(/no accounts/)
+    // login_server is a setting of these servers only
+    expect(issues([{ host: 'db', login_server: 1 }])[0]).toMatch(/^Servers\.1\.login_server/)
   })
 
   it('validateConfig returns issues instead of throwing', () => {

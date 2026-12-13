@@ -5,10 +5,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   DEFAULT_EXTENSIONS,
   FileRuleError,
+  allowedBy,
   listDatabaseFiles,
   readFileSettings,
   readOnlyUri,
   resolveDatabase,
+  rulesForPerson,
   sameFile,
 } from '../src/server/files.ts'
 
@@ -51,7 +53,9 @@ describe('reading the settings', () => {
       sqlite_directories: [{ path: at('data') }],
     })
     // read-only unless the rule says otherwise
-    expect(s.files).toEqual([{ path: at('data', 'a.db'), name: null, readOnly: true }])
+    // and open to everyone signed in, writable by nobody, unless an allow block says otherwise
+    const allow = { open: null, write: [] }
+    expect(s.files).toEqual([{ path: at('data', 'a.db'), name: null, readOnly: true, allow }])
     expect(s.directories).toEqual([
       {
         path: at('data'),
@@ -59,6 +63,7 @@ describe('reading the settings', () => {
         extensions: [...DEFAULT_EXTENSIONS],
         recursive: false,
         readOnly: true,
+        allow,
       },
     ])
     expect(readFileSettings({})).toEqual({ files: [], directories: [] })
@@ -204,5 +209,64 @@ describe('resolving a name', () => {
     expect(odd.endsWith('?mode=ro')).toBe(true)
     expect(odd.slice(5, -8)).not.toMatch(/[?# ]/)
     expect(decodeURIComponent(odd.slice(5, -8))).toBe('/da ta/a?b#c%d.db')
+  })
+})
+
+describe('the people of a rule', () => {
+  const person = { user: 'ann', email: 'Ann@Example.org', groups: ['staff', 'dba'] }
+
+  it('reads an allow block of one name or a list of names', () => {
+    const s = readFileSettings({
+      sqlite_files: [{ path: at('data', 'a.db'), allow: { open: 'ann', write: [' group:dba ', '*'] } }],
+    })
+    expect(s.files[0]?.allow).toEqual({ open: ['ann'], write: ['group:dba', '*'] })
+  })
+
+  it.each([
+    ['an unknown key', { read: ['ann'] }],
+    ['a list that is not one', { open: 3 }],
+    ['an entry that is not text', { write: [true] }],
+    ['an empty entry', { open: [' '] }],
+    ['a group without a name', { write: 'group:' }],
+    ['a block that is not a record', ['ann']],
+  ])('refuses %s', (_what, allow) => {
+    expect(() => readFileSettings({ sqlite_files: [{ path: at('data', 'a.db'), allow }] })).toThrow(
+      FileRuleError,
+    )
+  })
+
+  it('matches users exactly, addresses without case, groups by name and * for everyone', () => {
+    expect(allowedBy(['ann'], person)).toBe(true)
+    expect(allowedBy(['Ann'], person)).toBe(false)
+    expect(allowedBy(['ann@example.ORG'], person)).toBe(true)
+    expect(allowedBy(['group:dba'], person)).toBe(true)
+    expect(allowedBy(['group:DBA'], person)).toBe(false)
+    expect(allowedBy(['*'], person)).toBe(true)
+    expect(allowedBy([], person)).toBe(false)
+    // a group entry is not a user name
+    expect(allowedBy(['group:ann'], person)).toBe(false)
+  })
+
+  it('leaves out what a person may not open and makes read-only what they may not write', () => {
+    const settings = readFileSettings({
+      sqlite_files: [
+        { path: at('data', 'a.db'), name: 'mine', read_only: false, allow: { open: 'bob', write: 'ann' } },
+        { path: at('data', 'b.db'), name: 'theirs', read_only: false, allow: { open: 'bob' } },
+        { path: at('data', 'c.db'), name: 'all', read_only: false },
+      ],
+      sqlite_directories: [
+        { path: at('data'), read_only: false, allow: { open: 'group:staff', write: 'group:dba' } },
+      ],
+    })
+    const mine = rulesForPerson(settings, person)
+    expect(mine.files.map((f) => [f.name, f.readOnly])).toEqual([
+      ['mine', false],
+      ['all', true],
+    ])
+    expect(mine.directories.map((d) => d.readOnly)).toEqual([false])
+    const stranger = rulesForPerson(settings, { user: 'eve', groups: [] })
+    expect(stranger.files.map((f) => f.name)).toEqual(['all'])
+    expect(stranger.directories).toEqual([])
+    expect(rulesForPerson(settings, undefined)).toEqual({ files: [], directories: [] })
   })
 })

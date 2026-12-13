@@ -66,6 +66,29 @@ describe('ServerEngines', () => {
     expect(engines.server(1, creds)).toMatchObject({ host: 'my' })
   })
 
+  it('tells an engine without accounts who the person is, and no other engine', () => {
+    const both = config([
+      { host: 'my' },
+      { engine: 'sqlite', auth_type: 'signon', sqlite_files: [{ path: '/a.db' }] },
+    ])
+    const reg = new ServerEngines(both, new PoolManager(both, mysqlHost))
+    const creds = {
+      user: 'ada@example.com',
+      password: '',
+      person: { email: 'ada@example.com', groups: ['dba'] },
+      // what a sign-on hands over may not widen the configured files
+      overrides: { verbose: 'Ada', sqlite_files: [{ path: '/etc/x.db' }] },
+    }
+    const sq = reg.openRequest('s1', 2, creds, { level: 'server' })
+    expect(sq.person).toEqual({ user: 'ada@example.com', email: 'ada@example.com', groups: ['dba'] })
+    expect(sq.server.sqlite_files).toEqual([{ path: '/a.db' }])
+    expect(reg.openRequest('s1', 2, { user: 'tim', password: '' }, { level: 'server' }).person).toEqual({
+      user: 'tim',
+      groups: [],
+    })
+    expect(reg.openRequest('s1', 1, creds, { level: 'server' }).person).toBeUndefined()
+  })
+
   it('dropping a session nobody opened anything for is harmless', async () => {
     await engines.dropSession('nobody')
     await engines.dropSessionsExcept(() => false)

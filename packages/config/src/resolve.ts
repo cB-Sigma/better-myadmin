@@ -455,21 +455,58 @@ export function validateConfig(
 /** The engines without accounts: nothing a login form or HTTP Basic sends could be checked. */
 const ENGINES_WITHOUT_ACCOUNTS: ReadonlySet<string> = new Set(['sqlite'])
 
+const engineName = (engine: string) => (engine === 'sqlite' ? 'SQLite' : engine)
+
 /**
- * Who may open a server of an engine without accounts is BetterMyAdmin's decision alone, so it has
- * to be one the configuration states: `signon` (the sign-on decides, with AllowDeny on the name it
- * gives) or `config` (whoever reaches BetterMyAdmin, with AllowDeny on the address). `cookie` and
- * `http` would take any name and password, so they are refused rather than left open by default.
+ * A server of an engine without accounts has nobody of its own to ask who the person is, so
+ * BetterMyAdmin's login must say it, and must be one that names a person:
+ *
+ *   signon           the sign-on names them (user, e-mail address, groups)
+ *   cookie, http     the user name and password are checked by the login of another server, one
+ *                    with accounts (`login_server`)
+ *   config           only with `single_user: true`: the configured user stands for the one person
+ *                    who uses this BetterMyAdmin
+ *
+ * Anything else would open the files to whoever reaches BetterMyAdmin, and is refused at startup.
  */
 function accessIssues(cfg: ResolvedConfig): ConfigIssue[] {
   const out: ConfigIssue[] = []
   for (const [k, s] of Object.entries(cfg.Servers)) {
-    if (!ENGINES_WITHOUT_ACCOUNTS.has(s.engine)) continue
-    if (s.auth_type === 'signon' || s.auth_type === 'config') continue
-    out.push({
-      path: `Servers.${k}.auth_type`,
-      message: `a ${s.engine === 'sqlite' ? 'SQLite' : s.engine} server has no accounts to check a password against, so auth_type "${s.auth_type}" would let anyone in: set "signon" (your sign-on decides who may open it) or "config" (anyone who can reach BetterMyAdmin; limit it with AllowDeny or a gate in front)`,
-    })
+    if (!ENGINES_WITHOUT_ACCOUNTS.has(s.engine)) {
+      if (s.login_server !== 0)
+        out.push({
+          path: `Servers.${k}.login_server`,
+          message: 'is read for servers of an engine without accounts (SQLite) only',
+        })
+      continue
+    }
+    const what = `a ${engineName(s.engine)} server has no accounts of its own`
+    if (s.auth_type === 'signon') continue
+    if (s.auth_type === 'config') {
+      if (s.single_user) continue
+      out.push({
+        path: `Servers.${k}.auth_type`,
+        message: `${what}, and auth_type "config" would let anyone who reaches BetterMyAdmin in as the same person: use "signon", "cookie" or "http" with login_server, or set single_user: true when this BetterMyAdmin is used by one person only`,
+      })
+      continue
+    }
+    // cookie, http: the password is checked by another server's login
+    const other = s.login_server === 0 ? undefined : cfg.Servers[s.login_server]
+    if (other === undefined || s.login_server === Number(k)) {
+      out.push({
+        path: `Servers.${k}.${s.login_server === 0 ? 'auth_type' : 'login_server'}`,
+        message:
+          s.login_server === 0
+            ? `${what} to check a password against, so auth_type "${s.auth_type}" needs login_server: the number of a server whose accounts check it (or use "signon")`
+            : 'names no other configured server',
+      })
+      continue
+    }
+    if (ENGINES_WITHOUT_ACCOUNTS.has(other.engine))
+      out.push({
+        path: `Servers.${k}.login_server`,
+        message: `names a ${engineName(other.engine)} server, which has no accounts to check a password against`,
+      })
   }
   return out
 }

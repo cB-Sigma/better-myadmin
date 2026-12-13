@@ -5,6 +5,7 @@ import type { AppEnv } from '../app.ts'
 import { type ServerConfig, getServer } from '../config.ts'
 import { safeEqual } from '../session/crypto.ts'
 import { logUser } from './auth-log.ts'
+import { accountlessLogin } from './cookie.ts'
 import { AuthMessages, LoginFailure, sanitizeMySQLUser } from './failure.ts'
 import { checkRules, connectLogin, requestClientIp } from './login.ts'
 import { loginRateLimiter } from './rate-limit.ts'
@@ -59,15 +60,21 @@ export async function httpPageAuth(c: Context<AppEnv>, server: number): Promise<
   const creds = readBasicCredentials(c.req.header('authorization'))
   const oldUser = c.req.query('old_usr') ?? ''
   if (creds === null || (oldUser !== '' && safeEqual(oldUser, creds.user))) return 'challenge'
-  // the configuration refuses http for an engine without accounts; nothing here could check them
-  if (engines.authentication(server) === 'none')
-    return { error: c.get('tr').gettext(AuthMessages.noAccounts) }
+  // an engine without accounts: the name and password are checked by its login_server's accounts
+  const accountless = engines.authentication(server) === 'none'
+  if (accountless && s.login_server === 0) return { error: c.get('tr').gettext(AuthMessages.noAccounts) }
 
   const session = c.get('session')
   const current = session.servers[String(server)]
   if (current !== undefined) {
     const kept = loginCredentials(credBox, current)
-    if (kept !== null && kept.user === creds.user && safeEqual(kept.password, creds.password)) return 'ok'
+    if (
+      kept !== null &&
+      kept.user === creds.user &&
+      // an accountless login keeps no password: the session's login is the person
+      (accountless || safeEqual(kept.password, creds.password))
+    )
+      return 'ok'
   }
   const tr = c.get('tr')
   const ip = requestClientIp(c, cfg.TrustedProxies)
@@ -75,9 +82,12 @@ export async function httpPageAuth(c: Context<AppEnv>, server: number): Promise<
   const locked = limiter.lockedMessage(ip, creds.user, tr)
   if (locked !== null) return { error: locked }
   try {
-    const login: Credentials = { user: creds.user, password: creds.password }
-    checkRules(s, login.user, login.password, ip, tr, engines.rootAccounts(server))
-    await connectLogin(engines, server, login, tr)
+    let login: Credentials = { user: creds.user, password: creds.password }
+    if (accountless) login = await accountlessLogin(engines, server, creds.user, creds.password, ip, tr)
+    else {
+      checkRules(s, login.user, login.password, ip, tr, engines.rootAccounts(server))
+      await connectLogin(engines, server, login, tr)
+    }
     limiter.succeeded(ip, creds.user)
     await storeLogin(c, server, login, { secure: false })
     return 'ok'

@@ -114,8 +114,26 @@ const sqliteName = z
     { message: 'must be segments separated by "/", none of them empty, "." or ".." (no backslash)' },
   )
 
+/** One list of an `allow` block: a name or a list of names (`*`, `group:<name>`, a user, an e-mail address). */
+const sqlitePeople = z.union([z.string(), z.array(z.string())]).refine(
+  (v) =>
+    (Array.isArray(v) ? v : [v]).every((n) => {
+      const t = n.trim()
+      return t !== '' && t !== 'group:' && !t.includes('\0')
+    }),
+  { message: 'must name people: "*", "group:<name>", a user name or an e-mail address' },
+)
+
+/** Who may open the files of a rule, and who may change them. */
+const SQLITE_ALLOW = z.object({ open: sqlitePeople.optional(), write: sqlitePeople.optional() }).strict()
+
 const SQLITE_FILE_RULE = z
-  .object({ path: sqlitePath, name: sqliteName.optional(), read_only: z.boolean().optional() })
+  .object({
+    path: sqlitePath,
+    name: sqliteName.optional(),
+    read_only: z.boolean().optional(),
+    allow: SQLITE_ALLOW.optional(),
+  })
   .strict()
 
 const SQLITE_DIRECTORY_RULE = z
@@ -135,6 +153,7 @@ const SQLITE_DIRECTORY_RULE = z
       .optional(),
     recursive: z.boolean().optional(),
     read_only: z.boolean().optional(),
+    allow: SQLITE_ALLOW.optional(),
   })
   .strict()
 
@@ -279,16 +298,22 @@ export const serverNode = group({
   // BetterMyAdmin, SQLite servers only (the engine's connectionSettings): the files the server
   // offers, how long a statement waits for another connection's lock, foreign key enforcement and
   // SQLite's double-quoted string literals. A file is read-only unless its rule says
-  // `read_only: false`; a key a rule does not know is an error (a misspelt `read_only` must not
-  // grant writing).
-  sqlite_files: sqliteRules(SQLITE_FILE_RULE, 'a list of { path, name?, read_only? } records'),
+  // `read_only: false`, and then writable only by the people its `allow.write` names; a key a rule
+  // does not know is an error (a misspelt `read_only` must not grant writing).
+  sqlite_files: sqliteRules(SQLITE_FILE_RULE, 'a list of { path, name?, read_only?, allow? } records'),
   sqlite_directories: sqliteRules(
     SQLITE_DIRECTORY_RULE,
-    'a list of { path, name?, extensions?, recursive?, read_only? } records',
+    'a list of { path, name?, extensions?, recursive?, read_only?, allow? } records',
   ),
   busy_timeout: int(5000, { min: 0, max: 600_000, bma: true }),
   foreign_keys: bool(true, { bma: true }),
   double_quoted_strings: bool(false, { bma: true }),
+  // BetterMyAdmin, servers of an engine without accounts (SQLite): who the person is. `login_server`
+  // names a server with accounts whose login checks the password typed for this one (auth_type
+  // cookie or http); `single_user` states that the `config` login stands for the one person who
+  // uses this BetterMyAdmin (a local install).
+  login_server: int(0, { min: 0, bma: true }),
+  single_user: bool(false, { bma: true }),
 })
 
 // ---------------------------------------------------------------------------

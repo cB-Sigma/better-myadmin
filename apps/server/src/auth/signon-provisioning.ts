@@ -346,6 +346,12 @@ export interface PageServer {
   engine: string
   canProvision: boolean
   config: ServerConfig
+  /**
+   * false for a server of an engine without accounts (SQLite): nothing is provisioned, the login is
+   * the person (their e-mail address, else the source's subject), and the session carries their
+   * address and groups for the server's own rules. Absent: true.
+   */
+  accounts?: boolean
 }
 
 /** The servers one sign-on page serves: the signon servers whose SignonURL has this path. */
@@ -354,6 +360,7 @@ export function signonServers(
   base: string,
   pathOf: (url: string) => string | null,
   engines: Readonly<Record<string, EngineProvisioning>>,
+  accountless: (index: number) => boolean = () => false,
 ): PageServer[] {
   const out: PageServer[] = []
   for (const [key, srv] of Object.entries(cfg.Servers)) {
@@ -364,6 +371,7 @@ export function signonServers(
       engine: srv.engine,
       canProvision: engines[srv.engine] !== undefined,
       config: srv,
+      ...(accountless(Number(key)) ? { accounts: false } : {}),
     })
   }
   return out
@@ -579,6 +587,33 @@ export function createSignonHelper(
         identity,
         server: server.index,
         message: 'Your access to this server has ended.',
+      }
+    }
+
+    if (server.accounts === false) {
+      // no database login to make: the person is who the server's own rules are matched against
+      const name = identity.email ?? identity.subject
+      if (remembered !== null) remembered.login = name
+      const data: SignonSessionData = {
+        PMA_single_signon_user: name,
+        PMA_single_signon_password: '',
+        PMA_single_signon_cfgupdate: { verbose: identity.displayName ?? identity.email ?? name },
+        ...(identity.email !== undefined ? { BMA_signon_email: identity.email } : {}),
+        BMA_signon_groups: [...(identity.groups ?? [])],
+        ...(expiresAt !== null ? { BMA_signon_expires: Math.floor(expiresAt.getTime() / 1000) } : {}),
+        ...(source.logoutUrlOf !== undefined || source.loginRedirect !== undefined
+          ? { BMA_signon_source: identity.source }
+          : {}),
+      }
+      return {
+        status: 'ok',
+        identity,
+        server: server.index,
+        credentials: { user: name, password: '' },
+        data,
+        cookie: sessionCookie(data, { server: server.index, expiresAt }),
+        expiresAt,
+        provisioned: 'cached',
       }
     }
 
