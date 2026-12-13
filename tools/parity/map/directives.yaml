@@ -74,9 +74,9 @@ SQLQuery/:
   via: apps/server/src/query/message.ts
   note: cfg.SQLQuery read by key (Generator::getMessage)
 # DefaultTransformations: TransformationsPlugin::getOptions($options, $cfg['DefaultTransformations'][name]);
-# packages/mysql-types/test/transformation-defaults.test.ts
+# packages/mysql-types/test/transformation-defaults.test.ts (the plugins are packages/transformations)
 DefaultTransformations/:
-  via: packages/mysql-types/src/transformations.ts
+  via: packages/transformations/src/index.ts
   note: defaults.<Plugin> (TransformationsPlugin::getOptions)
 DefaultTransformations/External:
   exception: X4
