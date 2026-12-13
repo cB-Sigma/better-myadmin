@@ -14,6 +14,7 @@ import {
   STORAGE_TABLE_DIRECTIVES,
   type StorageServer,
   applyUserPreferences,
+  emptyRelationParameters,
   getUserFormFields,
 } from '@bettermyadmin/metadata'
 import { backquote, escapeMysqlWildcards, quoteString } from '@bettermyadmin/sql-gen'
@@ -209,6 +210,11 @@ export class MetaRequest {
   readonly user: string
   readonly currentDb: string
   readonly control: LazyControl
+  /**
+   * The server has a phpMyAdmin configuration storage to look for (a MySQL-family server). Every
+   * other engine keeps what a person stores in the local store, or in the session without one.
+   */
+  readonly hasConfigStorage: boolean
   #userConn: Conn | null = null
   #userConnOpening: Promise<Conn> | null = null
   #storage: ConfigStorage | null = null
@@ -217,7 +223,7 @@ export class MetaRequest {
 
   constructor(c: Context<ServerEnv>, opts: MetaRequestOptions = {}) {
     this.c = c
-    const { pools } = c.get('deps')
+    const { pools, engines } = c.get('deps')
     // the configuration without user preferences (Config::$baseSettings)
     const cfg = (c.get('baseCfg') as AppConfig | undefined) ?? c.get('deps').cfg
     this.cfg = cfg
@@ -227,6 +233,7 @@ export class MetaRequest {
     this.server = server
     this.user = c.get('creds').user
     this.currentDb = opts.db ?? ''
+    this.hasConfigStorage = engines.mysqlPages(this.serverIndex)
     const session = c.get('session')
     this.control = new LazyControl(() =>
       pools.control.acquire(session.id, this.serverIndex, c.get('creds'), c.get('executed')),
@@ -299,6 +306,8 @@ export class MetaRequest {
   }
 
   async relationParameters(): Promise<RelationParameters> {
+    // nothing is looked for on a server that cannot have the tables: no control link is opened
+    if (!this.hasConfigStorage) return emptyRelationParameters(this.user)
     return (await this.storage()).getRelationParameters()
   }
 
@@ -413,6 +422,8 @@ export class MetaRequest {
 
   /** DbTableExists::hasTable (user link). */
   async tableExists(db: string, table: string): Promise<boolean> {
+    // the lists of tables of the MySQL pages: another engine's pages keep their own (engine-marks.ts)
+    if (!this.hasConfigStorage) return false
     const conn = await this.userConn()
     // SHOW TABLES reads only metadata, so a view whose definition is broken still counts
     try {

@@ -36,6 +36,7 @@ import { sqlRoutes } from './sql.ts'
 import { tableLevelRoutes } from './table-level.ts'
 import { tableStructureRoutes } from './table-structure.ts'
 import { serverVisualizationRoutes } from './table-visualization.ts'
+import { userStoreRoutes } from './user-store.ts'
 
 export type ServerEnv = AppEnv & {
   Variables: AppEnv['Variables'] & {
@@ -88,13 +89,10 @@ const resolveServer: MiddlewareHandler<ServerEnv> = async (c, next) => {
   session.currentServer = s
   c.set('serverIndex', s)
   c.set('creds', creds)
-  // a server of the engine-neutral pages: the user preferences and the tracker are the MySQL
-  // pages' (configuration storage), and their routers are not reached (below)
-  if (!c.get('deps').engines.mysqlPages(s)) {
-    if (c.get('baseCfg') === undefined) c.set('baseCfg', c.get('deps').cfg)
-    return next()
-  }
   await applyUserPreferences(c)
+  // a server of the engine-neutral pages: the tracker below is the MySQL pages' (their statements
+  // go through their own connection layer); tracking there is engines/tracking.ts
+  if (!c.get('deps').engines.mysqlPages(s)) return next()
   // Authentication middleware: Tracker::enable once the server is connected
   const endTracker = await enableTracker(c)
   try {
@@ -131,6 +129,10 @@ serverRoutes.use('/:s/*', resolveServer)
 
 // the engine-neutral API first: it passes the requests of a MySQL server on
 serverRoutes.route('/:s', engineRoutes)
+// what a person keeps on a server of any engine: bookmarks, history, preferences, the second factor
+serverRoutes.route('/:s', userStoreRoutes)
+serverRoutes.route('/:s/preferences', preferencesRoutes)
+serverRoutes.route('/:s/console', consoleRoutes)
 /**
  * Everything below is the phpMyAdmin-ported MySQL page services. A server of another engine has
  * none of them: the request's shape does not match the server's engine (404).
@@ -147,10 +149,8 @@ serverRoutes.route('/:s/query', queryRoutes)
 serverRoutes.route('/:s/browse', browseRoutes)
 serverRoutes.route('/:s/navigation', navigationRoutes)
 serverRoutes.route('/:s/sql', sqlRoutes)
-serverRoutes.route('/:s/console', consoleRoutes)
 serverRoutes.route('/:s/export', exportRoutes)
 serverRoutes.route('/:s/import', importRoutes)
-serverRoutes.route('/:s/preferences', preferencesRoutes)
 serverRoutes.route('/:s/visualization', serverVisualizationRoutes)
 serverRoutes.route('/:s/about', aboutRoutes)
 serverRoutes.route('/:s', metadataRoutes)
