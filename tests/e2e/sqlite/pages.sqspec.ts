@@ -26,8 +26,11 @@ test('the tree opens a database down to a table', async ({ page }) => {
   const tree = page.locator('#bma_engine_tree')
   await tree.locator('[data-kind="database"][data-name="shop.db"] button').first().click()
   await tree.locator('[data-kind="schema"][data-name="main"] button').first().click()
-  const tables = tree.locator('[data-group="table"] button').first()
-  if (await tables.isVisible()) await tables.click()
+  // the level loads after the click: wait for its heading or, with one kind only, the row itself
+  const tables = tree.locator('[data-group="table"]')
+  await expect(tree.locator('[data-group="table"], [data-kind="table"][data-name="orders"]').first()).toBeVisible()
+  if ((await tables.count()) > 0 && (await tables.getAttribute('aria-expanded')) !== 'true')
+    await tables.locator('button').first().click()
   await tree.locator('[data-kind="table"][data-name="orders"] a').click()
   await expect(page).toHaveURL(/\/db\/shop\.db\/schema\/main\/t\/orders/)
   await expect(grid(page)).toBeVisible()

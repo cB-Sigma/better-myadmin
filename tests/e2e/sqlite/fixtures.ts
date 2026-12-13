@@ -44,6 +44,9 @@ export async function signOn(page: Page, person: Person): Promise<void> {
     BMA_signon_groups: person.groups ?? [],
   }
   const value = new SecretBox(SECRET, 'signon').encrypt(JSON.stringify(data))
+  // leave the page first: its requests still in flight would answer "signed out" without the
+  // cookies, and its redirect to the sign-on URL would abort the navigation below
+  await page.goto('about:blank')
   await page.context().clearCookies()
   await page.context().addCookies([{ name: 'SignonPeople', value, url: `http://127.0.0.1:${E2E_PORT}/` }])
   await page.goto(`/s/${PEOPLE}`)
