@@ -4,6 +4,8 @@ What pgAdmin 4 offers for PostgreSQL, object by object and tool by tool, and whe
 
 This file lives under `docs/architecture/` because `docs/features/NN-*.md` is the phpMyAdmin parity ledger read by `pnpm parity:check`. It has no checklist items.
 
+**Status (1.4.0).** PostgreSQL support is stable: besides the objects and tools below, the phpMyAdmin pages a MySQL server has work on a PostgreSQL server (the shell, the grid with foreign-key links, bookmarks, preferences, history, central columns, transformations, tracking, two-factor, copy table and database, Zoom search, Find and Replace, normalization, the monitor and advisor, the export and import formats, the agent API). What a PostgreSQL server still lacks is listed in the user documentation, `docs-site/postgresql.rst` (*Status and known limitations*).
+
 ## Sources and limits
 
 - pgAdmin: the inventory of node modules, dialog fields, tools and dashboard panels read from pgAdmin 4 master on 2026-12-11 (version 9.20, released 2026-12-10), and its documentation pages (`*_dialog.rst`, `query_tool.rst`, `editgrid.rst`, `schema_diff.rst`, `erd_tool.rst`, `backup_and_restore.rst`, `dashboard` and others). pgAdmin is read for *what* it offers. No code, SQL template or text of it is used ([borrowing and licences](18-multi-engine.md#borrowing-and-licences)).
@@ -203,7 +205,7 @@ Items that no phase named when this file was first written, in order of priority
 | 8 | **Prepared transactions, LISTEN / NOTIFY, server log**: the three dashboard and Query Tool panels with no port method yet; needs an event item in `ResultItem` and two `activity` methods | 4 (prepared transactions), 5 (the others) | M |
 | 9 | **Replication actions**: slots (create, drop, advance), restore points, pause and resume replay, promote. *Partly built*: publications and subscriptions (create, alter, drop, enable, disable, refresh) and slots (create, drop) through `replication/actions`. The Replication page offers them. Open: slot advance, restore points, pause and resume replay, promote, skip a transaction | 5 | S |
 | 10 | **Schema diff** between two databases or schemas, across servers and majors. *Built* (`compare` port, `POST /compare`, the Compare tab). Open: privileges are not compared; across majors a view can be reported as changed because the two servers print its query differently | 5, last | L |
-| 11 | **PostgreSQL advisor rules** (vacuum, wraparound, unused and duplicate indexes, sequences near their limit, settings), replacing the MySQL rule set behind `status.advisor` | 5 | M |
+| 11 | **PostgreSQL advisor rules** (vacuum, wraparound, unused and duplicate indexes, sequences near their limit, settings), replacing the MySQL rule set behind `status.advisor`. *Built* in 1.4.0: fifteen rules and nine monitor charts over `pg_stat_*` (`StatusPort.advise`, `charts`; [the rules](../reference/postgresql-advisor.md)) | 5 | M |
 | 12 | **Tablespaces**: list with sizes, create, alter, drop | 5 | S |
 | 13 | **Grants on many objects at once** (the Grant Wizard's use) and per-object statistics tabs. *Grants on many objects built*; statistics tabs open | 5 | S |
 | 14 | **PostGIS in the GIS pages**, pgvector display, `pg_cron` jobs page. *Jobs page built* | 5 | M |

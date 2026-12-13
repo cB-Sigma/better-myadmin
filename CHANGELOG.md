@@ -2,9 +2,54 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.4.0 (2026-12-13)
 
 ### New
+
+- **PostgreSQL support is stable.** Everything below makes a PostgreSQL server as complete as a
+  MySQL one for routine work; the PostgreSQL page lists what it still does not have (console
+  bookmarks in the drawer, tracking of other clients' statements, a few transformations,
+  shapefile import). PostgreSQL 15 to 19 are tested.
+
+- **The same shell on every server.** PostgreSQL, SQL Server and SQLite servers now have:
+  - the user's Settings pages, kept in BetterMyAdmin's own store when `DataDir` is set and in the
+    session otherwise (a notice says which); two-factor authentication where the store is kept;
+  - the bottom console with its history and options, keyboard shortcuts, and the command palette
+    (levels, recent tables, commands, and objects of every kind the engine's search finds);
+  - **foreign keys in the data**: a key value in Browse and in query results links to the row it
+    refers to, composite keys and keys into another schema included, and the insert, edit and
+    table search forms have a "browse foreign values" picker;
+  - **the browse grid's tools**: hiding, showing and reordering columns, a page size of your choice
+    and "Show all" (at most 10,000 rows), Edit, Copy and Delete on each row, and Copy or Export (CSV,
+    JSON, clipboard) of the selected rows; the insert form takes several rows, and edits a row;
+  - an object Search that offers only the kinds the engine has.
+
+- **Configuration storage features without a configuration storage.** On PostgreSQL, SQL Server
+  and SQLite servers, bookmarks (private and shared), saved preferences, the query history kept on
+  the server, central columns, column transformations (display and input), tracking and two-factor
+  authentication are kept in BetterMyAdmin's own store (`DataDir/local-metadata.sqlite`), per
+  login and server; nothing is created in the database server. Tracking records the statements
+  BetterMyAdmin runs: changes of rows everywhere, and on PostgreSQL also the statements of the SQL
+  page and the object forms. See "Bookmarks, preferences and tracking" in the documentation.
+
+- **New tools on PostgreSQL.**
+  - Copy a table (structure, data or both, into another schema or database) and copy a database
+    (`CREATE DATABASE … TEMPLATE`, or through the dump while the source is in use); rename a
+    database. BetterMyAdmin's own idle connections no longer block a rename, drop or copy.
+  - A date and time picker in the insert, edit and search forms (date, time, timestamp with and
+    without time zone, and an interval builder).
+  - `bytea` values: upload a file into a value in the insert form and the grid, download a value
+    from the grid and the value viewer; `bytea` cells are editable.
+  - Zoom search (two columns plotted, a point opens its row) and Find and Replace (literal or
+    regular expression, with a preview).
+  - The normalization wizard (1NF, 2NF, 3NF): each step shows its SQL and runs all or nothing.
+  - Live monitor charts (connections, transactions, cache hits, rows, locks, temporary files, WAL,
+    checkpoints, replication) and fifteen PostgreSQL advisor rules, each with its justification.
+
+- **More export and import formats.** Export offers JSON, XML, YAML, LaTeX, MediaWiki, Texy,
+  HTML for Word, ODS, ODT, PDF, CSV for Excel, a JavaScript module and TOON on every engine that
+  exports (MySQL, MariaDB, PostgreSQL). Import reads ODS, phpMyAdmin XML and MediaWiki tables on
+  every engine that can insert rows.
 
 - **The agent API and the MCP server now serve PostgreSQL, SQL Server and SQLite**, not only
   MySQL and MariaDB.
@@ -29,6 +74,28 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     server: a request member or a tool argument the API does not know is now an error, where it
     used to be ignored.
 
+### Changes
+
+- **Agent API (breaking for API clients):** a request member or an MCP tool argument the API does
+  not know is now refused with an error on every server, MySQL and MariaDB included, where it used
+  to be ignored. A client can no longer believe it set an option the server never applied.
+- **Imports of the new formats are not all-or-nothing.** ODS, XML and MediaWiki rows are inserted
+  in batches of 500; the batches before a failing one stay inserted, as with phpMyAdmin.
+- **Engine interface revision 5** (`docs/architecture/18-multi-engine.md`): a text search filter
+  and the kinds a search takes, the statements a query changes, read-only statements, copying,
+  monitor charts and advisor findings, Find and Replace, and normalization. Every member is
+  optional.
+
+### Fixes
+
+- **PostgreSQL: renaming, dropping or copying a database is no longer blocked by BetterMyAdmin's
+  own idle connections** to it; they are closed first.
+- **A change set with a deeply nested body** is measured against `MaxUploadSize` as it arrived,
+  instead of failing with an internal error (500).
+- **The plan page and the query page sometimes opened empty** when a statement was handed to them
+  (Explain SQL, a failed import's statement, the console drawer); the statement is now kept until
+  the page is on the screen.
+
 ### Docs
 
 - **PostgreSQL: the documentation now says what ships.** The PostgreSQL page, the README and the
@@ -36,7 +103,7 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   extensions and the forms that create and alter objects were not built. They have shipped since
   1.2.0, and the page now describes them: the forms, User accounts and Privileges, Status,
   Activity, Configuration, Operations, query plans, Extensions, Export and Import. Its status
-  section lists what PostgreSQL servers still lack, the reason they stay experimental.
+  section lists what PostgreSQL servers still lack.
 - **Corrections to the 1.2.0 notes.** Sequences do have a form (their properties); the "Not yet"
   lists of the PostgreSQL entry are wrong for everything except the configuration storage
   features (bookmarks, saved preferences, two-factor authentication) and the agent API; and one

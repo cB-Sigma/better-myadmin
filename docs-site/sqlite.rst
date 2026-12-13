@@ -33,10 +33,12 @@ Not yet: import and export (other than saving a result), uploading and
 downloading database files, editing a result of the SQL page, the forms that
 create, alter, drop, rename and empty tables and the other objects,
 maintenance from the pages (``VACUUM``, ``ANALYZE`` and ``integrity_check``
-run when typed on the SQL page), ``PRAGMA`` settings, searching the data of a
-whole database, bookmarks (saved queries), and the user's Settings pages,
-which are not available on a SQLite server. Nothing changes for an
-installation that configures no SQLite server.
+run when typed on the SQL page), ``PRAGMA`` settings, and searching the data
+of a whole database. The shell is the same as on the other servers (Settings,
+the console, the command palette, keyboard shortcuts), the grid links along
+foreign keys and has the browse tools, and bookmarks, preferences, central
+columns, transformations and tracking are kept as described below. Nothing
+changes for an installation that configures no SQLite server.
 
 The :ref:`agent API and MCP server <agents>` serve SQLite servers. An agent is
 a person like any other: the :ref:`rules <sqlite-allow>` decide which files it

@@ -1,16 +1,20 @@
 .. _postgresql:
 
-PostgreSQL (experimental)
-=========================
+PostgreSQL
+==========
 
 BetterMyAdmin started as a tool for MySQL and MariaDB. It can also be pointed
 at PostgreSQL servers, next to MySQL and MariaDB servers in the same
 installation. You can browse a PostgreSQL server and edit its rows, run SQL
 with transactions, create and alter its objects through forms, manage roles
 and privileges, export and import, and use the administration pages (status,
-activity, configuration, maintenance, query plans, extensions, replication).
-This support is still marked **experimental**: some of the conveniences MySQL
-servers have are not there yet, listed under :ref:`postgresql-status`.
+activity, configuration, maintenance, query plans, extensions, replication),
+keep bookmarks, preferences, central columns, transformations and tracking,
+and use the same shell as on a MySQL server: Settings, the console, the
+command palette, keyboard shortcuts, links along foreign keys and the browse
+grid's tools. PostgreSQL support is **stable** since 1.4.0; what a MySQL
+server has and a PostgreSQL server does not is listed under
+:ref:`postgresql-status`.
 Nothing changes for an installation that configures no PostgreSQL server.
 
 .. _postgresql-versions:
@@ -628,7 +632,6 @@ Known limitations of what is built:
   (``{2,3}``), not as a list of values.
 * A result with two columns of the same name cannot be ordered by either.
 * "Save as… all rows" stops at 100,000 rows.
-* Binary values can be viewed but not uploaded.
 * Operators, casts, foreign servers, publications and the other kinds listed
   under :guilabel:`More objects` have a list with Edit, Dependencies and Drop
   but no page of their own.
@@ -640,21 +643,18 @@ Known limitations of what is built:
 * The interface text added for PostgreSQL is English until it is translated.
 * PostgreSQL 13 and 14 are not supported (see :ref:`postgresql-versions`).
 
-Not available on PostgreSQL servers yet, and being built:
+Not available on PostgreSQL servers:
 
-* the user's **Settings** pages (preferences), the bottom **console**,
-  keyboard shortcuts and the **command palette**;
-* **foreign keys in the data**: a value linking to the row it refers to, and a
-  choice of values in the insert, edit and search forms;
-* in the grid: hiding and showing columns, **Show all** and a chosen number
-  of rows per page, Edit, Copy and Delete on each row, and copying or
-  exporting the selected rows;
-* **copying** a table or a database;
-* a date and time picker, and uploading and downloading binary (``bytea``)
-  values;
-* the normalization wizard, Zoom search, and Find and Replace;
-* the live monitor charts and the advisor;
-* export formats other than SQL, CSV, ``COPY`` text and GeoJSON.
+* bookmarks in the bottom console's drawer (the SQL page has them);
+* tracking of statements run by other clients: tracking records what
+  BetterMyAdmin itself runs (see :ref:`local-store`);
+* the image, download and upload transformations, and the CodeMirror input
+  editors;
+* picking a column from the central columns in the table forms;
+* importing ESRI shapefiles;
+* a read-only mode for the agent API on MySQL, MariaDB and SQL Server
+  servers (PostgreSQL and SQLite have one);
+* "Show all" returns at most 10,000 rows, and the arrangement of a grid's
+  columns is kept in the browser, not with the account.
 
-Until these are done the support stays marked experimental. MySQL and MariaDB
-servers of the same installation are not affected.
+The interface text added for PostgreSQL is English until it is translated.

@@ -115,6 +115,11 @@ What you can do
   between them as lines, read only; pages are saved, and the diagram is
   exported as SVG or PNG.
 * Recent and Favorites above the tree, kept in the browser.
+* The same shell as the other servers: Settings, the bottom console, the
+  command palette and keyboard shortcuts. In the grid a foreign-key value
+  links to the row it refers to, the insert, edit and search forms offer the
+  values a key can take, and columns can be hidden and moved, every row shown,
+  and selected rows copied or exported as CSV or JSON.
 
 Not yet: export and import, editing a result of the SQL page, accounts and
 permissions (logins, users, roles; sign-on does not create logins), the

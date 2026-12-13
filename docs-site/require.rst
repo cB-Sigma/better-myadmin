@@ -32,8 +32,9 @@ BetterMyAdmin supports MySQL-compatible databases.
 
 .. seealso:: :config:option:`$cfg['MysqlMinVersion']`, :ref:`faq1_17`
 
-PostgreSQL 15 to 19 servers can be configured as well. That support is
-experimental and incomplete; see :ref:`postgresql`.
+PostgreSQL 15 to 19 servers can be configured as well; see :ref:`postgresql`.
+SQL Server 2017 to 2025 and SQLite files are supported experimentally; see
+:ref:`sqlserver` and :ref:`sqlite`.
 
 Web browser
 -----------

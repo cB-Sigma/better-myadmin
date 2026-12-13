@@ -2010,10 +2010,8 @@ Server connection settings
     ``BMA_ENGINE`` (or ``BMA_ENGINES``, one per server of ``BMA_HOSTS``) sets
     it.
 
-    PostgreSQL support is experimental: a PostgreSQL server can be browsed,
-    its rows edited and SQL run on it, while export and import, the
-    administration pages and the forms that create and alter objects are not
-    built yet (see :ref:`postgresql-status`). Versions 15 to 19 are
+    PostgreSQL support is stable (see :ref:`postgresql`; what it does not
+    have is under :ref:`postgresql-status`). Versions 15 to 19 are
     supported. The
     shared directives keep their meaning (``host``, ``port``, which defaults
     to 5432, ``socket``, the ``ssl`` directives, ``auth_type``, ``user``,
