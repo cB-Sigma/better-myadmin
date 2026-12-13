@@ -91,10 +91,11 @@ describe.skipIf(!HAS_POSTGIS)('spatial display', () => {
 
   it('exports GeoJSON where the database has PostGIS, and only there', async () => {
     const options = await t.get(`/api/servers/1/databases/${gis}/transfer/options`)
-    expect((options.json.bulk as Json[]).map((f) => f.id)).toEqual(['csv', 'text', 'geojson'])
-    expect(options.json.resultFormats).toEqual(['csv', 'text', 'geojson', 'json'])
+    // the engine's formats first; the formats the server writes from the rows follow
+    expect((options.json.bulk as Json[]).map((f) => f.id).slice(0, 3)).toEqual(['csv', 'text', 'geojson'])
+    expect((options.json.resultFormats as string[]).slice(0, 4)).toEqual(['csv', 'text', 'geojson', 'json'])
     const plainOptions = await t.get(`/api/servers/1/databases/${plainDb}/transfer/options`)
-    expect((plainOptions.json.bulk as Json[]).map((f) => f.id)).toEqual(['csv', 'text'])
+    expect((plainOptions.json.bulk as Json[]).map((f) => f.id)).not.toContain('geojson')
     const sites = [
       { kind: 'database', name: gis },
       { kind: 'schema', name: 'public' },

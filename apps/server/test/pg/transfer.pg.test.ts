@@ -84,7 +84,27 @@ describe('options', () => {
       expect.arrayContaining(['content', 'owner', 'privileges', 'data', 'rowsPerInsert', 'transaction']),
     )
     expect((r.json.import as Json[]).map((o) => o.name)).toContain('singleTransaction')
-    expect((r.json.bulk as Json[]).map((f) => f.id)).toEqual(['csv', 'text'])
+    const bulk = r.json.bulk as Json[]
+    expect(bulk.map((f) => f.id)).toEqual([
+      'csv',
+      'text',
+      'json',
+      'xml',
+      'yaml',
+      'latex',
+      'mediawiki',
+      'texytext',
+      'htmlword',
+      'ods',
+      'odt',
+      'pdf',
+      'excel',
+      'jsmodule',
+      'toon',
+    ])
+    // the formats the server writes go out only
+    expect(bulk.filter((f) => f.exportOnly === true).length).toBe(13)
+    expect(r.json.resultFormats).toEqual(expect.arrayContaining(['csv', 'text', 'json', 'xml', 'ods', 'pdf']))
     expect(r.json.compressions).toEqual(['none', 'gzip', 'zip'])
     expect(r.json.filenameTemplates).toEqual({ database: '@DATABASE@', table: '@TABLE@' })
     expect(r.json.maxUploadSize).toBeGreaterThan(0)
@@ -266,6 +286,123 @@ describe('CSV and COPY text out', () => {
       format: 'xlsx',
     })
     expect(unknown.status).toBe(400)
+  })
+})
+
+describe('the formats the server writes from the rows', () => {
+  it('writes a table as JSON, XML, YAML, MediaWiki and LaTeX', async () => {
+    const json = await download(t, dbPath, {
+      kind: 'bulk',
+      source: { container: tableRef('bulk_t') },
+      format: 'json',
+    })
+    expect(json.ticket).toMatchObject({ filename: 'bulk_t.json' })
+    const parsed = JSON.parse(json.file.text) as Json[]
+    const data = parsed.find((x) => x.type === 'table') as Json
+    expect(data.name).toBe('bulk_t')
+    // values as text, as the MySQL export writes them
+    expect(data.data).toEqual([
+      { id: '1', name: 'one', note: null },
+      { id: '2', name: 'two, "quoted"', note: 'ünï' },
+      { id: '3', name: 'three', note: '' },
+    ])
+
+    const xml = await download(t, dbPath, {
+      kind: 'bulk',
+      source: { container: tableRef('bulk_t') },
+      format: 'xml',
+    })
+    expect(xml.ticket.filename).toBe('bulk_t.xml')
+    expect(xml.file.text).toContain('<table name="bulk_t">')
+    expect(xml.file.text).toContain('<column name="name">two, &quot;quoted&quot;</column>')
+    expect(xml.file.text).toContain('<column name="note">ünï</column>')
+
+    const yaml = await download(t, dbPath, {
+      kind: 'bulk',
+      source: { container: tableRef('bulk_t') },
+      format: 'yaml',
+    })
+    expect(yaml.file.text).toContain('  name: "two, \\"quoted\\""')
+    expect(yaml.file.text).toContain('  note: null')
+
+    const wiki = await download(t, dbPath, {
+      kind: 'bulk',
+      source: { container: tableRef('bulk_t') },
+      format: 'mediawiki',
+    })
+    expect(wiki.file.text).toContain('{| class="wikitable sortable"')
+    expect(wiki.file.text).toContain('| two, "quoted"')
+
+    const latex = await download(t, dbPath, {
+      kind: 'bulk',
+      source: { container: tableRef('bulk_t') },
+      format: 'latex',
+    })
+    expect(latex.file.text).toContain('\\begin{longtable}')
+    expect(latex.file.text).toContain('\\textit{NULL}')
+  })
+
+  it('writes the result of a query as a spreadsheet, a document and a PDF', async () => {
+    const query = { language: LANG, text: 'SELECT id, name FROM public.bulk_t ORDER BY id' }
+    const ods = await download(t, dbPath, { kind: 'bulk', source: { query }, format: 'ods' })
+    expect(ods.ticket.filename).toBe(`${db}.ods`)
+    // an OpenDocument archive: its mimetype entry, and the rows in content.xml
+    const dir = mkdtempSync(join(tmpdir(), 'bma-ods-'))
+    try {
+      const path = join(dir, 'a.ods')
+      writeFileSync(path, ods.file.bytes)
+      const out = execFileSync(
+        'python3',
+        [
+          '-c',
+          'import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(z.read("mimetype").decode())\nprint(z.read("content.xml").decode())',
+          path,
+        ],
+        { encoding: 'utf8' },
+      )
+      expect(out).toContain('application/vnd.oasis.opendocument.spreadsheet')
+      expect(out).toContain('<text:p>two, &quot;quoted&quot;</text:p>')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+
+    const pdf = await download(t, dbPath, { kind: 'bulk', source: { query }, format: 'pdf' })
+    expect(Buffer.from(pdf.file.bytes.subarray(0, 5)).toString('latin1')).toBe('%PDF-')
+
+    const word = await download(t, dbPath, { kind: 'bulk', source: { query }, format: 'htmlword' })
+    expect(word.file.text).toContain('<td class="print">two, &quot;quoted&quot;</td>')
+  })
+
+  it('writes binary values as hex, and only the columns asked for', async () => {
+    const query = { language: LANG, text: "SELECT 7 AS n, '\\x00ff41'::bytea AS b" }
+    const yaml = await download(t, dbPath, { kind: 'bulk', source: { query }, format: 'yaml' })
+    // bytes as hex, as the MySQL export writes a binary column
+    expect(yaml.file.text).toContain('b: "0x00ff41"')
+    const some = await download(t, dbPath, {
+      kind: 'bulk',
+      source: { container: tableRef('bulk_t'), fields: ['name'] },
+      format: 'yaml',
+    })
+    expect(some.file.text).toContain('name: "one"')
+    expect(some.file.text).not.toContain('id:')
+  })
+
+  it('exports only a statement that reads, and what the role may read', async () => {
+    const write = await t.post(`${dbPath}/export`, {
+      kind: 'bulk',
+      source: { query: { language: LANG, text: 'DELETE FROM public.bulk_t RETURNING *' } },
+      format: 'xml',
+    })
+    expect(write.status).toBe(400)
+    const ticket = await plain.post(`${dbPath}/export`, {
+      kind: 'bulk',
+      source: { container: tableRef('secret_t') },
+      format: 'json',
+    })
+    expect(ticket.status).toBe(200)
+    const file = await plain.get(`/api/servers/1/transfer/download/${ticket.json.id}`)
+    expect(file.status).toBe(403)
+    expect(file.json.error.kind ?? file.json.kind ?? file.json).toBeTruthy()
   })
 })
 

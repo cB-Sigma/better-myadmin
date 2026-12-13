@@ -25,6 +25,7 @@ import {
   unsupported,
   withEngine,
 } from '../engines/http.ts'
+import { isRowFormat, rowFormats, writeRows } from '../engines/row-formats.ts'
 import {
   COMPRESSION_MIME,
   COMPRESSION_SUFFIX,
@@ -34,7 +35,7 @@ import {
   packingSink,
   uploadBody,
 } from '../engines/transfer.ts'
-import { PROCESS_TIME_ZONE } from '../export/service.ts'
+import { EXPORT_TOOL, PROCESS_TIME_ZONE } from '../export/service.ts'
 import { ConflictError, NotFoundError, ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
 import type { ServerEnv } from './server.ts'
@@ -152,9 +153,26 @@ type QueryJob = Extract<ExportJob, { kind: 'bulk' }> & {
   source: { query: { language: string; text: string } }
 }
 
-/** The bulk formats of the connection: those that need a capability it lacks are left out. */
-const formatsOf = (ctx: EngineCtx, port: NativeDumpPort): BulkFormat[] =>
-  (port.bulkFormats?.(ctx.session) ?? []).filter((f) => f.needs === undefined || ctx.caps.has(f.needs))
+/** The bulk formats of the engine: those that need a capability the connection lacks are left out. */
+const engineFormatsOf = (ctx: EngineCtx, port: NativeDumpPort | null): BulkFormat[] =>
+  (port?.bulkFormats?.(ctx.session) ?? []).filter((f) => f.needs === undefined || ctx.caps.has(f.needs))
+
+/** The server writes the row formats from a statement it runs: an engine with SQL and `query.native`. */
+const writesRows = (ctx: EngineCtx): boolean =>
+  ctx.caps.has('query.native') && ctx.engine.feature('sqlLanguage') !== null
+
+/** The bulk formats of the connection: the engine's, then the row formats the server writes. */
+const formatsOf = (c: Ctx, ctx: EngineCtx, port: NativeDumpPort | null): BulkFormat[] => {
+  const own = engineFormatsOf(ctx, port)
+  return writesRows(ctx) ? [...own, ...rowFormats(own, c.get('tr'))] : own
+}
+
+/** A row format the server writes for this job (the engine has no format of that id). */
+const rowJob = (ctx: EngineCtx, port: NativeDumpPort | null, job: ExportJob): boolean =>
+  job.kind === 'bulk' &&
+  isRowFormat(job.format) &&
+  writesRows(ctx) &&
+  !engineFormatsOf(ctx, port).some((f) => f.id === job.format)
 
 /** The rows of one statement as JSON: the one result format the server writes itself. */
 const resultAsJson = (job: ExportJob): job is QueryJob =>
@@ -244,6 +262,53 @@ async function writeJsonResult(
   await flush()
 }
 
+/**
+ * A row format's file: the records of the container (`SELECT` of its fields, written by the engine's
+ * quoting) or of the query, run on the transfer's own connection and written by the export plugin.
+ */
+async function writeRowFile(
+  c: Ctx,
+  ctx: EngineCtx,
+  ticket: Ticket,
+  job: Extract<ExportJob, { kind: 'bulk' }>,
+  out: { write(chunk: Uint8Array): Promise<void> | void },
+  signal: AbortSignal,
+  refOf: (c: Ctx, path: readonly { kind: string; name: string }[] | undefined) => ObjectRef,
+): Promise<void> {
+  const sql = ctx.port('sqlLanguage')
+  const language = ctx.engine.descriptor.languages[0]?.id ?? ''
+  let query: { language: string; text: string }
+  let table = ''
+  if ('container' in job.source) {
+    const ref = refOf(c, job.source.container)
+    table = ref.path[ref.path.length - 1]?.name ?? ''
+    const fields = job.source.fields?.length
+      ? job.source.fields.map((f) => sql.quoteIdentifier(f)).join(', ')
+      : '*'
+    query = { language, text: `SELECT ${fields} FROM ${sql.qualify(ref)}` }
+  } else {
+    query = { language: job.source.query.language, text: job.source.query.text }
+  }
+  const { cfg, engines } = c.get('deps')
+  const server = engines.configured(ticket.serverIndex)
+  const db = ticket.scope.level === 'namespace' ? (ticket.scope.path[0]?.name ?? '') : ''
+  await writeRows({
+    session: ctx.session,
+    query,
+    format: job.format,
+    options: job.options,
+    db,
+    table,
+    tr: c.get('tr'),
+    settings: cfg.Export as unknown as Record<string, unknown>,
+    server: { host: String(server.host), port: String(server.port ?? ''), verbose: server.verbose },
+    tool: EXPORT_TOOL,
+    timeZone: PROCESS_TIME_ZONE,
+    signal,
+    out,
+  })
+}
+
 export function registerTransferRoutes(
   routes: Hono<ServerEnv>,
   neutral: Neutral,
@@ -263,8 +328,10 @@ export function registerTransferRoutes(
             port !== null && has('import.nativeDump') ? (port.importOptions?.(ctx.session) ?? []) : null,
           bulk:
             port !== null && (has('export.bulk') || has('import.bulk')) && port.bulkFormats !== undefined
-              ? formatsOf(ctx, port)
-              : null,
+              ? formatsOf(c, ctx, port)
+              : writesRows(ctx)
+                ? formatsOf(c, ctx, null)
+                : null,
           compressions: compressions(c),
           filenameTemplates: {
             database: cfg.Export.file_template_database,
@@ -272,10 +339,15 @@ export function registerTransferRoutes(
           },
           maxUploadSize: cfg.MaxUploadSize,
           resultFormats: [
-            ...(port !== null && has('export.bulk') && port.bulkExport !== undefined
-              ? formatsOf(ctx, port).map((f) => f.id)
-              : []),
-            ...(ctx.caps.has('query.native') ? ['json'] : []),
+            ...new Set([
+              ...(port !== null && has('export.bulk') && port.bulkExport !== undefined
+                ? engineFormatsOf(ctx, port).map((f) => f.id)
+                : []),
+              ...(ctx.caps.has('query.native') ? ['json'] : []),
+              ...(writesRows(ctx)
+                ? rowFormats(engineFormatsOf(ctx, port), c.get('tr')).map((f) => f.id)
+                : []),
+            ]),
           ],
         }
       })
@@ -317,11 +389,27 @@ export function registerTransferRoutes(
           ctx.need('query.native')
           return
         }
+        if (job.kind === 'bulk' && rowJob(ctx, ctx.engine.feature('nativeDump'), job)) {
+          // written here from the rows of a statement the server runs
+          bulkSpec = formatsOf(c, ctx, ctx.engine.feature('nativeDump')).find((f) => f.id === job.format)
+          if ('query' in job.source) {
+            const info = ctx.engine.feature('queryLanguage')?.classify(job.source.query.text, ctx.session)
+            if (info !== undefined && info.effect !== 'read') {
+              throw new ValidationError(
+                // i18n-new: API error of the engine-neutral API (phpMyAdmin has one engine)
+                c
+                  .get('tr')
+                  .gettext('Only a statement that reads can be exported.'),
+              )
+            }
+          }
+          return
+        }
         ctx.need(job.kind === 'dump' ? 'export.nativeDump' : 'export.bulk')
         const port = ctx.port('nativeDump')
         if (job.kind === 'bulk') {
           if (port.bulkExport === undefined) throw unsupported(c, 'export.bulk')
-          const formats = formatsOf(ctx, port)
+          const formats = formatsOf(c, ctx, port)
           bulkSpec = formats.find((f) => f.id === job.format)
           if (bulkSpec === undefined) {
             throw notOneOf(
@@ -395,16 +483,22 @@ export function registerTransferRoutes(
       const { job } = ticket
       const run = await dedicated(c, ticket.scope)
       let ctx: EngineCtx
+      let rows = false
       try {
         ctx = await engineCtxOf(c, run.session, run.request)
+        rows = rowJob(ctx, ctx.engine.feature('nativeDump'), job)
         ctx.need(
-          resultAsJson(job) ? 'query.native' : job.kind === 'dump' ? 'export.nativeDump' : 'export.bulk',
+          resultAsJson(job) || rows
+            ? 'query.native'
+            : job.kind === 'dump'
+              ? 'export.nativeDump'
+              : 'export.bulk',
         )
       } catch (e) {
         run.end(false)
         throw rethrow(run.engine.connector, e)
       }
-      const port = resultAsJson(job) ? null : ctx.port('nativeDump')
+      const port = resultAsJson(job) || rows ? null : ctx.port('nativeDump')
       const pipe = new TransformStream<Uint8Array, Uint8Array>()
       const writer = pipe.writable.getWriter()
       // the answer starts with the first piece: what fails before it is still a JSON error
@@ -431,6 +525,8 @@ export function registerTransferRoutes(
       const produce = async () => {
         if (resultAsJson(job)) {
           await writeJsonResult(run.session, job.source.query, packed, run.signal)
+        } else if (rows && job.kind === 'bulk') {
+          await writeRowFile(c, ctx, ticket, job, packed, run.signal, refOf)
         } else if (port === null) {
           throw unsupported(c, 'export.bulk')
         } else if (job.kind === 'dump') {
@@ -605,7 +701,7 @@ export function registerTransferRoutes(
       const port = ctx.port('nativeDump')
       const bulkImport = port.bulkImport?.bind(port)
       if (bulkImport === undefined) throw unsupported(c, 'import.bulk')
-      const takes = formatsOf(ctx, port).filter((f) => f.exportOnly !== true)
+      const takes = engineFormatsOf(ctx, port).filter((f) => f.exportOnly !== true)
       if (!takes.some((f) => f.id === q.format)) {
         throw notOneOf(
           c,
