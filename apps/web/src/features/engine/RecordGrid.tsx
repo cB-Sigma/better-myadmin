@@ -51,6 +51,7 @@ import {
 } from './records.ts'
 import { cellExportText, copyText } from './resultExport.ts'
 import { editorInput, editorOutput, editorTakes } from './spatial/spatialEdit.ts'
+import { useGridTransform } from './store/Transformations.tsx'
 
 /** A record of the grid: its identity token (null: it cannot be addressed) and its cells. */
 export interface GridRecord {
@@ -154,6 +155,8 @@ export function RecordGrid({
     .filter((_, i) => spatialInfo[i]?.data?.spatial !== undefined)
     .map((x) => x.nativeType)
     .join('\n')
+  // the display transformations of the container's columns (kept in the application's own store)
+  const transform = useGridTransform(container)
   const cols = useMemo(() => {
     const typed = new Set(typedSpatial.split('\n'))
     return columns.map((c, i) =>
@@ -610,7 +613,7 @@ export function RecordGrid({
                             />
                           ) : (
                             <>
-                              <CellText view={view} column={c} />
+                              {transform?.(c, value) ?? <CellText view={view} column={c} />}
                               {big && (
                                 <button
                                   type="button"

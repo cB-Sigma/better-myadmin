@@ -124,3 +124,13 @@ procedure from a form, query plans, searching the data of a whole database,
 sequences, the spatial types (``geometry`` and ``geography`` are shown as
 values, with no editor or map), and the agent API and MCP server. BetterMyAdmin
 does not yet warn when a table without a key is paged without an order.
+
+Bookmarks, preferences and tracking
+-----------------------------------
+
+SQL Server has no configuration storage, and BetterMyAdmin creates nothing
+in your databases. Bookmarks, saved preferences, the kept query history,
+two-factor authentication, central columns, transformations and tracking
+are kept in BetterMyAdmin's own store, per login: see :ref:`local-store`.
+Tracking records the changes of rows made in the grid and the insert form;
+statements typed on the SQL page are not recorded.

@@ -44,9 +44,11 @@ export const ADMIN_PATHS: Record<TabLevel, readonly string[]> = {
     'explain',
     'compare',
     'jobs',
+    'central-columns',
+    'tracking',
   ],
   schema: ['export', 'import', 'operations', 'privileges', 'objects', 'explain', 'compare'],
-  table: ['export', 'import', 'operations', 'privileges'],
+  table: ['export', 'import', 'operations', 'privileges', 'tracking'],
 }
 
 /**

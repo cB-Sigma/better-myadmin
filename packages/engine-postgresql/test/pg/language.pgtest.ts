@@ -390,3 +390,72 @@ describe('records as stored', () => {
     expect(whole.results[0]?.record?.id).toBe(whole.results[0]?.id)
   })
 })
+
+describe('changes: the relations a statement would change', () => {
+  const changes = (text: string) => (port.changes as NonNullable<typeof port.changes>)(text, s)
+  const told = async (text: string) =>
+    (await changes(text)).map(
+      (c) => `${c.operation} ${c.container.path.map((p) => p.name).join('.')} [${c.effect}]`,
+    )
+
+  it('resolves an unqualified name through the session’s search path', async () => {
+    expect(await told('INSERT INTO item (id, label) VALUES (99, $$x$$)')).toEqual([])
+    await collect(s.execute(sql('SET search_path = app')))
+    try {
+      expect(await told('INSERT INTO item (id, label) VALUES (99, $$x$$)')).toEqual([
+        `INSERT ${DB}.app.item [data]`,
+      ])
+      expect(await told('ALTER TABLE item ADD COLUMN x int')).toEqual([
+        `ALTER TABLE ${DB}.app.item [structure]`,
+      ])
+      // a table that is about to be made is named by where it would be made
+      expect(await told('CREATE TABLE fresh (id int)')).toEqual([`CREATE TABLE ${DB}.app.fresh [structure]`])
+    } finally {
+      await collect(s.execute(sql('RESET search_path')))
+    }
+    expect(await told('CREATE TABLE fresh (id int)')).toEqual([`CREATE TABLE ${DB}.public.fresh [structure]`])
+    expect(await told('CREATE TABLE app.fresh (id int)')).toEqual([
+      `CREATE TABLE ${DB}.app.fresh [structure]`,
+    ])
+  })
+
+  it('names the kind the catalog has, and the table of an index', async () => {
+    await admin(
+      DB,
+      'CREATE VIEW app.item_view AS SELECT id FROM app.item; CREATE INDEX item_qty ON app.item (qty)',
+    )
+    try {
+      const view = await changes('DROP VIEW app.item_view')
+      expect(view[0]?.container.path[2]).toEqual({ kind: 'view', name: 'item_view' })
+      expect(await told('DROP INDEX app.item_qty')).toEqual([`DROP INDEX ${DB}.app.item [structure]`])
+      expect(await told('ALTER INDEX app.item_qty RENAME TO q')).toEqual([
+        `ALTER INDEX ${DB}.app.item [structure]`,
+      ])
+      // an index is not a relation a statement changes rows of
+      expect(await told('DROP TABLE app.item_qty')).toEqual([])
+    } finally {
+      await admin(DB, 'DROP VIEW app.item_view; DROP INDEX app.item_qty')
+    }
+  })
+
+  it('answers for each table of a statement that names several, and for none it cannot find', async () => {
+    expect(await told('TRUNCATE app.log, app.other, app.nothing')).toEqual([
+      `TRUNCATE ${DB}.app.log [data]`,
+      `TRUNCATE ${DB}.app.other [data]`,
+    ])
+    expect(await told('DELETE FROM other_db.app.item')).toEqual([])
+    expect(await told(`DELETE FROM "${DB}".app.item`)).toEqual([`DELETE ${DB}.app.item [data]`])
+    expect(await told('SELECT * FROM app.item')).toEqual([])
+  })
+
+  it('answers nothing, without failing, in a transaction that has failed', async () => {
+    await collect(s.execute(sql('BEGIN')))
+    await collect(s.execute(sql('SELECT 1/0')))
+    try {
+      expect(await told('DELETE FROM app.item')).toEqual([])
+    } finally {
+      await collect(s.execute(sql('ROLLBACK')))
+    }
+    expect(await told('DELETE FROM app.item')).toEqual([`DELETE ${DB}.app.item [data]`])
+  })
+})

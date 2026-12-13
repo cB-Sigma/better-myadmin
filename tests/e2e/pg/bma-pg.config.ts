@@ -6,6 +6,8 @@ import { join } from 'node:path'
 export default {
   blowfish_secret: 'e2e-secret-e2e-secret-e2e-secret-0123',
   DataDir: mkdtempSync(join(tmpdir(), 'bma-e2e-pg-')),
+  // the query history of a person is kept in the data directory (store.pgspec.ts)
+  QueryHistoryDB: true,
   ZeroConf: false,
   Servers: [
     {

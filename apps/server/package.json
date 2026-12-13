@@ -26,6 +26,7 @@
     "@bettermyadmin/import": "workspace:*",
     "@bettermyadmin/kbs": "workspace:*",
     "@bettermyadmin/metadata": "workspace:*",
+    "@bettermyadmin/transformations": "workspace:*",
     "@bettermyadmin/mysql-types": "workspace:*",
     "@bettermyadmin/schema": "workspace:*",
     "@bettermyadmin/sql-gen": "workspace:*",

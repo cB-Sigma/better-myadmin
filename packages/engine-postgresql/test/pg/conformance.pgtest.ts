@@ -181,6 +181,19 @@ function target(): ConformanceTarget {
       rawFilter: '"qty" > 250',
       failsOnLine: { text: 'SELECT 1,\n  2,\n  FROM nowhere', line: 3 },
       echo: { text: 'SELECT $1::text', bytes: 'SELECT $1::bytea' },
+      changing: (items) => {
+        const [schema, name] = [items.path[1]?.name ?? '', items.path[2]?.name ?? '']
+        const q = `"${schema}"."${name}"`
+        return [
+          { text: `INSERT INTO ${q} (id) VALUES (999)`, effect: 'data' },
+          { text: `UPDATE ${q} SET qty = 1 WHERE id = 1`, effect: 'data' },
+          { text: `DELETE FROM ${q}`, effect: 'data' },
+          { text: `TRUNCATE ${q}`, effect: 'data' },
+          { text: `ALTER TABLE ${q} ADD COLUMN extra int`, effect: 'structure' },
+          { text: `CREATE INDEX ON ${q} (qty)`, effect: 'structure' },
+          { text: `DROP TABLE ${q}`, effect: 'structure' },
+        ]
+      },
     },
   }
 }

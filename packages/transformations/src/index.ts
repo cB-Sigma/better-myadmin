@@ -10,7 +10,25 @@
 
 import { N_ } from '@bettermyadmin/i18n'
 import { checkLink as sanitizeCheckLink } from '@bettermyadmin/i18n/bbcode'
-import { bin2hex, htmlspecialchars, toBytes } from './php.ts'
+
+/** PHP `htmlspecialchars($s)`: ENT_QUOTES unless `compat` (the single quote is then left). */
+function htmlspecialchars(s: string, quotes: 'compat' | 'quotes' = 'quotes'): string {
+  const out = s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  return quotes === 'quotes' ? out.replace(/'/g, '&#039;') : out
+}
+
+const encoder = new TextEncoder()
+/** The bytes of a value: a string as UTF-8. */
+function toBytes(value: string | Uint8Array): Uint8Array {
+  return typeof value === 'string' ? encoder.encode(value) : value
+}
+
+/** PHP `bin2hex` */
+function bin2hex(value: string | Uint8Array): string {
+  let out = ''
+  for (const b of toBytes(value)) out += b.toString(16).padStart(2, '0')
+  return out
+}
 
 export type TransformationKind = 'output' | 'input' | 'both'
 

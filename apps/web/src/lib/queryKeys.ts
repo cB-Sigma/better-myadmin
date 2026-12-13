@@ -74,6 +74,21 @@ export const qk = {
   /** everything the neutral pages hold of a server */
   engineAll: (server: number) => ['srv', server, 'engine'] as const,
   engineCompletion: (ns: ObjectRef) => ['srv', ns.server, 'engine', 'completion', refKey(ns)] as const,
+  // what the application keeps about a server without a configuration storage (lib/engine/store.ts);
+  // below engineAll: a change through the pages reloads them with the rest
+  storeCentralColumns: (db: ObjectRef, q: object) =>
+    ['srv', db.server, 'engine', 'store', 'central', db.path[0]?.name ?? '', q] as const,
+  storeCentralColumnsAll: (db: ObjectRef) =>
+    ['srv', db.server, 'engine', 'store', 'central', db.path[0]?.name ?? ''] as const,
+  storeTransformations: (container: ObjectRef) =>
+    ['srv', container.server, 'engine', 'store', 'transformations', refKey(container)] as const,
+  storeTracking: (container: ObjectRef) =>
+    ['srv', container.server, 'engine', 'store', 'tracking', refKey(container)] as const,
+  storeTrackingReport: (container: ObjectRef, req: object) =>
+    ['srv', container.server, 'engine', 'store', 'tracking', refKey(container), 'report', req] as const,
+  storeTrackedTables: (db: ObjectRef) =>
+    ['srv', db.server, 'engine', 'store', 'tracked', db.path[0]?.name ?? ''] as const,
+  storeSqlHistory: (server: number) => ['srv', server, 'engine', 'sql-history'] as const,
   sqlForm: (s: number, db: string, table: string, q: string) =>
     ['srv', s, 'db', db, 't', table, 'sqlForm', q] as const,
   autocomplete: (s: number, db: string) => ['srv', s, 'db', db, 'autocomplete'] as const,

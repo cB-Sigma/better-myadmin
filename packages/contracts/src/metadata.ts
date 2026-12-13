@@ -167,6 +167,17 @@ export const BookmarkRunRequest = z.object({
 })
 export type BookmarkRunRequest = z.input<typeof BookmarkRunRequest>
 
+/** POST /api/servers/:s/bookmarks/:id/resolve: the bookmark's statement with its variables filled in */
+export const BookmarkResolveRequest = z.object({
+  /** bookmark_variable[n], 1-based */
+  variables: z.record(z.string(), z.string()).optional(),
+})
+export type BookmarkResolveRequest = z.input<typeof BookmarkResolveRequest>
+export interface BookmarkResolveResponse {
+  bookmark: Bookmark
+  query: string
+}
+
 export const BookmarkDeleteResponse = z.object({ success: z.boolean(), message: UiMessage.nullable() })
 export type BookmarkDeleteResponse = z.infer<typeof BookmarkDeleteResponse>
 /** GET /api/servers/:s/bookmarks/:id ("View only") */

@@ -54,6 +54,7 @@ import {
   unsupported,
   withEngine,
 } from '../engines/http.ts'
+import { sharedStore, trackRecordChanges } from '../engines/tracking.ts'
 import { NotFoundError, ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
 import { APP_VERSION, breadcrumbServerName, serverScope } from '../shell/scope.ts'
@@ -63,6 +64,7 @@ import { registerDesignerRoutes } from './engine-designer.ts'
 import { registerGlobalsRoutes } from './engine-globals.ts'
 import { registerMarkRoutes } from './engine-marks.ts'
 import { registerSpatialRoutes } from './engine-spatial.ts'
+import { registerStoreRoutes, withInputTransformations } from './engine-store.ts'
 import { registerTransferRoutes } from './engine-transfer.ts'
 import type { ServerEnv } from './server.ts'
 import { withShell } from './shell.ts'
@@ -287,6 +289,8 @@ async function scopeOf(c: Ctx, ref: ObjectRef): Promise<EngineScope> {
       if (summary.facts.native !== undefined && Object.keys(summary.facts.native).length > 0)
         tabs.push('info')
       tabs.push(...adminTabs(ctx, ref.path.length === 1 ? 'database' : 'schema'))
+      // what the local store keeps per database: the central list of columns, and tracking
+      if (ref.path.length === 1 && sharedStore(c) !== null) tabs.push('central_columns', 'tracking')
     } else if (container) {
       if (can('browse')) tabs.push('browse')
       tabs.push('structure')
@@ -297,6 +301,8 @@ async function scopeOf(c: Ctx, ref: ObjectRef): Promise<EngineScope> {
       if (has('import.bulk') && can('insert')) tabs.push('import')
       if (definition) tabs.push('definition')
       tabs.push(...adminTabs(ctx, 'container'))
+      // the log of a tracked table holds its data: for those who may read it
+      if (can('browse') && sharedStore(c) !== null) tabs.push('tracking')
     } else {
       tabs.push('properties')
       if (can('execute') && sql) tabs.push('execute')
@@ -644,7 +650,8 @@ for (const CONTAINER of CONTAINERS) {
   /** The change set of a request: the container of the path, each identity checked and unwrapped. */
   async function changeSet(c: Ctx, ref: ObjectRef): Promise<{ change: ChangeSet; returning: boolean }> {
     const req = parse(EngineChangesRequest, await c.req.json().catch(() => null))
-    const changes = req.changes.map((ch) => ('id' in ch ? { ...ch, id: recordId(c, ref, ch.id) } : ch))
+    const identified = req.changes.map((ch) => ('id' in ch ? { ...ch, id: recordId(c, ref, ch.id) } : ch))
+    const changes = withInputTransformations(c, ref, identified)
     return { change: { container: ref, changes }, returning: req.returning }
   }
 
@@ -674,6 +681,9 @@ for (const CONTAINER of CONTAINERS) {
         const r = await ctx.engine.data.apply(ctx.session, change, {
           returning: returning && ctx.caps.has('edit.returning'),
         })
+        // one transaction that failed changed nothing; applied one by one, what ran is recorded
+        if (r.atomicity === 'each' || r.results.every((x) => x.error === undefined))
+          trackRecordChanges(c, ctx, ref, r.executed)
         return {
           atomicity: r.atomicity,
           ok: r.results.every((x) => x.error === undefined),
@@ -747,3 +757,4 @@ registerGlobalsRoutes(engineRoutes, neutral)
 registerDesignerRoutes(engineRoutes, neutral)
 registerSpatialRoutes(engineRoutes, neutral)
 registerMarkRoutes(engineRoutes, neutral, refOf)
+registerStoreRoutes(engineRoutes, neutral, { containers: CONTAINERS, atContainer, container })

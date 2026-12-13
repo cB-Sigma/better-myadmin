@@ -9,6 +9,7 @@ import type { Scope, Session, StatementInfo } from '@bettermyadmin/engine-api/se
 import type { Context } from 'hono'
 import type { z } from 'zod'
 import { BmaError, ValidationError } from '../http/errors.ts'
+import { withMeta } from '../metadata/service.ts'
 import type { ServerEnv } from '../routes/server.ts'
 import { type Collected, ResultCollector, cutRows, sameLines } from './collect.ts'
 import { ConsoleBusyError, ConsoleExpiredError, ConsoleLimitError } from './console-sessions.ts'
@@ -23,6 +24,7 @@ import {
   scopeKey,
   unsupported,
 } from './http.ts'
+import { prepareTracking } from './tracking.ts'
 
 /**
  * The query console of the engine-neutral API: a script is split by the engine's language port and
@@ -106,6 +108,8 @@ async function runStatement(
     }
     return collector.finish(performance.now() - started)
   }
+  // which tracked tables the statement would change is asked before it runs (engines/tracking.ts)
+  const recordTracked = await prepareTracking(c, ctx, part.text, info.effect)
   // Inside an open transaction the limited attempt is contained: its failure must not be what
   // aborts the transaction, or the statement could not be sent again as it was written.
   let ran = await execute(text, paged)
@@ -118,6 +122,7 @@ async function runStatement(
     ran = await execute(text, false)
   }
   const { columns, affected, message, ms, error, notices, hasMore, documents } = ran
+  if (error === null) recordTracked()
   let rows = ran.rows
 
   // the rows of the whole result, when asked: the statement inside a counting query
@@ -249,6 +254,19 @@ function statementSignal(c: Ctx): AbortSignal {
   const seconds = c.get('deps').cfg.ExecTimeLimit
   const closed = c.req.raw.signal
   return seconds > 0 ? AbortSignal.any([closed, AbortSignal.timeout(seconds * 1000)]) : closed
+}
+
+/**
+ * The query history of the person (pma: StatementHistory): in the session, and in the local store
+ * when `QueryHistoryDB` is on. Failing to write it never fails the run.
+ */
+async function recordConsoleHistory(c: Ctx, scope: Scope, text: string): Promise<void> {
+  const db = scope.level === 'namespace' ? (scope.path[0]?.name ?? '') : ''
+  try {
+    await withMeta(c, { db }, async (m) => (await m.meta()).history().setHistory(db, '', m.user, text))
+  } catch (e) {
+    console.error('history:', e)
+  }
 }
 
 /** POST …/execute */
@@ -386,6 +404,11 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
             sessionLostBy: 'cancel' as const,
           }
         : {}),
+    }
+    if (req.history && statements.length > 0 && skipped === 0 && statements.every((r) => r.error === null)) {
+      // a statement with a secret is kept as it is logged
+      const ran = parts.map((p) => lang?.redact?.(p.text, session) ?? p.text)
+      await recordConsoleHistory(c, scope, ran.length === 1 ? (ran[0] as string) : ran.join(';\n'))
     }
     // the session is not used again
     if (ended) broken = true

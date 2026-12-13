@@ -20,6 +20,7 @@ import type { ContainerDescription, RelationChange, Scope } from '@bettermyadmin
 import { htmlspecialchars, sprintf } from '@bettermyadmin/i18n'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { type EngineCtx, withEngine } from '../engines/http.ts'
+import { withTrackedDdl } from '../engines/tracking.ts'
 import { ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
 import { localStore } from '../metadata/service.ts'
@@ -435,7 +436,14 @@ export function registerDesignerRoutes(routes: Hono<ServerEnv>, neutral: Neutral
             : { action: 'drop', source: table(req.owner, req.table), name: req.constraint }
         const change = await port.relationChange(ctx.session, relation)
         return statements(
-          req.apply ? await port.apply(ctx.session, change) : await port.script(ctx.session, change),
+          req.apply
+            ? await withTrackedDdl(
+                c,
+                ctx,
+                () => port.script(ctx.session, change),
+                () => port.apply(ctx.session, change),
+              )
+            : await port.script(ctx.session, change),
         )
       })
       return c.json(body)

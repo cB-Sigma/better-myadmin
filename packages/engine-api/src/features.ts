@@ -116,6 +116,19 @@ export interface StatementInfo {
   native?: Record<string, unknown>
 }
 
+/**
+ * A record container a statement changes, as `QueryLanguagePort.changes` names it: what a record of
+ * the changes made to a container (tracking) is kept from.
+ */
+export interface StatementChange {
+  /** The container, by the names the catalog has for it. Its kind is the engine's best knowledge. */
+  container: ObjectRef
+  /** 'structure': the container's definition (and what hangs on it: indexes, triggers). 'data': its records. */
+  effect: 'structure' | 'data'
+  /** The command as the engine spells it, upper case: 'INSERT', 'ALTER TABLE', 'CREATE INDEX'. */
+  operation: string
+}
+
 export interface LintMessage {
   severity: 'error' | 'warning'
   /** Plain text, never markup. */
@@ -182,6 +195,19 @@ export interface QueryLanguagePort {
   redact?(statement: string, s: Session): string
   format?(text: string, s: Session, opts?: FormatOptions): string
   lint?(text: string, s: Session, opts?: LintOptions): LintMessage[]
+  /**
+   * The record containers one unit (`SplitStatement`) changes, with what it does to each, as far as
+   * its text tells and with names resolved the way the session would resolve them: asked on the
+   * session that is about to run the unit, before it runs (a container the unit drops is still
+   * there to be found, one it makes is named by where the session would make it). Empty when the
+   * unit changes none, or none the engine can name: it answers for what the text says, not for what
+   * a routine, a trigger or a rule does when the unit runs. A failure to resolve a name (a session
+   * whose transaction has failed) is an empty answer, never a rejection.
+   *
+   * A member an engine may not have. Without it, statements typed in a console are not attributed
+   * to containers; changes made through the data port and the `ddl` port name theirs themselves.
+   */
+  changes?(statement: string, s: Session): Promise<StatementChange[]>
   /**
    * A filter tree as text of this language (a condition, a query document), complete: values are
    * written as literals with the session's quoting rules. Asynchronous, because what an operator

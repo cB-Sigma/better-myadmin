@@ -12,6 +12,7 @@ import type {
   UiPrefsBackend,
   UserConfigBackend,
 } from './driver.ts'
+import { LocalSharedStore, SHARED_SCHEMA } from './local-shared.ts'
 
 /**
  * The per-user pmadb tables with the same shapes, plus a `server` column: one row set per
@@ -147,12 +148,18 @@ export class LocalMetadataStore {
       if (this.file !== ':memory:') mkdirSync(dirname(this.file), { recursive: true })
       this.#db = new DatabaseSync(this.file)
       this.#db.exec(SCHEMA)
+      this.#db.exec(SHARED_SCHEMA)
     }
     return this.#db
   }
 
   driver(server: number): SqliteDriver {
     return new SqliteDriver(this, server)
+  }
+
+  /** What is kept about the databases of a server rather than about a person (local-shared.ts). */
+  shared(server: number): LocalSharedStore {
+    return new LocalSharedStore(this, server)
   }
 
   nextSeq(): number {

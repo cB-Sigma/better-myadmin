@@ -138,6 +138,7 @@ describe('console and definition requests', () => {
       query: { language: 'sql', text: 'select 1' },
       limit: 1000,
       count: false,
+      history: false,
       offset: 0,
       onError: 'stop',
       truncate: 1048576,

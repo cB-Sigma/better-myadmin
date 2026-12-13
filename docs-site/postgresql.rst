@@ -59,7 +59,8 @@ the ``ssl`` directives, the sign-on directives, ``AllowNoPassword`` and
 
 Directives that only make sense for MySQL are ignored on a PostgreSQL server:
 the configuration storage (``pmadb`` and its tables, ``controluser``),
-``compress``, ``DisableIS``, ``SessionTimeZone`` and tracking.
+``compress``, ``DisableIS``, ``SessionTimeZone`` and the ``tracking_*``
+directives.
 
 In the container image the engine is set with ``BMA_ENGINE`` for the one
 server of ``BMA_HOST``, or with ``BMA_ENGINES`` for the servers of
@@ -99,9 +100,9 @@ and the password is checked by the PostgreSQL server, so its
   accounts, and one sign-on page can serve servers of both kinds (see
   :ref:`signon-pipeline`).
 
-Two-factor authentication, saved user preferences and the other features kept
-in the configuration storage are not available on a PostgreSQL server yet
-(see :ref:`postgresql-differences`).
+Two-factor authentication and saved user preferences work as on a MySQL
+server; they are kept in BetterMyAdmin's own store instead of a
+configuration storage (see :ref:`local-store`).
 
 .. _postgresql-together:
 
@@ -530,12 +531,13 @@ Schemas
 
 No configuration storage
     The :ref:`configuration storage <linked-tables>` is a set of MySQL
-    tables and is not used for PostgreSQL servers. Relations come from the
-    server's own foreign keys; the Designer's saved pages are kept by
-    BetterMyAdmin itself; recent and favourite tables and the history of the
-    SQL page are kept in the browser. Not available yet: bookmarks (saved
-    queries), saved user preferences, two-factor authentication, tracking,
-    central columns and transformations.
+    tables and is not used for PostgreSQL servers. What it holds is kept in
+    BetterMyAdmin's own store in :config:option:`$cfg['DataDir']` instead,
+    and nothing is created in the PostgreSQL server: bookmarks, the
+    server-side SQL history, saved user preferences, two-factor
+    authentication, central columns, transformations and tracking (see
+    :ref:`local-store`, which also says what tracking does not record), as
+    well as the designer's saved pages and recent and favourite tables.
 
 Quoting
     Identifiers are quoted with double quotes (``"Order Items"``), strings
@@ -645,11 +647,9 @@ Not available on PostgreSQL servers yet, and being built:
 * in the grid: hiding and showing columns, **Show all** and a chosen number
   of rows per page, Edit, Copy and Delete on each row, and copying or
   exporting the selected rows;
-* **bookmarks** (saved queries);
 * **copying** a table or a database;
 * a date and time picker, and uploading and downloading binary (``bytea``)
   values;
-* tracking, central columns, transformations and two-factor authentication;
 * the normalization wizard, Zoom search, and Find and Replace;
 * the live monitor charts and the advisor;
 * export formats other than SQL, CSV, ``COPY`` text and GeoJSON;
