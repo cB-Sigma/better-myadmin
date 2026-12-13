@@ -122,7 +122,7 @@ describe('cookie auth on a PostgreSQL server', () => {
     expect((await t.get('/api/servers/1')).status).toBe(401)
   })
 
-  it('the MySQL pages and the agent API answer UNSUPPORTED, never a crash', async () => {
+  it('the MySQL pages answer UNSUPPORTED, never a crash', async () => {
     t = pgApp(pgConfig({}, { AgentApi: true }))
     await t.loginAs('test')
     for (const path of [
@@ -140,11 +140,9 @@ describe('cookie auth on a PostgreSQL server', () => {
     }
     const post = await t.post('/api/servers/1/query', { sql: 'select 1' })
     expect([post.status, (post.json.error as { code: string }).code]).toEqual([404, 'UNSUPPORTED'])
+    // the agent API serves this server through the engine interface (agent-api.pg.test.ts)
     const agent = await t.get('/api/agent/v1/servers/1/databases', basic('bma_test', 'bma_test'))
-    expect(agent.status).toBe(404)
-    expect((agent.json.error as { code: string }).code).toBe('UNSUPPORTED')
-    // and says where a client of this server goes instead
-    expect((agent.json.error as { message: string }).message).toContain('/api/servers/1')
+    expect(agent.status).toBe(200)
   })
 })
 
