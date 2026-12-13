@@ -71,7 +71,7 @@ test('the shell of a PostgreSQL server asks for nothing MySQL-only and shows no 
     await expect(page.getByTestId('engine-not-available')).toHaveCount(0)
   }
   // an address of a MySQL-only page says so instead of breaking
-  await page.goto(`${shop}/t/orders/find-replace`)
+  await page.goto(`${shop}/t/orders/chart`)
   await expect(page.getByTestId('engine-not-available')).toBeVisible()
   expect(bad).toEqual([])
 })
