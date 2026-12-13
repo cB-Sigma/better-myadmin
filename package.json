@@ -42,6 +42,7 @@
     "test:e2e": "pnpm --filter @bettermyadmin/web build && playwright test -c tests/e2e/playwright.config.ts",
     "test:e2e:pg": "pnpm --filter @bettermyadmin/web build && playwright test -c tests/e2e/pg/playwright.config.ts",
     "test:e2e:mssql": "pnpm --filter @bettermyadmin/web build && playwright test -c tests/e2e/mssql/playwright.config.ts",
+    "test:e2e:sqlite": "pnpm --filter @bettermyadmin/web build && playwright test -c tests/e2e/sqlite/playwright.config.ts",
     "test:smoke": "pnpm build && playwright test -c tests/smoke/playwright.config.ts",
     "test:smoke:docker": "BMA_SMOKE=docker playwright test -c tests/smoke/playwright.config.ts",
     "test:ui-parity": "pnpm --filter @bettermyadmin/web build && playwright test -c tests/ui-parity/playwright.config.ts",
