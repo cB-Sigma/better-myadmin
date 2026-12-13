@@ -219,6 +219,39 @@ describe('ConsoleSessions', () => {
     await expect(tabs.take('l', 'old-open', 'db', open)).rejects.toBeInstanceOf(ConsoleExpiredError)
   })
 
+  it('lends a tab its own session for a read between runs, and a run waits for the read', async () => {
+    const tabs = new ConsoleSessions()
+    const open = async () => fakeSession()
+    // nothing is opened for a read: a tab without a session reads on a pooled one
+    expect(tabs.borrow('l', 'tab', 'db')).toBeNull()
+    const run = await tabs.take('l', 'tab', 'db', open)
+    // not while the tab runs something, and not for another scope or login
+    expect(tabs.borrow('l', 'tab', 'db')).toBeNull()
+    run.done('open')
+    expect(tabs.borrow('l', 'tab', 'other')).toBeNull()
+    expect(tabs.borrow('someone', 'tab', 'db')).toBeNull()
+    const read = tabs.borrow('l', 'tab', 'db')
+    expect(read?.session).toBe(run.session)
+    // one read at a time
+    expect(tabs.borrow('l', 'tab', 'db')).toBeNull()
+    let taken = false
+    const next = tabs.take('l', 'tab', 'db', open).then((t) => {
+      taken = true
+      return t
+    })
+    await Promise.resolve()
+    expect(taken).toBe(false)
+    read?.done()
+    const again = await next
+    expect(again.session).toBe(run.session)
+    // the read left the state of the session as the run had left it
+    again.done('open')
+    expect(tabs.state('l', 'tab').transaction).toBe('open')
+    // a session whose connection is gone is not lent
+    ;(again.session as { lost?: boolean }).lost = true
+    expect(tabs.borrow('l', 'tab', 'db')).toBeNull()
+  })
+
   it('knows what a tab or a run is executing until it ends', () => {
     const tabs = new ConsoleSessions()
     const target = { pid: 1 } as never

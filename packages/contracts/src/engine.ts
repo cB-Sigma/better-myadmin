@@ -270,7 +270,14 @@ export interface EngineChangesResponse {
   atomicity: 'all' | 'each'
   /** True when every change was applied. */
   ok: boolean
-  results: { affected: number; id: RecordToken | null; record?: EngineRecord; error?: EngineError }[]
+  results: {
+    affected: number
+    id: RecordToken | null
+    record?: EngineRecord
+    error?: EngineError
+    /** The change matched no record: the record was changed or removed since it was read (`ApplyResult`). */
+    stale?: true
+  }[]
   executed: EngineNativeQuery[]
 }
 
@@ -462,6 +469,12 @@ export interface EngineExecuteResponse {
   sessionLost?: boolean
   /** With `sessionLost`: the session had a transaction open, which the server rolled back. */
   transactionLost?: boolean
+  /**
+   * With `sessionLost`: 'cancel' when the session did not break but was ended to stop the statement
+   * that was running (an engine whose `EngineDescriptor.cancel` is 'session'). The statements
+   * after the stopped one were not run (`skipped`).
+   */
+  sessionLostBy?: 'cancel'
 }
 
 /**

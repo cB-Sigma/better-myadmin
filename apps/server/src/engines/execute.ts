@@ -346,12 +346,22 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
     }
     const statements: EngineStatementResult[] = []
     let skipped = 0
+    // Stopping a statement cost the session (an engine that can only end the connection to stop
+    // it, `EngineDescriptor.cancel`): what the session held when the statement began is gone.
+    let ended = false
+    let held = before
     run: for (const [index, part] of parts.entries()) {
       // a unit the script repeats (`GO 5`) runs that many times, each run a result of its own
       const times = Math.max(1, Math.min(part.repeat ?? 1, MAX_REPEAT))
       for (let n = 1; n <= times; n++) {
         const result = await runStatement(ctx, c, req, part, index, text)
         statements.push(times > 1 ? { ...result, run: n } : result)
+        if (result.error?.kind === 'cancelled' && session.lost === true) {
+          ended = true
+          skipped = parts.length - index - 1
+          break run
+        }
+        if (sticky) held = session.transaction
         if (result.error !== null) {
           if (result.error.kind === 'connection') broken = true
           if (broken || req.onError === 'stop') {
@@ -364,12 +374,21 @@ export async function executeScript(c: Ctx, scope: Scope, req: Request): Promise
     const body: EngineExecuteResponse = {
       statements,
       skipped,
-      transaction: broken ? null : session.transaction,
+      transaction: broken || ended ? null : session.transaction,
       tab: sticky ? (req.tab as string) : null,
       ...(broken
         ? { sessionLost: sticky, transactionLost: sticky && (before === 'open' || before === 'failed') }
         : {}),
+      ...(ended
+        ? {
+            sessionLost: sticky,
+            transactionLost: sticky && (held === 'open' || held === 'failed'),
+            sessionLostBy: 'cancel' as const,
+          }
+        : {}),
     }
+    // the session is not used again
+    if (ended) broken = true
     stopped()
     finish(broken)
     finished = true

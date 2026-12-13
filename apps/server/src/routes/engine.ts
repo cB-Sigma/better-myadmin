@@ -44,9 +44,12 @@ import {
   containerOf,
   namespaceOf,
   neutralEngine,
+  openRequest,
   orMysqlPages,
   recordId,
   recordToken,
+  rethrow,
+  scopeKey,
   scopeOfRef,
   unsupported,
   withEngine,
@@ -156,6 +159,7 @@ engineRoutes.get(
           adminTabs: adminTabs(ctx, 'server'),
           exactCountLimit: cfg.ExactCountLimit,
           console: ctx.caps.has('query.session') ? engines.consoles.limits : null,
+          ...(ctx.engine.descriptor.cancel === 'session' ? { cancelEndsSession: true } : {}),
         },
       }
     })
@@ -332,6 +336,23 @@ for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
     `${ns}/completion`,
     neutral(async (c) => {
       const { scope, ref } = namespaceOf(c)
+      // With `?tab=`: on the session of that console tab when it holds one here and runs nothing,
+      // so that what the session alone sees (temporary tables, attached databases) is completed.
+      const tab = c.req.query('tab') ?? ''
+      if (tab !== '' && tab.length <= 64) {
+        const { engine } = neutralEngine(c)
+        const request = openRequest(c, scope)
+        const own = c.get('deps').engines.consoles.borrow(request.loginKey, tab, scopeKey(scope))
+        if (own !== null) {
+          try {
+            return c.json(await engine.catalog.completion(own.session, ref))
+          } catch (e) {
+            throw rethrow(engine.connector, e)
+          } finally {
+            own.done()
+          }
+        }
+      }
       return c.json(await withEngine(c, scope, (ctx) => ctx.engine.catalog.completion(ctx.session, ref)))
     }),
   )
@@ -658,6 +679,7 @@ for (const CONTAINER of CONTAINERS) {
             id: recordToken(c, ref, x.id),
             ...(x.record !== undefined ? { record: tokens(c, ref, x.record) } : {}),
             ...(x.error !== undefined ? { error: x.error } : {}),
+            ...(x.stale === true ? { stale: true as const } : {}),
           })),
           executed: r.executed.map((q) => ({ ...q, params: q.params ? [...q.params] : undefined })),
         }

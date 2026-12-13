@@ -161,6 +161,12 @@ export const ServerScope = z.object({
         .object({ idleTimeout: z.number().int(), transactionIdleTimeout: z.number().int() })
         .nullable()
         .optional(),
+      /**
+       * Stopping a running statement may end the session that runs it, with its temporary objects,
+       * settings and open transaction (`EngineDescriptor.cancel` is 'session'): the query page
+       * says so before it stops one.
+       */
+      cancelEndsSession: z.boolean().optional(),
     })
     .optional(),
 })

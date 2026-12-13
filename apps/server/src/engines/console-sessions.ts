@@ -31,6 +31,8 @@ interface Held {
   busy: boolean
   /** As the last run left it. */
   transaction: Transaction
+  /** A read between runs is using the session (`borrow`): settles when it is given back. */
+  reading?: Promise<void> | undefined
 }
 
 export class ConsoleBusyError extends Error {}
@@ -124,6 +126,11 @@ export class ConsoleSessions {
     const key = `${loginKey}${SEP}${tab}`
     this.evictIdle()
     let held = this.#held.get(key)
+    // a read between runs is short: the run waits for it instead of being refused
+    if (held?.reading !== undefined) {
+      await held.reading
+      held = this.#held.get(key)
+    }
     if (held?.busy) throw new ConsoleBusyError()
     const expired = this.#expired.get(key)
     if (expired !== undefined) {
@@ -183,6 +190,30 @@ export class ConsoleSessions {
       discard: () => {
         if (this.#held.get(key) === h) this.#held.delete(key)
         h.session.destroy()
+      },
+    }
+  }
+
+  /**
+   * The tab's session for a read between its runs (the names its editor completes: what a session
+   * created or attached is seen by that session alone). Null when the tab holds none in this
+   * scope or is running something: nothing is opened and nothing waits. `done` gives it back.
+   */
+  borrow(loginKey: string, tab: string, scopeKey: string): { session: Session; done(): void } | null {
+    const held = this.#held.get(`${loginKey}${SEP}${tab}`)
+    if (held === undefined || held.busy || held.scopeKey !== scopeKey || held.session.lost === true)
+      return null
+    held.busy = true
+    let given: () => void = () => {}
+    held.reading = new Promise<void>((resolve) => {
+      given = resolve
+    })
+    return {
+      session: held.session,
+      done: () => {
+        held.busy = false
+        held.reading = undefined
+        given()
       },
     }
   }
