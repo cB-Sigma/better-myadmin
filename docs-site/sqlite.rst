@@ -38,6 +38,10 @@ whole database, bookmarks (saved queries), and the user's Settings pages,
 which are not available on a SQLite server. Nothing changes for an
 installation that configures no SQLite server.
 
+The :ref:`agent API and MCP server <agents>` serve SQLite servers. An agent is
+a person like any other: the :ref:`rules <sqlite-allow>` decide which files it
+sees and which it may change, and a query can be run read-only.
+
 SQLite types loosely: outside ``STRICT`` tables a column takes a value of any
 storage class. The grid marks a value whose class is not the one its column's
 type makes (``text`` in an ``INTEGER`` column, for example), and the cell

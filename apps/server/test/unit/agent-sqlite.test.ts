@@ -103,7 +103,7 @@ describe('agent API on SQLite', () => {
     expect(explain.json.error.code).toBe('UNSUPPORTED')
     // a file's own tables are its schema `main`
     const schemas = await a.call('/databases/shop/schemas')
-    expect(schemas.json.schemas.map((x: Any) => x.name)).toContain('main')
+    expect(schemas.json.schemas.map((x: Any) => x.name)).toEqual(['main'])
   })
 
   it('databases are the configured files; tables and their description', async () => {
@@ -174,6 +174,15 @@ describe('agent API on SQLite', () => {
     expect(script.json.statements[0].affectedRows).toBe(1)
     expect(script.json.statements[1].error.kind).toBe('not-found')
     expect(rows('shop.db', 'SELECT count(*) AS n FROM customers')[0]?.n).toBe(3)
+    // a transaction the request leaves open is not kept
+    await a.call('/query', {
+      body: { sql: "BEGIN; UPDATE customers SET name = 'open' WHERE id = 1", db: 'shop' },
+    })
+    const later = await a.call('/query', {
+      body: { sql: 'SELECT name FROM customers WHERE id = 1', db: 'shop' },
+    })
+    expect(later.json.statements[0].rows).toEqual([['anon']])
+    expect(rows('shop.db', 'SELECT name FROM customers WHERE id = 1')[0]?.name).toBe('anon')
     // without a database: a connection that has no file
     const none = await a.call('/query', { body: { sql: 'SELECT count(*) FROM customers' } })
     expect(none.json.statements[0].error.kind).toBe('not-found')

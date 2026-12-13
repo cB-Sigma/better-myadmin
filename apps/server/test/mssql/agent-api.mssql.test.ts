@@ -213,6 +213,15 @@ describe('agent API on SQL Server: the operations', () => {
     expect(await count('shop.customers')).toBe('3')
     const bad = await a.call('/query', { body: { sql: 'SELECT * FROM shop.nowhere', db: DB } })
     expect(bad.json.statements[0].error.kind).toBe('not-found')
+
+    // a transaction the request leaves open is not kept, and no later request is inside it
+    await a.call('/query', {
+      body: { sql: "BEGIN TRANSACTION; UPDATE shop.customers SET name = 'open' WHERE id = 1", db: DB },
+    })
+    const later = await a.call('/query', {
+      body: { sql: 'SELECT @@TRANCOUNT, name FROM shop.customers WHERE id = 1', db: DB },
+    })
+    expect(later.json.statements[0].rows).toEqual([['0', 'anon']])
   })
 })
 

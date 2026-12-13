@@ -868,11 +868,9 @@ Machine clients and PostgreSQL
 
 A machine client (a bearer token of the provider, a Cloudflare service
 token) becomes a login named ``svc-<client>`` on every engine that can make
-logins. The agent API and MCP serve MySQL and MariaDB servers only; on a
-PostgreSQL server they answer ``UNSUPPORTED``. A machine client of a
-PostgreSQL server requests the ``SignonURL`` with its token, keeps the
-``SignonSession`` cookie of the answer, and uses the API of the application
-(``/api/servers/N/…``) with it.
+logins. The :ref:`agent API and MCP server <agents>` serve it on every kind
+of server through the module's ``agentCredentials`` export: each request
+carries the token and runs as that login, with what the login was granted.
 
 A person who signs on to a PostgreSQL server gets the pages described in
 :ref:`postgresql-pages`; the created role has no privileges until they are

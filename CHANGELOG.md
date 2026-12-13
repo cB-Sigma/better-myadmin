@@ -4,6 +4,31 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 
 ## Unreleased
 
+### New
+
+- **The agent API and the MCP server now serve PostgreSQL, SQL Server and SQLite**, not only
+  MySQL and MariaDB.
+  - An agent signs in as its own database user (a PostgreSQL role, a SQL Server login), and that
+    user's grants decide what it sees and changes. The login rules and the failed-login limiter
+    apply as before. No shared account is used. On SQLite, the access rules decide per person:
+    the user `login_server` checked, the person a sign-on module's `agentCredentials` returns
+    (`person: {email, groups}`), or the configured single user.
+  - Schemas: a `list_schemas` tool, and a `schema` argument on `list_tables`, `describe_table`,
+    `query` and `explain` (`/databases/<db>/schemas/<schema>/tables/…` in the JSON API).
+  - `describe_table` on these servers returns columns, the primary key, unique keys, indexes,
+    foreign keys in both directions, check constraints and the `CREATE` statement.
+  - Read-only queries: `read_only: true` (`"readOnly": true` in the JSON API) on PostgreSQL and
+    SQLite. PostgreSQL runs the statement in a read-only transaction and SQLite with
+    `query_only`, so the server refuses every change. MySQL, MariaDB and SQL Server have no
+    read-only mode a statement cannot leave, so the option is refused there.
+  - `explain` on PostgreSQL returns the plan as a tree, and with `analyze: true` runs the
+    statement to measure it and rolls back what it changed. SQL Server and SQLite have no
+    `explain` tool yet.
+  - `GET /api/agent/v1/servers/<n>` says what a server has.
+  - Nothing changes in the answers for MySQL and MariaDB servers, with one exception on every
+    server: a request member or a tool argument the API does not know is now an error, where it
+    used to be ignored.
+
 ### Docs
 
 - **PostgreSQL: the documentation now says what ships.** The PostgreSQL page, the README and the
