@@ -343,6 +343,12 @@ export const EngineExecuteRequest = z.object({
    * a second time inside a counting query. For a statement that reads; never for one that changes.
    */
   count: z.boolean().default(false),
+  /**
+   * A script a person ran in the query console: once it has run without an error it is added to
+   * their query history (GET sql/history), as phpMyAdmin does. Pages that run statements of their
+   * own leave it off.
+   */
+  history: z.boolean().default(false),
 })
 export type EngineExecuteRequest = z.input<typeof EngineExecuteRequest>
 

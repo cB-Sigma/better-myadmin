@@ -56,6 +56,7 @@ import {
   unsupported,
   withEngine,
 } from '../engines/http.ts'
+import { withTrackedDdl } from '../engines/tracking.ts'
 import { ValidationError } from '../http/errors.ts'
 import { parse, parseJson } from '../http/validate.ts'
 import type { ServerEnv } from './server.ts'
@@ -743,7 +744,14 @@ export function registerAdminRoutes(
           return guarded(apply ? changeNeeds(change) : 'ddl.preview', async (_c, ctx) => {
             const port = ctx.port('ddl')
             return statements(
-              apply ? await port.apply(ctx.session, change) : await port.script(ctx.session, change),
+              apply
+                ? await withTrackedDdl(
+                    c,
+                    ctx,
+                    () => port.script(ctx.session, change),
+                    () => port.apply(ctx.session, change),
+                  )
+                : await port.script(ctx.session, change),
             )
           })(c)
         }),
