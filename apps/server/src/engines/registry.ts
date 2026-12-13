@@ -47,6 +47,9 @@ interface Entry {
   neutral: Engine
 }
 
+/** How long the pools of an agent login are kept after its last request. */
+const AGENT_IDLE_MS = 10 * 60_000
+
 /** libpq's sslmode from the shared `ssl` directives, when `ssl_mode` is not set. */
 function sslMode(s: ServerConfig): string {
   if (s.ssl_mode !== '') return s.ssl_mode
@@ -79,6 +82,11 @@ export class ServerEngines {
   readonly #byId: ReadonlyMap<string, Entry>
   /** The logins that opened a connection of an engine with its own pools, by login key. */
   readonly #logins = new Map<string, { sessionId: string; serverIndex: number }>()
+  /**
+   * The agent API's logins on those engines (`agent:…`): no session ends them, so each is dropped
+   * once no request has used it for a while. `active`: the requests using it right now.
+   */
+  readonly #agents = new Map<string, { active: number; used: number }>()
   /** The sticky sessions of console tabs (capability `query.session`). */
   readonly consoles: ConsoleSessions
   /** The connections of downloads and imports, bounded per login and for the process. */
@@ -311,17 +319,47 @@ export class ServerEngines {
     }
   }
 
+  /**
+   * A request of the agent API uses the pools of its credential set (`agent:…`) from now until the
+   * function this returns is called: they are not dropped as idle meanwhile.
+   */
+  agentInUse(poolId: string, now: number = Date.now()): () => void {
+    const entry = this.#agents.get(poolId) ?? { active: 0, used: now }
+    entry.active++
+    entry.used = now
+    this.#agents.set(poolId, entry)
+    let done = false
+    return () => {
+      if (done) return
+      done = true
+      entry.active--
+      entry.used = Date.now()
+    }
+  }
+
+  /** Drops the pools of agent logins that no request has used for `idleMs`. */
+  async dropIdleAgents(idleMs: number = AGENT_IDLE_MS, now: number = Date.now()): Promise<void> {
+    for (const [poolId, entry] of [...this.#agents]) {
+      if (entry.active > 0 || now - entry.used < idleMs) continue
+      this.#agents.delete(poolId)
+      await this.dropSession(poolId)
+    }
+  }
+
   /** Drops the connections of sessions that are gone (the session sweep). */
   async dropSessionsExcept(alive: (sessionId: string) => boolean | Promise<boolean>): Promise<void> {
     await this.#pools.dropSessionsExcept(alive)
     const ids = new Set([...this.#logins.values()].map((l) => l.sessionId))
+    // the agent API's logins belong to no session: they go when idle
     for (const id of ids) if (!id.startsWith('agent:') && !(await alive(id))) await this.dropSession(id)
+    await this.dropIdleAgents()
     this.consoles.evictIdle()
   }
 
   async closeAll(): Promise<void> {
     this.consoles.closeAll()
     this.#logins.clear()
+    this.#agents.clear()
     for (const entry of this.#byId.values()) {
       // the MySQL pools are the PoolManager's, closed by its owner
       if (!entry.mysqlPages) await entry.connector.closeAll().catch(() => {})

@@ -67,14 +67,25 @@ export function safeReturn(value: string | undefined, base: string): string {
 type PageHandler = (request: Request, ctx: SignonPageContext) => Response | Promise<Response>
 
 /**
+ * What `agentCredentials` answers: the database user and password the request authenticates as.
+ * `person`: what the sign-on vouched for beside the name (the e-mail address, the groups), for a
+ * server of an engine without accounts, whose own rules go by them; the password is not read there.
+ */
+export interface AgentCredentials {
+  user: string
+  password: string
+  person?: { email?: string; groups?: readonly string[] }
+}
+
+/**
  * The agent API's credentials for a request to a signon server (optional export `agentCredentials`
- * of the SignonPage module): the MySQL user and password the request authenticates as (e.g. from
- * a single sign-on proxy's header), or null when it carries none.
+ * of the SignonPage module): who the request authenticates as (e.g. from a single sign-on proxy's
+ * header), or null when it carries none.
  */
 export type AgentCredentialsHook = (
   request: Request,
   ctx: { server: { index: number; config: ServerConfig }; clientIp: string; signon: SignonHelper },
-) => { user: string; password: string } | null | Promise<{ user: string; password: string } | null>
+) => AgentCredentials | null | Promise<AgentCredentials | null>
 
 interface SignonModule {
   default?: unknown

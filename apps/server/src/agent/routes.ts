@@ -5,33 +5,44 @@ import type { AppDeps } from '../app.ts'
 import { BmaError, ValidationError } from '../http/errors.ts'
 import { APP_VERSION } from '../shell/scope.ts'
 import { AgentAuthRequired, checkAgentRequest, withAgent } from './auth.ts'
-import { MCP_PROTOCOL_VERSIONS, handleMcp } from './mcp.ts'
-import {
-  AGENT_MAX_ROWS,
-  describeTable,
-  explain,
-  listDatabases,
-  listTables,
-  runAgentQuery,
-} from './service.ts'
+import { MCP_PROTOCOL_VERSIONS, handleMcp, mcpFace } from './mcp.ts'
+import { AGENT_MAX_ROWS, type AgentOps } from './ops.ts'
 
 /**
  * The agent API (docs/features/16-agent-api.md), mounted at /api/agent before the session and
  * CSRF middlewares: plain JSON for AI agents and scripts, every request authenticated on its own.
  *
+ *   GET  /v1/servers/:s                                        what this server's API has
  *   GET  /v1/servers/:s/databases
- *   GET  /v1/servers/:s/databases/:db/tables
- *   GET  /v1/servers/:s/databases/:db/tables/:table
- *   POST /v1/servers/:s/query     {sql, db?, maxRows?}
- *   POST /v1/servers/:s/explain   {sql, db?}
+ *   GET  /v1/servers/:s/databases/:db/schemas                  on an engine with schemas
+ *   GET  /v1/servers/:s/databases/:db/tables[?schema=]
+ *   GET  /v1/servers/:s/databases/:db/schemas/:schema/tables
+ *   GET  /v1/servers/:s/databases/:db/tables/:table[?schema=]
+ *   GET  /v1/servers/:s/databases/:db/schemas/:schema/tables/:table
+ *   POST /v1/servers/:s/query     {sql, db?, schema?, maxRows?, readOnly?}
+ *   POST /v1/servers/:s/explain   {sql, db?, schema?, analyze?}
  *   POST /v1/servers/:s/mcp       MCP (Streamable HTTP, JSON responses)
+ *
+ * The bodies are strict: a member a server does not take is refused, never dropped, so that
+ * `readOnly` is not read as absent anywhere.
  */
-const QueryBody = z.object({
-  sql: z.string().min(1),
-  db: z.string().optional(),
-  maxRows: z.number().int().min(1).max(AGENT_MAX_ROWS).optional(),
-})
-const ExplainBody = z.object({ sql: z.string().min(1), db: z.string().optional() })
+const QueryBody = z
+  .object({
+    sql: z.string().min(1),
+    db: z.string().optional(),
+    schema: z.string().min(1).optional(),
+    maxRows: z.number().int().min(1).max(AGENT_MAX_ROWS).optional(),
+    readOnly: z.boolean().optional(),
+  })
+  .strict()
+const ExplainBody = z
+  .object({
+    sql: z.string().min(1),
+    db: z.string().optional(),
+    schema: z.string().min(1).optional(),
+    analyze: z.boolean().optional(),
+  })
+  .strict()
 
 async function body<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
   let json: unknown
@@ -70,34 +81,42 @@ export function agentRoutes(deps: AppDeps) {
     return c.json({ error: { code: 'INTERNAL', message: 'Internal error.' } }, 500)
   })
 
+  const run = <T>(c: Parameters<typeof withAgent>[0], fn: (ops: AgentOps) => Promise<T>) =>
+    withAgent(c, deps, server(c.req.param('s') ?? ''), tr, fn)
+  /** `?schema=`: absent and empty are the same. */
+  const schemaOf = (c: Parameters<typeof withAgent>[0]): string | undefined => {
+    const schema = c.req.param('schema') ?? c.req.query('schema')
+    return schema === undefined || schema === '' ? undefined : schema
+  }
+
+  app.get('/v1/servers/:s', async (c) => c.json(await run(c, async (ops) => ({ ...ops.profile }))))
   app.get('/v1/servers/:s/databases', async (c) =>
-    c.json({ databases: await withAgent(c, deps, server(c.req.param('s')), tr, listDatabases) }),
+    c.json({ databases: await run(c, (ops) => ops.listDatabases()) }),
   )
-  app.get('/v1/servers/:s/databases/:db/tables', async (c) =>
-    c.json({
-      tables: await withAgent(c, deps, server(c.req.param('s')), tr, (ctx) =>
-        listTables(ctx, c.req.param('db')),
+  app.get('/v1/servers/:s/databases/:db/schemas', async (c) =>
+    c.json({ schemas: await run(c, (ops) => ops.listSchemas(c.req.param('db'))) }),
+  )
+  for (const ns of ['/v1/servers/:s/databases/:db', '/v1/servers/:s/databases/:db/schemas/:schema']) {
+    app.get(`${ns}/tables`, async (c) =>
+      c.json(await run(c, (ops) => ops.listTables(c.req.param('db') ?? '', schemaOf(c)))),
+    )
+    app.get(`${ns}/tables/:table`, async (c) =>
+      c.json(
+        await run(c, (ops) =>
+          ops.describeTable(c.req.param('db') ?? '', c.req.param('table') ?? '', schemaOf(c)),
+        ),
       ),
-    }),
-  )
-  app.get('/v1/servers/:s/databases/:db/tables/:table', async (c) =>
-    c.json(
-      await withAgent(c, deps, server(c.req.param('s')), tr, (ctx) =>
-        describeTable(ctx, c.req.param('db'), c.req.param('table')),
-      ),
-    ),
-  )
+    )
+  }
   app.post('/v1/servers/:s/query', async (c) => {
-    const s = server(c.req.param('s'))
     checkAgentRequest(c)
     const b = await body(c.req.raw, QueryBody)
-    return c.json(await withAgent(c, deps, s, tr, (ctx) => runAgentQuery(ctx, b)))
+    return c.json(await run(c, (ops) => ops.query(b)))
   })
   app.post('/v1/servers/:s/explain', async (c) => {
-    const s = server(c.req.param('s'))
     checkAgentRequest(c)
     const b = await body(c.req.raw, ExplainBody)
-    return c.json(await withAgent(c, deps, s, tr, (ctx) => explain(ctx, b)))
+    return c.json(await run(c, (ops) => ops.explain(b)))
   })
 
   // MCP, Streamable HTTP without sessions or server-sent events: POST only
@@ -124,15 +143,16 @@ export function agentRoutes(deps: AppDeps) {
       return c.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400)
     }
     const connect = <T>(fn: Parameters<typeof withAgent<T>>[4]) => withAgent(c, deps, s, tr, fn)
-    // every message authenticates (tools/list too): an MCP client learns of missing credentials at once
-    await withAgent(c, deps, s, tr, async () => undefined)
+    // every message authenticates (tools/list too): an MCP client learns of missing credentials at
+    // once, and the tools it is shown are those of the server as this login finds it
+    const face = await withAgent(c, deps, s, tr, async (ops) => mcpFace(ops))
     if (Array.isArray(msg)) {
-      const out = (await Promise.all(msg.map((m) => handleMcp(m, APP_VERSION, connect)))).filter(
+      const out = (await Promise.all(msg.map((m) => handleMcp(m, APP_VERSION, face, connect)))).filter(
         (r) => r !== null,
       )
       return out.length === 0 ? c.body(null, 202) : c.json(out)
     }
-    const r = await handleMcp(msg, APP_VERSION, connect)
+    const r = await handleMcp(msg, APP_VERSION, face, connect)
     return r === null ? c.body(null, 202) : c.json(r)
   })
 
