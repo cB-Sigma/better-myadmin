@@ -437,6 +437,7 @@ export function RecordGrid({
       const heads = shownCols.map((c) => ({ name: c.name }))
       if (format === 'clipboard') {
         const ok = await copyText(resultTsv(heads, rows))
+        // i18n-new: the grid copied the result rows as tab-separated text
         if (ok) showMessage(t('Copied to clipboard.'), null, 'success')
       } else if (format === 'csv')
         saveTextFile(`${exportName ?? 'rows'}.csv`, 'text/csv', resultCsv(heads, rows))
@@ -1291,7 +1292,8 @@ export function CellEditor({
           // i18n-new: the length of a binary value too long to edit as hexadecimal digits
           placeholder={
             tooLong && isBinaryCell(initial)
-              ? fill(ngettext('%1$d byte', '%1$d bytes', initial.bytes), initial.bytes)
+              ? // i18n-new: the size of a binary value too long to show
+                fill(ngettext('%1$d byte', '%1$d bytes', initial.bytes), initial.bytes)
               : undefined
           }
           value={isNull ? '' : text}

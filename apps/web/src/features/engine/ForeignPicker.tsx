@@ -136,6 +136,7 @@ export function ForeignPicker({
                     {records.length === 0 && (
                       <tr>
                         <td colSpan={columns.length + 1} className="text-fg-muted">
+                          {/* i18n-new: the foreign-key picker found no referenced rows */}
                           {t('No rows.')}
                         </td>
                       </tr>

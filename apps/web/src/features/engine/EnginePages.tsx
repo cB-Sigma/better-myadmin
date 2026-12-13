@@ -154,7 +154,8 @@ function LevelTabBar({
     level === 'table'
       ? t('Table')
       : level === 'schema'
-        ? t('Schema')
+        ? // i18n-new: a PostgreSQL or SQL Server schema (a level between database and table)
+          t('Schema')
         : level === 'database'
           ? t('Database')
           : t('Server')

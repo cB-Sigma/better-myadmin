@@ -252,6 +252,7 @@ export function InsertPage({
     try {
       const list = changes()
       if (list.length === 0) {
+        // i18n-new: an insert or edit form was previewed with no value changed
         showMessage(t('Nothing was changed.'), null, 'warning')
         return
       }

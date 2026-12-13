@@ -13,7 +13,7 @@ import {
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { storeApi } from '../../../lib/engine/store.ts'
-import { t } from '../../../lib/i18n'
+import { pgettext, t } from '../../../lib/i18n'
 import { qk } from '../../../lib/queryKeys.ts'
 import { EngineErrorBox, errorParts } from '../common.tsx'
 import { NoStore } from './NoStore.tsx'
@@ -134,7 +134,7 @@ export default function CentralColumnsPage({ db }: { db: ObjectRef }) {
             filter !== ''
               ? // i18n-new: shown when a name filter or the object search finds nothing
                 t('No matches found')
-              : t('The central list of columns for the current database is empty.')
+              : t('The central list of columns for the current database is empty')
           }
         />
       ) : (
@@ -220,13 +220,13 @@ export default function CentralColumnsPage({ db }: { db: ObjectRef }) {
       {total > PAGE && (
         <div className="flex items-center gap-3 text-[13px]">
           <Button size="sm" disabled={pos === 0} onClick={() => setPos(Math.max(0, pos - PAGE))}>
-            {t('Previous')}
+            {pgettext('Previous page', 'Previous')}
           </Button>
           <span className="text-fg-muted">
             {pos + 1}–{Math.min(total, pos + PAGE)} / {total}
           </span>
           <Button size="sm" disabled={pos + PAGE >= total} onClick={() => setPos(pos + PAGE)}>
-            {t('Next')}
+            {pgettext('Next page', 'Next')}
           </Button>
         </div>
       )}

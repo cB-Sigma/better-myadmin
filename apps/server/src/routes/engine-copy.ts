@@ -57,6 +57,7 @@ function planOf(c: Ctx, ctx: EngineCtx, ddl: DdlPort, copy: ObjectCopy): Plan {
   if (isDatabase(copy.source)) {
     // i18n-new: copy over the engine-neutral API
     if (copy.content === 'data')
+      // i18n-new: a copy of data only is refused: a database copy always brings its structure
       throw new ValidationError(tr.gettext('A database is copied with its structure.'))
     if (copy.content === 'structure') {
       if (dumpOf(ctx, ddl) === null) throw unsupported(c, 'export.nativeDump')

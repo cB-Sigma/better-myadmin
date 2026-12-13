@@ -73,6 +73,7 @@ function Body({ server, onChoose }: { server: number; onChoose: (entry: PaletteE
   useRegistryVersion()
   const go = (href: string) => void navigate({ to: href as never })
 
+  // i18n-new: heading of the command palette's matches
   const headings = { recent: t('Recently visited tables'), server: t('Server'), found: t('Search results') }
   const entries: PaletteEntry[] = []
   if (query.trim() === '') {

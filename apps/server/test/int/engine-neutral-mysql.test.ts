@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { isRowFormat } from '../../src/engines/row-formats.ts'
 import {
   type Json,
   type NeutralApp,
@@ -714,13 +715,17 @@ describe('record identities and change sets', () => {
     }
     const explain = await t.post(`${base}/explain`, { query: { language: SQL, text: 'select 1' } })
     expect([explain.status, errorOf(explain)?.code]).toEqual([404, 'UNSUPPORTED'])
-    // the kinds of objects managed through forms: none, as the transfer options say nothing to offer
+    // the kinds of objects managed through forms: none
     const kinds = await t.get(`${base}/objects/kinds`)
     expect([kinds.status, kinds.json]).toEqual([200, { kinds: [] }])
-    // the transfer page says there is nothing to offer
+    // the transfer page offers no dump and no import of the engine's own; the row formats are
+    // the server's, written from the rows of a statement (1.4.0), so they are there
     const transfer = await t.get(`${base}/transfer/options`)
     expect(transfer.status).toBe(200)
-    expect(transfer.json).toMatchObject({ dump: null, import: null, bulk: null })
+    expect(transfer.json).toMatchObject({ dump: null, import: null })
+    const bulk = (transfer.json.bulk ?? []) as Array<{ id: string }>
+    expect(bulk.length).toBeGreaterThan(0)
+    expect(bulk.filter((f) => !isRowFormat(f.id))).toEqual([])
   })
 })
 

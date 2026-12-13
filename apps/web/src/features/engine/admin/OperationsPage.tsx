@@ -410,6 +410,7 @@ function CopySection({ source }: { source: ObjectRef }) {
                   className="w-32"
                   value={schemaName}
                   onChange={(e) => setSchemaName(e.target.value)}
+                  // i18n-new: the schema a table is copied to (PostgreSQL, SQL Server)
                   aria-label={t('Schema')}
                   data-testid="copy-schema"
                 />

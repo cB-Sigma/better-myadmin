@@ -319,6 +319,7 @@ export function registerStoreRoutes(
       const body = await inDatabase(c, (db) => {
         const r = needStore(c).updateCentralColumn(db, req.original, req.column)
         // i18n-new: API error (phpMyAdmin has no JSON API)
+        // i18n-new: the tracking version or entry asked for does not exist
         if (r === 'missing') throw new NotFoundError(tr(c).gettext('Not found.'))
         return r === 'taken'
           ? result(false, [], [req.column.name], exists(c, [req.column.name]))
@@ -485,6 +486,7 @@ export function registerStoreRoutes(
           }
           const names = d.fields.filter((f) => f.path.length === 1).map((f) => f.path[0] as string)
           // i18n-new: API error (phpMyAdmin has no JSON API)
+          // i18n-new: the tracking version or entry asked for does not exist
           if (!names.includes(req.column)) throw new NotFoundError(tr(c).gettext('Not found.'))
           const { db, key } = storeNames(ref)
           shared.pruneTransformations(db, key, names)
@@ -576,6 +578,7 @@ export function registerStoreRoutes(
           const { db, key } = storeNames(ref)
           // i18n-new: API error (phpMyAdmin has no JSON API)
           if (!shared.setTrackingActive(db, key, req.version, req.active))
+            // i18n-new: the tracking version or entry asked for does not exist
             throw new NotFoundError(tr(c).gettext('Not found.'))
           return {
             ok: true as const,
@@ -604,6 +607,7 @@ export function registerStoreRoutes(
           const { db, key } = storeNames(ref)
           // i18n-new: API error (phpMyAdmin has no JSON API)
           if (shared.deleteTracking(db, key, req.version) === 0)
+            // i18n-new: the tracking version or entry asked for does not exist
             throw new NotFoundError(tr(c).gettext('Not found.'))
           return {
             ok: true as const,
@@ -630,6 +634,7 @@ export function registerStoreRoutes(
           const { db, key } = storeNames(ref)
           const v = shared.trackingVersion(db, key, req.version)
           // i18n-new: API error (phpMyAdmin has no JSON API)
+          // i18n-new: the tracking version or entry asked for does not exist
           if (v === null) throw new NotFoundError(tr(c).gettext('Not found.'))
           const users = req.users
             .split(',')
@@ -664,6 +669,7 @@ export function registerStoreRoutes(
           const { db, key } = storeNames(ref)
           // i18n-new: API error (phpMyAdmin has no JSON API)
           if (!shared.deleteTrackingEntry(db, key, req.version, req.id))
+            // i18n-new: the tracking version or entry asked for does not exist
             throw new NotFoundError(tr(c).gettext('Not found.'))
           return { ok: true as const, message: tr(c).gettext('Success!') }
         })

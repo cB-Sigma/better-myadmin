@@ -137,7 +137,7 @@ test('central columns: from a table and by hand, edited, filtered and removed', 
   await page.goto(`${dbHome}/central-columns`)
   const central = page.getByTestId('engine-central-columns')
   await expect(central).toBeVisible()
-  await expect(central).toContainText('The central list of columns for the current database is empty.')
+  await expect(central).toContainText('The central list of columns for the current database is empty')
 
   // from the Structure page of a table
   await page.goto(`${shop}/t/customers/structure`)
@@ -187,7 +187,7 @@ test('central columns: from a table and by hand, edited, filtered and removed', 
   await list.locator('tr[data-column="created_at"]').getByRole('checkbox').check()
   await page.getByTestId('central-delete').click()
   await page.locator('#functionConfirmOkButton').click()
-  await expect(central).toContainText('The central list of columns for the current database is empty.')
+  await expect(central).toContainText('The central list of columns for the current database is empty')
 })
 
 test('transformations: a display transformation in the grid, an input transformation on save', async ({
