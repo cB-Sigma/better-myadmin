@@ -9,10 +9,10 @@ import {
   filterHasRaw,
   filterHasText,
   filterIssues,
+  isCapabilityKey,
   isFilterTest,
   isFilterText,
   normaliseFilter,
-  isCapabilityKey,
   parseCapabilities,
   searchKindsOf,
 } from '../src/index.ts'

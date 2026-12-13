@@ -29,6 +29,7 @@ import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { useServerScope } from '../shell/scope.ts'
 import { ForeignPicker, ForeignPickerButton } from './ForeignPicker.tsx'
+import { BytesTool, TemporalTool } from './ValueTools.tsx'
 import { EngineErrorBox, fill } from './common.tsx'
 import { referenceText, relationsOfField } from './foreign.ts'
 import {
@@ -42,7 +43,6 @@ import {
 } from './recordForm.ts'
 import { type InsertEntry, InvalidEntryError, initialEntry, previewText } from './records.ts'
 import { SpatialField } from './spatial/SpatialField.tsx'
-import { BytesTool, TemporalTool } from './ValueTools.tsx'
 import { useUploadLimit } from './uploadLimit.ts'
 import { hexOf, temporalOf } from './valueText.ts'
 

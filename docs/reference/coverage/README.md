@@ -67,6 +67,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `%1$d value(s) in a reference system the server does not know: drawn as plain coordinates.`
 - `%1$d value(s) of a type this map cannot draw (surfaces, triangles).`
 - `%1$d value(s) of the rows shown are drawn.`
+- `%1$s is larger than the upload limit of %2$d bytes.`
 - `%1$s to %2$s of %3$s`
 - `%d errors`
 - `%d objects differ.`
@@ -85,6 +86,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `%s was dropped.`
 - `%s — export this result (the server runs the query again)`
 - `%s: one of %s`
+- `%s: type the bytes as hexadecimal digits, for example 48656c6c6f.`
 - `(all kinds)`
 - `(skip this column)`
 - `(the connection default)`
@@ -93,6 +95,9 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `<br><br>`
 - `@SERVER@, @DATABASE@ and @TABLE@ are replaced by the names; %Y-%m-%d and the like by the date.`
 - `A column of the table can take only one column of the file.`
+- `A database is copied to a database, a table to a table.`
+- `A database is copied with its structure.`
+- `A table is copied into another database under the same schema and name.`
 - `A type name is needed.`
 - `A type, SETOF type, TABLE(name type, …), trigger or void.`
 - `A3`
@@ -114,6 +119,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Add CREATE VIEW`
 - `Add DROP TABLE / VIEW / PROCEDURE / FUNCTION / EVENT / TRIGGER`
 - `Add a column…`
+- `Add another row`
 - `Add condition`
 - `Add row`
 - `Add tables from other schemas`
@@ -129,6 +135,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Among:`
 - `An object reference is needed.`
 - `Analyzes`
+- `Another number of rows`
 - `Apply to`
 - `Arguments without names can only be left out at the end.`
 - `Arrange tables`
@@ -137,6 +144,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `At most %s.`
 - `At the end of the transaction`
 - `Autoanalyzes`
+- `Automatic: the value is stored as the type of the column makes of it.`
 - `Autovacuum`
 - `Autovacuums`
 - `Available`
@@ -150,6 +158,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Bookmark not found.`
 - `Both sides are the same: choose another one.`
 - `Bounds`
+- `Build`
 - `CSV — all rows (runs the query again)`
 - `CSV — this page`
 - `Cache`
@@ -163,6 +172,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Change…`
 - `Check constraints`
 - `Check now`
+- `Check the columns that decide others, then the columns they decide: these move to a new table.`
 - `Checked`
 - `Checking in the background…`
 - `Choose a column of the table for at least one column of the file.`
@@ -170,7 +180,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Clear history`
 - `Close %s`
 - `CodeGen`
-- `Collation \| WITH `
+- `Collation \| `
 - `Column %s was dropped.`
 - `Column names copied to the clipboard.`
 - `Column or expression`
@@ -191,6 +201,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Continue after an error`
 - `Copied to clipboard`
 - `Copied to clipboard.`
+- `Copy as a script`
 - `Copy column names`
 - `Copy rows`
 - `Cost`
@@ -200,6 +211,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Create JS code`
 - `Create foreign key`
 - `Create: %s`
+- `Created by`
 - `Create…`
 - `Critical`
 - `Current database`
@@ -211,9 +223,11 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Dashboard`
 - `Data or objects are lost and cannot be brought back.`
 - `Database (empty: all)`
+- `Days`
 - `Dead rows`
 - `Default privileges`
 - `Delete it anyway`
+- `Delete version %s and what it recorded?`
 - `Dependencies`
 - `Dependencies of %s`
 - `Destroys data`
@@ -221,6 +235,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Differences without a statement:`
 - `Different`
 - `Discard`
+- `Display transformations are switched off (the BrowseMIME directive).`
 - `Displays a TIME, TIMESTAMP, DATETIME or numeric unix timestamp column as formatted date. The first option is the offset (in hours) which will be added to the timestamp (Default: 0). Use second option to specify a different date/time format string. Third option determines whether you want to see local date or UTC one (use "local" or "utc" strings) for that. The format string uses strftime-style specifiers (for example %Y-%m-%d %H:%M:%S) for both.`
 - `Displays the contents of the column as-is, without HTML-escaping it. That is, the column is assumed to contain valid HTML.`
 - `Do not check existing rows yet (NOT VALID)`
@@ -256,6 +271,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Excel 2008 / Macintosh`
 - `Execution`
 - `Expand all`
+- `Export as CSV`
+- `Export as JSON`
 - `Export as PNG`
 - `Export as SVG`
 - `Export this database as an ontology or a knowledge graph: tables become classes or node labels, rows become nodes, and foreign keys become links between them.`
@@ -286,6 +303,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `High confidence`
 - `High-confidence suggestions are written into every export (KnowledgeGraphAutoRelations).`
 - `Hint:`
+- `History kept on the server`
+- `Hours`
 - `How the argument is given`
 - `However on last run no data has been parsed, this usually means BetterMyAdmin won't be able to finish this import unless you increase the time limit (ExecTimeLimit).`
 - `I understand that this destroys data and cannot be undone.`
@@ -301,6 +320,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `In recovery`
 - `In the database of the connection.`
 - `Increment`
+- `Indent`
 - `Index size`
 - `Inherit`
 - `Inheritance`
@@ -314,11 +334,14 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Invalid request.`
 - `Invalid server index!`
 - `Its columns`
+- `JSON`
 - `JSON — all rows (runs the query again)`
 - `JSON — this page`
+- `JavaScript module`
 - `Job`
 - `Jobs`
 - `Kept as they are. Switch to SQL to change them.`
+- `Kept by BetterMyAdmin for everyone who opens this table, not in the database. Options are written as in phpMyAdmin: values in single quotes, separated by commas.`
 - `Kept in this browser only.`
 - `Kind`
 - `Knowledge graph`
@@ -363,6 +386,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Maximum WAL senders`
 - `Maximum replication slots`
 - `Maximum time`
+- `Media types, transformations and central columns`
 - `Medium confidence`
 - `Member of`
 - `Members`
@@ -370,10 +394,14 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Messages`
 - `Messages (%d)`
 - `Minimum`
+- `Minutes`
 - `Missing here`
 - `Missing username.`
+- `Months`
 - `More objects`
 - `More…`
+- `Move %s down`
+- `Move %s up`
 - `Multirange type`
 - `NHibernate C# DO`
 - `NHibernate XML`
@@ -385,6 +413,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `New query tab`
 - `New tab`
 - `Newer`
+- `Next`
+- `No column depends on a part of the primary key.`
 - `No data was received to import. Either no file name was submitted, or the file size exceeded the maximum upload size (MaxUploadSize).`
 - `No difference was found.`
 - `No foreign key: a partitioned table cannot have one.`
@@ -401,6 +431,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `No rows.`
 - `No setting is stored for a database or an account.`
 - `No statements recorded yet.`
+- `No table of this database is tracked. A version is created on the Tracking tab of a table.`
 - `No transaction`
 - `None of the values shown can be drawn.`
 - `None yet.`
@@ -418,8 +449,11 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Nothing is run from here: the statement is put in the editor for you to send.`
 - `Nothing is running.`
 - `Nothing to show.`
+- `Nothing was changed.`
 - `Nothing was granted explicitly: these are the defaults of the server.`
 - `Nothing was granted to this account in this database.`
+- `Nothing was recorded.`
+- `Now`
 - `OR REPLACE view`
 - `ORACLE`
 - `Objects`
@@ -448,10 +482,12 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Operation`
 - `Operator class`
 - `Other attributes`
+- `Output pretty-printed JSON`
 - `Own time`
 - `Owned by`
 - `Owner`
 - `Owner:`
+- `PDF`
 - `PK`
 - `Parallel`
 - `Password valid until`
@@ -459,12 +495,14 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Paused`
 - `Paused while the page is hidden`
 - `Per database and account`
+- `Pick a date or time`
 - `Plan`
 - `Planning`
 - `Predefined`
 - `Preview`
 - `Preview and columns`
 - `Preview of %s`
+- `Previous`
 - `Primary key`
 - `Privilege`
 - `Privileges granted to this account`
@@ -483,7 +521,10 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Reads or writes of the table wait until the statement is done.`
 - `Reads the table`
 - `Reassign owned objects`
+- `Recorded are the changes of rows made in the grid and the insert form of BetterMyAdmin while a version is active. On this server, statements typed on the query page and changes made with the object forms are not recorded, and what other programs run is not seen.`
+- `Recorded are the statements run through BetterMyAdmin while a version is active: changes of rows in the grid and the insert form, changes made with the object forms, and statements of the query page that name the table. What other programs run is not seen, and a statement of a transaction that is rolled back later stays in the log.`
 - `Recorded, not checked (NOT ENFORCED)`
+- `Records`
 - `Referenced by`
 - `References table`
 - `Refresh…`
@@ -495,8 +536,10 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Reload configuration`
 - `Reload the rows`
 - `Remove %s`
+- `Remove the chosen columns from the central list?`
 - `Remove this condition`
 - `Remove this new row`
+- `Remove this row`
 - `Renames %s`
 - `Replay paused`
 - `Replication lag`
@@ -516,6 +559,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Rewrites the table`
 - `Rollback`
 - `Rolled back in %s unless the page is used`
+- `Row %d`
 - `Rowid (the INTEGER PRIMARY KEY)`
 - `Rowid and the row's values`
 - `Rows %1$d – %2$d`
@@ -536,6 +580,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Safe`
 - `Save as internal relation`
 - `Save as…`
+- `Save bookmark`
 - `Save my values anyway`
 - `Save result as`
 - `Saved as internal relations: %d.`
@@ -551,10 +596,12 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Search databases, tables and commands`
 - `Search objects`
 - `Search results`
+- `Seconds`
 - `Select at least one table.`
 - `Select objects first.`
 - `Select row`
 - `Semantic models`
+- `Separator`
 - `Sequence`
 - `Sequences`
 - `Serialization`
@@ -567,8 +614,10 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Set to the default`
 - `Set when it was created; it cannot be changed.`
 - `Settings stored for this account`
+- `Show in pages`
 - `Show more`
 - `Show predefined roles`
+- `Show the row this value refers to in %s`
 - `Show the whole value`
 - `Showing %1$s of %2$s statements.`
 - `Showing as JS code`
@@ -578,6 +627,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Skip rows that are already in the table`
 - `Slow queries`
 - `Slow query log (mysql.slow_log)`
+- `Some of these settings only take effect on MySQL and MariaDB servers.`
 - `Some values have no known reference system, so the base map is not offered.`
 - `Sort by:`
 - `Source`
@@ -586,11 +636,17 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Stable`
 - `Start`
 - `Started`
+- `Statement`
 - `Statement details`
 - `Statement digests (performance_schema)`
 - `Statements that failed`
 - `Stop`
 - `Stop at the first error`
+- `Stop ends this statement, and what it changed so far is rolled back.`
+- `Stop ends this statement. If it cannot be interrupted, the session of this page is ended with it: an open transaction is rolled back, and temporary tables, attached databases and session settings are gone.`
+- `Stopping this statement can end the session of this page. Its open transaction would be rolled back, and its temporary tables, attached databases and session settings would be gone. Stop it?`
+- `Store as`
+- `Stored as %s, which is not what the type of the column says.`
 - `Stored for a database or an account`
 - `Strict`
 - `Subtype`
@@ -598,6 +654,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Suggested relations used in this export, marked as inferred: %d.`
 - `Synonym`
 - `Synonyms`
+- `TOON`
 - `TRADITIONAL`
 - `Table locks waited`
 - `Table not found`
@@ -610,13 +667,20 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `The Designer works best on a larger screen. Drag to scroll, pinch to zoom.`
 - `The account %s is removed from the server. This cannot be undone.`
 - `The address of the request is not valid.`
+- `The advisor found nothing to recommend.`
 - `The browser did not allow copying to the clipboard.`
+- `The central list of columns for the current database is empty.`
 - `The change was made.`
 - `The connection of this page was lost. Temporary tables and session settings are gone. The next run starts a new session.`
 - `The connection of this page was lost. The open transaction was rolled back; temporary tables and session settings are gone. The next run starts a new session.`
+- `The copy %s has been made.`
+- `The copy failed while loading the dump:`
+- `The database is busy (locked by another connection); try again.`
 - `The database server rejected the connection. You should check the host, username and password in your configuration and make sure that they correspond to the information given by the administrator of the database server.`
 - `The diagram is too large for a PNG on this device. Use Export as SVG instead.`
 - `The download of %s has started.`
+- `The dump of the database is loaded into the new one.`
+- `The dump of the table is loaded into the other database.`
 - `The estimate was far from what happened`
 - `The export of %s has started.`
 - `The file holds the first %1$d row; the result has more.`
@@ -639,6 +703,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `The server configuration`
 - `The server does not record statements (performance_schema is off): names and values only.`
 - `The server read its configuration again.`
+- `The server sends at most %d rows at once; the others are on the next pages.`
 - `The session of this console was ended because it was idle, and its open transaction was rolled back. Nothing of that transaction was saved.`
 - `The session was asked to cancel its statement.`
 - `The session was ended.`
@@ -647,6 +712,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `The statement is no longer recorded.`
 - `The statement is really run. What it changes is rolled back where the server can do that.`
 - `The statement statistics have been reset.`
+- `The statement was stopped, and the session of this page was reset to stop it. Temporary tables, attached databases and session settings are gone. The next run starts a new session.`
+- `The statement was stopped, and the session of this page was reset to stop it. The open transaction was rolled back; temporary tables, attached databases and session settings are gone. The next run starts a new session.`
 - `The statements_digest consumer is disabled, so new statements are not summarized: UPDATE performance_schema.setup_consumers SET ENABLED = 'YES' WHERE NAME = 'statements_digest';`
 - `The tables have changed since: check again for an up-to-date list.`
 - `The two sides of a comparison must be servers of the same database engine.`
@@ -658,15 +725,20 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `These depend on it; the drop is refused unless they are dropped too:`
 - `These fields were found by sampling records; others may exist.`
 - `This argument has no default.`
+- `This binary value is too long to be edited in the grid.`
 - `This console is still running a query.`
+- `This copy is made by exporting the source and importing it into the copy.`
 - `This definition has parts the form has no fields for; it is edited as SQL.`
 - `This destroys the object and cannot be undone:`
 - `This format describes the schema only.`
 - `This is not available for this server's database engine.`
+- `This needs the local store of BetterMyAdmin, which is switched off (DataDir is empty).`
 - `This object has no privileges of its own.`
 - `This page is not available for this kind of database server.`
+- `This page keeps what it shows in the data directory of BetterMyAdmin, which is switched off (the DataDir directive is empty).`
 - `This page ran nothing for too long, so the server ended its session. The open transaction was rolled back; temporary tables and session settings are gone. The statement was not run. The next run starts a new session.`
 - `This row cannot be addressed, so it cannot be edited.`
+- `This row has changed or was deleted.`
 - `This row has changed or was deleted. Reload the page.`
 - `This row was changed by someone else since you opened it, so it was not deleted. Nothing was saved.`
 - `This row was changed by someone else since you opened it, so your edit was not saved. Nothing was saved.`
@@ -674,7 +746,10 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `This server has no user accounts: it is opened through its sign-on or its configuration, not with a user name and password.`
 - `This server, or your account on it, does not support this operation.`
 - `This statement cannot be sorted.`
+- `This table has no column that holds text.`
 - `This table has no unique key. A row is addressed by where it is stored and by its content: an edit is refused when the row has changed in the meantime.`
+- `This table is not tracked.`
+- `This transformation is not available on this server.`
 - `This value was cut for display. Edit it on the Browse page of its table.`
 - `Threads running`
 - `Toggle console`
@@ -684,13 +759,19 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Top statements`
 - `Total size`
 - `Total time`
+- `Track changes of the data`
+- `Track changes of the structure`
+- `Tracking is active: version %1$s records %2$s.`
+- `Tracking is not active: version %s was stopped.`
 - `Transaction ID age`
 - `Transaction failed`
 - `Transaction open`
 - `Treat TINYINT(1) as a boolean`
+- `Try again`
 - `Two tables fit equally well: choose one.`
-- `Type a part of a name to find tables, views, sequences, functions and types.`
+- `Type a part of a name to search among: %s.`
 - `Type a value, or choose Empty string or NULL.`
+- `Type the bytes as hexadecimal digits, for example 48656c6c6f.`
 - `Types`
 - `UPDATE`
 - `UQ`
@@ -703,14 +784,17 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Unschedule %s`
 - `Up`
 - `Uptime:`
+- `Use`
 - `Use default`
 - `Use selected`
+- `Use the mouse wheel to zoom in or out of the plot, drag to move it, and click a point to see its row.`
+- `Use this value: %s`
 - `Used for this export only: %d (relations of several columns, or no configuration storage).`
+- `Users (* for all)`
 - `Vacuums`
 - `Volatile`
 - `Volatility`
 - `WAL level`
-- `WITH `
 - `Waiting for a restart`
 - `What a role grants automatically on the objects it creates from now on. Objects that exist already are not changed.`
 - `What belongs to the server and to no database, as one script. A database is exported from its own Export page.`
@@ -723,16 +807,24 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `With grant option`
 - `Without JS code`
 - `Write junction tables as edges`
+- `X axis:`
+- `Y axis:`
+- `YAML`
+- `Years`
 - `You can set more settings by modifying bettermyadmin.config.json, eg. by using %sSetup script%s.`
 - `You probably tried to upload a file that is too large.`
 - `Your account cannot read mysql.slow_log: it needs the SELECT privilege on that table.`
 - `Your account cannot read performance_schema.events_statements_summary_by_digest: it needs the SELECT privilege on performance_schema.`
 - `Your account cannot read the recorded statements (performance_schema): names and values only.`
+- `Your account may not change this table, so it may not set its transformations.`
+- `Your account may not read this table, so it may not see or change its tracking.`
 - `Your export is incomplete, due to a low execution time limit (ExecTimeLimit)!`
+- `Your preferences will be saved for current session only. Storing them permanently requires a data directory (the DataDir setting).`
 - `Your role may not change these privileges, so the changes are not offered.`
 - `Your role may not make every change to accounts here: what it cannot do is not offered.`
 - `Zoom in`
 - `Zoom out`
+- `Zoom search needs two columns that hold numbers, dates or times.`
 - `Zoom to fit`
 - `about %1$d row (estimated)`
 - `all`
@@ -742,6 +834,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `any condition`
 - `asc`
 - `auto`
+- `automatic`
 - `blob`
 - `checked values that match: %1$d of %2$d`
 - `codegen`
@@ -763,6 +856,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `excel`
 - `exec`
 - `explicit`
+- `export`
 - `failed`
 - `first %1$d row`
 - `gzip`
@@ -796,6 +890,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `ods`
 - `odt`
 - `of %1$d`
+- `other`
 - `pdf`
 - `performance_schema is off on this server, so no statement statistics are collected. Set performance_schema = ON in the server configuration (my.cnf) and restart the server. MariaDB has it off by default.`
 - `performance_schema keeps no example of this statement with its values. Open it in the SQL tab, replace the ? placeholders with values and explain it there.`
@@ -807,6 +902,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `signon`
 - `sql`
 - `stored`
+- `stored value, unchanged`
 - `textarea`
 - `texytext`
 - `the name matches`
@@ -832,4 +928,4 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 314 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3448 tests.
+Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 316 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3578 tests.

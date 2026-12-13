@@ -1220,7 +1220,7 @@ describe('the references of the containers a query result comes from', () => {
     const relations = r.json.relations as Json[]
     expect(relations).toHaveLength(4)
     expect(relations[0]).toHaveLength(1)
-    expect(relations[0][0]).toMatchObject({
+    expect((relations[0] as Json[])[0]).toMatchObject({
       fields: [['r'], ['n']],
       target: { path: obj('table', 'bma_ref_pairs') },
       targetFields: [['region'], ['no']],

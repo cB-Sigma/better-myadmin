@@ -39,8 +39,8 @@ import {
 import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { GisEditor } from '../gis/GisEditor'
-import { type ColumnView, emptyColumnView, shownNames } from './columnView.ts'
 import { BytesTool, TemporalTool } from './ValueTools.tsx'
+import { type ColumnView, emptyColumnView, shownNames } from './columnView.ts'
 import { EngineErrorBox, errorParts, fill } from './common.tsx'
 import { type ColumnReference, referenceHref } from './foreign.ts'
 import {
