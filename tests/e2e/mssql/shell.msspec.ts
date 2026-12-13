@@ -100,6 +100,8 @@ test('the console drawer runs a script on the query page of the database and kee
   await page.goto(`${tablePage(DB, 'customers')}/browse`)
   await expect(gridRows(page)).toHaveCount(25)
   const drawer = page.locator('#pma_console')
+  // the drawer listens for its shortcut once it is on the page (after its options have come)
+  await expect(drawer).toBeVisible()
   await page.keyboard.press('Control+Alt+c')
   await expect(drawer.locator('.query_input .cm-content')).toBeVisible()
   await drawer.locator('.query_input .cm-content').click()
