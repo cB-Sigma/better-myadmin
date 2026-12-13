@@ -345,6 +345,8 @@ On such a server the MySQL page routes of this document (everything else below `
 | POST | `/settings/reload` | `settings.write` | `{ok}` |
 | GET | `/status` | `status` | `StatusSnapshot` |
 | GET | `/status/databases` | `status` | `ResultTable`: counters per database |
+| GET | `/status/charts` | `status` | `{charts: [{id, label, unit, series: [{key, label, kind, of?}]}]}`: the monitor's lines over keys of the snapshot; `kind` is `value`, `rate` (change per second) or `ratio` (percentage of `key` in `key` + `of`) |
+| GET | `/status/advisor` | `status.advisor` | `{findings: [{id, label, severity, value, justification, recommendation, settings?}]}`: the rules that hold, most severe first (PostgreSQL: docs/reference/postgresql-advisor.md) |
 | GET | `[db]/status/statements?orderBy=&limit=` | `status.statements` | `{orders, table \| null}`; `null` when the server does not collect statement statistics in that database |
 | GET | `/databases/:db/maintenance`, `/databases/:db/schemas/:schema/maintenance` | `maintenance` | `ResultTable`: per relation dead rows, last vacuum and analyze, age |
 | POST | `/databases/:db/maintenance/operations` | `maintenance` | `{ref}` → `{operations: [{id, label, options?: PropertySpec[]}]}` for that object |

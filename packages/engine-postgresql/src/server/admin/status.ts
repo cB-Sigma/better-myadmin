@@ -10,12 +10,18 @@
  *   wal.*             pg_stat_wal
  *   archiver.*        pg_stat_archiver
  *   io.<object>.<context>.*   pg_stat_io summed over backend types (16)
+ *   locks.*           locks held and waited for (pg_locks)
+ *   replication.*     standbys and the largest replay lag in seconds (pg_stat_replication), and on
+ *                     a standby its own lag behind the primary
+ *
+ * The monitor's charts and the advisor are in ./advisor.ts.
  */
 import type { Session, StatusPort, StatusSnapshot } from '@bettermyadmin/engine-api/server'
 import { quoteIdentAlways as ident } from '@bettermyadmin/pg-sql'
 import { PgEngineError } from '../errors.ts'
 import { pg } from '../session.ts'
 import { atLeast, major } from '../version.ts'
+import { evaluate, readFacts, statusCharts } from './advisor.ts'
 import { type AdminTable, type TextRecord, adminTable, records, run } from './run.ts'
 
 /** The columns of the statement statistics a list can be ordered by. */
@@ -108,6 +114,17 @@ SELECT d.datname AS database, d.numbackends, d.xact_commit, d.xact_rollback, d.b
  WHERE d.datname IS NOT NULL
  ORDER BY d.datname`
 
+const LOCKS = `
+SELECT pg_catalog.count(*) FILTER (WHERE l.granted)::pg_catalog.text AS granted,
+       pg_catalog.count(*) FILTER (WHERE NOT l.granted)::pg_catalog.text AS waiting
+  FROM pg_catalog.pg_locks l`
+
+const REPLICATION = `
+SELECT (SELECT pg_catalog.count(*) FROM pg_catalog.pg_stat_replication)::pg_catalog.text AS standbys,
+       (SELECT pg_catalog.max(EXTRACT(EPOCH FROM r.replay_lag)) FROM pg_catalog.pg_stat_replication r)::pg_catalog.text AS max_replay_lag,
+       CASE WHEN pg_catalog.pg_is_in_recovery()
+            THEN EXTRACT(EPOCH FROM pg_catalog.now() - pg_catalog.pg_last_xact_replay_timestamp())::pg_catalog.text END AS receive_lag`
+
 async function one(s: Session, text: string, label: string): Promise<TextRecord | undefined> {
   return records(await run(s, text, [], label))[0]
 }
@@ -162,7 +179,15 @@ export function createStatusPort(): PgStatusPort {
           )
         }
       }
+      put(values, 'locks', await one(s, LOCKS, 'status'))
+      put(values, 'replication', await one(s, REPLICATION, 'status'))
       return { values, startedAt: server?.started_at ?? null }
+    },
+
+    charts: statusCharts,
+
+    async advise(session) {
+      return evaluate(await readFacts(session, (await this.snapshot(session)).values))
     },
 
     databases: (s) => adminTable(s, DATABASES, [], 'status'),

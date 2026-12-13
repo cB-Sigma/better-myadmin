@@ -436,6 +436,31 @@ export function registerAdminRoutes(
 
   routes.get('/status', neutral(guarded('status', (_c, ctx) => ctx.port('status').snapshot(ctx.session))))
 
+  // a database's own counters and tables are read on a connection to it
+  for (const ns of DB) {
+    /** GET status/charts: what the monitor draws from successive snapshots; none where the engine has no charts. */
+    routes.get(
+      `${ns}/status/charts`,
+      neutral(
+        guarded('status', async (_c, ctx) => {
+          const port = ctx.port('status')
+          return { charts: port.charts?.(ctx.session) ?? [] }
+        }),
+      ),
+    )
+
+    /** GET status/advisor: the rules that hold for the server as it is. */
+    routes.get(
+      `${ns}/status/advisor`,
+      neutral(
+        guarded('status.advisor', async (c, ctx) => {
+          const port = ctx.port('status')
+          return { findings: await member(c, port.advise?.bind(port), 'status.advisor')(ctx.session) }
+        }),
+      ),
+    )
+  }
+
   routes.get(
     '/status/databases',
     neutral(

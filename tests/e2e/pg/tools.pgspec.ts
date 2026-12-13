@@ -79,3 +79,36 @@ test('a database is copied under a new name', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/db/${target}(/|$)`), { timeout: 60_000 })
   expect(await scalar(page, 'SELECT count(*) FROM shop.items', target)).toBe('25')
 })
+
+test('the monitor draws the charts from successive readings, and the advisor lists what holds', async ({
+  page,
+}) => {
+  await login(page)
+  await page.locator('#topmenu [data-tab="status"]').click()
+  const status = page.getByTestId('engine-status')
+  await status.locator('[data-pill="monitor"]').click()
+  const monitor = page.getByTestId('status-monitor')
+  await monitor.getByTestId('monitor-every').selectOption('2')
+  for (const id of ['connections', 'transactions', 'cache-hit', 'locks', 'replication']) {
+    await expect(monitor.locator(`[data-chart="${id}"] canvas`)).toHaveCount(1)
+  }
+  // a rate needs two readings
+  await expect(monitor).toHaveAttribute('data-readings', /^([3-9]|\d\d)$/, { timeout: 15_000 })
+  await expect(monitor.locator('[data-chart="transactions"] [data-testid="monitor-last"]')).not.toContainText(
+    '–',
+  )
+  await expect(monitor.locator('[data-chart="connections"] [data-testid="monitor-last"]')).toContainText(
+    /^\d+ · /,
+  )
+
+  await status.locator('[data-pill="advisor"]').click()
+  const advisor = page.getByTestId('status-advisor')
+  // the test server runs with fsync off: the advisor puts that first
+  const fsync = await scalar(page, 'SHOW fsync')
+  if (fsync === 'off') {
+    await expect(advisor.locator('tbody tr').first()).toHaveAttribute('data-rule', 'fsync-off')
+    await expect(advisor.locator('[data-rule="fsync-off"]')).toHaveAttribute('data-severity', 'critical')
+  } else {
+    await expect(advisor.locator('[data-rule="fsync-off"]')).toHaveCount(0)
+  }
+})

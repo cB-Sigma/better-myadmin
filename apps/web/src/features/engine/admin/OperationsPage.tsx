@@ -138,9 +138,10 @@ export default function OperationsPage({ target, actual }: { target: ObjectRef; 
           </div>
         </Section>
       )}
-      {caps.has('structure.duplicate') && (leaf?.kind === 'database' || refLeaf(actual)?.kind === 'table') && (
-        <CopySection source={leaf?.kind === 'database' ? target : actual} />
-      )}
+      {caps.has('structure.duplicate') &&
+        (leaf?.kind === 'database' || refLeaf(actual)?.kind === 'table') && (
+          <CopySection source={leaf?.kind === 'database' ? target : actual} />
+        )}
       {maintenance && <Maintenance target={actual} />}
       {dialog === 'edit' && spec !== undefined && (
         <ObjectEditor

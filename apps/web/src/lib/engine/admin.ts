@@ -30,6 +30,7 @@ import {
   refDatabase,
 } from '@bettermyadmin/engine-api'
 import type {
+  AdvisorFinding,
   BulkFormat,
   ExplainResult,
   MaintenanceOperation,
@@ -40,6 +41,7 @@ import type {
   ReplicationReport,
   ResultTable,
   SettingRow,
+  StatusChart,
   StatusSnapshot,
 } from '@bettermyadmin/engine-api/server'
 import { call, callBody, callText } from '../api.ts'
@@ -146,6 +148,10 @@ export const adminApi = {
 
   // status
   status: (server: number) => call<StatusSnapshot>('GET', `/servers/${server}/status`),
+  statusCharts: async (server: number) =>
+    (await call<{ charts: StatusChart[] }>('GET', `/servers/${server}/status/charts`)).charts,
+  advisor: async (server: number) =>
+    (await call<{ findings: AdvisorFinding[] }>('GET', `/servers/${server}/status/advisor`)).findings,
   statusDatabases: (server: number) => call<ResultTable>('GET', `/servers/${server}/status/databases`),
   topStatements: (scope: ObjectRef, orderBy?: string, limit = 50) =>
     call<{ orders: string[]; table: CellTable | null }>(

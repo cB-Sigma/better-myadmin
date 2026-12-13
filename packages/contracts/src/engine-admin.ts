@@ -38,6 +38,8 @@ import { EngineNativeQuery, RefPath } from './engine.ts'
  *   POST settings/reload                                                      → { ok: true }
  *   GET  status                                                               → StatusSnapshot
  *   GET  status/databases                                                     → ResultTable
+ *   GET  status/charts                                                        → {charts: StatusChart[]}
+ *   GET  status/advisor                                                       → {findings: AdvisorFinding[]}
  *   GET  [db]status/statements                           EngineStatementsQuery → EngineTopStatements
  *   GET  databases/:db[/schemas/:schema]/maintenance                          → ResultTable
  *   POST databases/:db/maintenance/operations            EngineRefRequest     → EngineMaintenanceOperations
