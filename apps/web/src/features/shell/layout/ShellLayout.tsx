@@ -31,6 +31,9 @@ import { pageTitle } from '../title.ts'
 
 // the pages of a server that is not served by the pages ported from phpMyAdmin: a chunk of its own
 const EnginePages = lazy(() => import('../../engine/EnginePages.tsx'))
+const EnginePalette = lazy(() =>
+  import('../../engine/shell/EnginePalette.tsx').then((m) => ({ default: m.EnginePalette })),
+)
 
 export interface ShellLayoutProps {
   server: number
@@ -127,7 +130,11 @@ export function ShellLayout({ server, nav, console: consoleSlot }: ShellLayoutPr
                       />
                     </header>
                     {/* BetterMyAdmin's command palette (X61): a sibling, #page_nav_icons stays phpMyAdmin's */}
-                    {!neutral && (
+                    {neutral ? (
+                      <Suspense fallback={null}>
+                        <EnginePalette server={server} shortcutsDisabled={cfg.DisableShortcutKeys} />
+                      </Suspense>
+                    ) : (
                       <CommandPalette
                         server={server}
                         db={db}
@@ -150,7 +157,7 @@ export function ShellLayout({ server, nav, console: consoleSlot }: ShellLayoutPr
                       ['--bma-console-h' as string]: `${consoleHeight}px`,
                     }}
                   >
-                    {!neutral && <AutoloadBanner server={server} />}
+                    <AutoloadBanner server={server} />
                     {db === '' && (
                       <div className="bma-tabbar sticky top-0 z-10 border-b border-(--tab-border) bg-bg px-2 pt-1 print:hidden">
                         <ServerTabBar server={server} />
@@ -191,9 +198,13 @@ export function ShellLayout({ server, nav, console: consoleSlot }: ShellLayoutPr
               {consoleSlot}
             </div>
             <Toaster />
-            {!neutral && (
-              <ShortcutLayer server={server} db={db} table={table} disabled={cfg.DisableShortcutKeys} />
-            )}
+            <ShortcutLayer
+              server={server}
+              db={db}
+              table={table}
+              disabled={cfg.DisableShortcutKeys}
+              neutral={neutral}
+            />
             <ErrorReporting server={server} setting={cfg.SendErrorReports} />
             <RequestErrors />
             <IdleCheck />

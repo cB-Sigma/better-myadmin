@@ -9,7 +9,7 @@ import type { NativeQuery } from './query.ts'
  */
 export type FieldPath = readonly string[]
 
-export type Filter = FilterAnd | FilterOr | FilterNot | FilterTest | FilterRaw
+export type Filter = FilterAnd | FilterOr | FilterNot | FilterTest | FilterText | FilterRaw
 export interface FilterAnd {
   and: Filter[]
 }
@@ -32,6 +32,19 @@ export interface FilterTest {
   values?: Cell[]
 }
 /**
+ * A record matches when the text of one of the fields contains `text` (capability `filter.text`):
+ * each field's value as the engine writes it as text, whatever its type, so digits typed by a
+ * person find a number and a part of a name finds a text. Letters match without regard to case
+ * where the engine can compare so (at least for ASCII letters); nothing in the text is a pattern
+ * character. A null value matches nothing. It is what a box that looks a value up asks for (the
+ * values a reference can take), where no single operator of the fields' types would do.
+ */
+export interface FilterText {
+  text: string
+  /** The fields looked in, at least one. */
+  fields: FieldPath[]
+}
+/**
  * A condition in the engine's query language (capability `filter.raw`), typed by a person. The
  * engine puts the text inside parentheses, as it was given, where a condition goes; that it is one
  * expression is checked by the server's own parser when the statement runs, not by the engine. A
@@ -46,6 +59,7 @@ export const isFilterAnd = (f: Filter): f is FilterAnd => 'and' in f
 export const isFilterOr = (f: Filter): f is FilterOr => 'or' in f
 export const isFilterNot = (f: Filter): f is FilterNot => 'not' in f
 export const isFilterTest = (f: Filter): f is FilterTest => 'field' in f
+export const isFilterText = (f: Filter): f is FilterText => 'text' in f
 export const isFilterRaw = (f: Filter): f is FilterRaw => 'raw' in f
 
 export interface Issue {
@@ -69,6 +83,8 @@ export interface FilterRules {
 
 /** The most values one list of a filter (`in`, `notIn`) may hold. */
 export const MAX_FILTER_VALUES = 10_000
+/** The most fields one text condition of a filter may look in. */
+export const MAX_FILTER_TEXT_FIELDS = 64
 
 /** What is wrong with a value received as a filter; empty when it is a well-formed `Filter`. */
 export function filterIssues(value: unknown, rules: FilterRules = {}): Issue[] {
@@ -87,9 +103,12 @@ export function filterIssues(value: unknown, rules: FilterRules = {}): Issue[] {
       return void issues.push({ path: at, message: 'must be an object' })
     }
     const o = v as Record<string, unknown>
-    const forms = ['and', 'or', 'not', 'field', 'raw'].filter((k) => k in o)
+    const forms = ['and', 'or', 'not', 'field', 'text', 'raw'].filter((k) => k in o)
     if (forms.length !== 1) {
-      return void issues.push({ path: at, message: 'must be exactly one of and, or, not, a field test, raw' })
+      return void issues.push({
+        path: at,
+        message: 'must be exactly one of and, or, not, a field test, a text search, raw',
+      })
     }
     const form = forms[0] as string
     const sub = (k: string) => (path === '' ? k : `${path}.${k}`)
@@ -99,6 +118,14 @@ export function filterIssues(value: unknown, rules: FilterRules = {}): Issue[] {
       list.forEach((child, i) => visit(child, `${sub(form)}[${i}]`, depth + 1))
     } else if (form === 'not') {
       visit(o.not, sub('not'), depth + 1)
+    } else if (form === 'text') {
+      if (typeof o.text !== 'string' || o.text === '')
+        issues.push({ path: sub('text'), message: 'must be a text that is not empty' })
+      const fields = o.fields
+      if (!Array.isArray(fields) || fields.length === 0 || !fields.every(isFieldPath))
+        issues.push({ path: sub('fields'), message: 'must be a non-empty list of field paths' })
+      else if (fields.length > MAX_FILTER_TEXT_FIELDS)
+        issues.push({ path: sub('fields'), message: `must have at most ${MAX_FILTER_TEXT_FIELDS} fields` })
     } else if (form === 'raw') {
       const raw = o.raw as Partial<NativeQuery> | null
       if (rules.allowRaw !== true)
@@ -126,7 +153,11 @@ export function filterIssues(value: unknown, rules: FilterRules = {}): Issue[] {
       }
     }
     const extra = Object.keys(o).filter((k) =>
-      form === 'field' ? !['field', 'op', 'value', 'values'].includes(k) : k !== form,
+      form === 'field'
+        ? !['field', 'op', 'value', 'values'].includes(k)
+        : form === 'text'
+          ? !['text', 'fields'].includes(k)
+          : k !== form,
     )
     if (extra.length > 0) issues.push({ path: at, message: `unexpected ${extra.join(', ')}` })
   }
@@ -180,11 +211,13 @@ export function filterFields(filter: Filter | null): FieldPath[] {
     if (isFilterAnd(f)) f.and.forEach(visit)
     else if (isFilterOr(f)) f.or.forEach(visit)
     else if (isFilterNot(f)) visit(f.not)
-    else if (isFilterTest(f)) {
-      const key = JSON.stringify(f.field)
-      if (!seen.has(key)) {
-        seen.add(key)
-        out.push(f.field)
+    else if (isFilterTest(f) || isFilterText(f)) {
+      for (const field of isFilterTest(f) ? [f.field] : f.fields) {
+        const key = JSON.stringify(field)
+        if (!seen.has(key)) {
+          seen.add(key)
+          out.push(field)
+        }
       }
     }
   }
@@ -199,4 +232,13 @@ export function filterHasRaw(filter: Filter | null): boolean {
   if (isFilterOr(filter)) return filter.or.some(filterHasRaw)
   if (isFilterNot(filter)) return filterHasRaw(filter.not)
   return isFilterRaw(filter)
+}
+
+/** Whether a filter contains a text search (`FilterText`) anywhere. */
+export function filterHasText(filter: Filter | null): boolean {
+  if (filter === null) return false
+  if (isFilterAnd(filter)) return filter.and.some(filterHasText)
+  if (isFilterOr(filter)) return filter.or.some(filterHasText)
+  if (isFilterNot(filter)) return filterHasText(filter.not)
+  return isFilterText(filter)
 }

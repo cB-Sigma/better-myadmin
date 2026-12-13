@@ -5,6 +5,7 @@ import {
   isFilterNot,
   isFilterOr,
   isFilterRaw,
+  isFilterText,
 } from '@bettermyadmin/engine-api'
 import { escapeSqliteLike, lexSqlite, quoteSqliteName } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL } from '../descriptor/index.ts'
@@ -66,6 +67,18 @@ export function compileSqliteFilter(
   if (isFilterAnd(filter)) return filter.and.length === 0 ? '1 = 1' : `(${filter.and.map(sub).join(' AND ')})`
   if (isFilterOr(filter)) return filter.or.length === 0 ? '1 = 0' : `(${filter.or.map(sub).join(' OR ')})`
   if (isFilterNot(filter)) return `NOT (${sub(filter.not)})`
+  if (isFilterText(filter)) {
+    // the value as text, whatever it is stored as; lower() folds the ASCII letters
+    const needle = params.add(filter.text)
+    const tests = filter.fields.map((field) => {
+      const [name, ...rest] = field
+      const col = name === undefined ? undefined : columns.get(name)
+      if (col === undefined || rest.length > 0)
+        throw new SqliteEngineError('not-found', `There is no field ${JSON.stringify(field)}`)
+      return `instr(lower(CAST(${quoteSqliteName(col.name)} AS TEXT)), lower(${needle})) > 0`
+    })
+    return `(${tests.join(' OR ')})`
+  }
   if (isFilterRaw(filter)) {
     if (!rawAllowed) throw new SqliteEngineError('permission', 'A raw filter is not allowed')
     if (filter.raw.language !== SQLITE_SQL)

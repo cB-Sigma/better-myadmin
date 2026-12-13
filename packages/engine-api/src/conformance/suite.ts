@@ -3,7 +3,7 @@ import { CAPABILITIES, type CapabilitySet, parseCapabilities } from '../capabili
 import { CAPABILITY_PORT } from '../capability-ports.ts'
 import { type Cell, isCell } from '../cell.ts'
 import type { Change, ChangeSet, RecordId } from '../change.ts'
-import { descriptorIssues } from '../descriptor.ts'
+import { descriptorIssues, searchKindsOf } from '../descriptor.ts'
 import { isEngineError } from '../errors.ts'
 import { FEATURE_KEYS, type FeatureKey } from '../features.ts'
 import type { Filter } from '../filter.ts'
@@ -479,6 +479,138 @@ export function engineConformance(
         })
       })
 
+      check(
+        'describes a reference of several fields with each field beside the one it pairs with',
+        async () => {
+          await using(async (s) => {
+            const notes = await engine().catalog.describe(s, ref('pair_notes'))
+            const pairs = await engine().catalog.describe(s, ref('pairs'))
+            if (!caps.has('objects.foreignKey')) {
+              expect(notes.relations).toEqual([])
+              return
+            }
+            expect(notes.relations).toHaveLength(1)
+            const rel = notes.relations[0]
+            expect(rel !== undefined && refEquals(rel.target, ref('pairs'))).toBe(true)
+            expect(rel?.fields).toHaveLength(2)
+            expect(rel?.targetFields).toHaveLength(2)
+            // the order of the pairs is the engine's; which field goes with which is not
+            const paired = new Map(rel?.fields.map((f, i) => [f.join('.'), rel.targetFields[i]?.join('.')]))
+            expect(paired.get('pair_region')).toBe('region')
+            expect(paired.get('pair_no')).toBe('no')
+            const back = pairs.referencedBy.filter(
+              (r) => r.source !== undefined && refEquals(r.source, ref('pair_notes')),
+            )
+            expect(back).toHaveLength(1)
+            expect(back[0]?.fields).toHaveLength(2)
+          })
+        },
+      )
+
+      check(
+        'describes a reference that leaves its namespace by the whole address of its target',
+        async () => {
+          await using(async (s) => {
+            if (loaded.outside === undefined) return
+            expect(caps.has('objects.foreignKey')).toBe(true)
+            const outside = await engine().catalog.describe(s, loaded.outside)
+            expect(outside.relations).toHaveLength(1)
+            const rel = outside.relations[0]
+            expect(rel?.fields).toEqual([['item_id']])
+            expect(rel?.targetFields).toEqual([['id']])
+            // the target is addressed in full: nothing of the referencing container's namespace is assumed
+            expect(rel !== undefined && refEquals(rel.target, ref('items'))).toBe(true)
+            expect(refShapeError(rel?.target as ObjectRef, engine().descriptor.namespaces)).toBeNull()
+            const items = await engine().catalog.describe(s, ref('items'))
+            const back = items.referencedBy.filter(
+              (r) => r.source !== undefined && refEquals(r.source, loaded.outside as ObjectRef),
+            )
+            expect(back).toHaveLength(1)
+          })
+        },
+      )
+
+      check('finds the record a reference names by equality on the fields of its target', async () => {
+        await using(async (s) => {
+          if (!caps.has('objects.foreignKey')) return
+          /** The records of a relation's target that the referencing values name. */
+          const follow = async (container: ObjectRef, values: ReadonlyMap<string, Cell>) => {
+            const d = await engine().catalog.describe(s, container)
+            const rel = d.relations[0]
+            if (rel === undefined) throw new Error('no relation')
+            // every type a reference can be made of declares equality
+            const target = await engine().catalog.describe(s, rel.target)
+            for (const path of rel.targetFields) {
+              const field = target.fields.find((f) => f.path.join('.') === path.join('.'))
+              expect(field).toBeDefined()
+              const info = await engine().types.describe(s, loaded.namespace, field?.nativeType ?? '')
+              expect(info.operators.map((o) => o.op)).toContain('eq')
+            }
+            const tests: Filter[] = rel.fields.map((f, i) => ({
+              field: rel.targetFields[i] as readonly string[],
+              op: 'eq',
+              value: values.get(f.join('.')) ?? null,
+            }))
+            const p = await engine().data.browse(s, {
+              container: rel.target,
+              filter: tests.length === 1 ? (tests[0] as Filter) : { and: tests },
+              sort: [],
+              page: caps.has('paging.offset') ? page(0, 5) : { after: null, limit: 5 },
+            })
+            return { records: p.records, columns: p.columns?.map((c) => c.name) ?? [] }
+          }
+          const one = await follow(ref('parts'), new Map([['item_id', '2']]))
+          expect(one.records.map((r) => cells(r)[0])).toEqual(['2'])
+          const two = await follow(
+            ref('pair_notes'),
+            new Map([
+              ['pair_region', 'north'],
+              ['pair_no', '2'],
+            ]),
+          )
+          expect(two.records).toHaveLength(1)
+          expect(cells(two.records[0] as RecordData)[two.columns.indexOf('title')]).toBe('second of north')
+          if (loaded.outside !== undefined) {
+            const far = await follow(loaded.outside, new Map([['item_id', '2']]))
+            expect(far.records.map((r) => cells(r)[0])).toEqual(['2'])
+          }
+        })
+      })
+
+      check('searches the kinds its descriptor names and no others', async () => {
+        await using(async (s) => {
+          const d = engine().descriptor
+          const offered = searchKindsOf(d, caps)
+          for (const kind of offered) {
+            expect(d.containers).not.toContain(kind)
+            // a kind the form offers is one the search takes, and answers with nothing else
+            const hits = await engine().catalog.search(s, loaded.namespace, {
+              text: 'item',
+              kinds: [kind],
+              limit: 20,
+            })
+            plain(hits)
+            for (const n of hits) expect(n.kind).toBe(kind)
+          }
+          const containerKind = ref('items').path[ref('items').path.length - 1]?.kind as string
+          const only = await engine().catalog.search(s, loaded.namespace, {
+            text: 'item',
+            kinds: [containerKind],
+            limit: 20,
+          })
+          expect(lists(only, ref('items'))).toBe(true)
+          for (const n of only) expect(n.kind).toBe(containerKind)
+          // an object a search of every kind finds in a namespace is of a kind the form can name
+          // (the parts of a container, its columns, are below it and have no box of their own)
+          const every = await engine().catalog.search(s, loaded.namespace, { text: 'item', limit: 50 })
+          const known = new Set([...d.containers, ...(d.searchKinds ?? [])])
+          for (const n of every) {
+            if (n.ref.path.length !== loaded.namespace.path.length + 1) continue
+            expect(known.has(n.kind), `a ${n.kind} was found`).toBe(true)
+          }
+        })
+      })
+
       check('searches names and completes them', async () => {
         await using(async (s) => {
           const hits = await engine().catalog.search(s, loaded.namespace, { text: 'item', limit: 20 })
@@ -656,6 +788,58 @@ export function engineConformance(
           ).not.toBeNull()
         })
       })
+
+      check(
+        'looks for a text in several fields at once with the capability and refuses it without',
+        async () => {
+          await using(async (s) => {
+            const text = (t: string, ...fields: string[]): Filter => ({
+              text: t,
+              fields: fields.map((f) => [f]),
+            })
+            if (!caps.has('filter.text')) {
+              expect(await failure(() => browseAll(s, 'items', text('item', 'name')))).not.toBeNull()
+              return
+            }
+            const found = async (container: string, filter: Filter, column = 0) =>
+              (await browseAll(s, container, filter))
+                .map((r) => cells(r)[column] as string)
+                .sort((a, b) => Number(a) - Number(b))
+            // a part of a text, whatever the case of its letters
+            expect(await found('items', text('ITEM-2', 'name'))).toEqual(
+              ids.filter((i) => Number(i) >= 20 && Number(i) <= 29),
+            )
+            // digits find a number: the value is looked at as text
+            expect(await found('items', text('30', 'id'))).toEqual(['30'])
+            expect(await found('items', text('30', 'qty'))).toEqual(['3', '13', '23', '30'])
+            // any of the fields; a null matches nothing
+            expect(await found('items', text('17', 'id', 'name', 'qty'))).toEqual(['17'])
+            expect(await found('items', text('item-07', 'id', 'name'))).toEqual([])
+            expect(await found('items', text('no such text zz', 'id', 'name', 'note'))).toEqual([])
+            // nothing in the text is a pattern
+            const regions = async (t: string) =>
+              (await browseAll(s, 'pairs', text(t, 'region', 'title'))).map((r) => cells(r)[0]).sort()
+            expect(await regions('%')).toEqual(['50%_off'])
+            expect(await regions('_')).toEqual(['50%_off'])
+            expect(await regions('0%_o')).toEqual(['50%_off'])
+            expect(await regions("'")).toEqual([])
+            expect(await found('glyphs', text('𝄞y☃', 'text'))).toEqual(['1'])
+            // a condition like any other
+            expect(
+              await found('items', {
+                and: [text('item-1', 'name'), { field: ['id'], op: 'gt', value: '17' }],
+              }),
+            ).toEqual(['18', '19'])
+            const count = await engine().data.count(s, {
+              container: ref('items'),
+              filter: text('item-1', 'name'),
+              mode: 'exact',
+            })
+            if (caps.has('count.exact')) expect(count).toEqual({ value: 10, quality: 'exact' })
+            expect(await failure(() => browseAll(s, 'items', text('x', 'no_such_field')))).not.toBeNull()
+          })
+        },
+      )
 
       check('projects fields in the order asked', async () => {
         await using(async (s) => {

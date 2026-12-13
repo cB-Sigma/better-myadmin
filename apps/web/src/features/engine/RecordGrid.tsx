@@ -17,7 +17,8 @@ import {
   useConfirm,
 } from '@bettermyadmin/ui'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Expand, Lock } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { ArrowDown, ArrowUp, Copy, Expand, Lock, Pencil, Trash2 } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { engineApi } from '../../lib/engine/api.ts'
 import {
@@ -38,7 +39,9 @@ import {
 import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { GisEditor } from '../gis/GisEditor'
+import { type ColumnView, emptyColumnView, shownNames } from './columnView.ts'
 import { EngineErrorBox, errorParts, fill } from './common.tsx'
+import { type ColumnReference, referenceHref } from './foreign.ts'
 import {
   type ChangeOrigin,
   type SortKey,
@@ -49,7 +52,7 @@ import {
   prettyJson,
   previewText,
 } from './records.ts'
-import { cellExportText, copyText } from './resultExport.ts'
+import { cellExportText, copyText, resultCsv, resultJson, resultTsv, saveTextFile } from './resultExport.ts'
 import { editorInput, editorOutput, editorTakes } from './spatial/spatialEdit.ts'
 import { useGridTransform } from './store/Transformations.tsx'
 
@@ -101,6 +104,24 @@ export interface RecordGridProps {
    * neither edited nor written back.
    */
   cutLocked?: boolean
+  /**
+   * Per column, the reference its values are part of (`columnReferences`): such a value links to
+   * the record it names. Absent: no value links.
+   */
+  references?: readonly (ColumnReference | null)[]
+  /** Which columns are shown and in what order; absent: all, as they come. */
+  view?: ColumnView
+  /** A column heading was dropped on another: the page stores the new order. */
+  onMoveColumn?: (name: string, before: string) => void
+  /**
+   * The pages a row's Edit and Copy open, by the record's identity; with it every addressable row
+   * has its own Edit, Copy and Delete. Absent: rows have no actions of their own.
+   */
+  rowLinks?: { edit: (id: string) => string; copy: (id: string) => string }
+  /** "With selected: Copy": the page opens the insert form filled with these records. */
+  onCopySelected?: (ids: readonly string[]) => void
+  /** The name of the file an export of the ticked rows is saved as, without its extension. */
+  exportName?: string
   testId?: string
 }
 
@@ -135,6 +156,12 @@ export function RecordGrid({
   returning = false,
   limitChars = 60,
   cutLocked = false,
+  references,
+  view,
+  onMoveColumn,
+  rowLinks,
+  onCopySelected,
+  exportName,
   testId = 'engine-grid',
 }: RecordGridProps) {
   // the declaration of each spatial column's type: whether it is typed as text does not wait for a row
@@ -173,6 +200,14 @@ export function RecordGrid({
       }),
     )
   }, [columns, records, typedSpatial])
+  // the columns that are shown, in the order the page arranged them; a cell keeps its column's index
+  const shownCols = useMemo(() => {
+    if (view === undefined) return cols
+    const byName = new Map<string, NeutralColumn[]>()
+    for (const c of cols) byName.set(c.name, [...(byName.get(c.name) ?? []), c])
+    return shownNames([...byName.keys()], view ?? emptyColumnView()).flatMap((n) => byName.get(n) ?? [])
+  }, [cols, view])
+  const [dragged, setDragged] = useState<string | null>(null)
   const confirm = useConfirm()
   const [updates, setUpdates] = useState<Map<string, Map<string, Cell>>>(new Map())
   const [inserts, setInserts] = useState<Map<string, Cell>[]>([])
@@ -356,8 +391,8 @@ export function RecordGrid({
     }
   }
 
-  const removeSelected = async () => {
-    const ids = [...selected]
+  const removeSelected = () => remove([...selected])
+  const remove = async (ids: readonly string[]) => {
     if (ids.length === 0) return
     const ok = await confirm({
       question: fill(
@@ -373,6 +408,41 @@ export function RecordGrid({
       force: true,
     })
     if (ok) await apply(ids)
+  }
+
+  /**
+   * The ticked rows as a file or on the clipboard. A value the page holds only the beginning of is
+   * read whole first, so the file is the data and not what fitted on the screen.
+   */
+  const [exporting, setExporting] = useState(false)
+  const exportSelected = async (format: 'csv' | 'json' | 'clipboard') => {
+    const chosen = records.filter((r) => r.id !== null && selected.has(r.id))
+    if (chosen.length === 0) return
+    setExporting(true)
+    setFailure(null)
+    try {
+      const rows: Cell[][] = []
+      for (const r of chosen) {
+        let values = r.values
+        if ((r.truncated ?? []).length > 0 && container !== null && r.id !== null && !cutLocked) {
+          const whole = await engineApi.record(container, r.id)
+          if (whole.record !== null && Array.isArray(whole.record.values)) values = whole.record.values
+        }
+        rows.push(shownCols.map((c) => values[c.index] ?? null))
+      }
+      const heads = shownCols.map((c) => ({ name: c.name }))
+      if (format === 'clipboard') {
+        const ok = await copyText(resultTsv(heads, rows))
+        if (ok) showMessage(t('Copied to clipboard.'), null, 'success')
+      } else if (format === 'csv')
+        saveTextFile(`${exportName ?? 'rows'}.csv`, 'text/csv', resultCsv(heads, rows))
+      else saveTextFile(`${exportName ?? 'rows'}.json`, 'application/json', resultJson(heads, rows))
+    } catch (e) {
+      retry.current = null
+      setFailure(e)
+    } finally {
+      setExporting(false)
+    }
   }
 
   /** After a conflict: the rows as they are now. What is pending goes, it was typed over old values. */
@@ -407,10 +477,15 @@ export function RecordGrid({
     })
   }
 
-  const selectable = writable && can.delete && records.some((r) => r.id !== null)
+  // rows are ticked for what is done with several at once: delete, copy, export
+  const selectable =
+    writable &&
+    records.some((r) => r.id !== null) &&
+    (can.delete || onCopySelected !== undefined || exportName !== undefined)
+  const rowActions = writable && rowLinks !== undefined
   const allIds = records.flatMap((r) => (r.id === null ? [] : [r.id]))
   const sortOf = (name: string) => sort.find((k) => k.field === name)
-  const span = cols.length + (selectable ? 1 : 0) + 1
+  const span = shownCols.length + (selectable ? 1 : 0) + 1
 
   return (
     <div data-testid={testId} aria-busy={busy}>
@@ -446,7 +521,7 @@ export function RecordGrid({
                 </th>
               )}
               <th className="w-6" />
-              {cols.map((c) => {
+              {shownCols.map((c) => {
                 const s = sortOf(c.name)
                 const label = (
                   <>
@@ -463,8 +538,28 @@ export function RecordGrid({
                   <th
                     key={c.index}
                     data-column={c.name}
-                    className={c.align === 'end' ? 'text-end!' : ''}
+                    className={`${c.align === 'end' ? 'text-end!' : ''} ${dragged !== null && dragged !== c.name ? 'outline-dashed outline-1 outline-border-strong' : ''}`}
                     aria-sort={s === undefined ? 'none' : s.dir === 'asc' ? 'ascending' : 'descending'}
+                    {...(onMoveColumn !== undefined
+                      ? {
+                          draggable: true,
+                          onDragStart: (e) => {
+                            e.dataTransfer.setData('text/plain', c.name)
+                            e.dataTransfer.effectAllowed = 'move'
+                            setDragged(c.name)
+                          },
+                          onDragEnd: () => setDragged(null),
+                          onDragOver: (e) => {
+                            if (dragged !== null && dragged !== c.name) e.preventDefault()
+                          },
+                          onDrop: (e) => {
+                            e.preventDefault()
+                            const name = dragged ?? e.dataTransfer.getData('text/plain')
+                            setDragged(null)
+                            if (name !== '' && name !== c.name) onMoveColumn(name, c.name)
+                          },
+                        }
+                      : {})}
                   >
                     {onSort !== undefined ? (
                       <button
@@ -558,7 +653,46 @@ export function RecordGrid({
                         )}
                       </td>
                     )}
-                    <td className="text-fg-muted">
+                    <td className="whitespace-nowrap text-fg-muted">
+                      {rowActions && record.id !== null && (
+                        <span className="inline-flex items-center gap-1.5" data-testid="engine-row-actions">
+                          {can.update && (
+                            <Link
+                              to={rowLinks.edit(record.id) as never}
+                              className="edit_row_anchor inline-flex text-accent hover:text-accent-hover"
+                              title={t('Edit')}
+                              aria-label={t('Edit')}
+                              data-testid="engine-row-edit"
+                            >
+                              <Pencil className="size-3.5" aria-hidden />
+                            </Link>
+                          )}
+                          {can.insert && (
+                            <Link
+                              to={rowLinks.copy(record.id) as never}
+                              className="copy_row_anchor inline-flex text-accent hover:text-accent-hover"
+                              title={t('Copy')}
+                              aria-label={t('Copy')}
+                              data-testid="engine-row-copy"
+                            >
+                              <Copy className="size-3.5" aria-hidden />
+                            </Link>
+                          )}
+                          {can.delete && (
+                            <button
+                              type="button"
+                              className="delete_row_anchor inline-flex cursor-pointer text-error hover:opacity-80"
+                              title={t('Delete')}
+                              aria-label={t('Delete')}
+                              disabled={busy}
+                              onClick={() => void remove([record.id as string])}
+                              data-testid="engine-row-delete"
+                            >
+                              <Trash2 className="size-3.5" aria-hidden />
+                            </button>
+                          )}
+                        </span>
+                      )}
                       {writable && record.id === null && (
                         <span
                           // i18n-new: tooltip of the lock on a row the server cannot address
@@ -569,7 +703,7 @@ export function RecordGrid({
                         </span>
                       )}
                     </td>
-                    {cols.map((c) => {
+                    {shownCols.map((c) => {
                       const pending = cells?.get(c.name)
                       const value: Cell = pending !== undefined ? pending : (record.values[c.index] ?? null)
                       const isEditing = editing !== null && editing.row === rowKey && editing.col === c.index
@@ -580,6 +714,14 @@ export function RecordGrid({
                       const canEdit =
                         can.update && record.id !== null && editableCol(c) && !(cutLocked && cut.has(c.name))
                       const big = view.truncated || view.kind === 'bytes' || view.code === 'json'
+                      // a value that is part of a reference links to the record it names; a value
+                      // that is being changed names nothing yet
+                      const reference = references?.[c.index] ?? null
+                      const href =
+                        reference !== null && pending === undefined && view.kind !== 'null'
+                          ? referenceHref(reference, record.values)
+                          : null
+                      const refTarget = reference?.relation.target.path.map((x) => x.name).join('.') ?? ''
                       return (
                         <td
                           key={c.index}
@@ -613,7 +755,18 @@ export function RecordGrid({
                             />
                           ) : (
                             <>
-                              {transform?.(c, value) ?? <CellText view={view} column={c} />}
+                              {href !== null ? (
+                                <Link
+                                  to={href as never}
+                                  // i18n-new: tooltip of a value in a grid that refers to a row of another table; %s is that table
+                                  title={t('Show the row this value refers to in %s', refTarget)}
+                                  data-testid="engine-fk-link"
+                                >
+                                  {transform?.(c, value) ?? <CellText view={view} column={c} />}
+                                </Link>
+                              ) : (
+                                (transform?.(c, value) ?? <CellText view={view} column={c} />)
+                              )}
                               {big && (
                                 <button
                                   type="button"
@@ -662,7 +815,7 @@ export function RecordGrid({
                         ×
                       </button>
                     </td>
-                    {cols.map((c) => {
+                    {shownCols.map((c) => {
                       const has = record.has(c.name)
                       const value = record.get(c.name) ?? null
                       const isEditing = editing !== null && editing.row === rowKey && editing.col === c.index
@@ -705,7 +858,7 @@ export function RecordGrid({
         </Table>
       </div>
 
-      {writable && (can.insert || can.update || can.delete) && (
+      {writable && (can.insert || can.update || can.delete || selectable) && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]" data-testid="engine-grid-actions">
           {can.insert && (
             <Button
@@ -716,6 +869,55 @@ export function RecordGrid({
               {/* i18n-new: adds an empty line to the grid for typing a new row */}
               {t('Add row')}
             </Button>
+          )}
+          {selectable && (onCopySelected !== undefined || exportName !== undefined) && (
+            <span className="flex flex-wrap items-center gap-2" data-testid="engine-with-selected">
+              <span className="text-fg-muted">{t('With selected:')}</span>
+              {onCopySelected !== undefined && can.insert && (
+                <Button
+                  size="sm"
+                  disabled={selected.size === 0 || busy}
+                  onClick={() =>
+                    onCopySelected(
+                      records.flatMap((r) => (r.id !== null && selected.has(r.id) ? [r.id] : [])),
+                    )
+                  }
+                  data-testid="engine-copy-rows"
+                >
+                  {t('Copy')}
+                </Button>
+              )}
+              {exportName !== undefined && (
+                <>
+                  <Button
+                    size="sm"
+                    disabled={selected.size === 0 || exporting}
+                    onClick={() => void exportSelected('csv')}
+                    data-testid="engine-export-rows-csv"
+                  >
+                    {/* i18n-new: exports the ticked rows of a grid as a CSV file */}
+                    {t('Export as CSV')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={selected.size === 0 || exporting}
+                    onClick={() => void exportSelected('json')}
+                    data-testid="engine-export-rows-json"
+                  >
+                    {/* i18n-new: exports the ticked rows of a grid as a JSON file */}
+                    {t('Export as JSON')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={selected.size === 0 || exporting}
+                    onClick={() => void exportSelected('clipboard')}
+                    data-testid="engine-export-rows-clipboard"
+                  >
+                    {t('Copy to clipboard')}
+                  </Button>
+                </>
+              )}
+            </span>
           )}
           {can.delete && selectable && (
             <>

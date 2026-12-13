@@ -1,7 +1,7 @@
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@bettermyadmin/ui'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
-import { SHORTCUT_HELP, type ShortcutAction, ShortcutMachine } from './shortcuts.ts'
+import { type ShortcutAction, ShortcutMachine, shortcutHelp } from './shortcuts.ts'
 
 /** Window events other shell parts listen to (the console and the navigation panel are separate features). */
 export const CONSOLE_TOGGLE_EVENT = 'bma:console-toggle'
@@ -27,11 +27,14 @@ export function ShortcutLayer({
   db,
   table,
   disabled,
+  neutral = false,
 }: {
   server: number
   db: string
   table: string
   disabled: boolean
+  /** A server of the engine-neutral pages: the list leaves out what only the MySQL pages have. */
+  neutral?: boolean
 }) {
   const navigate = useNavigate()
   const router = useRouter()
@@ -133,7 +136,7 @@ export function ShortcutLayer({
         <DialogBody>
           <table className="w-full text-[13px]">
             <tbody>
-              {SHORTCUT_HELP.map((s) => (
+              {shortcutHelp(neutral).map((s) => (
                 <tr key={s.keys + s.action} className="border-b border-border last:border-0">
                   <td className="py-1 pr-3 whitespace-nowrap">
                     <kbd className="rounded border border-border-strong bg-bg-subtle px-1 font-mono text-xs">

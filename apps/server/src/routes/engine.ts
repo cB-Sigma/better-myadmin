@@ -16,6 +16,8 @@ import {
   type EngineRecord,
   EngineRecordRequest,
   type EngineRecordResponse,
+  EngineReferencesRequest,
+  type EngineReferencesResponse,
   type EngineScope,
   EngineSearchQuery,
   EngineTreeQuery,
@@ -33,7 +35,9 @@ import {
   type TreeNode,
   changeSetRequires,
   filterHasRaw,
+  filterHasText,
   refShapeError,
+  searchKindsOf,
 } from '@bettermyadmin/engine-api'
 import { FEATURE_KEYS, type Scope } from '@bettermyadmin/engine-api/server'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
@@ -149,6 +153,7 @@ engineRoutes.get(
         neutral: {
           label: ctx.engine.descriptor.label,
           containers: [...ctx.engine.descriptor.containers],
+          searchKinds: searchKindsOf(ctx.engine.descriptor, ctx.caps),
           languages: ctx.engine.descriptor.languages.map((l) => ({ ...l })),
           ports: FEATURE_KEYS.filter((k) => ctx.engine.feature(k) !== null),
           definitions: ctx.caps.has('structure.definitions'),
@@ -574,6 +579,7 @@ for (const CONTAINER of CONTAINERS) {
       const req = parse(EngineBrowseRequest, await c.req.json().catch(() => ({})))
       const body: EngineBrowseResponse = await withEngine(c, scope, async (ctx) => {
         if (filterHasRaw(req.filter)) ctx.need('filter.raw')
+        if (filterHasText(req.filter)) ctx.need('filter.text')
         ctx.need('offset' in req.page ? 'paging.offset' : 'paging.cursor')
         const page = await ctx.engine.data.browse(ctx.session, {
           container: ref,
@@ -611,6 +617,7 @@ for (const CONTAINER of CONTAINERS) {
       return c.json(
         await withEngine(c, scope, async (ctx) => {
           if (filterHasRaw(req.filter)) ctx.need('filter.raw')
+          if (filterHasText(req.filter)) ctx.need('filter.text')
           const n = await ctx.engine.data.count(ctx.session, {
             container: ref,
             filter: req.filter,
@@ -749,6 +756,40 @@ for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
     }),
   )
 }
+
+/**
+ * POST /api/servers/:s/references: the references of the containers a query result comes from.
+ * What cannot be described from here (a name that is no container, an object only the session of
+ * the query sees, one the login may not read) is null: a result without links, not a failure.
+ */
+engineRoutes.post(
+  '/references',
+  neutral(async (c) => {
+    const req = await parseJson(c, EngineReferencesRequest)
+    const { engine } = neutralEngine(c)
+    const relations: EngineReferencesResponse['relations'] = []
+    for (const path of req.containers) {
+      const ref = refOf(c, path)
+      const leaf = ref.path.at(-1)
+      if (leaf === undefined || !engine.descriptor.containers.includes(leaf.kind)) {
+        relations.push(null)
+        continue
+      }
+      try {
+        relations.push(
+          await withEngine(c, scopeOfRef(engine, ref), async (ctx) =>
+            (await ctx.engine.catalog.exists(ctx.session, ref))
+              ? [...(await ctx.engine.catalog.describe(ctx.session, ref)).relations]
+              : null,
+          ),
+        )
+      } catch {
+        relations.push(null)
+      }
+    }
+    return c.json({ relations } satisfies EngineReferencesResponse)
+  }),
+)
 
 registerAdminRoutes(engineRoutes, neutral, refOf)
 registerTransferRoutes(engineRoutes, neutral, refOf)

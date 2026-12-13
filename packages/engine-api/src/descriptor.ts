@@ -1,4 +1,4 @@
-import { type CapabilityKey, isCapabilityKey } from './capabilities.ts'
+import { type CapabilityKey, type CapabilitySet, isCapabilityKey } from './capabilities.ts'
 import type { EngineId } from './errors.ts'
 import { NAMESPACE_KINDS, type NamespaceKind } from './ref.ts'
 
@@ -14,6 +14,12 @@ export interface EngineDescriptor {
   readonly namespaces: readonly NamespaceKind[]
   /** The record container kinds: what Browse opens. */
   readonly containers: readonly string[]
+  /**
+   * The kinds of object of a namespace, beside its record containers, that `Catalog.search` finds
+   * by name and takes in `SearchRequest.kinds` (sequences, functions, types), in the order a
+   * search form lists them. Absent or empty: a search finds record containers only.
+   */
+  readonly searchKinds?: readonly string[]
   /** The port a server of this engine listens on by default; 0 for an engine that is not reached over a network. */
   readonly defaultPort: number
   /**
@@ -103,6 +109,29 @@ export type SettingSpec =
       readonly doc: string
     }
 
+/** The capability of a connection that says objects of a kind exist on it; kinds not listed always do. */
+const SEARCH_KIND_CAPABILITY: Readonly<Record<string, CapabilityKey>> = {
+  sequence: 'objects.sequence',
+  function: 'objects.routine',
+  procedure: 'objects.routine',
+  type: 'objects.type',
+  trigger: 'objects.trigger',
+  event: 'objects.event',
+  synonym: 'objects.synonym',
+}
+
+/**
+ * The kinds a search form of a connection offers beside the record containers: the descriptor's
+ * `searchKinds` that the connection's capabilities have (a flavour or version without sequences
+ * offers none).
+ */
+export function searchKindsOf(d: Pick<EngineDescriptor, 'searchKinds'>, caps: CapabilitySet): string[] {
+  return (d.searchKinds ?? []).filter((kind) => {
+    const key = SEARCH_KIND_CAPABILITY[kind]
+    return key === undefined || caps.has(key)
+  })
+}
+
 /** What is wrong with a descriptor; empty when it can be registered. */
 export function descriptorIssues(d: EngineDescriptor): string[] {
   const out: string[] = []
@@ -118,6 +147,10 @@ export function descriptorIssues(d: EngineDescriptor): string[] {
   if (d.containers.some((k) => (NAMESPACE_KINDS as readonly string[]).includes(k))) {
     out.push('a namespace kind cannot be a record container')
   }
+  const searchKinds = d.searchKinds ?? []
+  if (new Set(searchKinds).size !== searchKinds.length) out.push('searchKinds repeat')
+  if (searchKinds.some((k) => d.containers.includes(k) || (NAMESPACE_KINDS as readonly string[]).includes(k)))
+    out.push('searchKinds names the kinds that are neither record containers nor namespaces')
   if (!Number.isInteger(d.defaultPort) || d.defaultPort < 0 || d.defaultPort > 65535)
     out.push('defaultPort is not a port')
   if (d.languages.length === 0) out.push('languages is empty')

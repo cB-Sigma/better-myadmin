@@ -7,6 +7,7 @@ import {
   isFilterNot,
   isFilterOr,
   isFilterRaw,
+  isFilterText,
   isTaggedCell,
 } from '@bettermyadmin/engine-api'
 import { escapeLike, lexTsql, quoteName } from '@bettermyadmin/mssql-sql'
@@ -86,6 +87,22 @@ export function compileMssqlFilter(
       : `(${filter.or.map((f) => compileMssqlFilter(f, columns, params, rawAllowed)).join(' OR ')})`
   }
   if (isFilterNot(filter)) return `NOT (${compileMssqlFilter(filter.not, columns, params, rawAllowed)})`
+  if (isFilterText(filter)) {
+    // the value in the text form the grid shows it in, compared with the letters of both folded
+    const needle = params.add(filter.text)
+    const tests = filter.fields.map((field) => {
+      const [name, ...rest] = field
+      const col = name === undefined ? undefined : columns.get(name)
+      if (col === undefined || rest.length > 0)
+        throw new MssqlEngineError('not-found', `There is no field ${JSON.stringify(field)}`)
+      const spec = specOf(col.baseType)
+      // bytes have no text a person would type
+      if (spec.rep === 'bytes') return '1 = 0'
+      const text = `CONVERT(nvarchar(max), ${spec.text(quoteName(col.name))})`
+      return `CHARINDEX(LOWER(CONVERT(nvarchar(max), ${needle})), LOWER(${text})) > 0`
+    })
+    return `(${tests.join(' OR ')})`
+  }
   if (isFilterRaw(filter)) {
     if (!rawAllowed) throw new MssqlEngineError('permission', 'A raw filter is not allowed')
     if (filter.raw.language !== MSSQL_TSQL) throw new MssqlEngineError('syntax', 'A raw filter must be T-SQL')

@@ -39,6 +39,8 @@ export const qk = {
   engineTreeChildren: (parent: ObjectRef, q: object = {}) =>
     ['srv', parent.server, 'nav', 'engine', refKey(parent), q] as const,
   /** the catalog's description of a record container (the neutral Structure page) */
+  engineReferences: (server: number, keys: readonly string[]) =>
+    ['srv', server, 'engine', 'references', ...keys] as const,
   engineDescription: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'description', refKey(ref)] as const,
   /** the object search of the generic tree */
   /** the page scope of a database, a schema or a container of a neutral server (tabs, features, facts) */

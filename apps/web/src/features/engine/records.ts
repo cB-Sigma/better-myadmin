@@ -39,10 +39,31 @@ export interface BrowseState {
 
 export const DEFAULT_LIMIT = 25
 export const LIMITS = [25, 50, 100, 250, 500] as const
+/**
+ * The most records one request brings (`EngineBrowseRequest.page.limit`). "Show all" asks for this
+ * many; a container that holds more is paged in steps of it. In the address it is `limit=all`.
+ */
+export const MAX_LIMIT = 10_000
 
-export const emptyBrowseState = (): BrowseState => ({
+/** A number of rows per page a person typed, as far as it is one the server takes; else null. */
+export function pageSizeOf(text: string): number | null {
+  const n = Number(text.trim())
+  return text.trim() !== '' && Number.isSafeInteger(n) && n >= 1 && n <= MAX_LIMIT ? n : null
+}
+
+/**
+ * The page size a browse page starts with: the user's `MaxRows` preference where it is a size the
+ * server takes, else the default.
+ */
+export function defaultLimitOf(maxRows: unknown): number {
+  return typeof maxRows === 'number' && Number.isSafeInteger(maxRows) && maxRows >= 1 && maxRows <= MAX_LIMIT
+    ? maxRows
+    : DEFAULT_LIMIT
+}
+
+export const emptyBrowseState = (limit: number = DEFAULT_LIMIT): BrowseState => ({
   pos: 0,
-  limit: DEFAULT_LIMIT,
+  limit,
   sort: [],
   match: 'all',
   rows: [],
@@ -56,14 +77,17 @@ const isFilterRow = (v: unknown): v is FilterRow =>
   Array.isArray((v as FilterRow).values) &&
   (v as FilterRow).values.every((x) => typeof x === 'string')
 
-/** Reads the state from a query string; anything malformed is the default. */
-export function parseBrowseState(search: string): BrowseState {
+/**
+ * Reads the state from a query string; anything malformed is the default. `defaultLimit` is the
+ * page size of an address that names none (the user's preference).
+ */
+export function parseBrowseState(search: string, defaultLimit: number = DEFAULT_LIMIT): BrowseState {
   const p = new URLSearchParams(search)
-  const state = emptyBrowseState()
+  const state = emptyBrowseState(defaultLimit)
   const pos = Number(p.get('pos'))
   if (Number.isSafeInteger(pos) && pos > 0) state.pos = pos
-  const limit = Number(p.get('limit'))
-  if (Number.isSafeInteger(limit) && limit >= 1 && limit <= 10_000) state.limit = limit
+  const limit = p.get('limit') === 'all' ? MAX_LIMIT : Number(p.get('limit'))
+  if (Number.isSafeInteger(limit) && limit >= 1 && limit <= MAX_LIMIT) state.limit = limit
   for (const part of (p.get('sort') ?? '').split(',')) {
     if (part === '') continue
     const desc = part.startsWith('-')
@@ -84,10 +108,10 @@ export function parseBrowseState(search: string): BrowseState {
 }
 
 /** The query string of a state ('' for the default one); the inverse of `parseBrowseState`. */
-export function formatBrowseState(s: BrowseState): string {
+export function formatBrowseState(s: BrowseState, defaultLimit: number = DEFAULT_LIMIT): string {
   const p = new URLSearchParams()
   if (s.pos > 0) p.set('pos', String(s.pos))
-  if (s.limit !== DEFAULT_LIMIT) p.set('limit', String(s.limit))
+  if (s.limit !== defaultLimit) p.set('limit', s.limit === MAX_LIMIT ? 'all' : String(s.limit))
   if (s.sort.length > 0)
     p.set('sort', s.sort.map((k) => `${k.dir === 'desc' ? '-' : ''}${encodeURIComponent(k.field)}`).join(','))
   if (s.rows.length > 0) {

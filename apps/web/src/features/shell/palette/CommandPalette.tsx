@@ -14,7 +14,7 @@ import {
 import { THEMES, getTheme } from '@bettermyadmin/ui/themes'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../../lib/api'
 import { useConfig } from '../../../lib/config.ts'
 import { t } from '../../../lib/i18n'
@@ -51,6 +51,26 @@ export function CommandPalette({
   table,
   shortcutsDisabled,
 }: PaletteScope & { shortcutsDisabled: boolean }) {
+  const builtins = useBuiltinCommands({ server, db, table })
+  return (
+    <PaletteFrame shortcutsDisabled={shortcutsDisabled}>
+      {(choose) => <PaletteBody scope={{ server, db, table }} builtins={builtins} onChoose={choose} />}
+    </PaletteFrame>
+  )
+}
+
+/**
+ * The palette's button, shortcut and dialog; `children` is the list shown while it is open (it gets
+ * the function that takes the chosen row). The ported pages and the engine-neutral pages each fill
+ * it with their own rows.
+ */
+export function PaletteFrame({
+  shortcutsDisabled,
+  children,
+}: {
+  shortcutsDisabled: boolean
+  children: (choose: (entry: PaletteEntry) => void) => ReactNode
+}) {
   const [open, setOpen] = useState(false)
   const openRef = useRef(false)
   openRef.current = open
@@ -60,7 +80,6 @@ export function CommandPalette({
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setOpen(true)
   }, [])
-  const builtins = useBuiltinCommands({ server, db, table })
 
   useEffect(() => {
     if (shortcutsDisabled) return
@@ -114,7 +133,7 @@ export function CommandPalette({
           if (entry !== null) setTimeout(() => void entry.run(), 0)
         }}
       >
-        <PaletteBody scope={{ server, db, table }} builtins={builtins} onChoose={choose} />
+        {children(choose)}
       </CommandDialog>
     </>
   )
@@ -192,10 +211,35 @@ function PaletteBody({
       run: () => void navigate({ to: '/s/$server/db/$db/structure', params: { server, db: name } }),
     })
   }
-  const groups = paletteGroups(entries, query, {
-    [headings.tables]: LIMITS.tables,
-    [headings.databases]: LIMITS.databases,
-  })
+  return (
+    <PaletteList
+      entries={entries}
+      query={query}
+      onQuery={setQuery}
+      limits={{ [headings.tables]: LIMITS.tables, [headings.databases]: LIMITS.databases }}
+      fetching={targets.isFetching}
+      onChoose={onChoose}
+    />
+  )
+}
+
+/** The palette's input and its ranked, grouped rows. */
+export function PaletteList({
+  entries,
+  query,
+  onQuery: setQuery,
+  limits,
+  fetching,
+  onChoose,
+}: {
+  entries: readonly PaletteEntry[]
+  query: string
+  onQuery: (text: string) => void
+  limits: Readonly<Record<string, number>>
+  fetching: boolean
+  onChoose: (entry: PaletteEntry) => void
+}) {
+  const groups = paletteGroups(entries, query, limits)
 
   // the highlighted row: the best match after each keystroke and whenever the best match changes
   // (the server's results arrive), else the row the user moved to
@@ -228,7 +272,7 @@ function PaletteBody({
         // i18n-new: BetterMyAdmin's command palette (parity exception X61)
         placeholder={t('Search databases, tables and commands')}
       />
-      {targets.isFetching && <CommandStatus>{t('Searching')}</CommandStatus>}
+      {fetching && <CommandStatus>{t('Searching')}</CommandStatus>}
       <CommandList>
         {/* i18n-new: BetterMyAdmin's command palette (parity exception X61) */}
         <CommandEmpty>{t('No matches')}</CommandEmpty>
@@ -275,18 +319,11 @@ function PaletteBody({
  * msgids as the tab bar), Home, Settings, the console, Log out, the themes and colour modes.
  */
 function useBuiltinCommands({ server, db, table }: PaletteScope): PaletteEntry[] {
-  const cfg = useConfig()
   const navigate = useNavigate()
-  const logout = useLogout()
+  const common = useCommonCommands(server)
   const serverScope = useServerScope(server)
   const dbScope = useDatabaseScope(server, db)
   const tableScope = useTableScope(server, db, table)
-  const themeOpts = useMemo(
-    () => ({ themeDefault: cfg.ThemeDefault, perServer: cfg.ThemePerServer, server }),
-    [cfg.ThemeDefault, cfg.ThemePerServer, server],
-  )
-  const theme = useThemeState(themeOpts)
-
   const go = (href: string) => {
     const [path = '', qs = ''] = href.split('?')
     void navigate({ to: path as never, search: parsePhpQuery(qs) as never })
@@ -336,6 +373,22 @@ function useBuiltinCommands({ server, db, table }: PaletteScope): PaletteEntry[]
     out.push(...tabs(t('Server'), SERVER_TABS, serverScope.data?.tabs.map((x) => x.key) ?? [], serverBase))
   }
 
+  out.push(...common)
+  return out
+}
+
+/** The commands every server has: Home, Settings, the console, Log out, the themes and colour modes. */
+export function useCommonCommands(server: number): PaletteEntry[] {
+  const cfg = useConfig()
+  const navigate = useNavigate()
+  const logout = useLogout()
+  const themeOpts = useMemo(
+    () => ({ themeDefault: cfg.ThemeDefault, perServer: cfg.ThemePerServer, server }),
+    [cfg.ThemeDefault, cfg.ThemePerServer, server],
+  )
+  const theme = useThemeState(themeOpts)
+
+  const out: PaletteEntry[] = []
   const actions = t('Actions')
   out.push(
     {

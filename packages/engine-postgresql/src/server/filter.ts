@@ -7,6 +7,7 @@ import {
   isFilterNot,
   isFilterOr,
   isFilterRaw,
+  isFilterText,
 } from '@bettermyadmin/engine-api'
 import { lex, quoteIdentAlways } from '@bettermyadmin/pg-sql'
 import { PG_SQL } from '../descriptor/index.ts'
@@ -143,6 +144,14 @@ export function compileFilter(
     if (isFilterOr(f))
       return f.or.length === 0 ? 'FALSE' : `(${f.or.map((c) => visit(c, depth + 1)).join(' OR ')})`
     if (isFilterNot(f)) return `(NOT ${visit(f.not, depth + 1)})`
+    if (isFilterText(f)) {
+      // each value as the server prints it; ILIKE with every pattern character of the text escaped
+      const pattern = params.add(`%${likeEscape(f.text)}%`)
+      const tests = f.fields.map(
+        (field) => `${columnExpr(columnOf(columns, field).name)}::pg_catalog.text ILIKE ${pattern}`,
+      )
+      return `(${tests.join(' OR ')})`
+    }
     if (isFilterRaw(f)) {
       if (opts.allowRaw !== true) throw bad('A raw filter is not allowed here')
       if (f.raw.language !== PG_SQL) throw bad(`A raw filter must be "${PG_SQL}"`)

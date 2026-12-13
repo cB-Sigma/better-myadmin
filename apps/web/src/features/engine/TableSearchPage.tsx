@@ -1,4 +1,9 @@
-import type { ContainerDescription, ObjectRef, TypeInfo } from '@bettermyadmin/engine-api'
+import type {
+  ContainerDescription,
+  ObjectRef,
+  RelationDescription,
+  TypeInfo,
+} from '@bettermyadmin/engine-api'
 import { Button, Loading, NativeSelect, Table, Textarea } from '@bettermyadmin/ui'
 import { useQueries } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
@@ -6,7 +11,9 @@ import { useMemo, useState } from 'react'
 import { engineApi } from '../../lib/engine/api.ts'
 import { t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
+import { ForeignPicker, ForeignPickerButton } from './ForeignPicker.tsx'
 import { EngineErrorBox } from './common.tsx'
+import { referenceText, relationsOfField } from './foreign.ts'
 import { emptyBrowseState, formatBrowseState } from './records.ts'
 import { type ExampleEntry, emptyEntry, entryOperator, exampleRows } from './searchForm.ts'
 
@@ -46,6 +53,7 @@ export function TableSearchPage({
   const operatorsOf = (field: string) => info.get(typeOf.get(field) ?? '')?.operators
   const [entries, setEntries] = useState<ReadonlyMap<string, ExampleEntry>>(new Map())
   const [match, setMatch] = useState<'all' | 'any'>('all')
+  const [picker, setPicker] = useState<RelationDescription | null>(null)
   const set = (field: string, patch: Partial<ExampleEntry>) =>
     setEntries((prev) => new Map(prev).set(field, { ...(prev.get(field) ?? emptyEntry()), ...patch }))
   const setValue = (field: string, k: number, text: string) => {
@@ -137,7 +145,7 @@ export function TableSearchPage({
                         data-testid="engine-search-value"
                       />
                     ) : (
-                      <span className="flex flex-wrap gap-1.5">
+                      <span className="flex flex-wrap items-center gap-1.5">
                         {Array.from({ length: op.operands }, (_, k) =>
                           choices !== undefined ? (
                             <NativeSelect
@@ -171,6 +179,12 @@ export function TableSearchPage({
                             />
                           ),
                         )}
+                        {relationsOfField(d.relations, f.name)[0] !== undefined && (
+                          <ForeignPickerButton
+                            field={f.name}
+                            onOpen={() => setPicker(relationsOfField(d.relations, f.name)[0] ?? null)}
+                          />
+                        )}
                       </span>
                     )}
                   </td>
@@ -180,6 +194,34 @@ export function TableSearchPage({
           </tbody>
         </Table>
       </div>
+      {picker !== null && (
+        <ForeignPicker
+          relation={picker}
+          current={
+            new Map(
+              picker.fields.flatMap((p) => {
+                const v = entries.get(p.join('.'))?.values[0]
+                return v !== undefined && v !== '' ? [[p.join('.'), v] as const] : []
+              }),
+            )
+          }
+          onPick={(values) => {
+            // the picked record's key becomes what each field of the reference is compared with
+            setEntries((prev) => {
+              const next = new Map(prev)
+              for (const [field, cell] of values) {
+                const text = referenceText(cell)
+                if (text === null) continue
+                const entry = next.get(field) ?? emptyEntry()
+                next.set(field, { ...entry, values: [text, ...entry.values.slice(1)] })
+              }
+              return next
+            })
+            setPicker(null)
+          }}
+          onClose={() => setPicker(null)}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-3 text-[13px]">
         {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
         <label className="flex items-center gap-1">

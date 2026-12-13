@@ -130,11 +130,11 @@ export class ShortcutMachine {
 }
 
 /** The help overlay: phpMyAdmin's shortcuts (docs/features/01 "Keyboard shortcuts table"). */
-export const SHORTCUT_HELP: Array<{ keys: string; scope: string; action: string }> = [
+export const SHORTCUT_HELP: Array<{ keys: string; scope: string; action: string; mysqlPages?: true }> = [
   { keys: 'Ctrl+Alt+C', scope: 'anywhere', action: 'Toggle the console' },
   { keys: 'Ctrl+K', scope: 'anywhere', action: 'Toggle the console' },
   { keys: 'K', scope: 'outside form fields', action: 'Toggle the console' },
-  { keys: 'S', scope: 'outside form fields', action: 'Navigation panel settings' },
+  { keys: 'S', scope: 'outside form fields', action: 'Navigation panel settings', mysqlPages: true },
   { keys: 'D then S', scope: 'database selected', action: 'Database structure' },
   { keys: 'T then S', scope: 'table selected', action: 'Table structure' },
   { keys: 'D then F', scope: 'database selected', action: 'Search the database' },
@@ -143,14 +143,27 @@ export const SHORTCUT_HELP: Array<{ keys: string; scope: string; action: string 
   { keys: 'H', scope: 'outside form fields', action: 'Home' },
   { keys: 'Backspace', scope: 'outside form fields', action: 'Back' },
   { keys: 'Ctrl+Enter / Alt+Enter', scope: 'in a form field', action: 'Submit the form' },
-  { keys: 'Ctrl+←/↑/→/↓', scope: 'column definition and insert forms', action: 'Move between fields' },
+  {
+    keys: 'Ctrl+←/↑/→/↓',
+    scope: 'column definition and insert forms',
+    action: 'Move between fields',
+    mysqlPages: true,
+  },
   { keys: 'Ctrl+Space', scope: 'SQL editors', action: 'Autocomplete' },
   // BetterMyAdmin query tabs (parity exception X62)
-  { keys: 'Ctrl+Alt+T', scope: 'SQL tab', action: 'New query tab' },
-  { keys: 'Ctrl+Alt+W', scope: 'SQL tab', action: 'Close the query tab' },
-  { keys: '←/→, F2, Delete', scope: 'query tabs', action: 'Switch, rename, close' },
+  { keys: 'Ctrl+Alt+T', scope: 'SQL tab', action: 'New query tab', mysqlPages: true },
+  { keys: 'Ctrl+Alt+W', scope: 'SQL tab', action: 'Close the query tab', mysqlPages: true },
+  { keys: '←/→, F2, Delete', scope: 'query tabs', action: 'Switch, rename, close', mysqlPages: true },
   { keys: '?', scope: 'outside form fields', action: 'Show this list' },
   // BetterMyAdmin addition (X61): features/shell/palette
   { keys: 'Ctrl+Shift+P / Cmd+Shift+P', scope: 'anywhere', action: 'Command palette' },
   { keys: 'Esc', scope: 'dialogs', action: 'Close the dialog' },
 ]
+
+/**
+ * The list the help overlay shows. A server of the engine-neutral pages has no navigation panel
+ * settings, no column definition form and no query tabs: those rows are left out there.
+ */
+export function shortcutHelp(neutral: boolean): typeof SHORTCUT_HELP {
+  return neutral ? SHORTCUT_HELP.filter((s) => s.mysqlPages !== true) : SHORTCUT_HELP
+}

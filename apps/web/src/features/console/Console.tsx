@@ -32,6 +32,7 @@ import { newQueryId, onQueryEvent, runQuery, scopeKey, setPendingResults } from 
 import '../sql/sql.css'
 import { CONSOLE_TOGGLE_EVENT } from '../shell/hotkeys/useShortcuts'
 import { useEditorLanguage } from '../shell/scope.ts'
+import { OptionsCard } from './OptionsCard.tsx'
 import { CONSOLE_DEFAULTS, normaliseMode, saveConsoleSetting } from './config'
 import { consoleHistory } from './history'
 
@@ -702,76 +703,6 @@ function MessageEntry({
           sql={m.sql}
           className={`query min-w-0 ${m.expanded ? 'whitespace-pre-wrap' : 'truncate whitespace-nowrap'}`}
         />
-      </div>
-    </div>
-  )
-}
-
-function OptionsCard({
-  settings,
-  set,
-  onClose,
-}: {
-  settings: ConsoleSettings
-  set: <K extends keyof ConsoleSettings>(k: K, v: ConsoleSettings[K]) => void
-  /** the card's switch_button hides it (Console.hideCard) */
-  onClose: () => void
-}) {
-  const sw = (
-    key: 'AlwaysExpand' | 'StartHistory' | 'CurrentQuery' | 'EnterExecutes' | 'DarkTheme',
-    label: string,
-  ) => (
-    <label className="flex items-center gap-2">
-      <input
-        type="checkbox"
-        role="switch"
-        aria-checked={settings[key]}
-        id={`consoleOptions${key}Checkbox`}
-        // console/display.twig names (always_expand, start_history, …)
-        name={key.replace(/(?<=[a-z])(?=[A-Z])/g, '_').toLowerCase()}
-        checked={settings[key]}
-        onChange={(e) => set(key, e.target.checked)}
-      />
-      {label}
-    </label>
-  )
-  return (
-    <div id="pma_console_options">
-      <div className="toolbar flex items-center gap-3 border-b border-border bg-bg-subtle px-2 py-1">
-        <button type="button" className="switch_button font-semibold" onClick={onClose}>
-          {t('Options')}
-        </button>
-        <button
-          type="button"
-          className="default rounded px-2 hover:bg-nav-pointer"
-          onClick={() => {
-            // one request per changed key
-            const defaults = {
-              AlwaysExpand: false,
-              StartHistory: false,
-              CurrentQuery: true,
-              EnterExecutes: false,
-              DarkTheme: false,
-            } as const
-            for (const [k, v] of Object.entries(defaults) as Array<[keyof typeof defaults, boolean]>) {
-              if (settings[k] !== v) set(k, v)
-            }
-          }}
-        >
-          {t('Restore default values')}
-        </button>
-      </div>
-      <div className="content flex flex-col gap-1 p-3">
-        {sw('AlwaysExpand', t('Always expand query messages'))}
-        {sw('StartHistory', t('Show query history at start'))}
-        {sw('CurrentQuery', t('Show current browsing query'))}
-        {sw(
-          'EnterExecutes',
-          t(
-            'Execute queries on Enter and insert new line with Shift+Enter. To make this permanent, view settings.',
-          ),
-        )}
-        {sw('DarkTheme', t('Switch to dark theme'))}
       </div>
     </div>
   )

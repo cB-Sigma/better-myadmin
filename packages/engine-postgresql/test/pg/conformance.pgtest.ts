@@ -19,6 +19,7 @@ import { admin, dropDatabase, freshDatabase, named, request } from './support.ts
  */
 const DB = named('conformance')
 const SCHEMA = 'conf'
+const OUTSIDE = 'conf_outside'
 const at = (name: string) => `${quoteIdent(SCHEMA)}.${quoteIdent(name)}`
 const tableRef = (name: string): ObjectRef => ref(1, ['database', DB], ['schema', SCHEMA], ['table', name])
 const lit = (text: string | null) => (text === null ? 'NULL' : quoteLiteral(text))
@@ -33,7 +34,7 @@ function fixtureSql(fixture: FixtureDefinition): string {
     if (c.key !== null) columns.push(`PRIMARY KEY (${c.key.map((k) => quoteIdent(k)).join(', ')})`)
     for (const r of c.references ?? []) {
       columns.push(
-        `FOREIGN KEY (${quoteIdent(r.field)}) REFERENCES ${at(r.container)} (${quoteIdent(r.targetField)})`,
+        `FOREIGN KEY (${r.fields.map(quoteIdent).join(', ')}) REFERENCES ${at(r.container)} (${r.targetFields.map(quoteIdent).join(', ')})`,
       )
     }
     out.push(`CREATE TABLE ${at(c.name)} (${columns.join(', ')})`)
@@ -43,6 +44,13 @@ function fixtureSql(fixture: FixtureDefinition): string {
       )
     }
   }
+  // a reference from another schema of the database into the fixture's
+  out.push(
+    `DROP SCHEMA IF EXISTS ${quoteIdent(OUTSIDE)} CASCADE`,
+    `CREATE SCHEMA ${quoteIdent(OUTSIDE)}`,
+    `CREATE TABLE ${quoteIdent(OUTSIDE)}.far_parts (id integer PRIMARY KEY, item_id integer REFERENCES ${at('items')} (id))`,
+    `INSERT INTO ${quoteIdent(OUTSIDE)}.far_parts VALUES (1, 2)`,
+  )
   return out.join(';\n')
 }
 
@@ -132,6 +140,7 @@ function target(): ConformanceTarget {
       return {
         namespace: ref(1, ['database', DB], ['schema', SCHEMA]),
         containers: Object.fromEntries(fixture.containers.map((c) => [c.name, tableRef(c.name)])),
+        outside: ref(1, ['database', DB], ['schema', OUTSIDE], ['table', 'far_parts']),
       }
     },
     async loadTyped(listed) {

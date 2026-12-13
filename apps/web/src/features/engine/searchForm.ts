@@ -17,13 +17,16 @@ export interface ExampleEntry {
 
 export const emptyEntry = (): ExampleEntry => ({ op: '', values: ['', ''] })
 
-/** The operator a line uses: the chosen one, else the first the type has. */
+/**
+ * The operator a line uses: the chosen one, else the first of the type that compares with a value
+ * (an engine may list IS NULL first; a line that starts there has no box to type in).
+ */
 export function entryOperator(
   entry: ExampleEntry,
   operators: Operators | undefined,
 ): Operators[number] | undefined {
   if (operators === undefined) return undefined
-  return operators.find((o) => o.op === entry.op) ?? operators[0]
+  return operators.find((o) => o.op === entry.op) ?? operators.find((o) => o.operands !== 0) ?? operators[0]
 }
 
 /**

@@ -17,6 +17,7 @@ import { admin, dropDatabase, freshDatabase, named, request } from './support.ts
  */
 const DB = named('conformance')
 const SCHEMA = 'conf'
+const OUTSIDE = 'conf_outside'
 const at = (name: string) => `${quoteName(SCHEMA)}.${quoteName(name)}`
 const tableRef = (name: string): ObjectRef => ref(1, ['database', DB], ['schema', SCHEMA], ['table', name])
 const lit = (text: string | null) => (text === null ? 'NULL' : `N'${text.replace(/'/g, "''")}'`)
@@ -24,16 +25,31 @@ const dropTable = (name: string) =>
   `IF OBJECT_ID(N'${at(name).replace(/'/g, "''")}', N'U') IS NOT NULL DROP TABLE ${at(name)}`
 
 function fixtureBatches(fixture: FixtureDefinition): string[] {
-  const out = [...fixture.containers].reverse().map((c) => dropTable(c.name))
+  const out = [
+    `IF OBJECT_ID(N'${OUTSIDE}.far_parts', N'U') IS NOT NULL DROP TABLE ${quoteName(OUTSIDE)}.far_parts`,
+    ...[...fixture.containers].reverse().map((c) => dropTable(c.name)),
+  ]
+  // a text field of a key, or that references one, has a bounded type: nvarchar(max) cannot be indexed
+  const bounded = new Set<string>()
+  for (const c of fixture.containers) {
+    for (const k of c.key ?? []) bounded.add(`${c.name}\u0000${k}`)
+    for (const r of c.references ?? []) for (const f of r.fields) bounded.add(`${c.name}\u0000${f}`)
+  }
   for (const c of fixture.containers) {
     const columns = c.fields.map(
       (f) =>
-        `${quoteName(f.name)} ${f.rep === 'integer' ? 'int' : 'nvarchar(max)'}${f.nullable ? ' NULL' : ' NOT NULL'}`,
+        `${quoteName(f.name)} ${
+          f.rep === 'integer'
+            ? 'int'
+            : bounded.has(`${c.name}\u0000${f.name}`)
+              ? 'nvarchar(190)'
+              : 'nvarchar(max)'
+        }${f.nullable ? ' NULL' : ' NOT NULL'}`,
     )
     if (c.key !== null) columns.push(`PRIMARY KEY (${c.key.map((k) => quoteName(k)).join(', ')})`)
     for (const r of c.references ?? []) {
       columns.push(
-        `FOREIGN KEY (${quoteName(r.field)}) REFERENCES ${at(r.container)} (${quoteName(r.targetField)})`,
+        `FOREIGN KEY (${r.fields.map((f) => quoteName(f)).join(', ')}) REFERENCES ${at(r.container)} (${r.targetFields.map((f) => quoteName(f)).join(', ')})`,
       )
     }
     out.push(`CREATE TABLE ${at(c.name)} (${columns.join(', ')})`)
@@ -43,6 +59,12 @@ function fixtureBatches(fixture: FixtureDefinition): string[] {
       )
     }
   }
+  // a reference from another schema of the database into the fixture's
+  out.push(
+    `IF SCHEMA_ID(N'${OUTSIDE}') IS NULL EXEC(N'CREATE SCHEMA ${quoteName(OUTSIDE)}')`,
+    `CREATE TABLE ${quoteName(OUTSIDE)}.far_parts (id int PRIMARY KEY, item_id int NULL REFERENCES ${at('items')} (id))`,
+    `INSERT INTO ${quoteName(OUTSIDE)}.far_parts VALUES (1, 2)`,
+  )
   return out
 }
 
@@ -154,6 +176,7 @@ function target(): ConformanceTarget {
         containers: Object.fromEntries(fixture.containers.map((c) => [c.name, tableRef(c.name)])),
         numbered: tableRef('numbered'),
         versioned: tableRef('versioned'),
+        outside: ref(1, ['database', DB], ['schema', OUTSIDE], ['table', 'far_parts']),
       }
     },
     async loadTyped(listed) {

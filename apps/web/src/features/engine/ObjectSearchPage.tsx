@@ -12,9 +12,18 @@ import { qk } from '../../lib/queryKeys.ts'
 import { nodeHref } from '../navigation/engine/model.ts'
 import { EngineErrorBox, useNeutral } from './common.tsx'
 
-/** Objects of a namespace that are no record containers and still have a page. */
-const OTHER_KINDS = ['sequence', 'function', 'procedure', 'type'] as const
 const LIMIT = 200
+
+/**
+ * The kinds the search form offers: the record containers of the engine, then the other kinds its
+ * search finds on this connection (`ServerScope.neutral.searchKinds`). Nothing is assumed of an
+ * engine: one whose search finds tables and views only gets those two boxes.
+ */
+export function objectSearchKinds(
+  neutral: { containers: readonly string[]; searchKinds?: readonly string[] | undefined } | undefined,
+): string[] {
+  return [...new Set([...(neutral?.containers ?? []), ...(neutral?.searchKinds ?? [])])]
+}
 
 /** `?q=<text>&kinds=a,b`: the search is in the address, so it can be linked and gone back to. */
 export function parseObjectSearch(search: string): { text: string; kinds: string[] } {
@@ -43,7 +52,7 @@ export function ObjectSearchPage({ scope }: { scope: ObjectRef }) {
   const search = useLocation({ select: (l) => l.searchStr })
   const at = useMemo(() => parseObjectSearch(search), [search])
   const neutral = useNeutral(scope.server)
-  const kinds = useMemo(() => [...(neutral?.containers ?? []), ...OTHER_KINDS], [neutral?.containers])
+  const kinds = useMemo(() => objectSearchKinds(neutral), [neutral])
   const [text, setText] = useState(at.text)
   useEffect(() => setText(at.text), [at.text])
   const base = `${refHref(scope)}/search`
@@ -114,8 +123,8 @@ export function ObjectSearchPage({ scope }: { scope: ObjectRef }) {
       </form>
       {at.text.trim() === '' && (
         <p className="text-[13px] text-fg-muted" data-testid="engine-object-search-hint">
-          {/* i18n-new: the object search page before anything was typed */}
-          {t('Type a part of a name to find tables, views, sequences, functions and types.')}
+          {/* i18n-new: the object search page before anything was typed; %s is the list of the kinds of object it finds ("Tables, Views, Sequences") */}
+          {t('Type a part of a name to search among: %s.', kinds.map((k) => kindPlural(k)).join(', '))}
         </p>
       )}
       {at.text.trim() !== '' && q.isPending && <Loading />}

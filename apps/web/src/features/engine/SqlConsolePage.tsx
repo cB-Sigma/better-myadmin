@@ -14,7 +14,7 @@ import { SqlEditor } from '../sql/editor/SqlEditor.tsx'
 import type { SqlEditorHandle } from '../sql/editor/types.ts'
 import { ResultPanel } from './ResultPanel.tsx'
 import { ExplainLink } from './admin/ExplainLink.tsx'
-import { sqlDraft } from './admin/sql-draft.ts'
+import { SQL_DRAFT_EVENT, SQL_RAN_EVENT, type SqlRan, sqlDraft } from './admin/sql-draft.ts'
 import { EngineErrorBox, fill, isBusy } from './common.tsx'
 import { type HistoryEntry, addToHistory, historyKey, loadHistory, saveHistory } from './history.ts'
 import { readsObjectFacts, useObjectStatement } from './objectFacts.ts'
@@ -80,7 +80,8 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const failedRun = useRef<(() => void) | null>(null)
   const search = useLocation({ select: (l) => l.searchStr })
   // biome-ignore lint/correctness/useExhaustiveDependencies: what the editor starts with is read once
-  const given = useMemo(() => sqlDraft.take() ?? handedOver(search), [])
+  const arrived = useMemo(() => sqlDraft.takeDraft() ?? { text: handedOver(search), run: false }, [])
+  const given = arrived.text
   // on a table's page with nothing handed over, the editor starts with the query the server writes for it
   const starter = useObjectStatement(
     container?.ref ?? ns,
@@ -97,6 +98,8 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
     const next = addToHistory(loadHistory(storeKey), { text, at: Date.now(), failed })
     saveHistory(storeKey, next)
     setHistory(next)
+    const detail: SqlRan = { server: ns.server, database, text: text.trim(), failed }
+    window.dispatchEvent(new CustomEvent(SQL_RAN_EVENT, { detail }))
   }
   // a statement handed over while the page is open replaces what the editor holds
   const handed = useRef(handedOver(search))
@@ -264,6 +267,28 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const left = secondsLeft(idleExpiresAt, transaction, now, warnWithin(limits))
 
   const submit = () => void run(editor.current?.getValue() ?? '')
+  // What the console drawer hands over is run on arrival: on a page that just opened once its
+  // language is known, on one that is open when the drawer says so.
+  const runRef = useRef(run)
+  runRef.current = run
+  const ready = language !== undefined
+  const toRun = useRef(arrived.run ? arrived.text : null)
+  useEffect(() => {
+    if (!ready || toRun.current === null) return
+    const text = toRun.current
+    toRun.current = null
+    void runRef.current(text)
+  }, [ready])
+  useEffect(() => {
+    const on = () => {
+      const d = sqlDraft.takeDraft()
+      if (d === null) return
+      editor.current?.setValue(d.text)
+      if (d.run) void runRef.current(d.text)
+    }
+    window.addEventListener(SQL_DRAFT_EVENT, on)
+    return () => window.removeEventListener(SQL_DRAFT_EVENT, on)
+  }, [])
   /**
    * A statement that failed because the database was locked is run again: with what the script
    * had after it when the script stopped there, alone when the script went on.

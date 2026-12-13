@@ -27,6 +27,7 @@ export const MYSQL_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'edit.rows',
   'edit.keyless',
   'filter.raw',
+  'filter.text',
   'count.exact',
   'count.estimate',
   'paging.offset',
@@ -63,6 +64,7 @@ export const mysqlDescriptor: EngineDescriptor = Object.freeze({
   label: 'MySQL',
   namespaces: ['database'] as const,
   containers: ['table', 'view'] as const,
+  searchKinds: ['function', 'procedure', 'event'] as const,
   defaultPort: 3306,
   rootAccounts: ['root'],
   // host, port, socket, ssl*, compress and the rest are phpMyAdmin's own Servers[i] directives

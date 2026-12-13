@@ -31,7 +31,7 @@ import { preferencesRoutes } from './preferences.ts'
 import { privilegesRoutes } from './privileges.ts'
 import { queryRoutes } from './query.ts'
 import { serverAdminRoutes } from './server-admin.ts'
-import { shellRoutes } from './shell.ts'
+import { shellRoutes, themeRoutes } from './shell.ts'
 import { sqlRoutes } from './sql.ts'
 import { tableLevelRoutes } from './table-level.ts'
 import { tableStructureRoutes } from './table-structure.ts'
@@ -89,9 +89,11 @@ const resolveServer: MiddlewareHandler<ServerEnv> = async (c, next) => {
   session.currentServer = s
   c.set('serverIndex', s)
   c.set('creds', creds)
+  // every server has the user's preferences (a server of the engine-neutral pages keeps them in
+  // the local store or the session: it has no configuration storage)
   await applyUserPreferences(c)
-  // a server of the engine-neutral pages: the tracker below is the MySQL pages' (their statements
-  // go through their own connection layer); tracking there is engines/tracking.ts
+  // the tracker is the MySQL pages' (configuration storage); tracking of the engine-neutral pages is
+  // engines/tracking.ts
   if (!c.get('deps').engines.mysqlPages(s)) return next()
   // Authentication middleware: Tracker::enable once the server is connected
   const endTracker = await enableTracker(c)
@@ -129,10 +131,13 @@ serverRoutes.use('/:s/*', resolveServer)
 
 // the engine-neutral API first: it passes the requests of a MySQL server on
 serverRoutes.route('/:s', engineRoutes)
-// what a person keeps on a server of any engine: bookmarks, history, preferences, the second factor
+// what a person keeps on a server of any engine: bookmarks, history, preferences, the second factor,
+// the console's options and the chosen theme. Without configuration storage they are kept in the
+// local store or the session (MetaRequest.storage).
 serverRoutes.route('/:s', userStoreRoutes)
 serverRoutes.route('/:s/preferences', preferencesRoutes)
 serverRoutes.route('/:s/console', consoleRoutes)
+serverRoutes.route('/:s', themeRoutes)
 /**
  * Everything below is the phpMyAdmin-ported MySQL page services. A server of another engine has
  * none of them: the request's shape does not match the server's engine (404).

@@ -5,9 +5,11 @@ import { type ReactNode, useEffect, useMemo } from 'react'
 import { engineInfoOf, usesNeutralPages } from '../../lib/engine/caps.ts'
 import { markNeutralServer } from '../../lib/engine/neutralServers.ts'
 import { objectFromRest, refFromPathname, refHref } from '../../lib/engine/ref.ts'
+import { t } from '../../lib/i18n'
 import { useTableVisit } from '../navigation/engine/EngineQuickWarp.tsx'
 import { TabLink } from '../shell/ScopeTabBars.tsx'
 import { Sticky } from '../shell/layout/ScopeLayouts.tsx'
+import { useRegisterCommands } from '../shell/palette/registry.ts'
 import { useServerScope } from '../shell/scope.ts'
 import { tabItems } from '../shell/tab-items.ts'
 import { type TabLevel, registerTab } from '../shell/tabs.ts'
@@ -26,6 +28,7 @@ import { LevelActions, adminPage } from './admin/pages.tsx'
 import { levelTabKeys, useEngineScope } from './admin/tabs.ts'
 import { EngineErrorBox, NotAvailable, isNotFound, useContainer } from './common.tsx'
 import { EngineDesignerPage } from './erd/EngineDesignerPage.tsx'
+import { EnginePreferences } from './shell/EnginePreferences.tsx'
 
 // The Definition tab: the statements that recreate an object. Only the neutral pages have it.
 registerTab('table', 'definition', { text: 'Definition', icon: 'b_report', path: 'definition' })
@@ -143,9 +146,33 @@ function LevelTabBar({
   label: string
   search?: Readonly<Record<string, string>>
 }) {
+  const items = tabItems(level, keys, base, pathname, search)
+  const router = useRouter()
+  // the command palette lists the tabs of the level the page is on
+  const heading =
+    level === 'table'
+      ? t('Table')
+      : level === 'schema'
+        ? t('Schema')
+        : level === 'database'
+          ? t('Database')
+          : t('Server')
+  const listed = items.map((i) => `${i.key}\u0000${i.href}`).join('\u0001')
+  useRegisterCommands(
+    () =>
+      items.map((i) => ({
+        id: `tab:${level}:${i.key}`,
+        group: heading,
+        label: i.label,
+        icon: i.icon,
+        keywords: [i.key],
+        run: () => router.history.push(i.href),
+      })),
+    [listed, heading],
+  )
   return (
     <Sticky>
-      <TabBar ariaLabel={label} link={TabLink} items={tabItems(level, keys, base, pathname, search)} />
+      <TabBar ariaLabel={label} link={TabLink} items={items} />
     </Sticky>
   )
 }
@@ -162,6 +189,8 @@ function ServerLevel({ server, rest }: { server: number; rest: string }) {
       </>
     )
   if (rest === 'sql') return <SqlConsolePage ns={root} />
+  if (rest === 'preferences' || rest.startsWith('preferences/'))
+    return <EnginePreferences server={server} page={rest.slice('preferences/'.length)} />
   return adminPage('server', root, rest) ?? <NotAvailable />
 }
 
@@ -258,6 +287,8 @@ function ContainerLevel({
     body = <TableSearchPage description={q.data} base={refHref(pageRef)} />
   else if (page === 'insert' && features.includes('insert'))
     body = <InsertPage description={q.data} base={refHref(pageRef)} />
+  else if (page === 'edit' && features.includes('update'))
+    body = <InsertPage description={q.data} base={refHref(pageRef)} mode="edit" />
   else if (page === 'definition' && definitions) body = <DefinitionPage target={q.data.ref} of="container" />
   else body = adminPage('table', pageRef, rest, q.data.ref) ?? <NotAvailable />
   return (
@@ -266,7 +297,14 @@ function ContainerLevel({
         level="table"
         keys={keys}
         base={refHref(pageRef)}
-        pathname={rest === '' ? `${refHref(pageRef)}/${page}` : pathname}
+        // the form of one record is reached from Browse, and shows under its tab
+        pathname={
+          rest === ''
+            ? `${refHref(pageRef)}/${page}`
+            : page === 'edit'
+              ? `${refHref(pageRef)}/browse`
+              : pathname
+        }
         label="Table menu"
       />
       {body}
