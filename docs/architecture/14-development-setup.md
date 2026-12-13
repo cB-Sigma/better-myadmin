@@ -191,6 +191,8 @@ The SQLite engine uses Node's own `node:sqlite`, so there is nothing to install 
 
 The `sqlite3` command-line shell is optional. With one on the `PATH` (or named by `BMA_SQLITE3`), the definitions test compares what the engine reads with `.schema`, and `pnpm --filter @bettermyadmin/sqlite-sql cli:record` refreshes the recorded corpus the statement splitter is compared with (`packages/sqlite-sql/test/fixtures/cli-complete.json`); without one those comparisons are skipped and the recorded corpus is used. See [SQLite engine notes](18-multi-engine.md#sqlite-engine-notes).
 
+The browser tests of the SQLite query page and edit grid need no server either: `pnpm --filter @bettermyadmin/web build`, then `pnpm exec playwright test -c tests/e2e/sqlite/playwright.console.config.ts`. Each spec writes its database files into the directory the test server offers and removes them; another process writing to the same file is how a locked database and a row changed by someone else are made. `BMA_E2E_SQLITE_PORT` changes the port (8173).
+
 ## Directory for generated/runtime data
 
 `.data/` (git-ignored): PostgreSQL source archives for the `regression` database (`.data/pg-src/`, about 23 MB a version), SQLite session store, local metadata fallback, upload/save dirs, generated secret in non-dev runs.
