@@ -59,7 +59,7 @@ export function UserMenu({ server }: { server: number }) {
   const logout = useLogout()
   const [user = '', host = ''] = scope.data?.capabilities.currentUser ?? []
   const isMariaDb = scope.data?.isMariaDb === true
-  // a server of the engine-neutral pages: no account page, no MySQL manual, no stored settings
+  // a server of the engine-neutral pages: no account page and no MySQL manual
   const neutral = useNeutralServer(server)
   if (neutral)
     return (
@@ -94,6 +94,11 @@ export function UserMenu({ server }: { server: number }) {
                 </NativeSelect>
               </div>
             )}
+            <DropdownMenuItem asChild>
+              <Link to="/s/$server/preferences/manage" params={{ server }}>
+                <IconText icon="s_cog" text={t('Settings')} />
+              </Link>
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="logout" onSelect={() => logout.mutate()}>
               <IconText icon="s_loggoff" text={t('Log out')} />
