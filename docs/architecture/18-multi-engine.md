@@ -85,6 +85,8 @@ interface EngineDescriptor {
   readonly namespaces: readonly NamespaceKind[]   // mysql: ['database']; postgresql: ['database', 'schema']
   /** The record container kinds (what Browse opens). */
   readonly containers: readonly string[]          // ['table', 'view'] | ['table', 'view', 'matview', 'foreign'] | ['collection']
+  /** The other kinds of object a search finds by name, in the order a search form lists them. */
+  readonly searchKinds?: readonly string[]        // ['sequence', 'function', 'procedure', 'type']
   readonly defaultPort: number
   /** Extra per-server settings the engine reads from `Servers[i]` (name, type, default). */
   readonly connectionSettings: readonly SettingSpec[]
@@ -353,6 +355,7 @@ type FieldPath = readonly string[]
 type Filter =
   | { and: Filter[] } | { or: Filter[] } | { not: Filter }
   | { field: FieldPath; op: string; value?: Cell; values?: Cell[] }   // op: one the field's type declares
+  | { text: string; fields: FieldPath[] }         // capability 'filter.text': the text of one of the fields contains it
   | { raw: NativeQuery }                          // capability 'filter.raw'; never sent by the grid's own controls
 
 interface BrowsePage {
@@ -477,7 +480,7 @@ The vocabulary is one constant in `packages/engine-api`. A key names a product f
 |---|---|
 | Structure | `schemas`, `structure.create`, `structure.alter`, `structure.rename`, `structure.comments`, `ddl.transactional`, `ddl.preview` |
 | Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab), `query.transactionStatus` (the session knows whether a transaction is open or failed) |
-| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `edit.explicitIdentity` (an insert may give a value to a field numbered on request), `edit.version` (records carry a version a change can be tied to), `filter.raw`, `types.spatial` (spatial values travel as the text of their bytes and can be prepared for a map), `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
+| Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `edit.explicitIdentity` (an insert may give a value to a field numbered on request), `edit.version` (records carry a version a change can be tied to), `filter.raw`, `filter.text` (a filter can look for a text in several fields at once, whatever their types), `types.spatial` (spatial values travel as the text of their bytes and can be prepared for a map), `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
 | Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey`, `objects.foreignTable`, `objects.synonym` |
 | Accounts | `accounts`, `accounts.hosts` (`user@host`), `accounts.roles`, `accounts.memberships`, `accounts.changeOwnPassword`, `accounts.locking`, `accounts.authPlugins` (the authentication plugin of an account can be chosen), `accounts.activeRoles` (privileges held through the session's active roles count) |
 | Sign-on | `signon.provision` (this connection may create and lock logins) |
@@ -802,6 +805,16 @@ Conformance kit:
 | `GET …/completion?tab=` | The names an editor completes are read on the tab's own session when it is idle (`ConsoleSessions.borrow`), so what only that session sees is completed: its temporary tables and the databases it attached. Without a tab, or while the tab runs a statement, a pooled session answers as before. | None in what is answered for the other engines; their temporary objects are now completed too where the catalogue lists them. |
 
 Turned down while building it: a per-container `recordIdentity`. A SQLite record is addressed by its rowid or by its key depending on the table, and the suite's key tests assume an identity that changes with the key. The engine keeps that promise instead of asking for a way out of it ([notes](#sqlite-engine-notes), *Record identity*).
+
+**Revision 5** (the shared shell, foreign keys in data and the browse grid on the engine-neutral pages; every member is optional, and no engine's existing answers changed):
+
+| Change | Reason | In the engines |
+|---|---|---|
+| `FilterText` (`{ text, fields }`), `filter.text`, `filterHasText` | The box that looks up the values a reference can take (phpMyAdmin's "browse foreign values") searches the key and the fields that describe a record by what a person types. No operator of the type catalogue does that for a key that is a number, a date or several fields of different types, and a `raw` condition is the user's own text, which a control must never write. A node of the filter tree, so it combines with every other condition and with `count`; the engine writes it (the value as its text, letters folded, nothing in the text a pattern). | All four SQL engines: PostgreSQL `::text ILIKE` with the pattern escaped, MySQL `LOWER(CONVERT(… USING utf8mb4)) LIKE … ESCAPE`, SQL Server `CHARINDEX` over the text form the grid shows, SQLite `instr(lower(CAST(… AS TEXT)), …)`. |
+| `EngineDescriptor.searchKinds?`, `searchKindsOf(descriptor, capabilities)`, `ServerScope.neutral.searchKinds` | The object search listed sequences, functions and types on every engine, also where a search cannot find them (SQLite has none of the three). Which kinds a search takes is a fact of the engine, and which of them a connection has is a fact of its capabilities (`objects.sequence`, `objects.routine`, …): the scope sends the list and the form draws nothing else. | PostgreSQL: sequence, function, procedure, type. SQL Server: procedure, function, trigger, synonym, type. MySQL: function, procedure, event. SQLite: none. |
+| Conformance kit: a key of two fields and a reference to it (`pairs`, `pair_notes`), `LoadedFixture.outside` (a reference from another namespace), "finds the record a reference names by equality on the fields of its target", "searches the kinds its descriptor names and no others", "looks for a text in several fields at once" | A foreign-key value links to the record it names: that needs `RelationDescription.fields` and `targetFields` paired position by position, the target addressed in full when it is in another schema, and `eq` declared by every type a reference can be made of. All three were true of the engines and promised nowhere. `FixtureReference` became `{ fields, container, targetFields }`. | The loaders of the four engines; PostgreSQL and SQL Server also make the `outside` container in a second schema. |
+
+Nothing was added for the links themselves: `ContainerDescription.relations`, `ColumnMeta.source` and `BrowseRequest.projection` already carry what the grid, the insert form and the search form need.
 
 **Requested for a later revision:**
 

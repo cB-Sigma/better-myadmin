@@ -119,7 +119,9 @@ export function fixtureStatements(database: string, fixture: FixtureDefinition):
     })
     if (c.key !== null) columns.push(`PRIMARY KEY (${c.key.map((k) => q(k)).join(', ')})`)
     for (const r of c.references ?? []) {
-      columns.push(`FOREIGN KEY (${q(r.field)}) REFERENCES ${at(r.container)} (${q(r.targetField)})`)
+      columns.push(
+        `FOREIGN KEY (${r.fields.map((f) => q(f)).join(', ')}) REFERENCES ${at(r.container)} (${r.targetFields.map((f) => q(f)).join(', ')})`,
+      )
     }
     out.push(
       `CREATE TABLE ${at(c.name)} (${columns.join(', ')}) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`,

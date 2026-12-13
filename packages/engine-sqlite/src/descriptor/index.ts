@@ -48,6 +48,7 @@ export const SQLITE_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'edit.keyless',
   'edit.returning',
   'filter.raw',
+  'filter.text',
   'count.exact',
   'paging.offset',
   'objects.view',

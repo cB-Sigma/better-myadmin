@@ -43,7 +43,7 @@ describe('filterIssues', () => {
   it('reports where a tree is malformed', () => {
     expect(filterIssues('status = 1')).toEqual([{ path: '(filter)', message: 'must be an object' }])
     expect(filterIssues({})).toEqual([
-      { path: '(filter)', message: 'must be exactly one of and, or, not, a field test, raw' },
+      { path: '(filter)', message: 'must be exactly one of and, or, not, a field test, a text search, raw' },
     ])
     expect(filterIssues({ and: [a], or: [b] })[0]?.message).toContain('exactly one')
     expect(filterIssues({ and: a })).toEqual([{ path: 'and', message: 'must be a list' }])

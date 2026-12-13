@@ -33,7 +33,9 @@ import {
   type TreeNode,
   changeSetRequires,
   filterHasRaw,
+  filterHasText,
   refShapeError,
+  searchKindsOf,
 } from '@bettermyadmin/engine-api'
 import { FEATURE_KEYS, type Scope } from '@bettermyadmin/engine-api/server'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
@@ -147,6 +149,7 @@ engineRoutes.get(
         neutral: {
           label: ctx.engine.descriptor.label,
           containers: [...ctx.engine.descriptor.containers],
+          searchKinds: searchKindsOf(ctx.engine.descriptor, ctx.caps),
           languages: ctx.engine.descriptor.languages.map((l) => ({ ...l })),
           ports: FEATURE_KEYS.filter((k) => ctx.engine.feature(k) !== null),
           definitions: ctx.caps.has('structure.definitions'),
@@ -568,6 +571,7 @@ for (const CONTAINER of CONTAINERS) {
       const req = parse(EngineBrowseRequest, await c.req.json().catch(() => ({})))
       const body: EngineBrowseResponse = await withEngine(c, scope, async (ctx) => {
         if (filterHasRaw(req.filter)) ctx.need('filter.raw')
+        if (filterHasText(req.filter)) ctx.need('filter.text')
         ctx.need('offset' in req.page ? 'paging.offset' : 'paging.cursor')
         const page = await ctx.engine.data.browse(ctx.session, {
           container: ref,
@@ -605,6 +609,7 @@ for (const CONTAINER of CONTAINERS) {
       return c.json(
         await withEngine(c, scope, async (ctx) => {
           if (filterHasRaw(req.filter)) ctx.need('filter.raw')
+          if (filterHasText(req.filter)) ctx.need('filter.text')
           const n = await ctx.engine.data.count(ctx.session, {
             container: ref,
             filter: req.filter,

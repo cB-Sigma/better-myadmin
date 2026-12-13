@@ -134,6 +134,11 @@ export const ServerScope = z.object({
       label: z.string(),
       /** The record container kinds Browse opens; a container's path segment is `<kind>s`. */
       containers: z.array(z.string()),
+      /**
+       * The other kinds of object the search finds by name (`EngineDescriptor.searchKinds`), in the
+       * order the search form lists them; none where a search finds record containers only.
+       */
+      searchKinds: z.array(z.string()).optional(),
       /** The query languages of the editor; the first is the default. */
       languages: z.array(z.object({ id: z.string(), label: z.string(), editor: z.string() })),
       /** The optional ports of the engine this build has ('sqlLanguage', 'provisioning', …). */

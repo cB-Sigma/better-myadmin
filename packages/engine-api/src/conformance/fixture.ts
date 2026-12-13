@@ -19,9 +19,11 @@ export interface FixtureField {
 }
 
 export interface FixtureReference {
-  field: string
+  /** The referencing fields; more than one for a reference to a key of several fields. */
+  fields: readonly string[]
   container: string
-  targetField: string
+  /** The fields of the target's key each of `fields` pairs with, in the same order. */
+  targetFields: readonly string[]
 }
 
 export interface FixtureContainer {
@@ -111,7 +113,42 @@ export const CONFORMANCE_FIXTURE: FixtureDefinition = {
         ['2', '1', 'b'],
         ['3', '2', 'c'],
       ],
-      references: [{ field: 'item_id', container: 'items', targetField: 'id' }],
+      references: [{ fields: ['item_id'], container: 'items', targetFields: ['id'] }],
+    },
+    {
+      // a key of two fields of different types
+      name: 'pairs',
+      fields: [
+        { name: 'region', rep: 'text', nullable: false },
+        { name: 'no', rep: 'integer', nullable: false },
+        { name: 'title', rep: 'text', nullable: true },
+      ],
+      key: ['region', 'no'],
+      records: [
+        ['north', '1', 'first of north'],
+        ['north', '2', 'second of north'],
+        ['south', '1', 'first of south'],
+        ['50%_off', '7', 'Sale'],
+      ],
+    },
+    {
+      // references the two-field key, its own fields declared in the other order
+      name: 'pair_notes',
+      fields: [
+        { name: 'id', rep: 'integer', nullable: false },
+        { name: 'pair_no', rep: 'integer', nullable: true },
+        { name: 'pair_region', rep: 'text', nullable: true },
+        { name: 'note', rep: 'text', nullable: true },
+      ],
+      key: ['id'],
+      records: [
+        ['1', '2', 'north', 'about the second of north'],
+        ['2', '1', 'south', 'about the first of south'],
+        ['3', null, null, 'about nothing'],
+      ],
+      references: [
+        { fields: ['pair_region', 'pair_no'], container: 'pairs', targetFields: ['region', 'no'] },
+      ],
     },
     {
       // keyless, and its records differ only by case and by a trailing space
@@ -153,6 +190,14 @@ export interface LoadedFixture {
   namespace: ObjectRef
   /** The reference of each container, by its fixture name. */
   containers: Readonly<Record<string, ObjectRef>>
+  /**
+   * With the capability `objects.foreignKey`, for an engine whose references can cross from one
+   * namespace into another: a container the loader makes outside `namespace` (in another schema of
+   * the database, or another database of the server) with an integer key `id`, an integer field
+   * `item_id` that references `items.id`, and the one record (1, 2). Absent where a reference
+   * cannot leave its namespace.
+   */
+  outside?: ObjectRef
   /**
    * With the capability `edit.explicitIdentity`: an empty container the loader makes in the
    * engine's own terms, with an integer key `id` whose identity is 'on-request' and a text field

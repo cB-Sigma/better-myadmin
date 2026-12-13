@@ -6,6 +6,7 @@ import {
   isFilterNot,
   isFilterOr,
   isFilterRaw,
+  isFilterText,
 } from '@bettermyadmin/engine-api'
 import { backquote } from '@bettermyadmin/sql-gen'
 import { type Context, Lexer, TokenType } from '@bettermyadmin/sql-lexer'
@@ -98,6 +99,15 @@ export function compileMysqlFilter(
     if (isFilterOr(f))
       return f.or.length === 0 ? 'FALSE' : `(${f.or.map((c) => visit(c, depth + 1)).join(' OR ')})`
     if (isFilterNot(f)) return `(NOT ${visit(f.not, depth + 1)})`
+    if (isFilterText(f)) {
+      // the value as text in one character set, letters folded on both sides, the text taken literally
+      const pattern = `LOWER(${opts.quote(`%${likeEscape(f.text)}%`)})${LITERALLY}`
+      const tests = f.fields.map(
+        (field) =>
+          `LOWER(CONVERT(${columnSql(mysqlColumnOf(columns, field).name)} USING utf8mb4)) LIKE ${pattern}`,
+      )
+      return `(${tests.join(' OR ')})`
+    }
     if (isFilterRaw(f)) {
       if (opts.allowRaw !== true) throw bad('A raw filter is not allowed here')
       if (f.raw.language !== MYSQL_SQL) throw bad(`A raw filter must be "${MYSQL_SQL}"`)

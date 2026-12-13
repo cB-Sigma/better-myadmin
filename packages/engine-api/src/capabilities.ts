@@ -48,6 +48,8 @@ export const CAPABILITIES = [
   /** Records of some containers carry a version, and a change can be made conditional on it (`RecordData.version`). */
   'edit.version',
   'filter.raw',
+  /** A filter can look for a text in several fields at once, whatever their types (`FilterText`). */
+  'filter.text',
   /** Spatial values (`geometry` columns) can be prepared for a map and filtered by position. */
   'types.spatial',
   'count.exact',

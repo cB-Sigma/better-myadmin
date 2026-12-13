@@ -43,7 +43,7 @@ function fixtureStatements(fixture: FixtureDefinition): string[] {
     if (c.key !== null) columns.push(`PRIMARY KEY (${c.key.map((k) => quoteSqliteName(k)).join(', ')})`)
     for (const r of c.references ?? [])
       columns.push(
-        `FOREIGN KEY (${quoteSqliteName(r.field)}) REFERENCES ${quoteSqliteName(r.container)} (${quoteSqliteName(r.targetField)})`,
+        `FOREIGN KEY (${r.fields.map((f) => quoteSqliteName(f)).join(', ')}) REFERENCES ${quoteSqliteName(r.container)} (${r.targetFields.map((f) => quoteSqliteName(f)).join(', ')})`,
       )
     out.push(`CREATE TABLE ${quoteSqliteName(c.name)} (${columns.join(', ')})`)
     if (c.records.length > 0)

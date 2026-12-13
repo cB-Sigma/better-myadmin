@@ -33,6 +33,7 @@ export const PG_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'edit.unset',
   'edit.returning',
   'filter.raw',
+  'filter.text',
   'count.exact',
   'count.estimate',
   'paging.offset',
@@ -53,6 +54,7 @@ export const postgresqlDescriptor: EngineDescriptor = {
   label: 'PostgreSQL',
   namespaces: ['database', 'schema'],
   containers: PG_CONTAINER_KINDS,
+  searchKinds: ['sequence', 'function', 'procedure', 'type'],
   defaultPort: 5432,
   rootAccounts: ['postgres'],
   connectionSettings: [
