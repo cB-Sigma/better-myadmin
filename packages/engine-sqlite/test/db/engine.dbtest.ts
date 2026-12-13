@@ -198,7 +198,7 @@ describe('catalogue', () => {
     ])
     const title = d.indexes.find((i) => i.name === 'book_title')
     expect(title).toMatchObject({ unique: true, fields: [['title']] })
-    expect(title?.native).toMatchObject({ partial: true, condition: 'title IS NOT NULL' })
+    expect(title?.native).toMatchObject({ partial: true, predicate: 'title IS NOT NULL' })
     expect(d.triggers).toEqual([
       expect.objectContaining({
         name: 'book_touch',
@@ -221,7 +221,37 @@ describe('catalogue', () => {
     expect(view.features).toEqual(['browse'])
     const virtual = await engine.catalog.describe(s, t('notes'))
     expect(virtual.native).toMatchObject({ virtual: true, identity: 'none' })
+    // browsed only: no row can be added, changed or removed through the pages
+    expect(virtual.features).toEqual(['browse'])
     expect(virtual.fields.map((f) => f.path[0])).toEqual(['body'])
+  })
+
+  it('writes the terms of an expression index as they were declared', async () => {
+    const s = await session()
+    const d = await engine.catalog.describe(s, t('author'))
+    const index = d.indexes.find((i) => i.name === 'author_lower')
+    expect(index?.fields).toEqual([null, ['born']])
+    expect(index?.native).toMatchObject({ terms: ['lower(name)', 'born DESC'], predicate: null })
+  })
+
+  it('summarises a database: the file and its header', async () => {
+    const s = await session()
+    const summary = await engine.catalog.summary?.(s, dbRef)
+    expect(summary).toMatchObject({ kind: 'database', label: DB, facts: { encoding: 'UTF-8' } })
+    expect(summary?.facts.native).toMatchObject({
+      path: ws.path(DB),
+      readOnly: false,
+      journalMode: 'wal',
+      encoding: 'UTF-8',
+      userVersion: 0,
+      autoVacuum: 'none',
+    })
+    expect(summary?.facts.native?.pageSize).toBeGreaterThan(0)
+    expect(Number(summary?.facts.bytes)).toBeGreaterThan(0)
+    // the other levels answer as the scope did before there was a summary
+    expect(await engine.catalog.summary?.(s, t('author'))).toMatchObject({ kind: 'table', label: 'author' })
+    expect(await engine.catalog.summary?.(s, mainRef)).toMatchObject({ kind: 'schema', label: 'main' })
+    await expect(engine.catalog.summary?.(s, t('nobody'))).rejects.toMatchObject({ kind: 'not-found' })
   })
 
   it('finds objects by name and says what does not exist', async () => {

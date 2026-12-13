@@ -385,3 +385,29 @@ export function indexCondition(sql: string): string | null {
   const where = sig.find((s) => s.depth === 0 && s.word === 'where')
   return where === undefined ? null : sql.slice(where.token.end).replace(/;\s*$/, '').trim()
 }
+
+/**
+ * The terms of an index as written in its CREATE INDEX statement, one per indexed column or
+ * expression (`lower(email)`, `a COLLATE NOCASE DESC`); null when the text is not one.
+ */
+export function indexTerms(sql: string): string[] | null {
+  const sig = significant(lexSqlite(sql))
+  if (sig[0]?.word !== 'create') return null
+  const on = sig.findIndex((s) => s.depth === 0 && s.word === 'on')
+  if (on === -1) return null
+  const open = sig.findIndex((s, i) => i > on && s.depth === 0 && is(s, '('))
+  if (open === -1) return null
+  const terms: string[] = []
+  let start = sig[open]?.token.end ?? 0
+  for (let i = open + 1; i < sig.length; i++) {
+    const s = sig[i] as Significant
+    if (s.depth === 1 && is(s, ',')) {
+      terms.push(sql.slice(start, s.token.start).trim())
+      start = s.token.end
+    } else if (s.depth === 0 && is(s, ')')) {
+      terms.push(sql.slice(start, s.token.start).trim())
+      return terms
+    }
+  }
+  return null
+}

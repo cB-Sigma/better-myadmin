@@ -295,6 +295,11 @@ const statement = (text: string, params: SqliteParams, returns: boolean): Statem
 
 export function compileSqliteChange(p: Plan, change: Change): Statement {
   if (p.kind !== 'table') throw new SqliteEngineError('other', 'The records of a view cannot be changed')
+  if (p.virtual)
+    throw new SqliteEngineError(
+      'other',
+      'The records of a virtual table are not changed here: it is browsed only',
+    )
   const params = new SqliteParams()
   const target = p.qualified
   const ids = idExpressions(p)

@@ -15,6 +15,7 @@ import { BrowsePage } from './BrowsePage.tsx'
 import { ContainerStructure } from './ContainerStructurePage.tsx'
 import { DefinitionPage } from './DefinitionPage.tsx'
 import { InsertPage } from './InsertPage.tsx'
+import { NamespaceInfoPage } from './NamespaceInfoPage.tsx'
 import { ObjectListPage } from './ObjectListPage.tsx'
 import { ObjectPage } from './ObjectPage.tsx'
 import { ObjectSearchPage } from './ObjectSearchPage.tsx'
@@ -29,6 +30,8 @@ import { EngineDesignerPage } from './erd/EngineDesignerPage.tsx'
 // The Definition tab: the statements that recreate an object. Only the neutral pages have it.
 registerTab('table', 'definition', { text: 'Definition', icon: 'b_report', path: 'definition' })
 registerTab('schema', 'definition', { text: 'Definition', icon: 'b_report', path: 'definition' })
+// i18n-new: tab of a database or schema: the engine's own facts of it (a SQLite file's size, page size, journal mode)
+registerTab('database', 'info', { text: 'Info', icon: 's_info', path: 'info' })
 
 /**
  * The pages of a server that is not served by the pages ported from phpMyAdmin
@@ -197,6 +200,7 @@ function NamespaceLevel({
   else if (rest === 'sql') page = <SqlConsolePage ns={ns} />
   else if (rest === 'definition' && definitions) page = <DefinitionPage target={ns} of="namespace" />
   else if (rest === 'designer' && keys.includes('designer')) page = <EngineDesignerPage ns={ns} />
+  else if (rest === 'info' && keys.includes('info')) page = <NamespaceInfoPage ns={ns} />
   else page = adminPage(level, ns, rest) ?? <NotAvailable />
   // without a page of its own the address still shows Structure as the tab in use; so does the
   // page of an object, which is reached from that list

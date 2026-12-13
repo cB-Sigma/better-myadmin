@@ -7,6 +7,7 @@ import {
   type KeyDescription,
   type ObjectRef,
   type RelationDescription,
+  type ScopeSummary,
   type TreeNode,
   type TriggerDescription,
   refChild,
@@ -15,12 +16,13 @@ import type { Catalog, ChildrenRequest, Session } from '@bettermyadmin/engine-ap
 import {
   type ParsedTable,
   indexCondition,
+  indexTerms,
   parseCreateTable,
   parseTriggerHead,
   quoteSqliteName,
 } from '@bettermyadmin/sqlite-sql'
 import { sqliteServerSettings } from './connector.ts'
-import { SqliteEngineError } from './errors.ts'
+import { SqliteEngineError, errorOfFileRule } from './errors.ts'
 import { FileRuleError, listDatabaseFiles, resolveDatabase } from './files.ts'
 import type { SqlValue } from './protocol.ts'
 import { type SqliteSession, sq } from './session.ts'
@@ -381,7 +383,7 @@ export function createSqliteCatalog(): Catalog {
     return part !== undefined
   }
 
-  return {
+  const catalog: Catalog = {
     async children(session, parent, req) {
       if (req.kinds !== undefined && req.kinds.length === 0) return []
       const search = req.search !== undefined && req.search !== '' ? req.search : null
@@ -489,7 +491,10 @@ export function createSqliteCatalog(): Catalog {
             // 'c': CREATE INDEX; 'u': a UNIQUE constraint; 'pk': the primary key
             origin: text(x[2]),
             partial: x[3] === 1n,
-            condition: sql === null ? null : indexCondition(sql),
+            // the condition of a partial index, under the name the neutral pages read
+            predicate: sql === null ? null : indexCondition(sql),
+            // the indexed terms as written: what an expression (a field of null) is
+            terms: sql === null ? null : indexTerms(sql),
             definition: sql,
             descending: [] as string[],
           },
@@ -626,7 +631,8 @@ export function createSqliteCatalog(): Catalog {
       }))
 
       const features = ['browse']
-      if (pl.kind === 'table' && !pl.readOnly) {
+      // views and virtual tables are browsed only (a virtual table's module decides what a write means)
+      if (pl.kind === 'table' && !pl.virtual && !pl.readOnly) {
         features.push('insert')
         if (pl.identity.kind !== 'none') features.push('update', 'delete')
       }
@@ -725,6 +731,76 @@ export function createSqliteCatalog(): Catalog {
         })
       }
       return { containers: out, words: [] }
+    },
+
+    async summary(session, r): Promise<ScopeSummary> {
+      const p = sqliteRefParts(r)
+      const leaf = r.path[r.path.length - 1] as { kind: string; name: string }
+      if (r.path.length === 1) return databaseSummary(session, r, p.db)
+      if (p.kind !== null && p.part === null) {
+        const d = await catalog.describe(session, r)
+        return {
+          ref: r,
+          kind: d.kind,
+          label: leaf.name,
+          features: d.features,
+          facts: { comment: null, rows: null },
+        }
+      }
+      if (!(await exists(session, r)))
+        throw new SqliteEngineError('not-found', `There is no ${leaf.kind} "${leaf.name}"`)
+      return { ref: r, kind: leaf.kind, label: leaf.name, features: [], facts: {} }
+    },
+  }
+  return catalog
+}
+
+/**
+ * A database as a page scope: the file (where it is, its size, whether it can be written) and what
+ * its header says (page size, journal mode, encoding, user_version), read on the session's own
+ * connection to it.
+ */
+async function databaseSummary(session: Session, r: ObjectRef, db: string): Promise<ScopeSummary> {
+  let file: ReturnType<typeof resolveDatabase>
+  try {
+    file = resolveDatabase(sqliteServerSettings(session.server).files, db)
+  } catch (e) {
+    if (e instanceof FileRuleError) throw errorOfFileRule(e)
+    throw e
+  }
+  const s = inDatabase(session, db)
+  const [h] = await s.rows(
+    `SELECT (SELECT page_size FROM pragma_page_size), (SELECT page_count FROM pragma_page_count),
+            (SELECT freelist_count FROM pragma_freelist_count), (SELECT journal_mode FROM pragma_journal_mode),
+            (SELECT encoding FROM pragma_encoding), (SELECT user_version FROM pragma_user_version),
+            (SELECT application_id FROM pragma_application_id), (SELECT auto_vacuum FROM pragma_auto_vacuum)`,
+    [],
+    'file',
+  )
+  const num = (v: SqlValue | undefined) => (typeof v === 'bigint' || typeof v === 'number' ? Number(v) : null)
+  const str = (v: SqlValue | undefined) => (v === null || v === undefined ? null : text(v))
+  const autoVacuum = ['none', 'full', 'incremental'][num(h?.[7]) ?? 0] ?? null
+  return {
+    ref: r,
+    kind: 'database',
+    label: db,
+    features: ['open'],
+    facts: {
+      bytes: String(file.bytes),
+      encoding: str(h?.[4]),
+      native: {
+        path: file.path,
+        fileBytes: String(file.bytes),
+        readOnly: s.readOnly,
+        pageSize: num(h?.[0]),
+        pageCount: num(h?.[1]),
+        freePages: num(h?.[2]),
+        journalMode: str(h?.[3]),
+        encoding: str(h?.[4]),
+        userVersion: num(h?.[5]),
+        applicationId: num(h?.[6]),
+        autoVacuum,
+      },
     },
   }
 }

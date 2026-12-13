@@ -102,5 +102,13 @@ export function readableValue(name: string, text: string): string | null {
     if (text === 'f' || text === 'false') return t('No')
   }
   if (isSize(name) && /^\d+$/.test(text)) return sizeText(Number(text))
+  if (k === 'identity') {
+    // i18n-new: how a SQLite table's records are addressed: by the rowid its INTEGER PRIMARY KEY is
+    if (text === 'alias') return t('Rowid (the INTEGER PRIMARY KEY)')
+    // i18n-new: how a SQLite table's records are addressed: by their primary key values
+    if (text === 'key') return t('Primary key')
+    // i18n-new: how a SQLite table's records are addressed: by rowid, checked against the row's values
+    if (text === 'row') return t("Rowid and the row's values")
+  }
   return null
 }

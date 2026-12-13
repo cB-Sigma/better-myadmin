@@ -48,6 +48,12 @@ export interface NodeFacts {
   /** Of a database: the encoding and the collation its text is stored and ordered by. */
   encoding?: string | null
   collation?: string | null
+  /**
+   * The engine's own facts of the node, by name, that no member above says (a SQLite file's page
+   * size, journal mode, `user_version`). The pages show them as they are, under their names: an
+   * Info tab of a database or schema that has any.
+   */
+  native?: Readonly<Record<string, string | number | boolean | null>>
 }
 
 /** A node of the sidebar tree, loaded lazily. */

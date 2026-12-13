@@ -80,6 +80,10 @@ function StructureView({ d }: { d: ContainerDescription }) {
       if (f !== null && !pointsAt.has(path(f)))
         pointsAt.set(path(f), { target: r.target, field: to === null || to === undefined ? '' : path(to) })
     })
+  // a primary key that is no index (SQLite's INTEGER PRIMARY KEY is the rowid) is listed with them
+  const primaryWithoutIndex = d.keys.find(
+    (k) => k.primary && !d.indexes.some((ix) => paths(ix.fields) === paths(k.fields)),
+  )
   const needle = filter.trim().toLowerCase()
   const shown = d.fields
     .map((f, i) => ({ f, i }))
@@ -179,6 +183,15 @@ function StructureView({ d }: { d: ContainerDescription }) {
                   <bdo dir="ltr" lang="en">
                     {f.nativeType}
                   </bdo>
+                  {typeof f.native.affinity === 'string' && (
+                    <span
+                      className="ms-2 whitespace-nowrap text-fg-muted text-xs"
+                      data-testid="engine-column-affinity"
+                    >
+                      {/* i18n-new: after a column's declared type: the type affinity the engine gives it (SQLite) */}
+                      {t('%s affinity', f.native.affinity)}
+                    </span>
+                  )}
                 </td>
                 <td>{yesNo(f.nullable)}</td>
                 <td data-testid="engine-column-default">
@@ -243,7 +256,7 @@ function StructureView({ d }: { d: ContainerDescription }) {
       )}
 
       {/* the indexes are listed, with their actions, where the engine has a form for them */}
-      {d.indexes.length > 0 && !listsIndexes && (
+      {(d.indexes.length > 0 || primaryWithoutIndex !== undefined) && !listsIndexes && (
         <section data-testid="engine-indexes">
           <PageHeader>{t('Indexes')}</PageHeader>
           <div className="overflow-x-auto">
@@ -257,15 +270,25 @@ function StructureView({ d }: { d: ContainerDescription }) {
                 </tr>
               </thead>
               <tbody>
+                {primaryWithoutIndex !== undefined && (
+                  <tr data-index="PRIMARY">
+                    <th scope="row" className="text-left">
+                      PRIMARY
+                    </th>
+                    <td />
+                    <td>{yesNo(true)}</td>
+                    <td>{paths(primaryWithoutIndex.fields)}</td>
+                  </tr>
+                )}
                 {d.indexes.map((ix) => (
-                  <tr key={ix.name}>
+                  <tr key={ix.name} data-index={ix.name}>
                     <th scope="row" className="text-left">
                       {ix.name}
                     </th>
                     <td>{ix.method ?? ''}</td>
                     <td>{yesNo(ix.unique)}</td>
                     <td>
-                      {paths(ix.fields)}
+                      {indexTerms(ix)}
                       {typeof ix.native.predicate === 'string' && (
                         <code className="ml-2 text-xs">WHERE {ix.native.predicate}</code>
                       )}
@@ -496,6 +519,21 @@ function CatalogExtras({ d }: { d: ContainerDescription }) {
   )
 }
 
+/**
+ * The indexed columns; an expression (a field of null) as the engine wrote it when it says
+ * (`native.terms`, one per field), else `(…)`.
+ */
+function indexTerms(ix: ContainerDescription['indexes'][number]): string {
+  const terms = Array.isArray(ix.native.terms) ? (ix.native.terms as unknown[]) : null
+  return ix.fields
+    .map((f, i) => {
+      if (f !== null) return path(f)
+      const term = terms?.[i]
+      return typeof term === 'string' ? term : '(…)'
+    })
+    .join(', ')
+}
+
 /** `shop.touch()` → `touch()`: the tree's name of a function is without its schema. */
 const unqualified = (regprocedure: string): string => {
   const paren = regprocedure.indexOf('(')
@@ -517,7 +555,11 @@ const sameSchema = (regprocedure: string, target: ObjectRef): boolean => {
  * The engine's own facts about the container (owner, storage, sizes, partitioning): the bag's keys
  * as words, values by what they are — a size, a switch, a link to another table, a statement.
  */
-function NativeFacts({ native, editor }: { native: Record<string, unknown>; editor: string }) {
+export function NativeFacts({
+  native,
+  editor,
+  heading = true,
+}: { native: Readonly<Record<string, unknown>>; editor: string; heading?: boolean }) {
   // what the page says already in words (the kind) or what is a mask of bits is not repeated raw
   const facts = nativeFacts(native, RAW_FACTS)
   if (facts.length === 0) return null
@@ -526,7 +568,7 @@ function NativeFacts({ native, editor }: { native: Record<string, unknown>; edit
   return (
     <section data-testid="engine-native">
       {/* i18n-new: heading of the engine-specific facts of a table (owner, storage, options) */}
-      <PageHeader>{t('Details')}</PageHeader>
+      {heading && <PageHeader>{t('Details')}</PageHeader>}
       <div className="overflow-x-auto">
         <Table className="w-auto min-w-[20rem]">
           <tbody>
