@@ -254,6 +254,8 @@ describe('SQL of the console', () => {
     for (const sql of ["SELECT load_extension('/tmp/x.so')", "SELECT load_extension('x', 'entry')"]) {
       const r = await run(s, sql)
       expect(r.error?.kind).toBe('permission')
+      // SQLite says "not authorized" and no more: why is said beside it
+      expect(r.error?.hint).toMatch(/Extensions cannot be loaded/)
     }
   })
 

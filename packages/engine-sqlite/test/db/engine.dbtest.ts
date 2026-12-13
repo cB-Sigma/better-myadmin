@@ -307,8 +307,21 @@ describe('record identity', () => {
     await run(s, "DELETE FROM loose; INSERT INTO loose VALUES (1, 'mine', NULL)")
     const id = (await page(s, 'loose')).records[0]?.id as RecordId
     await run(s, "UPDATE loose SET x = 'theirs'")
-    expect((await update(s, 'loose', id, { n: '5' })).error?.kind).toBe('conflict')
-    expect((await remove(s, 'loose', id)).error?.kind).toBe('conflict')
+    const refused = await update(s, 'loose', id, { n: '5' })
+    expect(refused.error?.kind).toBe('conflict')
+    // said with the refusal: the record is not what was read, which a client offers to read again
+    expect(refused.stale).toBe(true)
+    const kept = await remove(s, 'loose', id)
+    expect(kept.error?.kind).toBe('conflict')
+    expect(kept.stale).toBe(true)
+  })
+
+  it('does not call a change stale that failed for another reason', async () => {
+    const s = await session()
+    const ada = (await page(s, 'author')).records[0]?.id as RecordId
+    const bad = await update(s, 'author', ada, { born: '-1' })
+    expect(bad.error?.kind).toBe('constraint')
+    expect(bad.stale).toBeUndefined()
   })
 
   it('uses the rowid where the primary key may be NULL', async () => {
@@ -357,6 +370,38 @@ describe('typing', () => {
       [{ b64: 'AQI=', bytes: 2 }, null, { b64: 'yv4=', bytes: 2 }],
       [null, '3.0', null],
     ])
+  })
+
+  it('says which columns take a value of any storage class', async () => {
+    const s = await session()
+    const kinds = { tags: ['integer', 'real', 'text'], bytes: 'blob' }
+    const loose = (await page(s, 'loose')).columns ?? []
+    expect(loose.map((c) => c.valueKinds)).toEqual([kinds, kinds, kinds])
+    // a STRICT table holds a column to its type, but for ANY
+    const strict = (await page(s, 'strict_t')).columns ?? []
+    expect(Object.fromEntries(strict.map((c) => [c.name, c.valueKinds]))).toEqual({
+      id: undefined,
+      n: undefined,
+      r: undefined,
+      x: undefined,
+      b: undefined,
+      a: kinds,
+    })
+    // a generated column is not written, the rows of a view are not changed
+    const book = (await page(s, 'book')).columns ?? []
+    expect(book.find((c) => c.name === 'words')?.valueKinds).toBeUndefined()
+    expect(book.find((c) => c.name === 'title')?.valueKinds).toEqual(kinds)
+    const view = await engine.data.browse(s, {
+      container: ref(1, ['database', DB], ['schema', 'main'], ['view', 'titles']),
+      filter: null,
+      sort: [],
+      page: { offset: 0, limit: 10 },
+    })
+    expect((view.columns ?? []).every((c) => c.valueKinds === undefined)).toBe(true)
+    const form = await engine.data.insertForm?.(s, t('strict_t'))
+    expect(form?.fields.filter((f) => f.valueKinds !== undefined).map((f) => f.path)).toEqual([['a']])
+    const looseForm = await engine.data.insertForm?.(s, t('loose'))
+    expect(looseForm?.fields.every((f) => f.valueKinds !== undefined)).toBe(true)
   })
 
   it('stores what SQLite accepts, as SQLite would', async () => {

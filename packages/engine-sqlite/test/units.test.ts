@@ -20,6 +20,13 @@ describe('descriptor', () => {
     expect(sqliteDescriptor.rootAccounts ?? []).toEqual([])
   })
 
+  it('says that stopping a statement can cost the session', () => {
+    expect(sqliteDescriptor.cancel).toBe('session')
+    expect(descriptorIssues({ ...sqliteDescriptor, cancel: 'never' as 'session' })).toEqual([
+      'cancel must be "statement" or "session"',
+    ])
+  })
+
   it('has the two lists of what may be opened as settings', () => {
     const byKey = new Map(sqliteDescriptor.connectionSettings.map((s) => [s.name, s]))
     for (const key of ['sqlite_files', 'sqlite_directories']) {

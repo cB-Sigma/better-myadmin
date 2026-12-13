@@ -17,13 +17,13 @@ import type {
 import { binaryCell, isTaggedCell, taggedCell } from '@bettermyadmin/engine-api'
 import type { DataPort, Session } from '@bettermyadmin/engine-api/server'
 import { quoteSqliteName } from '@bettermyadmin/sqlite-sql'
-import { SQLITE_SQL } from '../descriptor/index.ts'
+import { SQLITE_SQL, SQLITE_VALUE_KINDS } from '../descriptor/index.ts'
 import { type Column, type Plan, sqliteTablePlan } from './catalog.ts'
 import { SqliteEngineError, normaliseSqliteError } from './errors.ts'
 import { SqliteParams, compileSqliteFilter } from './filter.ts'
 import type { SqlValue } from './protocol.ts'
 import { sq } from './session.ts'
-import { UNARY_FUNCTIONS, VALUE_FUNCTIONS } from './types.ts'
+import { UNARY_FUNCTIONS, VALUE_FUNCTIONS, sqliteBaseName } from './types.ts'
 import { bindOf, cellOf, sqliteRealText } from './values.ts'
 
 // ── Record identities ───────────────────────────────────────────────────────────────────────────
@@ -155,6 +155,16 @@ function whereId(p: Plan, d: Decoded, params: SqliteParams): string {
 
 // ── Reading ─────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Whether a column takes a value of any storage class as it is given: every column of a table
+ * that is not STRICT, and a column of type ANY in one that is. A STRICT table holds its other
+ * columns to their declared type, a generated column is not written, a view takes nothing.
+ */
+export function takesAnyClass(p: Plan, c: Column): boolean {
+  if (p.kind !== 'table' || p.virtual || c.generated !== null) return false
+  return !p.strict || sqliteBaseName(c.declared) === 'ANY'
+}
+
 function columnOfField(p: Plan, c: Column): ColumnMeta {
   return {
     name: c.name,
@@ -162,6 +172,7 @@ function columnOfField(p: Plan, c: Column): ColumnMeta {
     rep: c.spec.rep,
     nullable: c.nullable,
     source: { container: p.ref, field: c.name },
+    ...(takesAnyClass(p, c) ? { valueKinds: SQLITE_VALUE_KINDS } : {}),
   }
 }
 
@@ -346,6 +357,7 @@ export async function sqliteInsertForm(s: Session, container: ObjectRef): Promis
             ? 'null'
             : 'value',
       editable: c.generated === null,
+      ...(takesAnyClass(p, c) ? { valueKinds: SQLITE_VALUE_KINDS } : {}),
     })),
   }
 }
@@ -422,11 +434,15 @@ export function createSqliteDataPort(): DataPort {
       let failed = false
       for (const [i, st] of statements.entries()) {
         executed.push(st.query)
+        let stale = false
         try {
           const out = await session.query(st.query.text, st.params, 'apply')
           const affected = st.returns ? out.rows.length : (out.changes ?? 0)
-          if (affected === 0 && (change.changes[i] as Change).op !== 'insert')
+          if (affected === 0 && (change.changes[i] as Change).op !== 'insert') {
+            // the identity matched nothing: the record was changed or removed since it was read
+            stale = true
             throw new SqliteEngineError('conflict', 'The record is no longer there as it was read')
+          }
           const id = st.returns && out.rows[0] !== undefined ? sqliteIdOf(p, out.rows[0]) : null
           const result: ApplyResult['results'][number] = {
             affected: Math.max(affected, out.changes ?? 0),
@@ -441,7 +457,7 @@ export function createSqliteDataPort(): DataPort {
         } catch (e) {
           const error: EngineError | null = normaliseSqliteError(e, st.query.text)
           if (error === null) throw e
-          results[i] = { affected: 0, id: null, error }
+          results[i] = { affected: 0, id: null, error, ...(stale ? { stale: true as const } : {}) }
           failed = true
           break
         }

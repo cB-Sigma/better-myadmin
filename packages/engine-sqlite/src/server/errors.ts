@@ -73,6 +73,14 @@ const REFUSED: Readonly<Record<NonNullable<ErrorReply['refused']>, EngineErrorKi
   invalid: 'invalid-value',
 }
 
+/** What SQLite's short message leaves unsaid about a refusal of this engine's own making. */
+function hintOf(message: string, statement: string | undefined): { hint?: string } {
+  // extension loading is switched off on every connection: SQLite says only "not authorized"
+  if (/^not authorized/.test(message) && statement !== undefined && /\bload_extension\b/i.test(statement))
+    return { hint: 'Extensions cannot be loaded on this server: load_extension() is switched off.' }
+  return {}
+}
+
 /** What the connection process answered a failed request with, as an error of this engine. */
 export function errorOfReply(reply: ErrorReply, statement?: string): SqliteEngineError {
   const extra = statement === undefined ? {} : { statement }
@@ -81,6 +89,7 @@ export function errorOfReply(reply: ErrorReply, statement?: string): SqliteEngin
   return new SqliteEngineError(kindOfSqliteError(reply.errcode, reply.message), reply.message, {
     ...extra,
     code: String(reply.errcode),
+    ...hintOf(reply.message, statement),
   })
 }
 
