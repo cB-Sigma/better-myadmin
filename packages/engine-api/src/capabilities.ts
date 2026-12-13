@@ -20,6 +20,8 @@ export const CAPABILITIES = [
   'structure.compare',
   /** A record container or a database can be copied: its structure, its records, or both (`DdlPort.copy`). */
   'structure.duplicate',
+  /** The normalization wizard: a repeating group or the fields a key decides move to a container of their own. */
+  'structure.normalize',
   // queries
   /** A console exists, in whatever language; `query.sql`: the language is SQL. */
   'query.native',

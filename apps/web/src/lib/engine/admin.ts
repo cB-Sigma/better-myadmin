@@ -5,6 +5,9 @@ import type {
   EngineBulkImportResponse,
   EngineCompression,
   EngineCopyOptions,
+  EngineNormalizeDependencies,
+  EngineNormalizeFacts,
+  EngineNormalizeRequest,
   EngineCopyResult,
   EngineDefaultPrivileges,
   EngineExplainResponse,
@@ -285,6 +288,19 @@ export const adminApi = {
       ...(copy.options !== undefined ? { options: copy.options } : {}),
     })
   },
+
+  // the normalization wizard (structure.normalize); `table` is the record container
+  normalizeFacts: (table: ObjectRef) =>
+    call<EngineNormalizeFacts>('POST', `${dbPrefix(table)}/objects/normalize/facts`, { ref: table.path }),
+  normalizeDependencies: (table: ObjectRef) =>
+    call<EngineNormalizeDependencies>('POST', `${dbPrefix(table)}/objects/normalize/dependencies`, {
+      ref: table.path,
+    }),
+  normalize: (apply: boolean, table: ObjectRef, step: EngineNormalizeRequest['step']) =>
+    call<EngineStatements>('POST', `${dbPrefix(table)}/objects/normalize${apply ? '' : '/preview'}`, {
+      ref: table.path,
+      step,
+    }),
 
   // export and import
   transferOptions: async (db: ObjectRef) => {

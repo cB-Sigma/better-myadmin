@@ -66,6 +66,7 @@ import { registerCopyRoutes } from './engine-copy.ts'
 import { registerDesignerRoutes } from './engine-designer.ts'
 import { registerGlobalsRoutes } from './engine-globals.ts'
 import { registerMarkRoutes } from './engine-marks.ts'
+import { registerNormalizeRoutes } from './engine-normalize.ts'
 import { registerSpatialRoutes } from './engine-spatial.ts'
 import { registerTransferRoutes } from './engine-transfer.ts'
 import type { ServerEnv } from './server.ts'
@@ -794,6 +795,7 @@ for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
 
 registerAdminRoutes(engineRoutes, neutral, refOf)
 registerCopyRoutes(engineRoutes, neutral, refOf)
+registerNormalizeRoutes(engineRoutes, neutral, refOf)
 registerTransferRoutes(engineRoutes, neutral, refOf)
 registerCompareRoutes(engineRoutes, neutral)
 registerGlobalsRoutes(engineRoutes, neutral)

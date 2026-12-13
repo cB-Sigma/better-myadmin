@@ -275,3 +275,49 @@ test('find and replace previews the values it changes, then replaces them', asyn
     'Port,Port,Lyon,Romeville',
   )
 })
+
+test('the normalization wizard moves a repeating group, then the fields a part of the key decides', async ({
+  page,
+}) => {
+  await login(page)
+  await runSql(
+    page,
+    `CREATE TABLE shop.lines (order_id integer, product_id integer, product_name text, tag1 text, tag2 text,
+       PRIMARY KEY (order_id, product_id));
+     INSERT INTO shop.lines VALUES (1, 10, 'pen', 'a', 'b'), (1, 20, 'ink', 'c', NULL), (2, 10, 'pen', NULL, NULL);`,
+    DBT,
+  )
+  await page.goto(`${shop}/t/lines/operations`)
+  await page.getByTestId('engine-normalize-link').click()
+  await expect(page).toHaveURL(/t\/lines\/normalize$/)
+  const wizard = page.getByTestId('engine-normalize')
+  await expect(wizard.getByTestId('norm-key')).toHaveText('PRIMARY KEY (order_id, product_id)')
+  // 1NF
+  const first = wizard.getByTestId('norm-1nf')
+  await first.getByTestId('norm-group').getByLabel('tag1').check()
+  await first.getByTestId('norm-group').getByLabel('tag2').check()
+  await first.getByTestId('norm-group-table').fill('line_tags')
+  await first.getByTestId('norm-group-field').fill('tag')
+  await first.getByTestId('norm-group-run-preview').click()
+  await expect(first.getByTestId('norm-group-run')).toContainText('CREATE TABLE "shop"."line_tags" AS')
+  await first.getByTestId('norm-group-run-apply').click()
+  await expect(first.getByTestId('norm-group-run-done')).toBeVisible()
+  expect(await scalar(page, 'SELECT count(*) FROM shop.line_tags', DBT)).toBe('3')
+  await expect(wizard.getByTestId('norm-table')).not.toContainText('tag1')
+  // 2NF
+  const second = wizard.getByTestId('norm-2nf')
+  await second.getByTestId('norm-find').click()
+  const dep = second.locator('[data-dependency="product_id"]')
+  await expect(dep).toContainText('product_name')
+  await dep.getByTestId('norm-split-table').fill('products')
+  await dep.getByTestId('norm-split-run-apply').click()
+  await expect(dep.getByTestId('norm-split-run-done')).toBeVisible()
+  expect(
+    await scalar(
+      page,
+      "SELECT string_agg(product_id || '=' || product_name, ',' ORDER BY 1) FROM shop.products",
+      DBT,
+    ),
+  ).toBe('10=pen,20=ink')
+  await expect(wizard.getByTestId('norm-table')).not.toContainText('product_name')
+})

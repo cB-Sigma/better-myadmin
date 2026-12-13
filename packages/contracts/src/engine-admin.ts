@@ -60,6 +60,10 @@ import { EngineNativeQuery, RefPath } from './engine.ts'
  *   POST [db]objects/copy/options                        EngineRefRequest → EngineCopyOptions
  *   POST [db]objects/copy/preview                        EngineObjectCopyRequest → EngineCopyResult
  *   POST [db]objects/copy                                EngineObjectCopyRequest → EngineCopyResult
+ *   POST [db]objects/normalize/facts                     EngineRefRequest → EngineNormalizeFacts
+ *   POST [db]objects/normalize/dependencies              EngineRefRequest → EngineNormalizeDependencies
+ *   POST [db]objects/normalize/preview                   EngineNormalizeRequest → EngineStatements
+ *   POST [db]objects/normalize                           EngineNormalizeRequest → EngineStatements
  */
 
 /** A cell of the engine's data model (text, null, or a tagged object). */
@@ -416,6 +420,36 @@ export interface EngineCopyOptions {
  */
 export interface EngineCopyResult extends EngineStatements {
   byDump: boolean
+}
+
+const FieldNames = z.array(z.string().min(1)).max(64)
+
+/** A step of the normalization wizard (`NormalizationStep` of packages/engine-api); `ref` is the table. */
+export const EngineNormalizeRequest = z.object({
+  ref: RefPath.min(1),
+  step: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('move-group'),
+      key: FieldNames,
+      group: FieldNames.min(1),
+      target: z.string().min(1),
+      field: z.string().min(1),
+    }),
+    z.object({
+      kind: z.literal('split'),
+      key: FieldNames.min(1),
+      dependents: FieldNames.min(1),
+      target: z.string().min(1),
+    }),
+  ]),
+})
+export type EngineNormalizeRequest = z.infer<typeof EngineNormalizeRequest>
+
+export interface EngineNormalizeFacts {
+  primaryKey: string[]
+}
+export interface EngineNormalizeDependencies {
+  dependencies: { determinant: string[]; dependents: string[] }[]
 }
 
 export interface EngineObjectKinds {

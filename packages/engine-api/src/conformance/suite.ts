@@ -431,6 +431,68 @@ export function engineConformance(
       })
     })
 
+    // ── Normalization ──────────────────────────────────────────────────────────────────────────
+
+    describe('normalization', () => {
+      check('finds the key, writes the statements of a step, and runs one all or nothing', async () => {
+        if (!caps.has('structure.normalize')) return
+        const norm = engine().feature('normalization')
+        const ddl = engine().feature('ddl')
+        if (norm === null) throw new Error('structure.normalize without the normalization port')
+        const source = ref('items')
+        const parent = refParent(source)
+        const kind = source.path[source.path.length - 1]?.kind ?? ''
+        if (parent === null) throw new Error('A container placed at the server')
+        const stamp = String(Date.now() % 1_000_000)
+        await using(async (s) => {
+          expect(await norm.primaryKey(s, source)).toEqual(['id'])
+          // a key of one field has no part
+          const partial = await norm.partialDependencies(s, source)
+          plain(partial)
+          expect(partial).toEqual([])
+          const target = `items_qty_${stamp}`
+          const step = { kind: 'split' as const, container: source, key: ['id'], dependents: ['qty'], target }
+          const script = await norm.script(s, step)
+          plain(script)
+          expect(script.length).toBeGreaterThan(0)
+          expect(await failure(() => engine().catalog.describe(s, refChild(parent, kind, target)))).toBe(
+            'not-found',
+          )
+          // running a step is tried on a copy, where the engine can make one
+          if (!caps.has('structure.duplicate') || ddl?.copy === undefined || ddl.properties === undefined)
+            return
+          const copy = refChild(parent, kind, `items_norm_${stamp}`)
+          const made = refChild(parent, kind, `${target}_copy`)
+          try {
+            await ddl.copy(s, { source, target: copy, content: 'structure_and_data' })
+            const fieldsOf = async (r: ObjectRef) =>
+              (await engine().catalog.describe(s, r)).fields.map((f) => f.path.join('.'))
+            // a key with a null in it cannot key the new container: nothing changes
+            expect(
+              await failure(() =>
+                norm.apply(s, { ...step, container: copy, key: ['name'], target: `${target}_copy` }),
+              ),
+            ).not.toBeNull()
+            expect(await failure(() => engine().catalog.describe(s, made))).toBe('not-found')
+            expect(await fieldsOf(copy)).toContain('qty')
+            const ran = await norm.apply(s, { ...step, container: copy, target: `${target}_copy` })
+            expect(ran.length).toBeGreaterThan(0)
+            expect(await fieldsOf(copy)).not.toContain('qty')
+            expect(await fieldsOf(made)).toEqual(['id', 'qty'])
+            expect(await norm.primaryKey(s, made)).toEqual(['id'])
+            expect(
+              (await engine().data.count(s, { container: made, filter: null, mode: 'exact' })).value,
+            ).toBe(ITEM_COUNT)
+          } finally {
+            for (const r of [copy, made]) {
+              const before = await ddl.properties(s, r).catch(() => null)
+              if (before !== null) await ddl.apply(s, { ref: r, before, after: null }).catch(() => {})
+            }
+          }
+        })
+      })
+    })
+
     // ── Find and replace ───────────────────────────────────────────────────────────────────────
 
     describe('find and replace', () => {

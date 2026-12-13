@@ -41,6 +41,8 @@ export interface FeaturePorts {
   spatial: SpatialPort
   /** Jobs the server runs on a schedule (capability `jobs`; PostgreSQL: pg_cron). */
   jobs: JobsPort
+  /** The steps of the normalization wizard (capability `structure.normalize`). */
+  normalization: NormalizationPort
 }
 export type FeatureKey = keyof FeaturePorts
 export const FEATURE_KEYS: readonly FeatureKey[] = [
@@ -60,6 +62,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'compare',
   'spatial',
   'jobs',
+  'normalization',
 ]
 
 // ── SQL as a query language ────────────────────────────────────────────────────────────────────
@@ -382,6 +385,49 @@ export interface DdlPort {
  * of the same database, or a database. `content` says what goes into it: the structure only, the
  * records only (into a container that is already there), or both.
  */
+// ── Normalization ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A step of the normalization wizard on one record container. Both make a new container in the
+ * same namespace and take fields out of the source, all or nothing.
+ *
+ * - `move-group` (1NF): the fields of a repeating group (`phone1`, `phone2`…) become the records of
+ *   `target`, one per value that is not null, each with the `key` fields of its source record, under
+ *   the name `field`.
+ * - `split` (2NF, 3NF): `target` holds each distinct combination of `key` and `dependents`, keyed by
+ *   `key`; the dependents leave the source, which keeps `key` to find them again.
+ */
+export type NormalizationStep =
+  | {
+      kind: 'move-group'
+      container: ObjectRef
+      key: string[]
+      group: string[]
+      target: string
+      field: string
+    }
+  | { kind: 'split'; container: ObjectRef; key: string[]; dependents: string[]; target: string }
+
+/** Fields whose value the `determinant` fields decide, in every record there is. */
+export interface FieldDependency {
+  determinant: string[]
+  dependents: string[]
+}
+
+export interface NormalizationPort {
+  /** The primary key of a container, in key order; empty when it has none. */
+  primaryKey(s: Session, container: ObjectRef): Promise<string[]>
+  /**
+   * 2NF: the fields outside the primary key that a part of it decides, as the records show; empty
+   * for a key of one field and for a container without records.
+   */
+  partialDependencies(s: Session, container: ObjectRef): Promise<FieldDependency[]>
+  /** The statements of a step, without running them. */
+  script(s: Session, step: NormalizationStep): Promise<NativeQuery[]>
+  /** Runs the step in one transaction; what ran. A step that fails leaves everything as it was. */
+  apply(s: Session, step: NormalizationStep): Promise<NativeQuery[]>
+}
+
 export interface ObjectCopy {
   source: ObjectRef
   /** The reference the copy has: the same kind as the source, on the same server. */

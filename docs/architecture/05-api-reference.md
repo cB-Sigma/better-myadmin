@@ -375,6 +375,9 @@ On such a server the MySQL page routes of this document (everything else below `
 | POST | `[db]/objects/copy/options` | `structure.duplicate` | `{ref}` → `{options: PropertySpec[], contents}`: the switches of a copy of a table or a database (PostgreSQL, a table: `dropTarget`, `ownSequences`, `foreignKeys`, `privileges`) and the contents it is copied with (`structure_and_data`, `structure`, `data`) |
 | POST | `[db]/objects/copy/preview` | `structure.duplicate` | `{source, target, content, options?}` → `{statements, byDump}`; runs nothing. `byDump`: the copy goes through the dump of the source loaded into the target (a database's structure only, a database another connection is using, a table into another database under the same schema and name) |
 | POST | `[db]/objects/copy` | `structure.duplicate` | same → `{statements, byDump}` as run. A database is copied on the server's route (no `db`); a target that exists is `409`; a database created for a dump that then fails is dropped |
+| POST | `[db]/objects/normalize/facts` | `structure.normalize` | `{ref}` → `{primaryKey}` of a table |
+| POST | `[db]/objects/normalize/dependencies` | `structure.normalize` | `{ref}` → `{dependencies: [{determinant, dependents}]}`: 2NF, the fields a part of a composite primary key decides in every record (empty for a key of one field or a table without records) |
+| POST | `[db]/objects/normalize/preview`, `[db]/objects/normalize` | `structure.normalize` | `{ref, step}` → `{statements}`; `step` is `{kind: 'move-group', key, group, target, field}` (1NF: the non-null values of the group become the records of `target`) or `{kind: 'split', key, dependents, target}` (2NF/3NF: `target` keyed by `key`, the dependents leave the table). A step runs in one transaction |
 
 ### Export and import
 

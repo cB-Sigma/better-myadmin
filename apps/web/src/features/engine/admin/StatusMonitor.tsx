@@ -16,7 +16,7 @@ import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
 import { t } from '../../../lib/i18n'
 import { EngineErrorBox } from '../common.tsx'
 import { Mark } from '../objects/forms.tsx'
-import { type Reading, addReading, seriesOfChart, formatUnit } from './monitorSeries.ts'
+import { type Reading, addReading, formatUnit, seriesOfChart } from './monitorSeries.ts'
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, Legend, Tooltip, Colors)
 

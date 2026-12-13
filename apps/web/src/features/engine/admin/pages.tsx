@@ -27,6 +27,7 @@ const ExportPage = lazy(() => import('../transfer/ExportPage.tsx'))
 const ImportPage = lazy(() => import('../transfer/ImportPage.tsx'))
 const GlobalsExportPage = lazy(() => import('../transfer/GlobalsExportPage.tsx'))
 const ComparePage = lazy(() => import('../compare/ComparePage.tsx'))
+const NormalizePage = lazy(() => import('./NormalizePage.tsx'))
 
 /**
  * The page of this module at `rest` below `target` (the server's root, a database, a schema or a
@@ -55,6 +56,7 @@ export function adminPage(
   } else {
     if (rest === 'operations') page = <OperationsPage target={target} actual={actual ?? target} />
     else if (rest === 'privileges') page = <PrivilegesPage target={target} />
+    else if (rest === 'normalize' && level === 'table') page = <NormalizePage table={actual ?? target} />
     else if (rest === 'export') page = <ExportPage target={target} />
     else if (rest === 'import') page = <ImportPage target={target} />
     else if (rest === 'explain' && level !== 'table') page = <ExplainPage ns={target} />

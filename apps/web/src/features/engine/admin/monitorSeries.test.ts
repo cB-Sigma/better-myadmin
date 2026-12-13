@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { KEEP, type Reading, addReading, seriesOfChart, formatUnit, pointOf } from './monitorSeries.ts'
+import { KEEP, type Reading, addReading, formatUnit, pointOf, seriesOfChart } from './monitorSeries.ts'
 
 const r = (at: number, values: Record<string, string>): Reading => ({ at, values })
 

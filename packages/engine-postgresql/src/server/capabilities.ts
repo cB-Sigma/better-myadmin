@@ -101,6 +101,7 @@ export function deriveCapabilities(facts: ConnectionFacts, ports: ReadonlySet<Fe
     keys.add('ddl.preview').add('objects.extension')
     if (!facts.inRecovery && !facts.readOnly) keys.add('structure.duplicate')
   }
+  if (ports.has('normalization') && !facts.inRecovery && !facts.readOnly) keys.add('structure.normalize')
   if (ports.has('explain')) keys.add('query.explain').add('query.explain.visual')
   if (ports.has('accounts')) {
     keys.add('accounts').add('accounts.roles').add('accounts.changeOwnPassword')

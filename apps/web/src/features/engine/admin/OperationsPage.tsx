@@ -142,6 +142,13 @@ export default function OperationsPage({ target, actual }: { target: ObjectRef; 
         (leaf?.kind === 'database' || refLeaf(actual)?.kind === 'table') && (
           <CopySection source={leaf?.kind === 'database' ? target : actual} />
         )}
+      {caps.has('structure.normalize') && refLeaf(actual)?.kind === 'table' && (
+        <Section title={t('Improve table structure (Normalization):')}>
+          <Link to={`${refHref(target)}/normalize` as never} data-testid="engine-normalize-link">
+            {t('Normalize')}
+          </Link>
+        </Section>
+      )}
       {maintenance && <Maintenance target={actual} />}
       {dialog === 'edit' && spec !== undefined && (
         <ObjectEditor
