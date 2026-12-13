@@ -1,4 +1,6 @@
+import { CompletionContext } from '@codemirror/autocomplete'
 import { MySQL } from '@codemirror/lang-sql'
+import { EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import { MYSQL_LANGUAGE, editorLanguageOf, queryLanguagesOf } from '../../../lib/engine/language.ts'
 import { highlightSql } from './highlight.ts'
@@ -62,6 +64,53 @@ describe('editor dialects', () => {
       'CREATE TRIGGER tr AFTER INSERT ON t BEGIN SELECT 1; SELECT 2; END',
       'SELECT 3',
     ])
+  })
+
+  it('SQLite is highlighted with its own keywords, the types people declare and its functions', async () => {
+    const sqlite = await loadEditorDialect('sql-sqlite')
+    if (sqlite === null) throw new Error('no dialect')
+    const cls = (word: string, text = `${word} `) =>
+      highlightSql(text, sqlite).find((s) => s.text === word)?.cls
+    for (const word of ['SELECT', 'PRAGMA', 'ATTACH', 'VACUUM', 'RETURNING', 'WITHOUT', 'AUTOINCREMENT'])
+      expect(cls(word), word).toBe('cm-keyword')
+    for (const word of ['INTEGER', 'REAL', 'TEXT', 'BLOB', 'NUMERIC', 'ANY'])
+      expect(cls(word), word).toBe('cm-builtin')
+    // functions are completed as the dialect's built-in words, and are no keywords
+    const builtin = (sqlite.dialect.spec.builtin ?? '').split(' ')
+    for (const word of ['typeof', 'json_extract', 'unixepoch', 'group_concat', 'pragma_table_info']) {
+      expect(builtin, word).toContain(word)
+      expect(cls(word), word).not.toBe('cm-keyword')
+    }
+    expect(builtin).not.toContain('tables')
+    // the commands of the sqlite3 shell are no SQL
+    expect(cls('tables')).not.toBe('cm-keyword')
+    expect(cls('orders')).not.toBe('cm-keyword')
+    // a name in double quotes or backticks is one word
+    const quoted = highlightSql('SELECT "a b", `c d`', sqlite).map((x) => x.text)
+    expect(quoted).toContain('"a b"')
+    expect(quoted).toContain('`c d`')
+    // a backslash does not escape in SQLite
+    expect(highlightSql("SELECT 'a\\', 1", sqlite).find((s) => s.text === '1')?.cls).toBe('cm-number')
+    expect(sqlite.qualifiedNames).toBe(true)
+  })
+
+  it('SQLite completes the names of PRAGMAs after the word, bare or behind a schema', async () => {
+    const { sqlitePragmaCompletion, SQLITE_PRAGMAS } = await import('./dialects/sqlite.ts')
+    const at = (doc: string, explicit = false) =>
+      sqlitePragmaCompletion(new CompletionContext(EditorState.create({ doc }), doc.length, explicit))
+    const labels = (doc: string) => at(doc)?.options.map((o) => o.label)
+    expect(labels('PRAGMA jour')).toContain('journal_mode')
+    expect(at('PRAGMA jour')?.from).toBe('PRAGMA '.length)
+    expect(labels('select 1;\npragma main.for')).toContain('foreign_keys')
+    expect(at('select 1;\npragma main.for')?.from).toBe('select 1;\npragma main.'.length)
+    expect(labels('PRAGMA ')).toEqual([...SQLITE_PRAGMAS])
+    // anywhere else the other sources answer
+    expect(at('SELECT jour')).toBeNull()
+    expect(at('PRAGMA journal_mode = w')).toBeNull()
+    expect(at('PRAGMA')).toBeNull()
+    for (const name of ['foreign_keys', 'journal_mode', 'table_xinfo', 'user_version', 'busy_timeout'])
+      expect(SQLITE_PRAGMAS).toContain(name)
+    expect(new Set(SQLITE_PRAGMAS).size).toBe(SQLITE_PRAGMAS.length)
   })
 
   it('T-SQL is cut into batches at GO lines, as the server cuts it', async () => {
