@@ -1,8 +1,9 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
+import { MSSQL_INDEX, SQLITE } from './servers.ts'
 
 /**
  * Production smoke test: BetterMyAdmin run the way a release is, then logged in to and browsed
@@ -15,9 +16,14 @@ import { defineConfig } from '@playwright/test'
  *     `docker build` arguments, e.g. `--secret id=ca,src=ca.pem` behind a TLS-intercepting proxy)
  *     and run with the phpMyAdmin image's variables (PMA_HOST, PMA_PORT, APACHE_PORT, UPLOAD_LIMIT)
  *
- * A SQL Server is the second server (BMA_SMOKE_MSSQL_HOST/PORT, default 127.0.0.1:14322, sa and the
+ * A SQLite server is the second server: a directory of database files written here (SQLITE_DIR),
+ * opened read-only by a connection process of the server's own. In the docker mode the directory is
+ * mounted read-only and named with BMA_SQLITE_DIRECTORY / BMA_SQLITE_AUTH, as the documentation says.
+ * BMA_SMOKE_SQLITE=0 leaves it out.
+ *
+ * A SQL Server is the next server (BMA_SMOKE_MSSQL_HOST/PORT, default 127.0.0.1:14322, sa and the
  * password of docker/dev.compose.yml): the image and the bundle carry its driver. BMA_SMOKE_MSSQL=0
- * leaves it out. In the docker mode it is set with BMA__Servers__2__… variables.
+ * leaves it out. In the docker mode it is set with BMA__Servers__<n>__… variables.
  */
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const port = Number(process.env.BMA_SMOKE_PORT ?? 8469)
@@ -31,7 +37,40 @@ export const MSSQL = {
   host: process.env.BMA_SMOKE_MSSQL_HOST ?? '127.0.0.1',
   port: Number(process.env.BMA_SMOKE_MSSQL_PORT ?? 14322),
 }
-/** the second server: the test servers have a certificate they signed themselves */
+/** the files of the SQLite server, written before the server starts */
+const SQLITE_DIR = join(repo, '.data/smoke-sqlite')
+
+function writeSqliteFiles(): void {
+  rmSync(SQLITE_DIR, { recursive: true, force: true })
+  mkdirSync(SQLITE_DIR, { recursive: true })
+  // node:sqlite in a process of its own, as the server keeps it out of its own
+  execFileSync(
+    process.execPath,
+    [
+      '--disable-warning=ExperimentalWarning',
+      '-e',
+      `const { DatabaseSync } = require('node:sqlite'); const d = new DatabaseSync(process.argv[1]);
+       d.exec("CREATE TABLE fruit (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO fruit (name) VALUES ('apple'), ('banana'), ('cherry')");
+       d.close()`,
+      join(SQLITE_DIR, 'smoke.db'),
+    ],
+    { stdio: 'inherit' },
+  )
+  // the container's user reads the files of the mounted directory
+  chmodSync(SQLITE_DIR, 0o755)
+  chmodSync(join(SQLITE_DIR, 'smoke.db'), 0o644)
+}
+if (SQLITE.enabled) writeSqliteFiles()
+
+const sqliteServer = {
+  engine: 'sqlite',
+  verbose: 'Smoke SQLite',
+  auth_type: 'config',
+  single_user: true,
+  sqlite_directories: [{ path: SQLITE_DIR }],
+}
+
+/** the SQL Server: the test servers have a certificate they signed themselves */
 const mssqlServer = {
   engine: 'mssql',
   host: MSSQL.host,
@@ -53,6 +92,7 @@ function bundleCommand(): string {
       {
         Servers: [
           { host: db.host, port: db.port, auth_type: 'cookie' },
+          ...(SQLITE.enabled ? [sqliteServer] : []),
           ...(MSSQL.enabled ? [mssqlServer] : []),
         ],
         DataDir: join(dir, 'data'),
@@ -71,16 +111,20 @@ export const SMOKE_CONTAINER = `bma-smoke-${port}`
 function dockerCommand(): string {
   const image = 'bettermyadmin:smoke'
   const args = process.env.BMA_SMOKE_BUILD_ARGS ?? ''
-  const second = MSSQL.enabled
+  // the SQLite server as the documentation has it: a directory mounted read-only, named by variables
+  const sqlite = SQLITE.enabled
+    ? `-v ${SQLITE_DIR}:/sqlite:ro -e BMA_SQLITE_DIRECTORY=/sqlite -e BMA_SQLITE_AUTH=config -e BMA_SQLITE_SINGLE_USER=1 -e "BMA_SQLITE_LABEL=${sqliteServer.verbose}"`
+    : ''
+  const mssql = MSSQL.enabled
     ? Object.entries(mssqlServer)
-        .map(([k, v]) => `-e "BMA__Servers__2__${k}=${v}"`)
+        .map(([k, v]) => `-e "BMA__Servers__${MSSQL_INDEX}__${k}=${v}"`)
         .join(' ')
     : ''
   return [
     `docker build --network host ${args} -t ${image} ${repo}`,
     `{ docker rm -f ${SMOKE_CONTAINER} >/dev/null 2>&1 || true; }`,
     // host networking: the container reaches the test MySQL on 127.0.0.1 like the runner does
-    `exec docker run --rm --name ${SMOKE_CONTAINER} --network host -e PMA_HOST=${db.host} -e PMA_PORT=${db.port} -e APACHE_PORT=${port} -e UPLOAD_LIMIT=64M ${second} ${image}`,
+    `exec docker run --rm --name ${SMOKE_CONTAINER} --network host -e PMA_HOST=${db.host} -e PMA_PORT=${db.port} -e APACHE_PORT=${port} -e UPLOAD_LIMIT=64M ${sqlite} ${mssql} ${image}`,
   ].join(' && ')
 }
 

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import mysql from 'mysql2/promise'
+import { MSSQL_INDEX, SQLITE } from './servers.ts'
 
 /**
  * The release, end to end: the production server serves the built SPA (hashed assets cached
@@ -69,7 +70,22 @@ test('logs in and browses a table', async ({ page }) => {
   await expect(page.locator('table.table_results tbody')).toContainText('banana')
 })
 
-/** The second server of the smoke configuration (playwright.config.ts): a SQL Server. */
+/** The second server of the smoke configuration (playwright.config.ts): SQLite files. */
+test('opens the SQLite files beside it and browses a table', async ({ page }) => {
+  test.skip(!SQLITE.enabled, 'BMA_SMOKE_SQLITE=0')
+  // config authentication: no login form, the server opens
+  await page.goto(`/s/${SQLITE.index}`)
+  await expect(page.getByTestId('engine-home')).toContainText('SQLite')
+  await page.goto(`/s/${SQLITE.index}/db/smoke.db/schema/main/t/fruit`)
+  await expect(page.getByTestId('engine-count')).toContainText('3')
+  await expect(page.getByTestId('engine-grid-table')).toContainText('banana')
+  // a connection process opened the file read-only, as every rule is unless it says otherwise
+  await page.goto(`/s/${SQLITE.index}/db/smoke.db/info`)
+  await expect(page.getByTestId('engine-namespace-info')).toContainText('Read only')
+  await expect(page.locator('[data-fact="readOnly"]')).toContainText('Yes')
+})
+
+/** The next server of the smoke configuration (playwright.config.ts): a SQL Server. */
 const MSSQL = {
   enabled: process.env.BMA_SMOKE_MSSQL !== '0',
   user: process.env.BMA_SMOKE_MSSQL_USER ?? 'sa',
@@ -81,18 +97,18 @@ test('logs in to the SQL Server beside it and browses a table', async ({ page })
   test.skip(!MSSQL.enabled, 'BMA_SMOKE_MSSQL=0')
   await page.goto('/')
   const choice = page.locator('#select_server')
-  await expect(choice.locator('option')).toHaveCount(2)
+  await expect(choice.locator('option')).toHaveCount(MSSQL_INDEX)
   await choice.selectOption({ label: 'Smoke SQL Server (SQL Server)' })
   await page.locator('#input_username').fill(MSSQL.user)
   await page.locator('#input_password').fill(MSSQL.password)
   await page.locator('#input_go').click()
   await expect(page.getByTestId('engine-home')).toContainText('SQL Server')
-  await expect(page).toHaveURL(/\/s\/2/)
+  await expect(page).toHaveURL(new RegExp(`/s/${MSSQL_INDEX}`))
 
   const token = (await page.context().cookies()).find((c) => c.name === 'bma_token')?.value ?? ''
   const run = async (text: string, database?: string) => {
     const path = database === undefined ? '' : `/databases/${database}`
-    const res = await page.request.post(`/api/servers/2${path}/execute`, {
+    const res = await page.request.post(`/api/servers/${MSSQL_INDEX}${path}/execute`, {
       headers: { 'X-BMA-Token': token },
       data: { query: { language: 'sql:mssql', text } },
     })
@@ -108,15 +124,15 @@ test('logs in to the SQL Server beside it and browses a table', async ({ page })
       "CREATE TABLE dbo.fruit (id int IDENTITY PRIMARY KEY, name nvarchar(40)); INSERT INTO dbo.fruit (name) VALUES (N'apple'), (N'banana'), (N'cherry')",
       MSSQL_DB,
     )
-    await page.goto(`/s/2/db/${MSSQL_DB}/schema/dbo/t/fruit`)
+    await page.goto(`/s/${MSSQL_INDEX}/db/${MSSQL_DB}/schema/dbo/t/fruit`)
     await expect(page.getByTestId('engine-count')).toContainText('3')
     await expect(page.getByTestId('engine-grid-table')).toContainText('banana')
-    await page.goto(`/s/2/db/${MSSQL_DB}/schema/dbo/t/fruit/definition`)
+    await page.goto(`/s/${MSSQL_INDEX}/db/${MSSQL_DB}/schema/dbo/t/fruit/definition`)
     await expect(page.getByTestId('engine-definition').locator('pre')).toContainText(
       'CREATE TABLE [dbo].[fruit]',
     )
   } finally {
-    await page.goto('/s/2')
+    await page.goto(`/s/${MSSQL_INDEX}`)
     await run(drop)
   }
 })

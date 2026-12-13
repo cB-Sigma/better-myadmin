@@ -196,8 +196,18 @@ export function LoginPage({
                   name="server"
                   className="input"
                   value={server}
-                  onChange={(e) => {
-                    setServer(Number(e.target.value))
+                  onChange={async (e) => {
+                    const chosen = Number(e.target.value)
+                    // a config or signon server asks no user name or password here (a server
+                    // without accounts, SQLite, never does): it opens, or goes to its sign-on
+                    const other = state.servers.find((s) => s.index === chosen)
+                    if (other !== undefined && other.authType !== 'cookie') {
+                      await api.switchServer(chosen).catch(() => null)
+                      await navigate({ to: '/s/$server', params: { server: chosen } })
+                      await qc.invalidateQueries({ queryKey: qk.auth })
+                      return
+                    }
+                    setServer(chosen)
                     if (state.allowArbitraryServer) setArbitrary('')
                   }}
                 >
