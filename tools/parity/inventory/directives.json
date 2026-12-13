@@ -3,7 +3,7 @@
     "generated": "by `pnpm parity:inventory` from the phpMyAdmin reference checkout; do not edit",
     "referenceCommit": "88c93628a4fbd5704539c585b7b53cdd41ac8340",
     "source": "packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php)",
-    "count": 488
+    "count": 495
   },
   "items": [
     {
@@ -2831,6 +2831,14 @@
       "inPma": true
     },
     {
+      "key": "Servers/*/busy_timeout",
+      "source": "schema",
+      "type": "integer",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
       "key": "Servers/*/central_columns",
       "source": "schema",
       "type": "table",
@@ -2991,6 +2999,14 @@
       "inPma": true
     },
     {
+      "key": "Servers/*/double_quoted_strings",
+      "source": "schema",
+      "type": "boolean",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
       "key": "Servers/*/encrypt",
       "source": "schema",
       "type": "enum",
@@ -3021,6 +3037,14 @@
       "bma": false,
       "userPref": false,
       "inPma": true
+    },
+    {
+      "key": "Servers/*/foreign_keys",
+      "source": "schema",
+      "type": "boolean",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
     },
     {
       "key": "Servers/*/hide_connection_errors",
@@ -3058,6 +3082,14 @@
       "key": "Servers/*/host_name_in_certificate",
       "source": "schema",
       "type": "string",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
+      "key": "Servers/*/login_server",
+      "source": "schema",
+      "type": "integer",
       "bma": true,
       "userPref": false,
       "inPma": false
@@ -3287,12 +3319,36 @@
       "inPma": true
     },
     {
+      "key": "Servers/*/single_user",
+      "source": "schema",
+      "type": "boolean",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
       "key": "Servers/*/socket",
       "source": "schema",
       "type": "string",
       "bma": false,
       "userPref": false,
       "inPma": true
+    },
+    {
+      "key": "Servers/*/sqlite_directories",
+      "source": "schema",
+      "type": "mixed",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
+      "key": "Servers/*/sqlite_files",
+      "source": "schema",
+      "type": "mixed",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
     },
     {
       "key": "Servers/*/ssl",
