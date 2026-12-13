@@ -89,6 +89,8 @@ export interface EngineTransformationPlugin {
 
 export interface EngineTransformations {
   available: boolean
+  /** The login may alter the container, and so set what its columns show and accept. */
+  editable: boolean
   /** BrowseMIME: the grid applies display transformations. */
   enabled: boolean
   /** Column → what is stored for it, the options as the lists the plugins read. */

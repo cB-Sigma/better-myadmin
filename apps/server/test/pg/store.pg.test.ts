@@ -359,6 +359,12 @@ describe('transformations', () => {
       options: ['mailto:'],
     })
     expect((await t.post(path(), { column: 'nope', transformation: 'Text_Plain_Link' })).status).toBe(404)
+    // set by those who may alter the table; read by those who see it
+    expect(got.json.editable).toBe(false)
+    expect(
+      (await plain.post(path(), { column: 'email', transformation: 'Output/Text_Plain_Json' })).status,
+    ).toBe(403)
+    expect((await t.get(path())).json.editable).toBe(true)
     expect(
       (await t.post(path(), { column: 'email', transformation: 'Output/Text_Plain_External' })).status,
     ).toBe(400)

@@ -338,8 +338,8 @@ Every answer of the shared features has `available`: false without a `DataDir`, 
 | POST | `/api/servers/:s/databases/:db/central-columns/update` | `{original, column}`; `404` for a name that is not on the list |
 | POST | `/api/servers/:s/databases/:db/central-columns/delete` | `{names}` |
 | POST | `/api/servers/:s/:c/central-columns` | `{action: 'add' \| 'remove', columns}`: columns of the container, as the catalog describes them |
-| GET | `/api/servers/:s/:c/transformations` | `EngineTransformations {available, enabled (BrowseMIME), columns, fields, mimeTypes, display, input}`: what is stored per column and the plugins this server offers |
-| POST | `/api/servers/:s/:c/transformations` | `{column, mimetype?, transformation?, transformationOptions?, inputTransformation?, inputTransformationOptions?}`; everything empty removes it. `400` for a plugin that is not offered, `404` for an unknown column |
+| GET | `/api/servers/:s/:c/transformations` | `EngineTransformations {available, editable, enabled (BrowseMIME), columns, fields, mimeTypes, display, input}`: what is stored per column and the plugins this server offers |
+| POST | `/api/servers/:s/:c/transformations` | `{column, mimetype?, transformation?, transformationOptions?, inputTransformation?, inputTransformationOptions?}`; everything empty removes it. `400` for a plugin that is not offered, `404` for an unknown column, `403` for a login that may not alter the container (where the engine has no form to alter it: may not write its records) |
 | GET | `/api/servers/:s/:c/tracking` | `EngineTrackingPage {available, tracked, versions, console}`; `403` for a login that may not read the container |
 | POST | `/api/servers/:s/:c/tracking/versions` | `{structure?, data?}`: a new version with a snapshot of the container |
 | POST | `/api/servers/:s/:c/tracking/toggle` | `{version, active}` |

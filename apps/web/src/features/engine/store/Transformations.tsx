@@ -298,7 +298,7 @@ export function StoreColumns({ container }: { container: ObjectRef }) {
                         <Button
                           size="sm"
                           variant={changed ? 'primary' : 'secondary'}
-                          disabled={busy || !changed}
+                          disabled={busy || !changed || !d.editable}
                           onClick={() => void save(f.name)}
                           data-testid="tf-save"
                         >

@@ -29,7 +29,7 @@ The choice does not close the second row. `LocalSharedStore` and the per-user dr
 | Query history | (server index, login name) | The person. |
 | Preferences, with the second factor in their `2fa` key | (server index, login name) | The person. |
 | Central columns | (server index, database) | Every login that can open the database. |
-| Transformations | (server index, database, container) | Every login for which the catalog describes the container. |
+| Transformations | (server index, database, container) | Read: every login for which the catalog describes the container. Set: a login that may alter it; on an engine without a form to alter it, a login that may write its records. |
 | Tracking versions and log | (server index, database, container) | Every login that may read the container's records (`features` has `browse`). |
 
 *Login name* is the name the person signed in with: a role on PostgreSQL, a login on SQL Server, and on SQLite, which has no accounts, the name the sign-on or the configuration gave the person (the same name the file access rules decide by). *Container* is the JSON list of the names below the database (`["public","orders"]`, or `["main","items"]`), so engines with and without a schema level share one column.
@@ -44,7 +44,7 @@ The database server does not know these rows, so its privileges do not guard the
 - A route below a container asks the catalog to describe it; an object the login cannot see is `404`.
 - Tracking additionally requires that the login may read the records, because the log holds the values that were written. Without it: `403`, and the Tracking tab is not sent.
 
-Central columns and transformations are metadata about names and types, which the catalog shows to those logins anyway. What a transformation *does* is run in the reader's browser on a value the reader was already sent, and its HTML passes the same sanitiser as on MySQL (`SafeHtml`, profile `transformation`).
+Central columns and transformations are metadata about names and types, which the catalog shows to those logins anyway. Setting a transformation needs the right to alter the table (`features` has `alter`) where the engine has a form to alter it (PostgreSQL), and the right to write its records where it has none (SQLite, SQL Server): what a column shows and what it accepts is part of its definition, and an input transformation can refuse other people's edits. Its pattern is run by the application's process, as on a MySQL server (`phpRegex`); only those people can supply one. What a transformation *does* is run in the reader's browser on a value the reader was already sent, and its HTML passes the same sanitiser as on MySQL (`SafeHtml`, profile `transformation`).
 
 ## What each feature does
 

@@ -49,7 +49,7 @@ What is kept for whom
       - everyone who can connect to the database
     * - Transformations
       - server, database and table
-      - everyone who can see the table
+      - everyone who can see the table; set by those who may alter it (SQLite and SQL Server: who may write to it)
     * - Tracking
       - server, database and table
       - everyone who may read the table's rows

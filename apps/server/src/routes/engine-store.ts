@@ -161,6 +161,19 @@ class NoStore extends BmaError {
   }
 }
 
+/**
+ * Who sets a container's transformations: what a column shows and accepts is part of its definition,
+ * so it is for those who may change the container, as phpMyAdmin sets it in the column's form.
+ * An engine with a form to alter this kind says who may (`alter`); one without is asked who may
+ * write its records.
+ */
+function maySetTransformations(ctx: EngineCtx, d: ContainerDescription): boolean {
+  const kinds = ctx.engine.feature('ddl')?.kinds(ctx.session) ?? []
+  const alters = kinds.some((k) => k.kind === d.kind && (k.actions as readonly string[]).includes('alter'))
+  if (alters) return d.features.includes('alter')
+  return ['insert', 'update', 'delete'].some((f) => d.features.includes(f))
+}
+
 const needStore = (c: Ctx): LocalSharedStore => {
   const shared = sharedStore(c)
   if (shared === null) throw new NoStore(c)
@@ -438,6 +451,7 @@ export function registerStoreRoutes(
             if (!mimeTypes.includes(p.mimetype)) mimeTypes.push(p.mimetype)
           return {
             available: shared !== null,
+            editable: maySetTransformations(ctx, d),
             enabled: c.get('deps').cfg.BrowseMIME,
             columns,
             fields,
@@ -463,6 +477,12 @@ export function registerStoreRoutes(
         const body: EngineStoreOk = await withEngine(c, scope, async (ctx) => {
           const shared = needStore(c)
           const d = await ctx.engine.catalog.describe(ctx.session, ref)
+          if (!maySetTransformations(ctx, d)) {
+            throw new ForbiddenError(
+              // i18n-new: API error: transformations of a table's columns are set by those who may alter the table
+              tr(c).gettext('Your account may not change this table, so it may not set its transformations.'),
+            )
+          }
           const names = d.fields.filter((f) => f.path.length === 1).map((f) => f.path[0] as string)
           // i18n-new: API error (phpMyAdmin has no JSON API)
           if (!names.includes(req.column)) throw new NotFoundError(tr(c).gettext('Not found.'))
