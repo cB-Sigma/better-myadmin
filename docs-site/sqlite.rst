@@ -150,9 +150,33 @@ block with two lists, ``open`` and ``write``. An entry of a list is:
   grant gets a connection that SQLite itself opened read-only, so neither the
   pages nor SQL can change the file. A request that names no person (nobody
   signed in) opens nothing.
-* An entry that is hidden for a person does not hide the same file from an
-  entry that names them: a directory entry open to everyone offers every file
-  in it. Put files with other rules in directories of their own.
+* **The most specific entry decides.** When a file is covered by more than
+  one entry, only the narrowest one applies to it: a ``sqlite_files`` entry
+  over any directory entry, and a directory entry over the one around it. A
+  directory open to everyone can therefore hold a file, or a subdirectory, with
+  stricter rules: people the narrower entry does not name do not see that file
+  in the directory either, and its ``read_only`` and ``write`` hold whichever
+  name it is opened or attached by. Two entries of the same kind for the same
+  path are a configuration error; two directory entries that reach the same
+  directory through a symbolic link make its files unopenable rather than
+  leaving the choice to their order.
+
+  .. code-block:: json
+
+      "sqlite_directories": [
+        { "path": "/srv/reports", "recursive": true, "read_only": false,
+          "allow": { "write": "*" } },
+        { "path": "/srv/reports/hr", "name": "hr",
+          "allow": { "open": "group:hr" } }
+      ],
+      "sqlite_files": [
+        { "path": "/srv/reports/salaries.db", "name": "salaries",
+          "allow": { "open": "cfo@example.com" } }
+      ]
+
+  Everyone signed in reads and changes the reports, except that only
+  members of ``hr`` see ``hr/…`` (read-only), and only cfo@example.com sees
+  ``salaries`` (read-only), listed under that name.
 
 .. _sqlite-files:
 

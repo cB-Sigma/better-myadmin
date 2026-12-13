@@ -13,6 +13,8 @@ const SECRET = 'e2e-secret-e2e-secret-e2e-secret-0123'
 export const ONE = 1
 /** Server 2: signon, per-person rules. */
 export const PEOPLE = 2
+/** Server 3: signon (the same cookie), an open directory with narrower entries inside it. */
+export const NESTED = 3
 
 /** Requests the server refused, by status, and errors of the page. */
 export function watchFailures(page: Page): string[] {

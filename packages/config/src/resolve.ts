@@ -480,6 +480,8 @@ function accessIssues(cfg: ResolvedConfig): ConfigIssue[] {
         })
       continue
     }
+    out.push(...repeatedSqlitePaths(k, 'sqlite_files', s.sqlite_files))
+    out.push(...repeatedSqlitePaths(k, 'sqlite_directories', s.sqlite_directories))
     const what = `a ${engineName(s.engine)} server has no accounts of its own`
     if (s.auth_type === 'signon') continue
     if (s.auth_type === 'config') {
@@ -508,6 +510,36 @@ function accessIssues(cfg: ResolvedConfig): ConfigIssue[] {
         message: `names a ${engineName(other.engine)} server, which has no accounts to check a password against`,
       })
   }
+  return out
+}
+
+/**
+ * Two SQLite entries of one kind for the same path: the most specific entry decides for a file, and
+ * two at the same level would leave it to their order. The engine reads the rules again and refuses
+ * the same (and, when the file is opened, two names of one directory through a link).
+ */
+function repeatedSqlitePaths(server: string, key: string, rules: unknown): ConfigIssue[] {
+  if (!Array.isArray(rules)) return []
+  const out: ConfigIssue[] = []
+  const seen = new Map<string, number>()
+  rules.forEach((rule, i) => {
+    const path = (rule as { path?: unknown } | null)?.path
+    if (typeof path !== 'string') return
+    const parts: string[] = []
+    for (const part of path.split(/[\\/]+/)) {
+      if (part === '' || part === '.') continue
+      if (part === '..') parts.pop()
+      else parts.push(part)
+    }
+    const norm = parts.join('/')
+    const first = seen.get(norm)
+    if (first === undefined) seen.set(norm, i)
+    else
+      out.push({
+        path: `Servers.${server}.${key}.${i}.path`,
+        message: `names the same path as entry ${first}: one entry per path (the most specific entry decides for a file)`,
+      })
+  })
   return out
 }
 

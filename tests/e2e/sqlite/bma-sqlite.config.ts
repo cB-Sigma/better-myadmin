@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
  *
  *   1  `config` for one person (single_user): the pages, writable where its rules grant `e2e`
  *   2  `signon`, whose cookie the specs write themselves (people.ts): the per-person rules
+ *   3  `signon` with the same cookie: an open directory holding entries with stricter rules
  */
 export const SQLITE_ROOT = join(tmpdir(), `bma-e2e-sqlite-${process.env.BMA_E2E_SQLITE_PORT ?? 8171}`)
 
@@ -61,6 +62,21 @@ export default {
           name: 'vault',
           allow: { open: 'boss@example.com' },
         },
+      ],
+    },
+    {
+      engine: 'sqlite',
+      verbose: 'SQLite nested',
+      auth_type: 'signon',
+      SignonURL: 'https://sso.example.invalid/login',
+      SignonSession: 'SignonPeople',
+      // everyone signed in reads the directory, except what a narrower entry keeps
+      sqlite_directories: [
+        { path: join(SQLITE_ROOT, 'data'), recursive: true },
+        { path: join(SQLITE_ROOT, 'data', 'nested'), name: 'nested', allow: { open: 'group:notes' } },
+      ],
+      sqlite_files: [
+        { path: join(SQLITE_ROOT, 'data', 'shop.db'), name: 'shop', allow: { open: 'boss@example.com' } },
       ],
     },
   ],

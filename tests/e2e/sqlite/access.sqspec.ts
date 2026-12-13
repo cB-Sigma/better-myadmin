@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { E2E_PORT, ONE, PEOPLE, SQLITE_ROOT, databases, execute, signOn } from './fixtures.ts'
+import { E2E_PORT, NESTED, ONE, PEOPLE, SQLITE_ROOT, databases, execute, signOn } from './fixtures.ts'
 
 /**
  * Who may open what: the configuration refuses a SQLite server whose login names nobody, each
@@ -137,5 +137,31 @@ test.describe('no way to an unconfigured path', () => {
       (await execute(page, ONE, 'shop.db', 'SELECT * FROM pragma_database_list')).body,
     )
     expect(body).not.toContain('TOPSECRET')
+  })
+})
+
+test.describe('an open directory with narrower entries inside it', () => {
+  test('the narrower entry decides, whichever name reaches the file', async ({ page }) => {
+    await signOn(page, { user: 'ann', email: 'ann@example.com' })
+    await page.goto(`/s/${NESTED}`)
+    await expect(page.getByTestId('engine-home')).toBeVisible()
+    // shop.db has an entry of its own, nested/ a directory entry of its own: neither names ann
+    expect(await databases(page, NESTED)).toEqual(['wal.db'])
+    for (const name of ['shop.db', 'shop', 'nested/notes.sqlite']) {
+      const r = await execute(page, NESTED, name, 'SELECT 1')
+      expect(r.status, name).toBe(404)
+    }
+    await page.goto(`/s/${NESTED}/db/shop.db/schema/main/t/customers`)
+    await expect(page.getByTestId('engine-grid-table')).toHaveCount(0)
+    const attach = await execute(page, NESTED, 'wal.db', "ATTACH 'shop.db' AS s")
+    expect(attach.error).toMatch(/ATTACH/)
+
+    // the people the narrower entries name see those files, each once, under that entry's name
+    await signOn(page, { user: 'b', email: 'boss@example.com', groups: ['notes'] })
+    await page.goto(`/s/${NESTED}`)
+    await expect(page.getByTestId('engine-home')).toBeVisible()
+    expect(await databases(page, NESTED)).toEqual(['nested/notes.sqlite', 'shop', 'wal.db'])
+    await page.goto(`/s/${NESTED}/db/shop/schema/main/t/customers`)
+    await expect(page.getByTestId('engine-grid-table')).toBeVisible()
   })
 })

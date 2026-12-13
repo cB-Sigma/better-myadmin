@@ -426,3 +426,120 @@ describe('who may open and change a database', () => {
     }
   })
 })
+
+describe('the most specific entry decides for a file', () => {
+  // an open directory, a directory inside it for one group, and file entries inside it with rules of their own
+  const NEST = {
+    index: 5,
+    engine: 'sqlite',
+    sqlite_directories: [
+      { path: ws.path('nest'), recursive: true, read_only: false, allow: { open: '*', write: '*' } },
+      {
+        path: ws.path('nest', 'hr'),
+        name: 'hr',
+        read_only: false,
+        allow: { open: 'group:hr', write: 'group:hr' },
+      },
+    ],
+    sqlite_files: [
+      {
+        path: ws.path('nest', 'secret.db'),
+        name: 'secret',
+        read_only: false,
+        allow: { open: 'boss', write: 'boss' },
+      },
+      { path: ws.path('nest', 'kept.db'), name: 'kept', read_only: true },
+    ],
+  }
+  const ann = { user: 'ann', groups: ['staff'] }
+  const hal = { user: 'hal', groups: ['hr'] }
+  const boss = { user: 'boss', groups: [] }
+  type P = typeof ann
+
+  beforeAll(() => {
+    mkdirSync(ws.path('nest', 'hr'), { recursive: true })
+    script(ws.path('nest', 'open.db'), ...table('open'))
+    script(ws.path('nest', 'secret.db'), ...table('secret'))
+    script(ws.path('nest', 'kept.db'), ...table('kept'))
+    script(ws.path('nest', 'hr', 'pay.db'), ...table('pay'))
+    symlinkSync(ws.path('nest', 'secret.db'), ws.path('nest', 'way-in.db'))
+  })
+
+  async function as(person: P, db: string, login = `nest-${person.user}`) {
+    const s = await engine.connector.openDedicated(request(NEST, inDatabase(db), login, undefined, person))
+    sessions.push(s)
+    return s
+  }
+  async function kindOf(p: Promise<unknown>): Promise<string> {
+    try {
+      await p
+      return 'opened'
+    } catch (e) {
+      return engine.connector.normaliseError(e)?.kind ?? `threw ${String(e)}`
+    }
+  }
+  async function names(person: P) {
+    const s = await engine.connector.open(
+      request(NEST, { level: 'server' }, `nest-${person.user}`, undefined, person),
+    )
+    try {
+      return (await engine.catalog.children(s, null, { pos: 0, limit: 100 })).map((n) => n.label).sort()
+    } finally {
+      s.release()
+    }
+  }
+
+  it('lists a file once, under the entry that decides for it, to the people that entry names', async () => {
+    expect(await names(ann)).toEqual(['kept', 'open.db'])
+    expect(await names(hal)).toEqual(['hr/pay.db', 'kept', 'open.db'])
+    expect(await names(boss)).toEqual(['kept', 'open.db', 'secret'])
+  })
+
+  it('does not open a narrower entry’s file through the open directory', async () => {
+    expect(await kindOf(as(ann, 'secret.db'))).toBe('not-found')
+    expect(await kindOf(as(ann, 'secret'))).toBe('not-found')
+    expect(await kindOf(as(ann, 'hr/pay.db'))).toBe('not-found')
+    // the person the entry names reaches it by either name, under the entry's rules
+    const s = await as(boss, 'secret.db')
+    expect((await run(s, "INSERT INTO secret VALUES ('boss')")).error).toBeNull()
+  })
+
+  it('does not attach it either', async () => {
+    const s = await as(ann, 'open.db')
+    expect((await run(s, "ATTACH 'secret.db' AS x")).error?.kind).toBe('permission')
+    expect((await run(s, "ATTACH 'secret' AS x")).error?.kind).toBe('permission')
+    expect((await run(s, "ATTACH 'hr/pay.db' AS x")).error?.kind).toBe('permission')
+    expect((await run(s, 'PRAGMA database_list')).rows.map((row) => row[1])).toEqual(['main'])
+  })
+
+  it('does not reach it through a link', async () => {
+    expect(await kindOf(as(ann, 'way-in.db'))).not.toBe('opened')
+    const s = await as(ann, 'open.db')
+    expect((await run(s, "ATTACH 'way-in.db' AS x")).error?.kind).toBe('permission')
+  })
+
+  it('keeps a read-only entry read-only inside a writable directory, whichever name opens it', async () => {
+    for (const name of ['kept', 'kept.db']) {
+      const s = await as(ann, name)
+      expect((await run(s, "INSERT INTO kept VALUES ('x')")).error?.kind).toBe('permission')
+    }
+    const s = await as(ann, 'open.db')
+    expect((await run(s, "INSERT INTO open VALUES ('ann')")).error).toBeNull()
+    expect((await run(s, "ATTACH 'kept.db' AS k")).error).toBeNull()
+    expect((await run(s, "INSERT INTO k.kept VALUES ('x')")).error?.kind).toBe('permission')
+  })
+
+  it('lets the group of a nested directory write there', async () => {
+    const s = await as(hal, 'hr/pay.db')
+    expect((await run(s, "INSERT INTO pay VALUES ('hal')")).error).toBeNull()
+  })
+
+  it('checks again when a kept connection is reused', async () => {
+    const login = 'nest-shared-login'
+    const first = await engine.connector.open(request(NEST, inDatabase('secret.db'), login, undefined, boss))
+    first.release()
+    expect(
+      await kindOf(engine.connector.open(request(NEST, inDatabase('secret.db'), login, undefined, ann))),
+    ).toBe('not-found')
+  })
+})

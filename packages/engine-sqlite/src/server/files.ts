@@ -10,6 +10,12 @@
  * directory, a device, a FIFO, a socket), and a path SQLite would read as something other than a
  * plain file name (`file:` URIs, `:memory:`, an empty name).
  *
+ * When a file is covered by more than one entry (a file entry inside a configured directory, or a
+ * directory inside another), only the most specific entry decides who may open it and who may
+ * change it: a file entry over any directory entry, and a deeper directory over the one around
+ * it. That holds whichever name the file is reached by, so an entry open to everyone cannot
+ * uncover a file a narrower entry keeps for some people.
+ *
  * The module has no dependency beside Node and uses only syntax that disappears when types are
  * stripped: the connection process loads it as it is.
  */
@@ -41,6 +47,8 @@ export interface FileRule {
   /** True unless the rule says `read_only: false`: writing is granted, never assumed. */
   readOnly: boolean
   allow: AllowRule
+  /** Set by rulesForPerson: the person may not open what this rule governs. */
+  hidden?: boolean
 }
 
 export interface DirectoryRule {
@@ -52,6 +60,8 @@ export interface DirectoryRule {
   recursive: boolean
   readOnly: boolean
   allow: AllowRule
+  /** Set by rulesForPerson: the person may not open what this rule governs. */
+  hidden?: boolean
 }
 
 /** The file rules of a server: plain data, sent to a connection process as they are. */
@@ -218,7 +228,31 @@ export function readFileSettings(server: { readonly [setting: string]: unknown }
       allow: allowRule(r.allow, `${what}.allow`),
     }
   })
+  // two entries for one path would leave it to their order which one decides
+  const seen = (rules: readonly { path: string }[], what: string) => {
+    const at = new Map<string, number>()
+    rules.forEach((r, i) => {
+      const key = samePathKey(r.path)
+      const first = at.get(key)
+      if (first !== undefined)
+        throw config(`${what}[${i}] names the same path as ${what}[${first}]: one entry per path`)
+      at.set(key, i)
+    })
+  }
+  seen(files, 'sqlite_files')
+  seen(directories, 'sqlite_directories')
   return { files, directories }
+}
+
+/** A path as written, without what does not change where it leads (`//`, `/./`, a trailing `/`). */
+function samePathKey(path: string): string {
+  const parts: string[] = []
+  for (const part of path.split(/[\\/]+/)) {
+    if (part === '' || part === '.') continue
+    if (part === '..') parts.pop()
+    else parts.push(part)
+  }
+  return parts.join('/')
 }
 
 /** Whether one of the entries of an `allow` list names the person. */
@@ -235,21 +269,21 @@ export function allowedBy(entries: readonly string[], person: FilePerson): boole
 }
 
 /**
- * The rules as one person has them: a rule whose `allow` block does not name them is left out, as
- * if it were not configured (its databases are neither listed nor opened), and a rule that does
- * not grant them writing is read-only for them whatever `read_only` says. Without a person
- * (a request nobody signed in for) there are no rules at all.
+ * The rules as one person has them: a rule whose `allow` block does not name them is hidden (no
+ * database it governs is listed or opened, whatever name it is asked for by), and a rule that does
+ * not grant them writing is read-only for them whatever `read_only` says. Hidden rules are kept:
+ * they still govern their files, so a broader rule cannot uncover them. Without a person (a
+ * request nobody signed in for) there are no rules at all.
  */
 export function rulesForPerson(settings: FileSettings, person: FilePerson | undefined): FileSettings {
   if (person === undefined) return { files: [], directories: [] }
   const mayOpen = (a: AllowRule) => a.open === null || allowedBy(a.open, person) || allowedBy(a.write, person)
-  const readOnly = (rule: FileRule | DirectoryRule) => rule.readOnly || !allowedBy(rule.allow.write, person)
-  return {
-    files: settings.files.filter((r) => mayOpen(r.allow)).map((r) => ({ ...r, readOnly: readOnly(r) })),
-    directories: settings.directories
-      .filter((r) => mayOpen(r.allow))
-      .map((r) => ({ ...r, readOnly: readOnly(r) })),
-  }
+  const forPerson = <R extends FileRule | DirectoryRule>(rule: R): R => ({
+    ...rule,
+    readOnly: rule.readOnly || !allowedBy(rule.allow.write, person),
+    hidden: !mayOpen(rule.allow),
+  })
+  return { files: settings.files.map(forPerson), directories: settings.directories.map(forPerson) }
 }
 
 const hasExtension = (name: string, extensions: readonly string[]) => {
@@ -343,55 +377,130 @@ function fileInDirectory(rule: DirectoryRule, name: string, relative: string): D
   return regularFile(name, real, rule.readOnly)
 }
 
+type Rule = FileRule | DirectoryRule
+
 /**
- * The file of a database name, checked against the rules as the file system is now. File rules are
- * read first, then the directories in their order: the first rule that names it decides.
+ * The real path a file rule stands for: the file in its real directory. A rule that names a link
+ * opens nothing (fileOfRule refuses it), and governs nothing either: only the file itself is meant.
  */
-export function resolveDatabase(settings: FileSettings, name: string): DatabaseFile {
-  if (typeof name !== 'string' || nameIssue(name) !== null)
-    throw new FileRuleError('not-found', 'There is no database of that name')
+function pathOfFileRule(rule: FileRule): string | null {
+  const parent = realDirectory(dirname(rule.path))
+  return parent === null ? null : join(parent, basename(rule.path))
+}
+
+/** How deep below a directory rule's real directory the file is (1: in it), or null when the rule does not cover it. */
+function depthUnder(rule: DirectoryRule, path: string, root: string | null): number | null {
+  if (root === null || !path.startsWith(root + sep)) return null
+  const parts = path.slice(root.length + 1).split(sep)
+  if ((!rule.recursive && parts.length > 1) || parts.length > MAX_DEPTH + 1) return null
+  if (!hasExtension(parts[parts.length - 1] as string, rule.extensions)) return null
+  return parts.length
+}
+
+/**
+ * The rule that decides for a file (by its real path): a file rule for it over any directory rule,
+ * and of the directory rules the one whose directory is deepest. Two rules at the same level
+ * (two names of one directory, two file rules for one file through links) leave it undecided, and
+ * the file is refused rather than given to either.
+ */
+function governingRule(settings: FileSettings, path: string): Rule | null {
+  const files = settings.files.filter((r) => pathOfFileRule(r) === path)
+  if (files.length > 1)
+    throw new FileRuleError('refused', 'More than one file entry of this server names that file')
+  if (files.length === 1) return files[0] as FileRule
+  let best: DirectoryRule | null = null
+  let bestRoot = -1
+  let tie = false
+  for (const rule of settings.directories) {
+    const root = realDirectory(rule.path)
+    if (depthUnder(rule, path, root) === null) continue
+    const level = (root as string).length
+    if (level > bestRoot) {
+      best = rule
+      bestRoot = level
+      tie = false
+    } else if (level === bestRoot) tie = true
+  }
+  if (tie)
+    throw new FileRuleError('refused', 'More than one directory entry of this server names that directory')
+  return best
+}
+
+/** The candidates for a name, in order: the rule that names it and how to find its file. */
+function* candidates(settings: FileSettings, name: string): Generator<[Rule, () => DatabaseFile]> {
   for (const rule of settings.files) {
-    if (nameOfRule(rule) === name) return fileOfRule(rule)
+    if (nameOfRule(rule) === name) yield [rule, () => fileOfRule(rule)]
   }
   for (const rule of settings.directories) {
     if (rule.prefix === '') {
       // a name with a prefix another rule owns is that rule's
       if (settings.directories.some((d) => d.prefix !== '' && name.startsWith(`${d.prefix}/`))) continue
-      try {
-        return fileInDirectory(rule, name, name)
-      } catch (e) {
-        if (e instanceof FileRuleError && e.kind === 'not-found') continue
-        throw e
-      }
+      yield [rule, () => fileInDirectory(rule, name, name)]
     } else if (name.startsWith(`${rule.prefix}/`)) {
-      try {
-        return fileInDirectory(rule, name, name.slice(rule.prefix.length + 1))
-      } catch (e) {
-        if (e instanceof FileRuleError && e.kind === 'not-found') continue
-        throw e
-      }
+      yield [rule, () => fileInDirectory(rule, name, name.slice(rule.prefix.length + 1))]
     }
+  }
+}
+
+/** A database, the rule whose name found it and the rule that decides for it. */
+function resolveWithRule(
+  settings: FileSettings,
+  name: string,
+): { file: DatabaseFile; via: Rule; rule: Rule } {
+  if (typeof name !== 'string' || nameIssue(name) !== null)
+    throw new FileRuleError('not-found', 'There is no database of that name')
+  for (const [via, find] of candidates(settings, name)) {
+    // a rule the person may not open names nothing for them
+    if (via.hidden === true) continue
+    let file: DatabaseFile
+    try {
+      file = find()
+    } catch (e) {
+      // a file rule decides for its name; a directory that has no such file leaves it to the next
+      if (e instanceof FileRuleError && e.kind === 'not-found' && 'prefix' in via) continue
+      throw e
+    }
+    const rule = governingRule(settings, file.path) ?? via
+    // a narrower rule keeps the file from this person: as if this rule had no such file
+    if (rule.hidden === true) continue
+    return { file: { ...file, readOnly: rule.readOnly || !canWrite(file.path) }, via, rule }
   }
   throw new FileRuleError('not-found', `There is no database "${name}"`)
 }
 
 /**
- * Every database the rules offer now, by name. A configured file that is not there, a directory
- * that is not there and anything `resolveDatabase` would refuse are left out.
+ * The file of a database name, checked against the rules as the file system is now. File rules are
+ * read first, then the directories in their order: the first rule that names it finds the file,
+ * and the most specific rule that covers the file decides whether, and how, it is opened.
+ */
+export function resolveDatabase(settings: FileSettings, name: string): DatabaseFile {
+  return resolveWithRule(settings, name).file
+}
+
+/**
+ * Every database the rules offer now, by name: each file once, under the name its deciding rule
+ * gives it. A configured file that is not there, a directory that is not there and anything
+ * `resolveDatabase` would refuse are left out.
  */
 export function listDatabaseFiles(settings: FileSettings): DatabaseFile[] {
   const out = new Map<string, DatabaseFile>()
-  const add = (file: () => DatabaseFile) => {
+  const paths = new Set<string>()
+  const add = (rule: Rule, name: string) => {
     if (out.size >= MAX_DATABASES) return
     try {
-      const f = file()
-      if (!out.has(f.name)) out.set(f.name, f)
+      const r = resolveWithRule(settings, name)
+      // listed by the rule that decides for it, under that rule's name
+      if (r.via !== rule || r.rule !== rule) return
+      if (out.has(r.file.name) || paths.has(r.file.path)) return
+      out.set(r.file.name, r.file)
+      paths.add(r.file.path)
     } catch (e) {
       if (!(e instanceof FileRuleError)) throw e
     }
   }
-  for (const rule of settings.files) add(() => fileOfRule(rule))
+  for (const rule of settings.files) if (rule.hidden !== true) add(rule, nameOfRule(rule))
   for (const rule of settings.directories) {
+    if (rule.hidden === true) continue
     const root = realDirectory(rule.path)
     if (root === null) continue
     const walk = (dir: string, relative: string, depth: number) => {
@@ -409,9 +518,8 @@ export function listDatabaseFiles(settings: FileSettings): DatabaseFile[] {
           if (rule.recursive && depth < MAX_DEPTH && !entry.name.startsWith('.'))
             walk(join(dir, entry.name), rel, depth + 1)
         } else if (entry.isFile() && hasExtension(entry.name, rule.extensions)) {
-          const name = rule.prefix === '' ? rel : `${rule.prefix}/${rel}`
           // through the same door as a name from outside
-          add(() => resolveDatabase(settings, name))
+          add(rule, rule.prefix === '' ? rel : `${rule.prefix}/${rel}`)
         }
       }
     }

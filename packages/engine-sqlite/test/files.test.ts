@@ -19,7 +19,8 @@ const root = mkdtempSync(join(tmpdir(), 'bma-sqlite-rules-'))
 const at = (...p: string[]) => join(root, ...p)
 
 beforeAll(() => {
-  for (const d of ['data/sub/deeper', 'elsewhere', 'locked']) mkdirSync(at(d), { recursive: true })
+  for (const d of ['data/sub/deeper', 'elsewhere', 'locked', 'other', 'nest/hr'])
+    mkdirSync(at(d), { recursive: true })
   for (const f of [
     'data/a.db',
     'data/B.SQLITE',
@@ -28,11 +29,18 @@ beforeAll(() => {
     'data/sub/deeper/e.sqlite3',
     'elsewhere/x.db',
     'locked/l.db',
+    'other/o.db',
+    'nest/open.db',
+    'nest/secret.db',
+    'nest/ro.db',
+    'nest/hr/salaries.db',
   ])
     writeFileSync(at(f), '')
   symlinkSync(at('elsewhere', 'x.db'), at('data', 'link.db'))
   symlinkSync(at('elsewhere'), at('data', 'sub', 'away'))
-  symlinkSync(at('data'), at('alias'))
+  symlinkSync(at('other'), at('alias'))
+  symlinkSync(at('nest', 'secret.db'), at('nest', 'way-in.db'))
+  symlinkSync(at('nest', 'hr'), at('hr-alias'))
 })
 
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -141,7 +149,7 @@ describe('resolving a name', () => {
       ],
       sqlite_directories: [
         { path: at('data'), read_only: false },
-        { path: at('data'), name: 'deep', recursive: true },
+        { path: at('data', 'sub'), name: 'deep', recursive: true },
         { path: at('alias'), name: 'alias' },
         { path: at('locked'), name: 'ro', read_only: true },
       ],
@@ -154,9 +162,10 @@ describe('resolving a name', () => {
       readOnly: false,
     })
     expect(resolveDatabase(s(), 'x').path).toBe(at('elsewhere', 'x.db'))
-    expect(resolveDatabase(s(), 'deep/sub/d.db3').path).toBe(at('data', 'sub', 'd.db3'))
+    expect(resolveDatabase(s(), 'deep/d.db3').path).toBe(at('data', 'sub', 'd.db3'))
+    expect(resolveDatabase(s(), 'deep/deeper/e.sqlite3').path).toBe(at('data', 'sub', 'deeper', 'e.sqlite3'))
     // a rule's own directory may be a link: it is the administrator's
-    expect(resolveDatabase(s(), 'alias/a.db').path).toBe(at('data', 'a.db'))
+    expect(resolveDatabase(s(), 'alias/o.db').path).toBe(at('other', 'o.db'))
     expect(resolveDatabase(s(), 'ro/l.db').readOnly).toBe(true)
   })
 
@@ -171,8 +180,8 @@ describe('resolving a name', () => {
     ['x.db', 'not-found'],
     ['link.db', 'refused'],
     ['linked', 'refused'],
-    ['deep/sub/away/x.db', 'refused'],
-    ['deep/sub', 'not-found'],
+    ['deep/away/x.db', 'refused'],
+    ['deep/deeper', 'not-found'],
     ['nothing.db', 'not-found'],
     ['', 'refused|not-found'],
     ['a.db/', 'refused|not-found'],
@@ -259,14 +268,137 @@ describe('the people of a rule', () => {
       ],
     })
     const mine = rulesForPerson(settings, person)
-    expect(mine.files.map((f) => [f.name, f.readOnly])).toEqual([
-      ['mine', false],
-      ['all', true],
+    expect(mine.files.map((f) => [f.name, f.readOnly, f.hidden])).toEqual([
+      ['mine', false, false],
+      ['theirs', true, true],
+      ['all', true, false],
     ])
-    expect(mine.directories.map((d) => d.readOnly)).toEqual([false])
+    expect(mine.directories.map((d) => [d.readOnly, d.hidden])).toEqual([[false, false]])
     const stranger = rulesForPerson(settings, { user: 'eve', groups: [] })
-    expect(stranger.files.map((f) => f.name)).toEqual(['all'])
-    expect(stranger.directories).toEqual([])
+    expect(stranger.files.filter((f) => f.hidden !== true).map((f) => f.name)).toEqual(['all'])
+    expect(stranger.directories.map((d) => d.hidden)).toEqual([true])
     expect(rulesForPerson(settings, undefined)).toEqual({ files: [], directories: [] })
+  })
+})
+
+describe('the most specific entry decides', () => {
+  const ann = { user: 'ann', groups: ['staff'] }
+  const hr = { user: 'hal', groups: ['hr'] }
+  const boss = { user: 'boss', groups: [] }
+  const settings = () =>
+    readFileSettings({
+      sqlite_files: [
+        {
+          path: at('nest', 'secret.db'),
+          name: 'secret',
+          read_only: false,
+          allow: { open: 'boss', write: 'boss' },
+        },
+        { path: at('nest', 'ro.db'), name: 'ro', read_only: true },
+      ],
+      sqlite_directories: [
+        { path: at('nest'), recursive: true, read_only: false, allow: { open: '*', write: '*' } },
+        {
+          path: at('nest', 'hr'),
+          name: 'hr',
+          read_only: false,
+          allow: { open: 'group:hr', write: 'group:hr' },
+        },
+      ],
+    })
+  const names = (person: typeof ann) =>
+    listDatabaseFiles(rulesForPerson(settings(), person)).map((d) => d.name)
+  const resolve = (person: typeof ann, name: string) =>
+    resolveDatabase(rulesForPerson(settings(), person), name)
+
+  it('keeps a file entry inside an open directory to the people it names', () => {
+    expect(names(ann)).toEqual(['open.db', 'ro'])
+    expect(kindOf(() => resolve(ann, 'secret.db'))).toBe('not-found')
+    expect(kindOf(() => resolve(ann, 'secret'))).toBe('not-found')
+    // listed once, under its own entry's name; the directory's name for it leads to the same rule
+    expect(names(boss)).toEqual(['open.db', 'ro', 'secret'])
+    expect(resolve(boss, 'secret')).toMatchObject({ path: at('nest', 'secret.db'), readOnly: false })
+    expect(resolve(boss, 'secret.db')).toMatchObject({ path: at('nest', 'secret.db'), readOnly: false })
+  })
+
+  it('keeps a nested directory to the people its entry names', () => {
+    expect(names(ann)).not.toContain('hr/salaries.db')
+    expect(kindOf(() => resolve(ann, 'hr/salaries.db'))).toBe('not-found')
+    expect(names(hr)).toEqual(['hr/salaries.db', 'open.db', 'ro'])
+    expect(resolve(hr, 'hr/salaries.db')).toMatchObject({
+      path: at('nest', 'hr', 'salaries.db'),
+      readOnly: false,
+    })
+    // the outer directory does not open it to its own people by another name
+    const outer = readFileSettings({
+      sqlite_directories: [
+        {
+          path: at('nest'),
+          name: 'all',
+          recursive: true,
+          read_only: false,
+          allow: { open: '*', write: '*' },
+        },
+        { path: at('nest', 'hr'), name: 'hr', allow: { open: 'group:hr' } },
+      ],
+    })
+    expect(kindOf(() => resolveDatabase(rulesForPerson(outer, ann), 'all/hr/salaries.db'))).toBe('not-found')
+    // and for the people the inner entry names, its read_only holds whichever name they use
+    expect(resolveDatabase(rulesForPerson(outer, hr), 'all/hr/salaries.db').readOnly).toBe(true)
+    expect(listDatabaseFiles(rulesForPerson(outer, hr)).map((d) => d.name)).toEqual([
+      'all/open.db',
+      'all/ro.db',
+      'all/secret.db',
+      'hr/salaries.db',
+    ])
+  })
+
+  it('makes a read-only entry read-only inside a writable directory', () => {
+    expect(resolve(ann, 'ro').readOnly).toBe(true)
+    expect(resolve(ann, 'ro.db').readOnly).toBe(true)
+    expect(resolve(ann, 'open.db').readOnly).toBe(false)
+  })
+
+  it('does not reach a kept file through a link', () => {
+    expect(kindOf(() => resolve(ann, 'way-in.db'))).toBe('refused')
+    expect(kindOf(() => resolve(boss, 'way-in.db'))).toBe('refused')
+    expect(names(ann)).not.toContain('way-in.db')
+  })
+
+  it('refuses a file two entries at the same level decide for', () => {
+    // the same directory under a second name, through a link: neither entry is given the file
+    const twice = readFileSettings({
+      sqlite_directories: [
+        { path: at('nest', 'hr'), name: 'hr', allow: { open: 'group:hr' } },
+        { path: at('hr-alias'), name: 'alias', allow: { open: '*' } },
+      ],
+    })
+    expect(kindOf(() => resolveDatabase(rulesForPerson(twice, ann), 'alias/salaries.db'))).toBe('refused')
+    expect(kindOf(() => resolveDatabase(rulesForPerson(twice, hr), 'hr/salaries.db'))).toBe('refused')
+    expect(listDatabaseFiles(rulesForPerson(twice, ann))).toEqual([])
+  })
+
+  it('refuses two entries for one path at startup', () => {
+    expect(
+      kindOf(() =>
+        readFileSettings({
+          sqlite_directories: [{ path: at('nest') }, { path: `${at('nest')}/`, name: 'again' }],
+        }),
+      ),
+    ).toBe('config')
+    expect(
+      kindOf(() =>
+        readFileSettings({
+          sqlite_files: [{ path: at('nest', 'ro.db') }, { path: `${at('nest')}//./ro.db`, name: 'other' }],
+        }),
+      ),
+    ).toBe('config')
+    // a file entry inside a directory entry is the point, not a repetition
+    expect(kindOf(() => settings())).toBe('ok')
+  })
+
+  it('opens nothing without a person', () => {
+    expect(listDatabaseFiles(rulesForPerson(settings(), undefined))).toEqual([])
+    expect(kindOf(() => resolveDatabase(rulesForPerson(settings(), undefined), 'open.db'))).toBe('not-found')
   })
 })

@@ -2196,6 +2196,12 @@ Server connection settings
     person neither list names does not see the entry at all. The server
     checks the rules on every request.
 
+    A file entry inside a configured directory takes that file out of the
+    directory's rules: only the most specific entry applies to a file (a file
+    entry over a directory entry, a deeper directory entry over the one
+    around it), whichever name the file is reached by. Two ``sqlite_files``
+    entries for the same path are a configuration error.
+
     .. code-block:: json
 
         "sqlite_files": [
@@ -2224,7 +2230,9 @@ Server connection settings
     ``sqlite_files``: the rules apply to every file of the directory). A
     database is named by its path below the directory. Symbolic links below
     the directory are never followed. As for ``sqlite_files``, an unknown key
-    is an error.
+    is an error. A directory entry inside another one governs its own files
+    (the most specific entry decides, see :ref:`sqlite-allow`); two entries
+    for the same directory are a configuration error.
 
     .. code-block:: json
 

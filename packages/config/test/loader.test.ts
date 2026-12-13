@@ -354,6 +354,31 @@ describe('validation errors are readable', () => {
     expect(issues([{ host: 'db', login_server: 1 }])[0]).toMatch(/^Servers\.1\.login_server/)
   })
 
+  it('a SQLite server is refused with two entries of one kind for the same path', () => {
+    const issues = (rules: Record<string, unknown>) => {
+      const r = validateConfig({
+        Servers: [{ engine: 'sqlite', auth_type: 'signon', ...rules }],
+      } as unknown as ConfigInput)
+      return r.ok ? [] : r.issues.map((i) => i.path)
+    }
+    expect(
+      issues({ sqlite_directories: [{ path: '/srv/db' }, { path: '/srv//db/', name: 'again' }] }),
+    ).toEqual(['Servers.1.sqlite_directories.1.path'])
+    expect(issues({ sqlite_files: [{ path: '/srv/a.db' }, { path: '/srv/./a.db', name: 'b' }] })).toEqual([
+      'Servers.1.sqlite_files.1.path',
+    ])
+    // a file entry inside a directory entry, and a directory inside another, are what narrows access
+    expect(
+      issues({
+        sqlite_files: [{ path: '/srv/db/a.db' }],
+        sqlite_directories: [
+          { path: '/srv/db', recursive: true },
+          { path: '/srv/db/hr', name: 'hr' },
+        ],
+      }),
+    ).toEqual([])
+  })
+
   it('validateConfig returns issues instead of throwing', () => {
     const r = validateConfig({ MaxRows: 0 })
     expect(r.ok).toBe(false)
