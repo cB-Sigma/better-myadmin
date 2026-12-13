@@ -644,7 +644,22 @@ for (const CONTAINER of CONTAINERS) {
 
   /** The change set of a request: the container of the path, each identity checked and unwrapped. */
   async function changeSet(c: Ctx, ref: ObjectRef): Promise<{ change: ChangeSet; returning: boolean }> {
-    const req = parse(EngineChangesRequest, await c.req.json().catch(() => null))
+    const body: unknown = await c.req.json().catch(() => null)
+    // a value read from a file travels as base64, a third larger than its bytes: MaxUploadSize bounds it
+    const max = c.get('deps').cfg.MaxUploadSize
+    const size = Number(c.req.header('content-length') ?? '') || JSON.stringify(body ?? null).length
+    if (max > 0 && size > Math.ceil((max * 4) / 3) + 16_384) {
+      throw new ValidationError(
+        c
+          .get('tr')
+          .gettext(
+            'You probably tried to upload a file that is too large. Please refer to %sdocumentation%s for a workaround for this limit.',
+          )
+          .replace('%s', '')
+          .replace('%s', ''),
+      )
+    }
+    const req = parse(EngineChangesRequest, body)
     const changes = req.changes.map((ch) => ('id' in ch ? { ...ch, id: recordId(c, ref, ch.id) } : ch))
     return { change: { container: ref, changes }, returning: req.returning }
   }

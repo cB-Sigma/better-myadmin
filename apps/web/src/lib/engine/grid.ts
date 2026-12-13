@@ -96,6 +96,8 @@ export function neutralColumn(
   if (meta.rep === 'geometry' && opts.spatialText === true) editor = 'text'
   // a field that takes any kind of value is typed whatever its type: bytes as hexadecimal digits
   if (editor === null && meta.valueKinds !== undefined) editor = 'text'
+  // bytes are typed as hexadecimal digits, or read from a file
+  if (editor === null && meta.rep === 'bytes') editor = 'text'
   // values made by the engine's functions are shown, never typed
   if (meta.readOnly !== undefined) editor = null
   return {

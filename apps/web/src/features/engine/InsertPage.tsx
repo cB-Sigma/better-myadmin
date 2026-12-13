@@ -19,9 +19,12 @@ import { BYTES_KIND, OWN_KIND, kindsOf, startKind } from '../../lib/engine/grid.
 import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { useServerScope } from '../shell/scope.ts'
+import { BytesTool, TemporalTool } from './ValueTools.tsx'
 import { EngineErrorBox, fill } from './common.tsx'
 import { type InsertEntry, InvalidEntryError, initialEntry, insertChange, previewText } from './records.ts'
 import { SpatialField } from './spatial/SpatialField.tsx'
+import { useUploadLimit } from './uploadLimit.ts'
+import { hexOf, temporalOf } from './valueText.ts'
 
 const nsOf = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
 
@@ -57,6 +60,7 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
     })),
   })
   const info = (f: InsertFormField): TypeInfo | undefined => types[natives.indexOf(f.nativeType)]?.data
+  const maxBytes = useUploadLimit(d.ref)
   const [entries, setEntries] = useState<Record<string, InsertEntry>>({})
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -234,6 +238,25 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                       onChange={(text) => set(f, { text, mode: 'value' })}
                     />
                   )}
+                  {editable && !noValue && kind === OWN_KIND && temporalOf(type?.rep) !== null && (
+                    <TemporalTool
+                      kind={temporalOf(type?.rep) as NonNullable<ReturnType<typeof temporalOf>>}
+                      nativeType={f.nativeType}
+                      value={e.mode === 'value' ? e.text : ''}
+                      onChange={(text) => set(f, { text, mode: 'value' })}
+                    />
+                  )}
+                  {editable &&
+                    !noValue &&
+                    (kind === BYTES_KIND || (kind === OWN_KIND && type?.rep === 'bytes')) && (
+                      <BytesTool
+                        name={`${key}.bin`}
+                        hex={e.mode === 'value' ? e.text : null}
+                        maxBytes={maxBytes}
+                        // read from a file the value is bytes, written as hexadecimal digits whatever the field's own text form
+                        onBytes={(bytes) => set(f, { text: hexOf(bytes), mode: 'value', kind: BYTES_KIND })}
+                      />
+                    )}
                   {editable && !noValue && kinds.length > 1 && (
                     // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
                     <label className="ms-2 inline-flex items-center gap-1 align-top text-fg-muted text-xs">
