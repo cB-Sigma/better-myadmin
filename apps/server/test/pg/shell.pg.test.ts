@@ -144,8 +144,8 @@ describe('the console options and the theme on a PostgreSQL server', () => {
   it('still answers UNSUPPORTED for what belongs to the MySQL pages', async () => {
     t = pgApp()
     await t.loginAs('test')
+    // the SQL history is not one of them: it is kept in the local store on every engine (1.4.0)
     for (const path of [
-      '/api/servers/1/sql/history',
       '/api/servers/1/home',
       '/api/servers/1/console/nothing',
     ]) {
