@@ -204,6 +204,17 @@ export class SqliteSession implements Session {
       return
     }
 
+    if (opts.readOnly === true) {
+      const refused = this.#notReadOnly(
+        statements.map((st) => st.text),
+        opts,
+      )
+      if (refused !== null) {
+        yield fail(refused)
+        return
+      }
+    }
+
     let total = 0
     for (const st of statements) {
       const facts = classifyStatement(st.text)
@@ -214,6 +225,9 @@ export class SqliteSession implements Session {
       let insertId: string | null = null
       let cut = false
       try {
+        // `query_only`: SQLite refuses every change of a database, of its schema and of its
+        // header fields (SQLITE_READONLY) until the setting is taken back
+        if (opts.readOnly === true) await this.conn.query('PRAGMA query_only = ON')
         const run = this.conn.run(st.text, params, {
           user: true,
           ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
@@ -266,11 +280,41 @@ export class SqliteSession implements Session {
         record(null, error)
         yield { kind: 'error', error }
         return
+      } finally {
+        if (opts.readOnly === true && !this.conn.closed) {
+          // a statement that opened a transaction (BEGIN) leaves none
+          if (this.conn.inTransaction) await this.conn.query('ROLLBACK').catch(() => {})
+          await this.conn.query('PRAGMA query_only = OFF').catch(() => {})
+        }
       }
     }
     if (statements.length === 0)
       yield { kind: 'done', affected: null, insertId: null, message: null, ms: performance.now() - started }
     record(total)
+  }
+
+  /**
+   * Why a text asked to be read-only is not run; null when it is run, with `query_only` set. What
+   * that setting does not cover is refused here by what the statement is: a PRAGMA that sets a
+   * value (the journal mode is written to the file whatever `query_only` says, and `query_only`
+   * itself is a PRAGMA), and the statements that open or write other files.
+   */
+  #notReadOnly(statements: readonly string[], opts: ExecuteOptions): SqliteEngineError | null {
+    if (opts.unbuffered === true)
+      return new SqliteEngineError('other', 'A read-only statement is not read unbuffered')
+    if (this.conn.inTransaction)
+      return new SqliteEngineError('other', 'A read-only statement cannot run inside a transaction')
+    if (statements.length !== 1)
+      return new SqliteEngineError('other', 'A read-only query takes one statement')
+    const facts = classifyStatement(statements[0] as string)
+    if (facts.pragma?.assigns === true)
+      return new SqliteEngineError('permission', 'A PRAGMA that sets a value is not a read-only statement')
+    if (facts.kind === 'attach' || facts.kind === 'detach' || facts.kind === 'vacuum')
+      return new SqliteEngineError(
+        'permission',
+        `${facts.keyword.toUpperCase()} is not a read-only statement`,
+      )
+    return null
   }
 
   release(): void {
