@@ -1,5 +1,5 @@
 import type { EngineNormalizeRequest } from '@bettermyadmin/contracts'
-import { type ObjectRef, refKey, refLeaf } from '@bettermyadmin/engine-api'
+import { type ObjectRef, refLeaf } from '@bettermyadmin/engine-api'
 import { Button, Input, Loading, MessageBox, NativeCheckbox, PageHeader } from '@bettermyadmin/ui'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -22,9 +22,8 @@ type Step = EngineNormalizeRequest['step']
  * pma: resources/templates/table/normalization/normalization.twig, resources/js/normalization.ts
  */
 export default function NormalizePage({ table }: { table: ObjectRef }) {
-  const key = ['engine-normalize', refKey(table)]
   const facts = useQuery({
-    queryKey: [...key, 'facts'],
+    queryKey: qk.engineNormalize(table, 'facts'),
     queryFn: async () => ({
       d: await engineApi.describe(table),
       primaryKey: (await adminApi.normalizeFacts(table)).primaryKey,
@@ -107,7 +106,7 @@ function StepRunner({ table, step, testId }: { table: ObjectRef; step: Step | nu
     mutationFn: (s: Step) => adminApi.normalize(true, table, s),
     onSuccess: async () => {
       setShown(null)
-      await qc.invalidateQueries({ queryKey: ['engine-normalize', refKey(table)] })
+      await qc.invalidateQueries({ queryKey: qk.engineNormalize(table) })
       await qc.invalidateQueries({ queryKey: qk.engineDescription(table) })
       await qc.invalidateQueries({ queryKey: qk.engineContainer(table) })
     },
@@ -196,7 +195,7 @@ function FirstForm({
 
 function SecondForm({ table, name, pk }: { table: ObjectRef; name: string; pk: string[] }) {
   const deps = useQuery({
-    queryKey: ['engine-normalize', refKey(table), 'dependencies'],
+    queryKey: qk.engineNormalize(table, 'dependencies'),
     queryFn: () => adminApi.normalizeDependencies(table),
     enabled: false,
   })

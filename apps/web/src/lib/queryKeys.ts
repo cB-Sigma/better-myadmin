@@ -46,6 +46,9 @@ export const qk = {
   engineSearch: (scope: ObjectRef, text: string, q: object = {}) =>
     ['srv', scope.server, 'nav', 'engine-search', refKey(scope), text, q] as const,
   /** everything the neutral pages hold of one record container (records, counts, forms) */
+  /** The normalization wizard of a table; `part`: facts or dependencies. */
+  engineNormalize: (ref: ObjectRef, part?: 'facts' | 'dependencies') =>
+    ['srv', ref.server, 'engine', 'normalize', refKey(ref), ...(part === undefined ? [] : [part])] as const,
   engineContainer: (ref: ObjectRef) => ['srv', ref.server, 'engine', 'container', refKey(ref)] as const,
   engineRecords: (ref: ObjectRef, req: object) =>
     ['srv', ref.server, 'engine', 'container', refKey(ref), 'records', req] as const,
