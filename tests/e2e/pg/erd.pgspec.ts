@@ -164,10 +164,18 @@ test('a foreign key is dropped by clicking its line, after its statement is show
   // circle sits on its table's edge, so click beside the table where the canvas is uncovered
   const layer = page.locator('#layer_upd_relation')
   const dialog = page.getByTestId('erd-relation-dialog')
-  // the tables settle once their columns are measured; read the line starts after that
+  // the tables settle once their columns are measured, and the canvas once the menu above it has
+  // put the tabs that do not fit under "More"; read the line starts after both
   const circles = page.locator('#canvas circle')
   const at = () =>
-    circles.evaluateAll((cs) => cs.map((c) => `${c.getAttribute('cx')},${c.getAttribute('cy')}`).join(' '))
+    circles.evaluateAll((cs) =>
+      cs
+        .map((c) => {
+          const r = c.getBoundingClientRect()
+          return `${c.getAttribute('cx')},${c.getAttribute('cy')}@${Math.round(r.left)},${Math.round(r.top)}`
+        })
+        .join(' '),
+    )
   let last = ''
   await expect
     .poll(async () => {
@@ -199,6 +207,8 @@ test('a foreign key is dropped by clicking its line, after its statement is show
     await expect(layer).toContainText('Delete relationship')
     await layer.locator('#del_button').dispatchEvent('click')
     await expect(dialog).toBeVisible()
+    // the dialog opens before its statement has come from the server
+    await expect(dialog).toContainText('DROP CONSTRAINT')
     if ((await dialog.textContent())?.includes('DROP CONSTRAINT orders_customer_id_fkey') === true) {
       found = true
       break
