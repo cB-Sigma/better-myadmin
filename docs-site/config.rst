@@ -2001,7 +2001,8 @@ Server connection settings
     :default: ``'mysql'``
 
     BetterMyAdmin only. The database engine of this server: ``'mysql'`` for
-    MySQL and MariaDB servers, ``'postgresql'`` for PostgreSQL. A configuration
+    MySQL and MariaDB servers, ``'postgresql'`` for PostgreSQL, ``'mssql'``
+    for SQL Server and ``'sqlite'`` for SQLite files. A configuration
     imported from phpMyAdmin gets the default. In the container image,
     ``BMA_ENGINE`` (or ``BMA_ENGINES``, one per server of ``BMA_HOSTS``) sets
     it.
@@ -2021,23 +2022,30 @@ Server connection settings
 
     .. seealso:: :ref:`postgresql`
 
-    ``'mssql'`` makes it a SQL Server (2017 or later; 2012 to 2016 are
-    allowed and untested). Even more experimental than PostgreSQL: the server
-    can be logged in to with a SQL login, browsed, its rows edited and its
-    objects' structure and definitions read; the console, export and import,
-    administration and the forms that create and alter objects come later.
-    The port defaults to 1433; the directives below marked "SQL Server
+    ``'mssql'`` makes it a SQL Server (2017 to 2025 are tested; 2012 to 2016
+    are allowed and untested). Experimental: the server is logged in to with
+    a SQL login, browsed, its rows edited and inserted, its objects'
+    structure and definitions read, and T-SQL scripts run on the SQL page
+    (batches cut at ``GO``, every result and message of a batch); export and
+    import, administration and the forms that create and alter objects come
+    later. The port defaults to 1433; the directives below marked "SQL Server
     servers" apply.
+
+    .. seealso:: :ref:`sqlserver`
 
     ``'sqlite'`` makes it a set of SQLite database files on the machine
     BetterMyAdmin runs on (experimental). ``host``, ``port``, ``user`` and
     ``password`` are not used: the server is the files that
     :config:option:`$cfg['Servers'][$i]['sqlite_files']` and
     :config:option:`$cfg['Servers'][$i]['sqlite_directories']` list, and it
-    has no accounts, so :config:option:`$cfg['Servers'][$i]['auth_type']`
-    must be ``'signon'`` or ``'config'`` (``'cookie'`` and ``'http'`` are
-    refused when the configuration is read). Files are read-only unless their
-    rule says ``"read_only": false``.
+    has no accounts, so its login must name a person:
+    :config:option:`$cfg['Servers'][$i]['auth_type']` ``'signon'``,
+    ``'cookie'`` or ``'http'`` with
+    :config:option:`$cfg['Servers'][$i]['login_server']`, or ``'config'``
+    with :config:option:`$cfg['Servers'][$i]['single_user']`; anything else
+    is refused when the configuration is read. Files are read-only unless
+    their entry says ``"read_only": false`` and its ``allow`` block grants
+    the person ``write``.
 
     .. seealso:: :ref:`sqlite`
 

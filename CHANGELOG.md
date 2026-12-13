@@ -2,7 +2,104 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.3.0 (2026-12-13)
+
+### New
+
+- **SQL Server servers (experimental).** A server whose `engine` is `mssql` is a Microsoft SQL
+  Server, next to MySQL, MariaDB, PostgreSQL and SQLite servers in the same installation
+  (`BMA_ENGINES` takes `mssql` in the container image). SQL Server 2017, 2019, 2022 and 2025 are
+  tested; the catalogue queries keep to SQL Server 2012, so 2012 to 2016 are expected to work and
+  are not tested, and an older server is refused at login.
+  - Login: SQL Server logins (user and password) with the four authentication modes. Windows,
+    Kerberos and Microsoft Entra sign-in and Always Encrypted are not supported; the driver's
+    Azure packages are replaced by stubs and never installed. The `signon` helper does not create
+    SQL Server logins.
+  - Connections are encrypted and the certificate verified by default: `encrypt` (`mandatory`,
+    `strict` for TDS 8, `optional`), `trust_server_certificate` for a self-signed certificate,
+    `host_name_in_certificate`, `ssl_ca`. Other new directives: `default_database`,
+    `show_system_objects`; `application_name` applies too.
+  - Pages: the navigation tree (databases, schemas, tables, views, procedures, functions,
+    triggers, synonyms, user-defined types; a synonym of a table or view is browsed as its
+    target); Structure with identity, computed and `rowversion` columns, keys, indexes, foreign
+    keys and triggers; Definition (`CREATE` statements of tables, views, routines, triggers, types
+    and synonyms); Browse with filters, sorting and paging.
+  - Editing: the grid, the insert form and delete, where the login has the permission and the
+    database is not read-only; views are browse-only. A table without a key is edited by the
+    values of its columns, matched exactly (case and trailing spaces count), one row at a time.
+    An identity column is left to the server unless its tick is set to give a value
+    (`SET IDENTITY_INSERT`). On a table with a `rowversion` column a change applies only to the
+    version that was read: a row changed meanwhile is refused, and the grid offers to reload it
+    or to save anyway. Changes work on tables with triggers.
+  - SQL page: T-SQL highlighting and completion (schema-qualified); a script is cut at `GO` lines
+    as sqlcmd does, `GO n` runs a batch n times; each batch shows every result set in a grid of
+    its own under **Results**, and under **Messages** the row counts, `PRINT` output and each
+    error with its `Msg …, Level …, State …, Line …` heading, marked on its line in the editor. A
+    script goes on after a failed batch unless *Continue after an error* is unticked. A tab keeps
+    its own connection (transaction, `SET` options, temporary tables); **Stop** cancels the batch
+    and keeps the connection.
+  - Not yet: export and import, editing a result of the SQL page, accounts and permissions,
+    administration pages, the forms that create and alter objects, the agent API. The
+    documentation has a page: "SQL Server (experimental)".
+
+- **SQLite databases (experimental).** A server whose `engine` is `sqlite` is a set of SQLite
+  files on the machine BetterMyAdmin runs on, opened with the SQLite that Node.js carries (nothing
+  else to install).
+  - Files: only those the configuration names, as `sqlite_files` (one file each) and
+    `sqlite_directories` (every file with a listed extension, optionally recursive). The browser
+    names a database, never a path; paths are resolved again on every open, and `..`, links out
+    of a directory, special files, `ATTACH` of anything but a database of the same server,
+    `VACUUM INTO`, the directory `PRAGMA`s and loading extensions are refused. Other new
+    directives: `busy_timeout`, `foreign_keys`, `double_quoted_strings`, `show_system_objects`.
+  - Who may open it: SQLite has no logins, so the server refuses to start unless its login names
+    a person: `signon` (the person's e-mail address or subject, with their sign-on groups);
+    `cookie` or `http` with the new `login_server`, the server with accounts (MySQL, PostgreSQL,
+    SQL Server) that checks the name and password; or `config` with the new `single_user: true`
+    for a one-person installation.
+  - What they may do: each file or directory entry takes `allow: { open, write }`, each a list of
+    `*`, `group:<name>`, e-mail addresses or user names. Files are **read-only by default**:
+    writing needs `read_only: false` and a `write` grant. An entry that names neither list's
+    person is hidden from them (not listed, "not found" when typed). When a file is covered by
+    several entries **the most specific one decides**: a file entry over a directory, a deeper
+    directory over a shallower one, whichever name or `ATTACH` reaches it; two entries for the same
+    path are a configuration error. The rules are checked on the server on every request, kept
+    connections are never shared between people, and a file the person may not write is opened
+    read-only by SQLite itself.
+  - Pages: Structure with declared type and affinity, `STRICT` and `WITHOUT ROWID` tables,
+    generated columns, keys, partial and expression indexes, foreign keys and triggers;
+    Definition (the stored `CREATE` statements); an Info tab with the file's path, size, page
+    size and counts, journal mode, encoding, `user_version`, `application_id` and auto-vacuum;
+    views and virtual tables are browse-only.
+  - Editing: the grid, the insert form and delete on files the person may write. A value whose
+    storage class is not the one its column's type makes is marked with its class, and the
+    editor's **Store as** chooses the class written.
+  - SQL page: SQLite highlighting and completion (keywords, functions, `PRAGMA` names, the
+    objects of the tab's own connection, attached databases included); a connection per tab;
+    **Stop** works at any time, and says before and after that it ends the tab's connection.
+  - Container image: `BMA_SQLITE_DIRECTORY` adds a server over a mounted directory, with
+    `BMA_SQLITE_AUTH` (required), `BMA_SQLITE_LOGIN_SERVER`, `BMA_SQLITE_SINGLE_USER`,
+    `BMA_SQLITE_WRITABLE`, `BMA_SQLITE_RECURSIVE` and `BMA_SQLITE_LABEL`.
+  - Not yet: import and export, uploading and downloading files, editing a result of the SQL
+    page, the forms that create and alter objects. The documentation has a page:
+    "SQLite (experimental)".
+
+### Changes
+
+- **A lock that was not given in time is "busy".** On PostgreSQL servers and on MySQL and MariaDB
+  servers with `neutral_api`, a lock wait that ran out (`lock_timeout` or `NOWAIT`, PostgreSQL
+  55P03; MySQL 1205 and 3572) is now the error kind `busy`, HTTP 503: nothing was done and the
+  same request can be repeated. Before, PostgreSQL answered it as `conflict` (409) and MySQL as
+  `timeout` (504) for 1205 and a plain error (400) for 3572. The SQL page says the database is
+  busy and offers **Try again**.
+- **Errors carry the line of the script.** On the engine-neutral API the error envelope has the
+  line within the statement that failed where the server names one (MySQL and MariaDB with
+  `neutral_api` now too), and the SQL page marks it in the editor.
+- **Completion on the tab's own connection.** On the SQL page of an engine-neutral server,
+  completion asks the tab's connection when it is idle, so temporary tables made in that tab are
+  offered.
+- The engine interface is at revision 4 (units of execution with messages, record versions,
+  identity on request, synonyms, engines without accounts, list settings, value tags); the
+  details are in `docs/architecture/18-multi-engine.md`.
 
 ### Fixes
 

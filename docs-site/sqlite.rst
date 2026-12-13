@@ -5,12 +5,36 @@ SQLite (experimental)
 
 A BetterMyAdmin server can be a set of SQLite database files on the machine
 BetterMyAdmin runs on, next to MySQL, MariaDB, PostgreSQL and SQL Server
-servers in the same installation. This support is **experimental**: the files
-can be listed, browsed, and their tables, indexes, triggers and views read with
-the ``CREATE`` statements SQLite stored; the SQL console and editing rows come
-with the next steps, and import, export and the forms that create and alter
-objects later. Nothing changes for an installation that configures no SQLite
-server.
+servers in the same installation. This support is **experimental**. What
+works:
+
+* the files the configuration names, each a database, with its ``main``
+  schema and what it attaches; who sees and changes which file is set per
+  person (:ref:`sqlite-access`);
+* the Structure page of tables (declared type and affinity, keys, indexes
+  including partial and expression ones, foreign keys, triggers, ``STRICT``,
+  ``WITHOUT ROWID``, generated columns) and the ``CREATE`` statements SQLite
+  stored; views and virtual tables are browsed only;
+* an Info tab per database: the file's path and size, page size and counts,
+  journal mode, encoding, ``user_version``, ``application_id``, auto-vacuum
+  and whether it can be written;
+* browsing with filters, sorting and paging, editing rows in the grid, the
+  insert form and deleting rows, on files the person may write;
+* the SQL page with SQLite highlighting and completion (keywords, functions,
+  ``PRAGMA`` names, the objects of the tab's session), a connection per tab
+  with the transaction SQLite reports, and Stop at any time.
+
+Import and export, uploading and downloading files, editing a result of the
+SQL page, and the forms that create and alter objects come later. Nothing
+changes for an installation that configures no SQLite server.
+
+SQLite types loosely: outside ``STRICT`` tables a column takes a value of any
+storage class. The grid marks a value whose class is not the one its column's
+type makes (``text`` in an ``INTEGER`` column, for example), and the cell
+editor and the insert form have **Store as** to choose the class written;
+*automatic* lets the column's affinity decide, as ``INSERT … VALUES ('12')``
+does. A database another connection holds locked is "busy": nothing was done,
+and the SQL page offers **Try again**.
 
 SQLite 3.54 is the one Node.js 22.16 or later carries; BetterMyAdmin opens the
 files with it and needs nothing else installed.
