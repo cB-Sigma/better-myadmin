@@ -18,11 +18,11 @@ const SERVER = {
   index: 1,
   engine: 'sqlite',
   sqlite_directories: [
-    { path: ALLOWED },
-    { path: ws.path('tree'), name: 'tree', recursive: true },
+    { path: ALLOWED, read_only: false },
+    { path: ws.path('tree'), name: 'tree', recursive: true, read_only: false },
     { path: ws.path('ro'), name: 'ro', read_only: true },
   ],
-  sqlite_files: [{ path: ws.path('single', 'one.data'), name: 'one' }],
+  sqlite_files: [{ path: ws.path('single', 'one.data'), name: 'one', read_only: false }],
 }
 
 let engine: Engine

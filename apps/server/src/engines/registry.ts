@@ -22,6 +22,7 @@ import {
   openConn,
 } from '@bettermyadmin/engine-mysql'
 import { createPostgresqlEngine } from '@bettermyadmin/engine-postgresql'
+import { createSqliteEngine } from '@bettermyadmin/engine-sqlite'
 import { type AppConfig, type ServerConfig, getServer } from '../config.ts'
 import { ConsoleSessions } from './console-sessions.ts'
 import { mysqlNeutralEngine } from './mysql-neutral.ts'
@@ -59,6 +60,15 @@ export function neutralServerConfig(s: ServerConfig, index: number): EngineServe
 }
 
 /**
+ * A sign-on's settings for the login (`PMA_single_signon_cfgupdate`) without the files a SQLite
+ * server offers: which files may be opened is the configuration's alone, never a login's.
+ */
+function withoutFileRules(overrides: Record<string, unknown>): Record<string, unknown> {
+  const { sqlite_files: _f, sqlite_directories: _d, ...rest } = overrides
+  return rest
+}
+
+/**
  * The one selection point: `Servers[i].engine` → engine object. Nothing else in the server decides
  * by engine id.
  */
@@ -80,6 +90,7 @@ export class ServerEngines {
     this.#mysql = mysqlEngineCore(new MysqlConnector(pools))
     const postgresql = createPostgresqlEngine()
     const mssql = createMssqlEngine()
+    const sqlite = createSqliteEngine()
     this.#byId = new Map<string, Entry>([
       [
         'mysql',
@@ -107,6 +118,15 @@ export class ServerEngines {
           connector: mssql.connector,
           mysqlPages: false,
           neutral: mssql,
+        },
+      ],
+      [
+        'sqlite',
+        {
+          descriptor: sqlite.descriptor,
+          connector: sqlite.connector,
+          mysqlPages: false,
+          neutral: sqlite,
         },
       ],
     ])
@@ -146,7 +166,7 @@ export class ServerEngines {
     if (this.#entry(serverIndex).mysqlPages) return base
     return {
       ...base,
-      ...(creds?.overrides ?? {}),
+      ...withoutFileRules(creds?.overrides ?? {}),
       ...(creds?.host !== undefined ? { host: creds.host } : {}),
       ...(creds?.port !== undefined ? { port: String(creds.port) } : {}),
       ssl_mode: sslMode(s),
@@ -191,6 +211,14 @@ export class ServerEngines {
     const entry = this.#entry(serverIndex)
     if (entry.mysqlPages && !this.configured(serverIndex).neutral_api) return null
     return entry.neutral
+  }
+
+  /**
+   * Whether the server's engine checks a name and password (`'credentials'`) or has no accounts
+   * (`'none'`: who may open it is BetterMyAdmin's sign-on or configuration alone).
+   */
+  authentication(serverIndex: number): 'credentials' | 'none' {
+    return this.#entry(serverIndex).descriptor.authentication ?? 'credentials'
   }
 
   /** The account names `AllowRoot = false` refuses before connecting. */

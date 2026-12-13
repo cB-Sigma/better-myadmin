@@ -19,6 +19,7 @@
     "@bettermyadmin/engine-mssql": "workspace:*",
     "@bettermyadmin/engine-mysql": "workspace:*",
     "@bettermyadmin/engine-postgresql": "workspace:*",
+    "@bettermyadmin/engine-sqlite": "workspace:*",
     "@bettermyadmin/export": "workspace:*",
     "@bettermyadmin/graph-export": "workspace:*",
     "@bettermyadmin/i18n": "workspace:*",

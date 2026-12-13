@@ -43,6 +43,11 @@ export async function cookieLogin(
     throw new LoginFailure('form', tr.gettext(AuthMessages.passwordTooLong))
   }
 
+  // an engine without accounts would take any name and password: such a server is opened through
+  // its sign-on or its configuration, never through the login form (whatever the form posts)
+  if (engines.authentication(input.serverIndex) === 'none')
+    throw new LoginFailure('form', tr.gettext(AuthMessages.noAccounts))
+
   const creds: Credentials = { user, password: input.password }
 
   if (cfg.AllowArbitraryServer && input.arbitraryServer !== undefined) {

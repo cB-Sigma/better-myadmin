@@ -79,6 +79,9 @@ importers:
       '@bettermyadmin/engine-postgresql':
         specifier: workspace:*
         version: link:../../packages/engine-postgresql
+      '@bettermyadmin/engine-sqlite':
+        specifier: workspace:*
+        version: link:../../packages/engine-sqlite
       '@bettermyadmin/export':
         specifier: workspace:*
         version: link:../../packages/export

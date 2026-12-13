@@ -13,6 +13,9 @@ export const AuthMessages = {
   passwordTooLong:
     'Your password is too long. To prevent denial-of-service attacks, phpMyAdmin restricts passwords to less than 2000 characters.',
   arbitraryNotAllowed: 'You are not allowed to log in to this MySQL server!',
+  // i18n-new: a server of an engine without accounts (SQLite) is opened through its sign-on or configuration
+  noAccounts:
+    'This server has no user accounts: it is opened through its sign-on or its configuration, not with a user name and password.',
   /** pma: src/Dbal/DbiMysqli.php::connect, %s = the directive (BBCode `[code][doc@…]…[/doc][/code]` there) */
   hiddenConnectionError:
     'Error 1045: Access denied for user. Additional error information may be available, but is being hidden by the %s configuration directive.',
