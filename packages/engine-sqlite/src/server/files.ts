@@ -20,6 +20,7 @@ export interface FileRule {
   path: string
   /** The name the database is listed under; the file name when absent. */
   name: string | null
+  /** True unless the rule says `read_only: false`: writing is granted, never assumed. */
   readOnly: boolean
 }
 
@@ -93,8 +94,8 @@ function text(value: unknown, what: string, fallback: string): string {
   return value
 }
 
-function flag(value: unknown, what: string): boolean {
-  if (value === undefined || value === null) return false
+function flag(value: unknown, what: string, fallback = false): boolean {
+  if (value === undefined || value === null) return fallback
   if (typeof value !== 'boolean') throw config(`${what} must be true or false`)
   return value
 }
@@ -137,7 +138,7 @@ export function readFileSettings(server: { readonly [setting: string]: unknown }
     return {
       path: absolutePath(r.path, `${what}.path`),
       name: name === '' ? null : name,
-      readOnly: flag(r.read_only, `${what}.read_only`),
+      readOnly: flag(r.read_only, `${what}.read_only`, true),
     }
   })
   const directories = list(server.sqlite_directories, 'sqlite_directories').map((item, i): DirectoryRule => {
@@ -169,7 +170,7 @@ export function readFileSettings(server: { readonly [setting: string]: unknown }
       prefix,
       extensions,
       recursive: flag(r.recursive, `${what}.recursive`),
-      readOnly: flag(r.read_only, `${what}.read_only`),
+      readOnly: flag(r.read_only, `${what}.read_only`, true),
     }
   })
   return { files, directories }

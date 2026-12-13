@@ -257,6 +257,73 @@ describe('validation errors are readable', () => {
     expect(m.ok).toBe(false)
   })
 
+  it("Servers[i].engine accepts 'sqlite' with its file rules, strictly", () => {
+    const sq = resolveConfig({
+      Servers: [
+        {
+          engine: 'sqlite',
+          auth_type: 'config',
+          sqlite_files: [{ path: '/srv/one.db', name: 'one' }],
+          sqlite_directories: [
+            { path: '/srv/data', extensions: ['.db', '.sqlite'], recursive: true, read_only: false },
+          ],
+        },
+      ],
+    }).Servers[1]
+    expect(sq?.engine).toBe('sqlite')
+    expect(sq?.sqlite_files).toEqual([{ path: '/srv/one.db', name: 'one' }])
+    expect(sq?.busy_timeout).toBe(5000)
+    expect(sq?.foreign_keys).toBe(true)
+    expect(sq?.double_quoted_strings).toBe(false)
+    // a PHP-style array keyed 0, 1, … is the list
+    const php = resolveConfig({
+      Servers: [{ engine: 'sqlite', auth_type: 'signon', sqlite_files: { 0: { path: '/a.db' } } }],
+    } as unknown as ConfigInput).Servers[1]
+    expect(php?.sqlite_files).toEqual([{ path: '/a.db' }])
+    const bad = (server: Record<string, unknown>) => {
+      const r = validateConfig({
+        Servers: [{ engine: 'sqlite', auth_type: 'config', ...server }],
+      } as unknown as ConfigInput)
+      return r.ok ? [] : r.issues.map((i) => i.path)
+    }
+    // a misspelt read_only is an error, never its default
+    expect(bad({ sqlite_files: [{ path: '/a.db', readonly: false }] })).toEqual(['Servers.1.sqlite_files.0'])
+    expect(bad({ sqlite_files: [{ path: '/a.db', recursive: true }] })).toEqual(['Servers.1.sqlite_files.0'])
+    expect(bad({ sqlite_files: [{ path: 'a.db' }] })).toEqual(['Servers.1.sqlite_files.0.path'])
+    expect(bad({ sqlite_files: [{ name: 'a' }] })).toEqual(['Servers.1.sqlite_files.0.path'])
+    expect(bad({ sqlite_files: [{ path: '/a.db', name: '../a' }] })).toEqual([
+      'Servers.1.sqlite_files.0.name',
+    ])
+    expect(bad({ sqlite_directories: [{ path: '/d', extensions: ['db'] }] })).toEqual([
+      'Servers.1.sqlite_directories.0.extensions',
+    ])
+    expect(bad({ sqlite_directories: [{ path: '/d', read_only: 'no' }] })).toEqual([
+      'Servers.1.sqlite_directories.0.read_only',
+    ])
+    expect(bad({ sqlite_directories: '/d' })).toEqual(['Servers.1.sqlite_directories'])
+    expect(bad({ busy_timeout: -1 })).toEqual(['Servers.1.busy_timeout'])
+  })
+
+  it('a SQLite server states who may open it: signon or config, never a password nobody checks', () => {
+    for (const auth_type of ['cookie', 'http'] as const) {
+      const r = validateConfig({
+        Servers: [{ engine: 'sqlite', auth_type, sqlite_files: [{ path: '/a.db' }] }],
+      })
+      expect(r.ok).toBe(false)
+      if (!r.ok) {
+        expect(r.issues.map((i) => i.path)).toEqual(['Servers.1.auth_type'])
+        expect(r.issues[0]?.message).toContain('"signon"')
+      }
+    }
+    // the default auth_type (cookie) is refused too: there is no open default
+    expect(validateConfig({ Servers: [{ engine: 'sqlite' }] }).ok).toBe(false)
+    expect(validateConfig({ Servers: [{ engine: 'sqlite', auth_type: 'signon' }] }).ok).toBe(true)
+    // a MySQL server beside it keeps its cookie login
+    expect(validateConfig({ Servers: [{ host: 'db' }, { engine: 'sqlite', auth_type: 'config' }] }).ok).toBe(
+      true,
+    )
+  })
+
   it('validateConfig returns issues instead of throwing', () => {
     const r = validateConfig({ MaxRows: 0 })
     expect(r.ok).toBe(false)

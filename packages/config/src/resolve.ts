@@ -428,6 +428,8 @@ export function resolveLayers(
     )
   }
   const config = parsed.data as ResolvedConfig
+  const crossIssues = accessIssues(config)
+  if (crossIssues.length > 0) throw new ConfigError(crossIssues)
   warnings.push(...userprefsDisallowWarnings(config))
   return { config, warnings }
 }
@@ -448,6 +450,28 @@ export function validateConfig(
     if (e instanceof ConfigError) return { ok: false, issues: e.issues }
     throw e
   }
+}
+
+/** The engines without accounts: nothing a login form or HTTP Basic sends could be checked. */
+const ENGINES_WITHOUT_ACCOUNTS: ReadonlySet<string> = new Set(['sqlite'])
+
+/**
+ * Who may open a server of an engine without accounts is BetterMyAdmin's decision alone, so it has
+ * to be one the configuration states: `signon` (the sign-on decides, with AllowDeny on the name it
+ * gives) or `config` (whoever reaches BetterMyAdmin, with AllowDeny on the address). `cookie` and
+ * `http` would take any name and password, so they are refused rather than left open by default.
+ */
+function accessIssues(cfg: ResolvedConfig): ConfigIssue[] {
+  const out: ConfigIssue[] = []
+  for (const [k, s] of Object.entries(cfg.Servers)) {
+    if (!ENGINES_WITHOUT_ACCOUNTS.has(s.engine)) continue
+    if (s.auth_type === 'signon' || s.auth_type === 'config') continue
+    out.push({
+      path: `Servers.${k}.auth_type`,
+      message: `a ${s.engine === 'sqlite' ? 'SQLite' : s.engine} server has no accounts to check a password against, so auth_type "${s.auth_type}" would let anyone in: set "signon" (your sign-on decides who may open it) or "config" (anyone who can reach BetterMyAdmin; limit it with AllowDeny or a gate in front)`,
+    })
+  }
+  return out
 }
 
 const userprefPathSet = new Set(USERPREF_PATHS)

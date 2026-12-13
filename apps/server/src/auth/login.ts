@@ -24,6 +24,11 @@ export function checkRules(
   tr: Gettext,
   /** The administrator names `AllowRoot = false` refuses: the engine's (MySQL: root). */
   rootNames: readonly string[] = ['root'],
+  /**
+   * The engine's `authentication`. With `'none'` the password is never read, so `AllowNoPassword`
+   * has nothing to refuse; AllowDeny (the name and the address) still applies.
+   */
+  authentication: 'credentials' | 'none' = 'credentials',
 ): void {
   if (server.AllowDeny.order !== '') {
     const forbidden = isForbiddenByRules(server.AllowDeny.order, {
@@ -36,7 +41,7 @@ export function checkRules(
   }
   if (!server.AllowRoot && rootNames.includes(user))
     throw new LoginFailure('root-denied', tr.gettext(AuthMessages.rootDenied))
-  if (!server.AllowNoPassword && password === '')
+  if (authentication === 'credentials' && !server.AllowNoPassword && password === '')
     throw new LoginFailure('empty-denied', tr.gettext(AuthMessages.emptyDenied))
 }
 

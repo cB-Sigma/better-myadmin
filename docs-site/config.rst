@@ -2029,6 +2029,18 @@ Server connection settings
     The port defaults to 1433; the directives below marked "SQL Server
     servers" apply.
 
+    ``'sqlite'`` makes it a set of SQLite database files on the machine
+    BetterMyAdmin runs on (experimental). ``host``, ``port``, ``user`` and
+    ``password`` are not used: the server is the files that
+    :config:option:`$cfg['Servers'][$i]['sqlite_files']` and
+    :config:option:`$cfg['Servers'][$i]['sqlite_directories']` list, and it
+    has no accounts, so :config:option:`$cfg['Servers'][$i]['auth_type']`
+    must be ``'signon'`` or ``'config'`` (``'cookie'`` and ``'http'`` are
+    refused when the configuration is read). Files are read-only unless their
+    rule says ``"read_only": false``.
+
+    .. seealso:: :ref:`sqlite`
+
 .. config:option:: $cfg['Servers'][$i]['neutral_api']
 
     :type: boolean
@@ -2154,9 +2166,71 @@ Server connection settings
     :type: boolean
     :default: false
 
-    BetterMyAdmin only, SQL Server servers. Lists the ``sys`` and
+    BetterMyAdmin only, SQL Server and SQLite servers. Lists the ``sys`` and
     ``INFORMATION_SCHEMA`` schemas and the objects the server ships in the
-    navigation tree.
+    navigation tree; for SQLite, its own tables (``sqlite_sequence``,
+    ``sqlite_stat1``), the shadow tables of virtual tables and an empty
+    ``temp`` schema.
+
+.. config:option:: $cfg['Servers'][$i]['sqlite_files']
+
+    :type: array
+    :default: ``[]``
+
+    BetterMyAdmin only, SQLite servers. The database files the server offers,
+    one record each: ``path`` (absolute; the file itself must not be a
+    symbolic link), ``name`` (the name the database is listed under; the file
+    name when omitted) and ``read_only`` (``true`` unless set to ``false``).
+    The browser names a database by its listed name, never by a path. A key a
+    record does not know is a configuration error, so that a misspelt
+    ``read_only`` cannot grant writing. In an environment variable, the list
+    is JSON: ``BMA__Servers__2__sqlite_files='[{"path":"/data/app.db"}]'``.
+
+    .. seealso:: :ref:`sqlite-files`
+
+.. config:option:: $cfg['Servers'][$i]['sqlite_directories']
+
+    :type: array
+    :default: ``[]``
+
+    BetterMyAdmin only, SQLite servers. Directories whose database files the
+    server offers, one record each: ``path`` (absolute), ``name`` (a prefix
+    of the names of its databases, ``prefix/file.db``), ``extensions`` (the
+    endings that make a file a database, as one text or a list; ``.db
+    .sqlite .sqlite3 .db3`` when omitted), ``recursive`` (also the
+    directories below it, eight levels at most; ``false`` when omitted) and
+    ``read_only`` (``true`` unless set to ``false``). A database is named by
+    its path below the directory. Symbolic links below the directory are
+    never followed. As for ``sqlite_files``, an unknown key is an error.
+
+    .. seealso:: :ref:`sqlite-files`
+
+.. config:option:: $cfg['Servers'][$i]['busy_timeout']
+
+    :type: integer
+    :default: 5000
+
+    BetterMyAdmin only, SQLite servers. How long a statement waits, in
+    milliseconds, for a lock another connection holds before it fails as
+    busy (at most 600000).
+
+.. config:option:: $cfg['Servers'][$i]['foreign_keys']
+
+    :type: boolean
+    :default: true
+
+    BetterMyAdmin only, SQLite servers. Enforce foreign key constraints on
+    this server's connections (``PRAGMA foreign_keys``; SQLite's own default
+    is off).
+
+.. config:option:: $cfg['Servers'][$i]['double_quoted_strings']
+
+    :type: boolean
+    :default: false
+
+    BetterMyAdmin only, SQLite servers. Read a double-quoted name that is no
+    column as a string literal, as old schemas expect. Off, such a name is an
+    error, as SQLite recommends.
 
 Generic settings
 ----------------

@@ -90,6 +90,65 @@ const boolOrString = (raw: string): unknown => {
 }
 
 // ---------------------------------------------------------------------------
+// SQLite file rules (packages/engine-sqlite: files.ts reads them again, and checks every path
+// again when a file is opened; this is the early, readable refusal at startup)
+// ---------------------------------------------------------------------------
+
+/** A path SQLite is handed as a plain file name: absolute, no NUL, not a `file:` URI. */
+const sqlitePath = z
+  .string()
+  .refine((p) => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\'), {
+    message: 'must be an absolute path',
+  })
+  .refine((p) => !p.includes('\0'), { message: 'contains a NUL character' })
+
+/** A database name or a prefix of names: segments separated by `/`, none empty or dotted. */
+const sqliteName = z
+  .string()
+  .refine(
+    (n) =>
+      n === '' ||
+      (!n.includes('\0') &&
+        !n.includes('\\') &&
+        n.split('/').every((s) => s !== '' && s !== '.' && s !== '..')),
+    { message: 'must be segments separated by "/", none of them empty, "." or ".." (no backslash)' },
+  )
+
+const SQLITE_FILE_RULE = z
+  .object({ path: sqlitePath, name: sqliteName.optional(), read_only: z.boolean().optional() })
+  .strict()
+
+const SQLITE_DIRECTORY_RULE = z
+  .object({
+    path: sqlitePath,
+    name: sqliteName.optional(),
+    extensions: z
+      .union([z.string(), z.array(z.string()).min(1)])
+      .refine(
+        (e) =>
+          (Array.isArray(e) ? e : e.split(/[\s,]+/).filter((x) => x !== '')).every((x) =>
+            /^\.[A-Za-z0-9_-]+$/.test(x),
+          ) &&
+          (Array.isArray(e) || e.trim() !== ''),
+        { message: 'must be file name endings like ".db", as one text or a list' },
+      )
+      .optional(),
+    recursive: z.boolean().optional(),
+    read_only: z.boolean().optional(),
+  })
+  .strict()
+
+/** A list of SQLite file rules; an object keyed 0, 1, … (PHP's array) is read as the list. */
+function sqliteRules(item: z.ZodTypeAny, description: string) {
+  return custom('mixed', z.array(item), [] as unknown[], {
+    bma: true,
+    description,
+    coerce: (v) => (isIntKeyedObject(v) ? Object.values(v) : v),
+    fromEnv: eJson,
+  })
+}
+
+// ---------------------------------------------------------------------------
 // Servers[$i]
 // pma: src/Config/Settings/Server.php
 // ---------------------------------------------------------------------------
@@ -193,8 +252,8 @@ export const serverNode = group({
   // BetterMyAdmin: mysql2 pool connectionLimit per (session, server)
   max_connections: int(4, { min: 1, bma: true }),
   // BetterMyAdmin: the database engine behind this server (docs/architecture/18-multi-engine.md). MySQL and
-  // MariaDB are one engine; PostgreSQL is experimental, SQL Server ('mssql') more so.
-  engine: oneOf(['mysql', 'postgresql', 'mssql'], 'mysql', { bma: true }),
+  // MariaDB are one engine; PostgreSQL is experimental, SQL Server ('mssql') and SQLite more so.
+  engine: oneOf(['mysql', 'postgresql', 'mssql', 'sqlite'], 'mysql', { bma: true }),
   // BetterMyAdmin, MySQL and MariaDB servers only: the engine-neutral API (and with it the pages built
   // on that API) also answers for this server, on the login's own connections, next to the MySQL
   // pages' API. Off by default; a PostgreSQL server is always served that way.
@@ -217,6 +276,19 @@ export const serverNode = group({
   application_name: str('BetterMyAdmin', { bma: true }),
   show_system_schemas: bool(false, { bma: true }),
   show_inaccessible: bool(false, { bma: true }),
+  // BetterMyAdmin, SQLite servers only (the engine's connectionSettings): the files the server
+  // offers, how long a statement waits for another connection's lock, foreign key enforcement and
+  // SQLite's double-quoted string literals. A file is read-only unless its rule says
+  // `read_only: false`; a key a rule does not know is an error (a misspelt `read_only` must not
+  // grant writing).
+  sqlite_files: sqliteRules(SQLITE_FILE_RULE, 'a list of { path, name?, read_only? } records'),
+  sqlite_directories: sqliteRules(
+    SQLITE_DIRECTORY_RULE,
+    'a list of { path, name?, extensions?, recursive?, read_only? } records',
+  ),
+  busy_timeout: int(5000, { min: 0, max: 600_000, bma: true }),
+  foreign_keys: bool(true, { bma: true }),
+  double_quoted_strings: bool(false, { bma: true }),
 })
 
 // ---------------------------------------------------------------------------

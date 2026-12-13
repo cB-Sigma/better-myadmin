@@ -14,6 +14,7 @@ Contents:
     setup
     config
     postgresql
+    sqlite
     user
     agents
     faq

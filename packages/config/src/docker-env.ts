@@ -5,6 +5,8 @@
  *
  *   PMA_HOST / PMA_HOSTS, PMA_VERBOSE(S), PMA_PORT(S), PMA_SOCKET(S)   -> Servers[i]
  *   BMA_ENGINE / BMA_ENGINES (BetterMyAdmin only)                      -> Servers[i].engine
+ *   BMA_SQLITE_DIRECTORY, _AUTH, _WRITABLE, _RECURSIVE, _LABEL (BetterMyAdmin only)
+ *                                              -> one more server: SQLite over a mounted directory
  *   PMA_USER, PMA_PASSWORD                     -> auth_type config + user / password (else cookie)
  *   PMA_SSL(S), PMA_SSL_VERIFY / _VERIFIES, PMA_SSL_CA(S) / _KEY(S) / _CERT(S) [_BASE64], PMA_SSL_DIR
  *   PMA_PMADB, PMA_CONTROLHOST, PMA_CONTROLPORT, PMA_CONTROLUSER, PMA_CONTROLPASS
@@ -264,7 +266,10 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
     set(['Listen', 'port'], 80, ENV_DOCKER)
     set(['DataDir'], '/var/lib/bettermyadmin', ENV_DOCKER)
   }
-  let hosts: string[] = docker ? ['db'] : []
+  // the linked `db` is the image's default only when no server is named at all: a container that
+  // offers a SQLite directory alone has no MySQL server
+  const offersSqlite = !empty(env.BMA_SQLITE_DIRECTORY)
+  let hosts: string[] = docker && !offersSqlite ? ['db'] : []
   let verbose: Array<string | undefined> = []
   let ports: Array<string | undefined> = []
   let ssls: Array<string | undefined> = []
@@ -342,6 +347,45 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
     set(['Servers', String(n + 1), 'socket'], socket, 'PMA_SOCKET')
     set(['Servers', String(n + 1), 'host'], 'localhost', 'PMA_SOCKET')
   })
+
+  // BetterMyAdmin only: a SQLite server over a directory mounted into the container, after the
+  // others. It has no accounts, so who may open it is stated, never defaulted (BMA_SQLITE_AUTH);
+  // its files are read-only unless BMA_SQLITE_WRITABLE=1.
+  const sqliteDir = env.BMA_SQLITE_DIRECTORY?.trim()
+  if (sqliteDir !== undefined && sqliteDir !== '') {
+    const n = String(Math.max(hosts.length, sockets.length) + 1)
+    const s = (k: string, v: unknown, from: string) => set(['Servers', n, k], v, from)
+    const auth = env.BMA_SQLITE_AUTH?.trim() ?? ''
+    if (auth !== 'config' && auth !== 'signon') {
+      issues.push({
+        path: `Servers.${n}.auth_type`,
+        message:
+          'BMA_SQLITE_AUTH must say who may open the SQLite server: "config" (anyone who can reach BetterMyAdmin) or "signon" (your sign-on decides; set its SignonURL with BMA__Servers__' +
+          n +
+          '__SignonURL)',
+        source: 'env BMA_SQLITE_DIRECTORY',
+      })
+    }
+    s('engine', 'sqlite', 'BMA_SQLITE_DIRECTORY')
+    s('host', '', 'BMA_SQLITE_DIRECTORY')
+    s(
+      'verbose',
+      env.BMA_SQLITE_LABEL ?? 'SQLite',
+      env.BMA_SQLITE_LABEL !== undefined ? 'BMA_SQLITE_LABEL' : 'BMA_SQLITE_DIRECTORY',
+    )
+    if (auth === 'config' || auth === 'signon') s('auth_type', auth, 'BMA_SQLITE_AUTH')
+    s(
+      'sqlite_directories',
+      [
+        {
+          path: sqliteDir,
+          recursive: env.BMA_SQLITE_RECURSIVE === '1',
+          read_only: env.BMA_SQLITE_WRITABLE !== '1',
+        },
+      ],
+      'BMA_SQLITE_DIRECTORY',
+    )
+  }
 
   // Uploads setup
   if (env.PMA_UPLOADDIR !== undefined) set(['UploadDir'], env.PMA_UPLOADDIR, 'PMA_UPLOADDIR')

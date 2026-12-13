@@ -82,8 +82,8 @@ export const sqliteDescriptor: EngineDescriptor = {
         {
           name: 'read_only',
           type: 'boolean',
-          default: false,
-          doc: 'Open the file read-only, whatever the file system would allow.',
+          default: true,
+          doc: 'Open the file read-only, whatever the file system would allow. On unless set to false: writing is granted, never assumed.',
         },
       ],
     },
@@ -115,8 +115,8 @@ export const sqliteDescriptor: EngineDescriptor = {
         {
           name: 'read_only',
           type: 'boolean',
-          default: false,
-          doc: 'Open every file of the directory read-only.',
+          default: true,
+          doc: 'Open every file of the directory read-only. On unless set to false: writing is granted, never assumed.',
         },
       ],
     },

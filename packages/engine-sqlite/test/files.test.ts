@@ -50,14 +50,15 @@ describe('reading the settings', () => {
       sqlite_files: [{ path: at('data', 'a.db') }],
       sqlite_directories: [{ path: at('data') }],
     })
-    expect(s.files).toEqual([{ path: at('data', 'a.db'), name: null, readOnly: false }])
+    // read-only unless the rule says otherwise
+    expect(s.files).toEqual([{ path: at('data', 'a.db'), name: null, readOnly: true }])
     expect(s.directories).toEqual([
       {
         path: at('data'),
         prefix: '',
         extensions: [...DEFAULT_EXTENSIONS],
         recursive: false,
-        readOnly: false,
+        readOnly: true,
       },
     ])
     expect(readFileSettings({})).toEqual({ files: [], directories: [] })
@@ -134,7 +135,7 @@ describe('resolving a name', () => {
         { path: at('data', 'link.db'), name: 'linked' },
       ],
       sqlite_directories: [
-        { path: at('data') },
+        { path: at('data'), read_only: false },
         { path: at('data'), name: 'deep', recursive: true },
         { path: at('alias'), name: 'alias' },
         { path: at('locked'), name: 'ro', read_only: true },
@@ -183,7 +184,7 @@ describe('resolving a name', () => {
     if (process.getuid?.() === 0) return
     chmodSync(at('locked'), 0o555)
     try {
-      const open = readFileSettings({ sqlite_directories: [{ path: at('locked') }] })
+      const open = readFileSettings({ sqlite_directories: [{ path: at('locked'), read_only: false }] })
       expect(resolveDatabase(open, 'l.db').readOnly).toBe(true)
     } finally {
       chmodSync(at('locked'), 0o755)

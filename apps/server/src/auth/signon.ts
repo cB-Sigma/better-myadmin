@@ -199,7 +199,15 @@ export async function signonPageAuth(c: Context<AppEnv>, server: number): Promis
   }
   const ip = requestClientIp(c, cfg.TrustedProxies)
   try {
-    checkRules(srv, creds.user, creds.password, ip, tr, engines.rootAccounts(server))
+    checkRules(
+      srv,
+      creds.user,
+      creds.password,
+      ip,
+      tr,
+      engines.rootAccounts(server),
+      engines.authentication(server),
+    )
     await connectLogin(engines, server, creds, tr)
     await storeLogin(c, server, creds, { secure: false })
     return 'ok'

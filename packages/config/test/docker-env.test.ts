@@ -245,4 +245,46 @@ describe('phpMyAdmin docker image variables', () => {
     const none = parseDockerEnv({ PMA_HOST: 'db' }).value as { Servers: Record<string, { engine?: string }> }
     expect(none.Servers['1']?.engine).toBeUndefined()
   })
+
+  it('BMA_SQLITE_DIRECTORY adds a SQLite server, read-only, with the access it states', () => {
+    type S = Record<
+      string,
+      { engine?: string; host?: string; auth_type?: string; sqlite_directories?: unknown }
+    >
+    const both = parseDockerEnv({
+      BMA_DOCKER: '1',
+      BMA_HOST: 'mysql',
+      BMA_SQLITE_DIRECTORY: '/sqlite',
+      BMA_SQLITE_AUTH: 'config',
+    })
+    expect(both.issues).toEqual([])
+    const servers = (both.value as { Servers: S }).Servers
+    expect(servers['1']?.host).toBe('mysql')
+    expect(servers['2']).toMatchObject({
+      engine: 'sqlite',
+      auth_type: 'config',
+      sqlite_directories: [{ path: '/sqlite', recursive: false, read_only: true }],
+    })
+    // alone in the image: no linked `db` server is assumed
+    const alone = parseDockerEnv({
+      BMA_DOCKER: '1',
+      BMA_SQLITE_DIRECTORY: '/sqlite',
+      BMA_SQLITE_AUTH: 'signon',
+      BMA_SQLITE_WRITABLE: '1',
+      BMA_SQLITE_RECURSIVE: '1',
+      BMA_SQLITE_LABEL: 'Files',
+    }).value as { Servers: S & Record<string, { verbose?: string }> }
+    expect(Object.keys(alone.Servers)).toEqual(['1'])
+    expect(alone.Servers['1']).toMatchObject({
+      engine: 'sqlite',
+      verbose: 'Files',
+      auth_type: 'signon',
+      sqlite_directories: [{ path: '/sqlite', recursive: true, read_only: false }],
+    })
+    // who may open it is never defaulted
+    const unstated = parseDockerEnv({ BMA_DOCKER: '1', BMA_SQLITE_DIRECTORY: '/sqlite' })
+    expect(unstated.issues.map((i) => i.path)).toEqual(['Servers.1.auth_type'])
+    const cookie = parseDockerEnv({ BMA_SQLITE_DIRECTORY: '/sqlite', BMA_SQLITE_AUTH: 'cookie' })
+    expect(cookie.issues).toHaveLength(1)
+  })
 })

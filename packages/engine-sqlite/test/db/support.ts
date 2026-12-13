@@ -23,7 +23,7 @@ export function workspace(what: string): { root: string; path(...parts: string[]
 export const serverOf = (directory: string, more: Record<string, unknown> = {}): ServerConfig => ({
   index: 1,
   engine: 'sqlite',
-  sqlite_directories: [{ path: directory }],
+  sqlite_directories: [{ path: directory, read_only: false }],
   ...more,
 })
 

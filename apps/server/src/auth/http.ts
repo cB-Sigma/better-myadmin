@@ -5,7 +5,7 @@ import type { AppEnv } from '../app.ts'
 import { type ServerConfig, getServer } from '../config.ts'
 import { safeEqual } from '../session/crypto.ts'
 import { logUser } from './auth-log.ts'
-import { LoginFailure, sanitizeMySQLUser } from './failure.ts'
+import { AuthMessages, LoginFailure, sanitizeMySQLUser } from './failure.ts'
 import { checkRules, connectLogin, requestClientIp } from './login.ts'
 import { loginRateLimiter } from './rate-limit.ts'
 import { loginCredentials, storeLogin } from './session-login.ts'
@@ -59,6 +59,9 @@ export async function httpPageAuth(c: Context<AppEnv>, server: number): Promise<
   const creds = readBasicCredentials(c.req.header('authorization'))
   const oldUser = c.req.query('old_usr') ?? ''
   if (creds === null || (oldUser !== '' && safeEqual(oldUser, creds.user))) return 'challenge'
+  // the configuration refuses http for an engine without accounts; nothing here could check them
+  if (engines.authentication(server) === 'none')
+    return { error: c.get('tr').gettext(AuthMessages.noAccounts) }
 
   const session = c.get('session')
   const current = session.servers[String(server)]
