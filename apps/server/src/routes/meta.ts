@@ -36,14 +36,10 @@ metaRoutes.get('/config-public', async (c) => {
   const session = c.get('session')
   const server = session.currentServer
   const login = session.servers[String(server)]
-  // logged in: the user's preferences applied (UserPreferencesHandler::loadUserPreferences). They
-  // are kept in the configuration storage of the MySQL pages: a server of another engine has none,
-  // and is not asked (it would be spoken to in the wrong protocol until the attempt timed out)
-  if (
-    login?.twoFactorOk === true &&
-    getServer(cfg, server) !== undefined &&
-    c.get('deps').engines.mysqlPages(server)
-  ) {
+  // logged in: the user's preferences applied (UserPreferencesHandler::loadUserPreferences). A
+  // server of another engine than MySQL keeps them in the local store or the session, and its
+  // database is not asked for them.
+  if (login?.twoFactorOk === true && getServer(cfg, server) !== undefined) {
     const creds = loginCredentials(credBox, login)
     if (creds !== null) {
       try {

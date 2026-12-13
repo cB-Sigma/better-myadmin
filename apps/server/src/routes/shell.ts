@@ -22,6 +22,8 @@ import type { ServerEnv } from './server.ts'
  * the home page blocks, the connection collation and the change-password dialog.
  */
 export const shellRoutes = new Hono<ServerEnv>()
+/** The one shell route that is every engine's: the theme kept in the user's preferences. */
+export const themeRoutes = new Hono<ServerEnv>()
 
 export async function withShell<T>(
   // biome-ignore lint/suspicious/noExplicitAny: any route path/input
@@ -143,7 +145,7 @@ shellRoutes.post('/account/password', async (c) => {
  * "save theme" of UserPreferencesHandler::loadUserPreferences, setUserValue with the default
  * `original` (the key removed for `original`). Configuration storage or session.
  */
-shellRoutes.post('/themes/set', async (c) => {
+themeRoutes.post('/themes/set', async (c) => {
   const body = (await c.req.json().catch(() => null)) as { theme?: unknown; sync?: unknown } | null
   const theme = typeof body?.theme === 'string' ? body.theme : ''
   const { cfg } = c.get('deps')

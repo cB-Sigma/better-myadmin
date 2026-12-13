@@ -14,6 +14,7 @@ import {
   STORAGE_TABLE_DIRECTIVES,
   type StorageServer,
   applyUserPreferences,
+  emptyRelationParameters,
   getUserFormFields,
 } from '@bettermyadmin/metadata'
 import { backquote, escapeMysqlWildcards, quoteString } from '@bettermyadmin/sql-gen'
@@ -261,6 +262,17 @@ export class MetaRequest {
   /** Relation::initRelationParamsCache + getRelationParameters, cached in the session. */
   async storage(): Promise<ConfigStorage> {
     if (this.#storage !== null) return this.#storage
+    // A server of the engine-neutral pages has no configuration storage (it is tables of a MySQL
+    // server, reached over a MySQL control link): nothing is looked for, and what is kept per user
+    // goes to the local store or the session.
+    if (!this.c.get('deps').engines.mysqlPages(this.serverIndex)) {
+      this.#storage = new ConfigStorage(
+        this.control,
+        { ...storageServer(this.server, this.user), pmadb: '' },
+        emptyRelationParameters(this.user),
+      )
+      return this.#storage
+    }
     const all = sessionMetadata(this.c).relation
     all[String(this.serverIndex)] ??= {}
     const cache = all[String(this.serverIndex)] as ServerRelationCache

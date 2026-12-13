@@ -59,7 +59,10 @@ export function parseConsoleValue(
 consoleRoutes.get('/config', (c) =>
   withMeta(c, {}, async (m) => {
     const settings = await m.settings()
-    const info = (await m.userConn()).serverInfo
+    // the lint context is the MySQL parser's: a server of another engine has none
+    const info = c.get('deps').engines.mysqlPages(c.get('serverIndex'))
+      ? (await m.userConn()).serverInfo
+      : undefined
     const body: ConsoleConfigResponse = {
       settings: settings.Console as ConsoleSettings,
       debugSql: settings.DBG.sql,

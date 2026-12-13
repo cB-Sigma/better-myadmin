@@ -31,7 +31,7 @@ import { preferencesRoutes } from './preferences.ts'
 import { privilegesRoutes } from './privileges.ts'
 import { queryRoutes } from './query.ts'
 import { serverAdminRoutes } from './server-admin.ts'
-import { shellRoutes } from './shell.ts'
+import { shellRoutes, themeRoutes } from './shell.ts'
 import { sqlRoutes } from './sql.ts'
 import { tableLevelRoutes } from './table-level.ts'
 import { tableStructureRoutes } from './table-structure.ts'
@@ -88,13 +88,11 @@ const resolveServer: MiddlewareHandler<ServerEnv> = async (c, next) => {
   session.currentServer = s
   c.set('serverIndex', s)
   c.set('creds', creds)
-  // a server of the engine-neutral pages: the user preferences and the tracker are the MySQL
-  // pages' (configuration storage), and their routers are not reached (below)
-  if (!c.get('deps').engines.mysqlPages(s)) {
-    if (c.get('baseCfg') === undefined) c.set('baseCfg', c.get('deps').cfg)
-    return next()
-  }
+  // every server has the user's preferences (a server of the engine-neutral pages keeps them in
+  // the local store or the session: it has no configuration storage)
   await applyUserPreferences(c)
+  // the tracker is the MySQL pages' (configuration storage); their routers are not reached (below)
+  if (!c.get('deps').engines.mysqlPages(s)) return next()
   // Authentication middleware: Tracker::enable once the server is connected
   const endTracker = await enableTracker(c)
   try {
@@ -131,6 +129,12 @@ serverRoutes.use('/:s/*', resolveServer)
 
 // the engine-neutral API first: it passes the requests of a MySQL server on
 serverRoutes.route('/:s', engineRoutes)
+// What the shell keeps per user is not a MySQL page: the preferences (Settings), the console's
+// options and the chosen theme are every server's. Without configuration storage they are kept in
+// the local store or the session (MetaRequest.storage).
+serverRoutes.route('/:s/preferences', preferencesRoutes)
+serverRoutes.route('/:s/console', consoleRoutes)
+serverRoutes.route('/:s', themeRoutes)
 /**
  * Everything below is the phpMyAdmin-ported MySQL page services. A server of another engine has
  * none of them: the request's shape does not match the server's engine (404).
@@ -147,10 +151,8 @@ serverRoutes.route('/:s/query', queryRoutes)
 serverRoutes.route('/:s/browse', browseRoutes)
 serverRoutes.route('/:s/navigation', navigationRoutes)
 serverRoutes.route('/:s/sql', sqlRoutes)
-serverRoutes.route('/:s/console', consoleRoutes)
 serverRoutes.route('/:s/export', exportRoutes)
 serverRoutes.route('/:s/import', importRoutes)
-serverRoutes.route('/:s/preferences', preferencesRoutes)
 serverRoutes.route('/:s/visualization', serverVisualizationRoutes)
 serverRoutes.route('/:s/about', aboutRoutes)
 serverRoutes.route('/:s', metadataRoutes)
