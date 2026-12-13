@@ -145,10 +145,7 @@ describe('the console options and the theme on a PostgreSQL server', () => {
     t = pgApp()
     await t.loginAs('test')
     // the SQL history is not one of them: it is kept in the local store on every engine (1.4.0)
-    for (const path of [
-      '/api/servers/1/home',
-      '/api/servers/1/console/nothing',
-    ]) {
+    for (const path of ['/api/servers/1/home', '/api/servers/1/console/nothing']) {
       const r = await t.get(path)
       expect([path, r.status]).toEqual([path, 404])
     }
