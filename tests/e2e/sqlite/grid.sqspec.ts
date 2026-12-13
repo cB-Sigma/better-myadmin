@@ -205,8 +205,8 @@ test('the insert form stores a value as the class that was chosen', async ({ pag
   const field = (name: string) => row(name).locator('input:not([type="checkbox"]), textarea').first()
   const kind = (name: string) => row(name).getByTestId('engine-insert-kind')
   // the rowid alias is an integer and nothing else
-  await expect(kind('id')).toHaveCount(0)
   await expect(kind('n').locator('option')).toHaveText(['automatic', 'integer', 'real', 'text', 'blob (hex)'])
+  await expect(kind('id')).toHaveCount(0)
   await field('id').fill('50')
   await kind('n').selectOption({ label: 'text' })
   await field('n').fill('fifty')

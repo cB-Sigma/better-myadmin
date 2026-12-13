@@ -158,10 +158,12 @@ function whereId(p: Plan, d: Decoded, params: SqliteParams): string {
 /**
  * Whether a column takes a value of any storage class as it is given: every column of a table
  * that is not STRICT, and a column of type ANY in one that is. A STRICT table holds its other
- * columns to their declared type, a generated column is not written, a view takes nothing.
+ * columns to their declared type, a generated column is not written, a view takes nothing, and
+ * the column that is the rowid holds integers whatever its table is.
  */
 export function takesAnyClass(p: Plan, c: Column): boolean {
   if (p.kind !== 'table' || p.virtual || c.generated !== null) return false
+  if (p.identity.kind === 'alias' && p.identity.expr === quoteSqliteName(c.name)) return false
   return !p.strict || sqliteBaseName(c.declared) === 'ANY'
 }
 

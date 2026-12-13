@@ -421,6 +421,10 @@ describe('typing', () => {
     const book = (await page(s, 'book')).columns ?? []
     expect(book.find((c) => c.name === 'words')?.valueKinds).toBeUndefined()
     expect(book.find((c) => c.name === 'title')?.valueKinds).toEqual(kinds)
+    // the column that is the rowid is an integer and nothing else
+    const author = (await page(s, 'author')).columns ?? []
+    expect(author.find((c) => c.name === 'id')?.valueKinds).toBeUndefined()
+    expect(author.find((c) => c.name === 'name')?.valueKinds).toEqual(kinds)
     const view = await engine.data.browse(s, {
       container: ref(1, ['database', DB], ['schema', 'main'], ['view', 'titles']),
       filter: null,
