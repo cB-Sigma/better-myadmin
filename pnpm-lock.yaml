@@ -188,6 +188,9 @@ importers:
       '@bettermyadmin/sqlite-sql':
         specifier: workspace:*
         version: link:../../packages/sqlite-sql
+      '@bettermyadmin/transformations':
+        specifier: workspace:*
+        version: link:../../packages/transformations
       '@bettermyadmin/ui':
         specifier: workspace:*
         version: link:../../packages/ui

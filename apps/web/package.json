@@ -17,6 +17,7 @@
     "@bettermyadmin/i18n": "workspace:*",
     "@bettermyadmin/mssql-sql": "workspace:*",
     "@bettermyadmin/mysql-types": "workspace:*",
+    "@bettermyadmin/transformations": "workspace:*",
     "@bettermyadmin/pg-sql": "workspace:*",
     "@bettermyadmin/sql-gen": "workspace:*",
     "@bettermyadmin/sql-lexer": "workspace:*",

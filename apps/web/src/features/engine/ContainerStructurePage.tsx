@@ -18,6 +18,7 @@ import { useObjectKinds } from './objects/ObjectActions.tsx'
 import { formKindOf, hasRecords } from './objects/model.ts'
 import { readableName, readableValue } from './readable.ts'
 import { copyText } from './resultExport.ts'
+import { StoreColumns } from './store/Transformations.tsx'
 import { nativeFacts } from './structureFacts.ts'
 
 // what changes the container: loaded only where a page of one is opened
@@ -248,6 +249,7 @@ function StructureView({ d }: { d: ContainerDescription }) {
       <Suspense fallback={null}>
         <TableObjects container={d.ref} {...(designs ? { designHref: designHref(d.ref) } : {})} />
       </Suspense>
+      <StoreColumns container={d.ref} />
       {d.provenance === 'inferred' && (
         <p className="text-xs text-fg-muted">
           {/* i18n-new: fields of a schemaless container (a document collection) were sampled, not declared */}

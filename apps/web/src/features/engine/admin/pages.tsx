@@ -27,6 +27,12 @@ const ExportPage = lazy(() => import('../transfer/ExportPage.tsx'))
 const ImportPage = lazy(() => import('../transfer/ImportPage.tsx'))
 const GlobalsExportPage = lazy(() => import('../transfer/GlobalsExportPage.tsx'))
 const ComparePage = lazy(() => import('../compare/ComparePage.tsx'))
+// what the application keeps about a server without a configuration storage
+const CentralColumnsPage = lazy(() => import('../store/CentralColumnsPage.tsx'))
+const TrackingPage = lazy(() => import('../store/TrackingPage.tsx'))
+const TrackedTablesPage = lazy(() =>
+  import('../store/TrackingPage.tsx').then((m) => ({ default: m.TrackedTablesPage })),
+)
 
 /**
  * The page of this module at `rest` below `target` (the server's root, a database, a schema or a
@@ -62,6 +68,9 @@ export function adminPage(
     else if (rest === 'extensions' && level === 'database')
       page = <ObjectsPage parent={target} kind="extension" icon="b_plugin" />
     else if (rest === 'jobs' && level === 'database') page = <JobsPage scope={target} />
+    else if (rest === 'central-columns' && level === 'database') page = <CentralColumnsPage db={target} />
+    else if (rest === 'tracking' && level === 'database') page = <TrackedTablesPage db={target} />
+    else if (rest === 'tracking' && level === 'table') page = <TrackingPage actual={actual ?? target} />
   }
   if (first === 'objects' && more.length === 1 && more[0] !== '' && level !== 'table')
     page = <ObjectsPage parent={target} kind={more[0] ?? ''} />

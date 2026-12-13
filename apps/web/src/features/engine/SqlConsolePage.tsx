@@ -29,6 +29,7 @@ import {
   sessionLostOf,
   warnWithin,
 } from './sessionLost.ts'
+import { ConsoleBookmarks, ServerHistory } from './store/ConsoleStore.tsx'
 
 const newTabId = () => `t${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`
 
@@ -165,6 +166,8 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
         query: { language: language.id, text },
         limit: RESULT_PAGE_DEFAULT,
         onError: continueOnError ? 'continue' : 'stop',
+        // what a person ran, not the page's own COMMIT or a retry, goes to their history on the server
+        history: opts.keep !== true && opts.from === undefined,
         ...(session ? { tab: tab.current } : { runId: tab.current }),
       })
       // a broken connection took the session with it: nothing is open any more, the next run
@@ -416,6 +419,19 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
           saveHistory(storeKey, [])
           setHistory([])
         }}
+      />
+      <ServerHistory
+        server={ns.server}
+        onPick={(text) => {
+          editor.current?.setValue(text)
+          editor.current?.focus()
+        }}
+      />
+      <ConsoleBookmarks
+        ns={ns}
+        text={() => editor.current?.getValue() ?? ''}
+        onShow={(text) => editor.current?.setValue(text)}
+        onRun={(text) => void run(text)}
       />
       {lost !== null && (
         <MessageBox type={lost.cancelled === true ? 'notice' : 'error'}>
