@@ -633,6 +633,52 @@ export interface StatusPort {
    */
   statements?(s: Session, opts?: { orderBy?: string; limit?: number }): Promise<ResultTable | null>
   readonly statementOrders?: readonly string[]
+  /**
+   * The charts of the monitor: lines drawn from the values of successive snapshots. Each series
+   * names a key of `StatusSnapshot.values`; a key the snapshot lacks draws nothing.
+   */
+  charts?(s: Session): readonly StatusChart[]
+  /**
+   * The advisor (capability `status.advisor`): the rules that hold for the server as it is, from
+   * its statistics and settings, the most severe first. A rule that does not hold is not listed.
+   */
+  advise?(s: Session): Promise<AdvisorFinding[]>
+}
+
+export interface StatusSeries {
+  /** A key of `StatusSnapshot.values`. */
+  key: string
+  label: string
+  /**
+   * `value`: the value as read. `rate`: its change per second between two snapshots (a counter).
+   * `ratio`: the change of `key` as a percentage of the change of `key` and `of` together (hits
+   * of hits and reads).
+   */
+  kind: 'value' | 'rate' | 'ratio'
+  of?: string
+}
+
+export interface StatusChart {
+  id: string
+  label: string
+  /** How the values are printed: a count, a percentage, bytes, seconds. */
+  unit: 'count' | 'percent' | 'bytes' | 'seconds'
+  series: readonly StatusSeries[]
+}
+
+export interface AdvisorFinding {
+  /** The rule, stable between versions: what documentation and tests name it by. */
+  id: string
+  label: string
+  severity: 'info' | 'warning' | 'critical'
+  /** What was measured, as the person reads it. */
+  value: string
+  /** Why the rule holds. */
+  justification: string
+  /** What to do about it. */
+  recommendation: string
+  /** The settings the recommendation is about. */
+  settings?: readonly string[]
 }
 
 export interface MaintenanceOperation {

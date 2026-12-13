@@ -269,6 +269,10 @@ export function engineConformance(
         if (settings !== null && caps.has('settings')) {
           expect(typeof settings.set === 'function').toBe(caps.has('settings.write'))
         }
+        const status = engine().feature('status')
+        if (status !== null && caps.has('status') && typeof status.advise === 'function') {
+          expect(caps.has('status.advisor')).toBe(true)
+        }
         const ddl = engine().feature('ddl')
         if (ddl !== null) {
           const copies = [ddl.copyOptions, ddl.copyScript, ddl.copy].map((m) => typeof m === 'function')
@@ -332,6 +336,46 @@ export function engineConformance(
           expect(engine().connector.normaliseError(thrown)?.kind).toBe('auth')
         },
       )
+    })
+
+    // ── Status ─────────────────────────────────────────────────────────────────────────────────
+
+    describe('status', () => {
+      check('charts values of the snapshot, and advises in plain findings', async () => {
+        const status = engine().feature('status')
+        if (status === null || !caps.has('status')) return
+        await using(async (s) => {
+          const snap = await status.snapshot(s)
+          plain(snap)
+          const charts = status.charts?.(s) ?? []
+          plain(charts)
+          expect(new Set(charts.map((c) => c.id)).size).toBe(charts.length)
+          for (const c of charts) {
+            expect(c.series.length).toBeGreaterThan(0)
+            for (const series of c.series) {
+              expect(series.kind === 'ratio').toBe(series.of !== undefined)
+            }
+          }
+          // most of what the charts draw is in a snapshot (an area the server lacks draws nothing)
+          const keys = charts.flatMap((c) => c.series.map((x) => x.key))
+          if (keys.length > 0) {
+            const found = keys.filter((k) => snap.values[k] !== undefined)
+            expect(found.length * 2).toBeGreaterThanOrEqual(keys.length)
+          }
+          if (status.advise !== undefined && caps.has('status.advisor')) {
+            const findings = await status.advise(s)
+            plain(findings)
+            const order = { critical: 0, warning: 1, info: 2 }
+            const ranks = findings.map((f) => order[f.severity])
+            expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
+            for (const f of findings) {
+              expect(f.id).toMatch(/^[a-z0-9-]+$/)
+              expect(f.justification).not.toBe('')
+              expect(f.recommendation).not.toBe('')
+            }
+          }
+        })
+      })
     })
 
     // ── Copies ─────────────────────────────────────────────────────────────────────────────────
