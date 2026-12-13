@@ -2,7 +2,7 @@ import type { Cell, CellMap } from './cell.ts'
 import type { RecordId } from './change.ts'
 import type { EngineError } from './errors.ts'
 import type { FieldPath, Filter } from './filter.ts'
-import type { ColumnMeta, NativeQuery, Representation } from './query.ts'
+import type { ColumnMeta, NativeQuery, Representation, ValueKinds } from './query.ts'
 import type { ObjectRef } from './ref.ts'
 
 /**
@@ -366,6 +366,12 @@ export interface ApplyResult {
     /** With `ApplyOptions.returning`: the record as stored. */
     record?: RecordData
     error?: EngineError
+    /**
+     * With an `error` of kind `conflict` on an update or a delete: the change matched no record,
+     * because the record is no longer what the identity was read from (it was changed or removed
+     * since). A client offers to read the records again. Absent for any other failure.
+     */
+    stale?: true
   }[]
   executed: NativeQuery[]
 }
@@ -387,6 +393,8 @@ export interface InsertFormField {
   editable: boolean
   /** As `FieldDescription.typeRef`. */
   typeRef?: ObjectRef | null
+  /** As `ColumnMeta.valueKinds`: what the field takes beside values of its own type. */
+  valueKinds?: ValueKinds
   native?: Record<string, unknown>
 }
 

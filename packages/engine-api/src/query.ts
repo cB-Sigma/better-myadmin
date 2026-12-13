@@ -71,8 +71,29 @@ export interface ColumnMeta {
    * grid offers no editor for them, and this says why.
    */
   readOnly?: string
+  /**
+   * What the column's field takes beside values of its own type, where the engine does not bind a
+   * field to its type (`ValueKinds`). Absent: the type's kind only.
+   */
+  valueKinds?: ValueKinds
   /** Engine-private metadata, read only by that engine's own code. */
   native?: unknown
+}
+
+/**
+ * The kinds of value a field takes beside its type's own, for an engine whose fields hold values
+ * of more kinds than their type says (`TypeInfo.valueTags`; a SQLite column outside a STRICT
+ * table). A form offers them as a choice of how a typed value is stored; a field without it takes
+ * what its type says and nothing else.
+ */
+export interface ValueKinds {
+  /** The tags of the `TaggedCell`s the field takes, in the order a form lists them. */
+  readonly tags: readonly string[]
+  /**
+   * The field also takes bytes (a `BinaryCell`) whatever its type: the engine's word for such a
+   * value ('blob'). Absent: bytes only where the type is binary.
+   */
+  readonly bytes?: string
 }
 
 /** What a session yields while it executes a query, in order. */

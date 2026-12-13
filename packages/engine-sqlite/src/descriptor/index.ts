@@ -25,6 +25,12 @@ export const SQLITE_DEFAULT_EXTENSIONS = '.db .sqlite .sqlite3 .db3'
 export const SQLITE_VALUE_TAGS = ['integer', 'real', 'text'] as const
 
 /**
+ * What a column takes beside what its declared type makes of a value (`ColumnMeta.valueKinds`):
+ * every storage class, in any column that is not bound to its type by a STRICT table.
+ */
+export const SQLITE_VALUE_KINDS = { tags: SQLITE_VALUE_TAGS, bytes: 'blob' } as const
+
+/**
  * What is true of the engine before any connection exists. Only what this package implements is
  * listed: a key is switched on together with the port that serves it.
  */
@@ -60,6 +66,8 @@ export const sqliteDescriptor: EngineDescriptor = {
   // files of the machine the application runs on: nothing listens
   defaultPort: 0,
   authentication: 'none',
+  // a statement inside one step of SQLite ends only with the connection's process
+  cancel: 'session',
   connectionSettings: [
     {
       name: 'sqlite_files',

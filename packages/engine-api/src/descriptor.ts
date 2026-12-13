@@ -24,6 +24,14 @@ export interface EngineDescriptor {
    */
   readonly authentication?: 'credentials' | 'none'
   /**
+   * What stopping a running statement can cost (`Connector.cancel`). 'statement' (the default): the
+   * statement alone ends and its session goes on. 'session': the engine may have to end the
+   * session to stop the statement (SQLite inside one step: the connection's process is ended), so
+   * its temporary objects, its settings and an open transaction can go with it; a console says so
+   * before it stops a statement, and `Session.lost` says afterwards whether it happened.
+   */
+  readonly cancel?: 'statement' | 'session'
+  /**
    * Extra per-server settings the engine reads from `Servers[i]`. An engine whose connections are
    * to one database each names the database its server-wide pages use here (`maintenance_db`,
    * `default_database`): a `Scope` of level 'server' has no database of its own.
@@ -135,6 +143,8 @@ export function descriptorIssues(d: EngineDescriptor): string[] {
   }
   if (d.authentication !== undefined && d.authentication !== 'credentials' && d.authentication !== 'none')
     out.push('authentication must be "credentials" or "none"')
+  if (d.cancel !== undefined && d.cancel !== 'statement' && d.cancel !== 'session')
+    out.push('cancel must be "statement" or "session"')
   if (d.authentication === 'none' && (d.rootAccounts ?? []).length > 0)
     out.push('an engine without accounts has no root accounts')
   for (const key of d.staticCapabilities) {
