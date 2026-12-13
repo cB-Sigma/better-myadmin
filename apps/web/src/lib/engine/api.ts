@@ -11,6 +11,7 @@ import type {
   EngineExecuteResponse,
   EngineKeepAliveResponse,
   EngineRecordResponse,
+  EngineReferencesResponse,
   EngineScope,
   EngineSpatialDisplayResponse,
   EngineTreeResponse,
@@ -158,6 +159,11 @@ export const engineApi = {
       `${nsPath({ server: ns.server, path: ns.path.slice(0, 1) })}/spatial/display`,
       { values },
     ),
+  /** POST references: the references of several containers; null for one that cannot be described. */
+  references: (server: number, containers: readonly ObjectRef[]) =>
+    call<EngineReferencesResponse>('POST', `/servers/${server}/references`, {
+      containers: containers.map((ref) => ref.path),
+    }),
   /** GET …/<kind>s/:name: fields, keys, indexes, references and conditions of a record container. */
   describe: (container: ObjectRef) => call<ContainerDescription>('GET', containerPath(container)),
   browse: (container: ObjectRef, req: EngineBrowseRequest, signal?: AbortSignal) =>

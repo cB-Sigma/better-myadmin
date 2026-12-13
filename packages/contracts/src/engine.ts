@@ -11,6 +11,7 @@ import {
   type InsertForm,
   type NodeFacts,
   type RecordData,
+  type RelationDescription,
   type TreeNode,
   type TypeGroup,
   type TypeInfo,
@@ -201,6 +202,17 @@ export type EngineRecord = Omit<RecordData, 'id'> & { id: RecordToken | null }
 export interface EngineContainerResolved {
   ref: { server: number; path: RefPath }
   kind: string
+}
+
+/**
+ * POST /api/servers/:s/references: the references of several record containers at once, for the
+ * links of a query result. A container that is not there, or that only the session of the query
+ * sees, answers null: the result then has no links for it, and nothing failed.
+ */
+export const EngineReferencesRequest = z.object({ containers: z.array(RefPath.min(1)).max(16) })
+export type EngineReferencesRequest = z.input<typeof EngineReferencesRequest>
+export interface EngineReferencesResponse {
+  relations: (RelationDescription[] | null)[]
 }
 
 export interface EngineBrowseResponse extends Omit<BrowsePage, 'records' | 'count'> {

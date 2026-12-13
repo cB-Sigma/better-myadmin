@@ -1195,3 +1195,41 @@ describe('the definition of a table whose key has storage parameters', () => {
     expect(text).toContain("ADD CONSTRAINT bma_fill_u UNIQUE (u) WITH (fillfactor='60') DEFERRABLE;")
   })
 })
+
+describe('the references of the containers a query result comes from', () => {
+  it('answers each container in its place, and null for what cannot be described', async () => {
+    await admin(
+      'CREATE TABLE app.bma_ref_pairs (region text, no int, PRIMARY KEY (region, no))',
+      undefined,
+      db,
+    )
+    await admin(
+      'CREATE TABLE public.bma_ref_notes (id int PRIMARY KEY, r text, n int, FOREIGN KEY (r, n) REFERENCES app.bma_ref_pairs (region, no))',
+      undefined,
+      db,
+    )
+    const r = await t.post('/api/servers/1/references', {
+      containers: [
+        obj('table', 'bma_ref_notes', 'public'),
+        obj('table', 'bma_no_such_table'),
+        obj('table', 'bma_ref_pairs'),
+        obj('function', 'bma_ref_pairs'),
+      ],
+    })
+    expect(r.status).toBe(200)
+    const relations = r.json.relations as Json[]
+    expect(relations).toHaveLength(4)
+    expect(relations[0]).toHaveLength(1)
+    expect(relations[0][0]).toMatchObject({
+      fields: [['r'], ['n']],
+      target: { path: obj('table', 'bma_ref_pairs') },
+      targetFields: [['region'], ['no']],
+    })
+    expect(relations[1]).toBeNull()
+    expect(relations[2]).toEqual([])
+    expect(relations[3]).toBeNull()
+    // a path that is not of this engine's shape is a bad request, as everywhere
+    const bad = await t.post('/api/servers/1/references', { containers: [[{ kind: 'table', name: 'x' }]] })
+    expect(bad.status).toBe(400)
+  })
+})

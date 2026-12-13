@@ -16,6 +16,8 @@ import {
   type EngineRecord,
   EngineRecordRequest,
   type EngineRecordResponse,
+  EngineReferencesRequest,
+  type EngineReferencesResponse,
   type EngineScope,
   EngineSearchQuery,
   EngineTreeQuery,
@@ -744,6 +746,40 @@ for (const ns of ['/databases/:db', '/databases/:db/schemas/:schema']) {
     }),
   )
 }
+
+/**
+ * POST /api/servers/:s/references: the references of the containers a query result comes from.
+ * What cannot be described from here (a name that is no container, an object only the session of
+ * the query sees, one the login may not read) is null: a result without links, not a failure.
+ */
+engineRoutes.post(
+  '/references',
+  neutral(async (c) => {
+    const req = await parseJson(c, EngineReferencesRequest)
+    const { engine } = neutralEngine(c)
+    const relations: EngineReferencesResponse['relations'] = []
+    for (const path of req.containers) {
+      const ref = refOf(c, path)
+      const leaf = ref.path.at(-1)
+      if (leaf === undefined || !engine.descriptor.containers.includes(leaf.kind)) {
+        relations.push(null)
+        continue
+      }
+      try {
+        relations.push(
+          await withEngine(c, scopeOfRef(engine, ref), async (ctx) =>
+            (await ctx.engine.catalog.exists(ctx.session, ref))
+              ? [...(await ctx.engine.catalog.describe(ctx.session, ref)).relations]
+              : null,
+          ),
+        )
+      } catch {
+        relations.push(null)
+      }
+    }
+    return c.json({ relations } satisfies EngineReferencesResponse)
+  }),
+)
 
 registerAdminRoutes(engineRoutes, neutral, refOf)
 registerTransferRoutes(engineRoutes, neutral, refOf)

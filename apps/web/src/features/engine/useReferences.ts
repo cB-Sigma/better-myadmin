@@ -1,6 +1,6 @@
 import type { ColumnMeta, ObjectRef } from '@bettermyadmin/engine-api'
 import { refKey } from '@bettermyadmin/engine-api'
-import { useQueries } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { engineApi } from '../../lib/engine/api.ts'
 import { qk } from '../../lib/queryKeys.ts'
@@ -11,7 +11,7 @@ const MAX_SOURCES = 8
 
 /**
  * The references of the columns of a query result: the containers the columns come from
- * (`ColumnMeta.source`) are described, and their references tell which values link to a record.
+ * (`ColumnMeta.source`) are asked for their references in one request, and their references tell which values link to a record.
  * A result whose columns have no known origin asks for nothing and links nothing.
  */
 export function useResultReferences(
@@ -26,20 +26,19 @@ export function useResultReferences(
     }
     return [...seen.values()]
   }, [columns])
-  const described = useQueries({
-    queries: sources.map((ref) => ({
-      queryKey: qk.engineDescription(ref),
-      queryFn: () => engineApi.describe(ref),
-      staleTime: 60_000,
-      retry: false,
-    })),
+  const server = sources[0]?.server ?? 0
+  const keys = useMemo(() => sources.map(refKey), [sources])
+  const described = useQuery({
+    queryKey: qk.engineReferences(server, keys),
+    queryFn: async () => (await engineApi.references(server, sources)).relations,
+    enabled: sources.length > 0,
+    staleTime: 60_000,
+    retry: false,
   })
-  const relations = described.map((q) => q.data?.relations)
-  const stamp = described.map((q) => q.dataUpdatedAt).join(',')
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the stamp stands for the descriptions
+  const relations = described.data
   return useMemo(() => {
     if (columns === null || sources.length === 0) return undefined
-    const byKey = new Map(sources.map((ref, i) => [refKey(ref), relations[i]]))
+    const byKey = new Map(keys.map((key, i) => [key, relations?.[i] ?? undefined]))
     return columnReferences(columns, (ref) => byKey.get(refKey(ref)))
-  }, [columns, sources, stamp])
+  }, [columns, sources, keys, relations])
 }
