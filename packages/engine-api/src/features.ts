@@ -41,6 +41,8 @@ export interface FeaturePorts {
   spatial: SpatialPort
   /** Jobs the server runs on a schedule (capability `jobs`; PostgreSQL: pg_cron). */
   jobs: JobsPort
+  /** The steps of the normalization wizard (capability `structure.normalize`). */
+  normalization: NormalizationPort
 }
 export type FeatureKey = keyof FeaturePorts
 export const FEATURE_KEYS: readonly FeatureKey[] = [
@@ -60,6 +62,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'compare',
   'spatial',
   'jobs',
+  'normalization',
 ]
 
 // ── SQL as a query language ────────────────────────────────────────────────────────────────────
@@ -377,6 +380,87 @@ export interface DdlPort {
   relationChange?(s: Session, relation: RelationChange): Promise<DdlChange>
   /** The words `RelationChange.onDelete` and `onUpdate` take, the engine's default first. */
   relationRules?(s: Session): readonly string[]
+  /**
+   * The switches of a copy of the object (capability `structure.duplicate`): what else goes with it
+   * (references, privileges, a sequence of its own), whether one that is in the way is dropped. An
+   * empty list for a kind the engine copies without switches; refused for one it does not copy.
+   */
+  copyOptions?(s: Session, ref: ObjectRef): Promise<readonly PropertySpec[]>
+  /** The statements of a copy, without running them. */
+  copyScript?(s: Session, copy: ObjectCopy): Promise<NativeQuery[]>
+  /**
+   * Runs a copy and returns what `copyScript` returns; nothing of a copy that fails is left behind
+   * where the engine's DDL is transactional. A container is copied on a session of its database.
+   * A database is copied on a server-scope session, by the server itself where it can (PostgreSQL's
+   * `CREATE DATABASE … TEMPLATE`); a source another connection is using is refused with kind
+   * `busy`. Then, and for a database copy of the structure only, the app copies through the dump
+   * (`copyByDump`).
+   */
+  copy?(s: Session, copy: ObjectCopy): Promise<NativeQuery[]>
+  /**
+   * The values of `nativeDump.exportOptions` that dump `content` and nothing else, for a copy the
+   * app makes by dumping the source and loading the dump into the target: a database (into a new
+   * database it creates by `apply`), or a container into a namespace of another database. Absent:
+   * the engine copies only what `copy` copies.
+   */
+  copyByDump?(content: ObjectCopy['content']): Readonly<Record<string, Cell>>
+}
+
+/**
+ * A new object like one that exists: a record container under another name or in another namespace
+ * of the same database, or a database. `content` says what goes into it: the structure only, the
+ * records only (into a container that is already there), or both.
+ */
+// ── Normalization ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A step of the normalization wizard on one record container. Both make a new container in the
+ * same namespace and take fields out of the source, all or nothing.
+ *
+ * - `move-group` (1NF): the fields of a repeating group (`phone1`, `phone2`…) become the records of
+ *   `target`, one per value that is not null, each with the `key` fields of its source record, under
+ *   the name `field`.
+ * - `split` (2NF, 3NF): `target` holds each distinct combination of `key` and `dependents`, keyed by
+ *   `key`; the dependents leave the source, which keeps `key` to find them again.
+ */
+export type NormalizationStep =
+  | {
+      kind: 'move-group'
+      container: ObjectRef
+      key: string[]
+      group: string[]
+      target: string
+      field: string
+    }
+  | { kind: 'split'; container: ObjectRef; key: string[]; dependents: string[]; target: string }
+
+/** Fields whose value the `determinant` fields decide, in every record there is. */
+export interface FieldDependency {
+  determinant: string[]
+  dependents: string[]
+}
+
+export interface NormalizationPort {
+  /** The primary key of a container, in key order; empty when it has none. */
+  primaryKey(s: Session, container: ObjectRef): Promise<string[]>
+  /**
+   * 2NF: the fields outside the primary key that a part of it decides, as the records show; empty
+   * for a key of one field and for a container without records.
+   */
+  partialDependencies(s: Session, container: ObjectRef): Promise<FieldDependency[]>
+  /** The statements of a step, without running them. */
+  script(s: Session, step: NormalizationStep): Promise<NativeQuery[]>
+  /** Runs the step in one transaction; what ran. A step that fails leaves everything as it was. */
+  apply(s: Session, step: NormalizationStep): Promise<NativeQuery[]>
+}
+
+export interface ObjectCopy {
+  source: ObjectRef
+  /** The reference the copy has: the same kind as the source, on the same server. */
+  target: ObjectRef
+  content: 'structure' | 'data' | 'structure_and_data'
+  /** Values of `copyOptions`, by name. */
+  options?: Readonly<Record<string, Cell>>
 }
 
 // ── Definitions ────────────────────────────────────────────────────────────────────────────────
@@ -621,6 +705,52 @@ export interface StatusPort {
    */
   statements?(s: Session, opts?: { orderBy?: string; limit?: number }): Promise<ResultTable | null>
   readonly statementOrders?: readonly string[]
+  /**
+   * The charts of the monitor: lines drawn from the values of successive snapshots. Each series
+   * names a key of `StatusSnapshot.values`; a key the snapshot lacks draws nothing.
+   */
+  charts?(s: Session): readonly StatusChart[]
+  /**
+   * The advisor (capability `status.advisor`): the rules that hold for the server as it is, from
+   * its statistics and settings, the most severe first. A rule that does not hold is not listed.
+   */
+  advise?(s: Session): Promise<AdvisorFinding[]>
+}
+
+export interface StatusSeries {
+  /** A key of `StatusSnapshot.values`. */
+  key: string
+  label: string
+  /**
+   * `value`: the value as read. `rate`: its change per second between two snapshots (a counter).
+   * `ratio`: the change of `key` as a percentage of the change of `key` and `of` together (hits
+   * of hits and reads).
+   */
+  kind: 'value' | 'rate' | 'ratio'
+  of?: string
+}
+
+export interface StatusChart {
+  id: string
+  label: string
+  /** How the values are printed: a count, a percentage, bytes, seconds. */
+  unit: 'count' | 'percent' | 'bytes' | 'seconds'
+  series: readonly StatusSeries[]
+}
+
+export interface AdvisorFinding {
+  /** The rule, stable between versions: what documentation and tests name it by. */
+  id: string
+  label: string
+  severity: 'info' | 'warning' | 'critical'
+  /** What was measured, as the person reads it. */
+  value: string
+  /** Why the rule holds. */
+  justification: string
+  /** What to do about it. */
+  recommendation: string
+  /** The settings the recommendation is about. */
+  settings?: readonly string[]
 }
 
 export interface MaintenanceOperation {

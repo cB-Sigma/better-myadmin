@@ -18,6 +18,10 @@ export const CAPABILITIES = [
   'ddl.preview',
   /** Two namespaces can be compared and the statements that close the difference written. */
   'structure.compare',
+  /** A record container or a database can be copied: its structure, its records, or both (`DdlPort.copy`). */
+  'structure.duplicate',
+  /** The normalization wizard: a repeating group or the fields a key decides move to a container of their own. */
+  'structure.normalize',
   // queries
   /** A console exists, in whatever language; `query.sql`: the language is SQL. */
   'query.native',
@@ -47,6 +51,8 @@ export const CAPABILITIES = [
   'edit.explicitIdentity',
   /** Records of some containers carry a version, and a change can be made conditional on it (`RecordData.version`). */
   'edit.version',
+  /** Text can be found and replaced in one field of every record of a container (`DataPort.replaceText`). */
+  'edit.findReplace',
   'filter.raw',
   /** A filter can look for a text in several fields at once, whatever their types (`FilterText`). */
   'filter.text',

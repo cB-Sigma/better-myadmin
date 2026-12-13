@@ -19,7 +19,16 @@ import {
 } from '../model.ts'
 import type { Scope, Session } from '../ports.ts'
 import { REPRESENTATIONS, type ResultItem } from '../query.ts'
-import { type ObjectRef, parseRefKey, refChild, refEquals, refKey, refShapeError, serverRef } from '../ref.ts'
+import {
+  type ObjectRef,
+  parseRefKey,
+  refChild,
+  refEquals,
+  refKey,
+  refParent,
+  refShapeError,
+  serverRef,
+} from '../ref.ts'
 import {
   ASTRAL_VALUE,
   CONFORMANCE_FIXTURE,
@@ -260,6 +269,15 @@ export function engineConformance(
         if (settings !== null && caps.has('settings')) {
           expect(typeof settings.set === 'function').toBe(caps.has('settings.write'))
         }
+        const status = engine().feature('status')
+        if (status !== null && caps.has('status') && typeof status.advise === 'function') {
+          expect(caps.has('status.advisor')).toBe(true)
+        }
+        const ddl = engine().feature('ddl')
+        if (ddl !== null) {
+          const copies = [ddl.copyOptions, ddl.copyScript, ddl.copy].map((m) => typeof m === 'function')
+          expect(copies).toEqual(Array(3).fill(caps.has('structure.duplicate')))
+        }
       })
 
       check('agrees with its descriptor about namespaces, paging and counting', () => {
@@ -271,6 +289,10 @@ export function engineConformance(
         if (caps.has('edit.keyless') || caps.has('edit.unset') || caps.has('edit.replace')) {
           expect(caps.has('edit.rows')).toBe(true)
         }
+        const data = engine().data
+        const replaces = [data.replacePreview, data.replaceText].map((m) => typeof m === 'function')
+        expect(replaces[0]).toBe(replaces[1])
+        if (caps.has('edit.findReplace')) expect(replaces[0] && caps.has('edit.rows')).toBe(true)
       })
 
       check('describes a session in plain data', async () => {
@@ -318,6 +340,200 @@ export function engineConformance(
           expect(engine().connector.normaliseError(thrown)?.kind).toBe('auth')
         },
       )
+    })
+
+    // ── Status ─────────────────────────────────────────────────────────────────────────────────
+
+    describe('status', () => {
+      check('charts values of the snapshot, and advises in plain findings', async () => {
+        const status = engine().feature('status')
+        if (status === null || !caps.has('status')) return
+        await using(async (s) => {
+          const snap = await status.snapshot(s)
+          plain(snap)
+          const charts = status.charts?.(s) ?? []
+          plain(charts)
+          expect(new Set(charts.map((c) => c.id)).size).toBe(charts.length)
+          for (const c of charts) {
+            expect(c.series.length).toBeGreaterThan(0)
+            for (const series of c.series) {
+              expect(series.kind === 'ratio').toBe(series.of !== undefined)
+            }
+          }
+          // most of what the charts draw is in a snapshot (an area the server lacks draws nothing)
+          const keys = charts.flatMap((c) => c.series.map((x) => x.key))
+          if (keys.length > 0) {
+            const found = keys.filter((k) => snap.values[k] !== undefined)
+            expect(found.length * 2).toBeGreaterThanOrEqual(keys.length)
+          }
+          if (status.advise !== undefined && caps.has('status.advisor')) {
+            const findings = await status.advise(s)
+            plain(findings)
+            const order = { critical: 0, warning: 1, info: 2 }
+            const ranks = findings.map((f) => order[f.severity])
+            expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
+            for (const f of findings) {
+              expect(f.id).toMatch(/^[a-z0-9-]+$/)
+              expect(f.justification).not.toBe('')
+              expect(f.recommendation).not.toBe('')
+            }
+          }
+        })
+      })
+    })
+
+    // ── Copies ─────────────────────────────────────────────────────────────────────────────────
+
+    describe('copies', () => {
+      check('copies a record container with its records, or its structure only', async () => {
+        if (!caps.has('structure.duplicate')) return
+        const ddl = engine().feature('ddl')
+        if (ddl?.copy === undefined || ddl.copyScript === undefined || ddl.copyOptions === undefined) {
+          throw new Error('structure.duplicate without the copy members of the ddl port')
+        }
+        const source = ref('items')
+        const kind = source.path[source.path.length - 1]?.kind ?? ''
+        const parent = refParent(source)
+        if (parent === null) throw new Error('A container placed at the server')
+        const stamp = String(Date.now() % 1_000_000)
+        const full = refChild(parent, kind, `items_copy_${stamp}`)
+        const empty = refChild(parent, kind, `items_shape_${stamp}`)
+        await using(async (s) => {
+          for (const o of await ddl.copyOptions!(s, source)) plain(o)
+          const script = await ddl.copyScript!(s, { source, target: full, content: 'structure_and_data' })
+          expect(script.length).toBeGreaterThan(0)
+          // the script is only words: nothing exists until the copy runs
+          expect(await failure(() => engine().catalog.describe(s, full))).toBe('not-found')
+          try {
+            await ddl.copy!(s, { source, target: full, content: 'structure_and_data' })
+            await ddl.copy!(s, { source, target: empty, content: 'structure' })
+            const d = await engine().catalog.describe(s, full)
+            const fields = (await engine().catalog.describe(s, source)).fields.map((f) => f.path.join('.'))
+            expect(d.fields.map((f) => f.path.join('.'))).toEqual(fields)
+            const count = async (r: ObjectRef) =>
+              (await engine().data.count(s, { container: r, filter: null, mode: 'exact' })).value
+            expect(await count(full)).toBe(ITEM_COUNT)
+            expect(await count(empty)).toBe(0)
+            // records only, into the container that is there
+            await ddl.copy!(s, { source, target: empty, content: 'data' })
+            expect(await count(empty)).toBe(ITEM_COUNT)
+            // a copy onto a name that is taken is refused, not merged
+            expect(
+              await failure(() => ddl.copy!(s, { source, target: full, content: 'structure' })),
+            ).not.toBeNull()
+          } finally {
+            for (const r of [full, empty]) {
+              const before = await ddl.properties(s, r).catch(() => null)
+              if (before !== null) await ddl.apply(s, { ref: r, before, after: null }).catch(() => {})
+            }
+          }
+        })
+      })
+    })
+
+    // ── Normalization ──────────────────────────────────────────────────────────────────────────
+
+    describe('normalization', () => {
+      check('finds the key, writes the statements of a step, and runs one all or nothing', async () => {
+        if (!caps.has('structure.normalize')) return
+        const norm = engine().feature('normalization')
+        const ddl = engine().feature('ddl')
+        if (norm === null) throw new Error('structure.normalize without the normalization port')
+        const source = ref('items')
+        const parent = refParent(source)
+        const kind = source.path[source.path.length - 1]?.kind ?? ''
+        if (parent === null) throw new Error('A container placed at the server')
+        const stamp = String(Date.now() % 1_000_000)
+        await using(async (s) => {
+          expect(await norm.primaryKey(s, source)).toEqual(['id'])
+          // a key of one field has no part
+          const partial = await norm.partialDependencies(s, source)
+          plain(partial)
+          expect(partial).toEqual([])
+          const target = `items_qty_${stamp}`
+          const step = { kind: 'split' as const, container: source, key: ['id'], dependents: ['qty'], target }
+          const script = await norm.script(s, step)
+          plain(script)
+          expect(script.length).toBeGreaterThan(0)
+          expect(await failure(() => engine().catalog.describe(s, refChild(parent, kind, target)))).toBe(
+            'not-found',
+          )
+          // running a step is tried on a copy, where the engine can make one
+          if (!caps.has('structure.duplicate') || ddl?.copy === undefined || ddl.properties === undefined)
+            return
+          const copy = refChild(parent, kind, `items_norm_${stamp}`)
+          const made = refChild(parent, kind, `${target}_copy`)
+          try {
+            await ddl.copy(s, { source, target: copy, content: 'structure_and_data' })
+            const fieldsOf = async (r: ObjectRef) =>
+              (await engine().catalog.describe(s, r)).fields.map((f) => f.path.join('.'))
+            // a key with a null in it cannot key the new container: nothing changes
+            expect(
+              await failure(() =>
+                norm.apply(s, { ...step, container: copy, key: ['name'], target: `${target}_copy` }),
+              ),
+            ).not.toBeNull()
+            expect(await failure(() => engine().catalog.describe(s, made))).toBe('not-found')
+            expect(await fieldsOf(copy)).toContain('qty')
+            const ran = await norm.apply(s, { ...step, container: copy, target: `${target}_copy` })
+            expect(ran.length).toBeGreaterThan(0)
+            expect(await fieldsOf(copy)).not.toContain('qty')
+            expect(await fieldsOf(made)).toEqual(['id', 'qty'])
+            expect(await norm.primaryKey(s, made)).toEqual(['id'])
+            expect(
+              (await engine().data.count(s, { container: made, filter: null, mode: 'exact' })).value,
+            ).toBe(ITEM_COUNT)
+          } finally {
+            for (const r of [copy, made]) {
+              const before = await ddl.properties(s, r).catch(() => null)
+              if (before !== null) await ddl.apply(s, { ref: r, before, after: null }).catch(() => {})
+            }
+          }
+        })
+      })
+    })
+
+    // ── Find and replace ───────────────────────────────────────────────────────────────────────
+
+    describe('find and replace', () => {
+      check('previews and replaces text in one field, literally or by a regular expression', async () => {
+        if (!caps.has('edit.findReplace')) return
+        const data = engine().data
+        if (data.replacePreview === undefined || data.replaceText === undefined) {
+          throw new Error('edit.findReplace without the replace members of the data port')
+        }
+        const req = (find: string, replaceWith: string, regex = false) => ({
+          container: ref('items'),
+          field: ['name'],
+          find,
+          replaceWith,
+          regex,
+        })
+        await using(async (s) => {
+          const preview = await data.replacePreview!(s, req('item-05', 'changed'))
+          plain(preview)
+          expect(preview).toEqual([{ original: 'item-05', replaced: 'changed', count: 1 }])
+          // the text is matched as it is: a wildcard of the engine's pattern language is a character
+          expect(await data.replacePreview!(s, req('_', 'x'))).toEqual([])
+          expect(await data.replacePreview!(s, req('%', 'x'))).toEqual([])
+          const regex = await data.replacePreview!(s, req('item-0[12]$', 'x', true))
+          expect(regex.map((r) => [r.original, r.replaced])).toEqual([
+            ['item-01', 'x'],
+            ['item-02', 'x'],
+          ])
+          try {
+            const done = await data.replaceText!(s, req('item-05', 'changed'))
+            plain(done)
+            expect(done.affected).toBe(1)
+            expect(done.executed.length).toBeGreaterThan(0)
+            expect(cells(await item(s, '5'))[1]).toBe('changed')
+            expect((await data.replaceText!(s, req('no such text', 'x'))).affected).toBe(0)
+          } finally {
+            await data.replaceText!(s, req('changed', 'item-05'))
+          }
+          expect(cells(await item(s, '5'))[1]).toBe('item-05')
+        })
+      })
     })
 
     // ── Catalogue ──────────────────────────────────────────────────────────────────────────────

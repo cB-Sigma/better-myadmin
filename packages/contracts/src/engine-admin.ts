@@ -38,6 +38,8 @@ import { EngineNativeQuery, RefPath } from './engine.ts'
  *   POST settings/reload                                                      → { ok: true }
  *   GET  status                                                               → StatusSnapshot
  *   GET  status/databases                                                     → ResultTable
+ *   GET  status/charts                                                        → {charts: StatusChart[]}
+ *   GET  status/advisor                                                       → {findings: AdvisorFinding[]}
  *   GET  [db]status/statements                           EngineStatementsQuery → EngineTopStatements
  *   GET  databases/:db[/schemas/:schema]/maintenance                          → ResultTable
  *   POST databases/:db/maintenance/operations            EngineRefRequest     → EngineMaintenanceOperations
@@ -55,6 +57,13 @@ import { EngineNativeQuery, RefPath } from './engine.ts'
  *   POST [db]objects/dependencies                        EngineRefRequest     → EngineObjectDependencies
  *   POST [db]objects/changes/preview                     EngineObjectChangeRequest → EngineStatements
  *   POST [db]objects/changes                             EngineObjectChangeRequest → EngineStatements
+ *   POST [db]objects/copy/options                        EngineRefRequest → EngineCopyOptions
+ *   POST [db]objects/copy/preview                        EngineObjectCopyRequest → EngineCopyResult
+ *   POST [db]objects/copy                                EngineObjectCopyRequest → EngineCopyResult
+ *   POST [db]objects/normalize/facts                     EngineRefRequest → EngineNormalizeFacts
+ *   POST [db]objects/normalize/dependencies              EngineRefRequest → EngineNormalizeDependencies
+ *   POST [db]objects/normalize/preview                   EngineNormalizeRequest → EngineStatements
+ *   POST [db]objects/normalize                           EngineNormalizeRequest → EngineStatements
  */
 
 /** A cell of the engine's data model (text, null, or a tagged object). */
@@ -386,6 +395,62 @@ export const EngineObjectChangeRequest = z
   })
   .refine((v) => v.before !== null || v.after !== null, { message: 'a change creates, alters or drops' })
 export type EngineObjectChangeRequest = z.infer<typeof EngineObjectChangeRequest>
+
+/** A copy of a record container or a database (`ObjectCopy` of packages/engine-api). */
+export const EngineObjectCopyRequest = z.object({
+  source: RefPath.min(1),
+  target: RefPath.min(1),
+  content: z.enum(['structure', 'data', 'structure_and_data']),
+  /** Values of the `copyOptions` of the source. */
+  options: EngineOptionValues.optional(),
+})
+export type EngineObjectCopyRequest = z.infer<typeof EngineObjectCopyRequest>
+
+export interface EngineCopyOptions {
+  /** `PropertySpec[]` of packages/engine-api. */
+  options: unknown[]
+  /** The contents the engine copies this object with. */
+  contents: ('structure' | 'data' | 'structure_and_data')[]
+}
+
+/**
+ * The statements of a copy. `byDump`: the copy goes, or went, through the dump of the source
+ * loaded into the target, which the statements do not show (a database another connection is
+ * using, a database's structure only, a table into another database).
+ */
+export interface EngineCopyResult extends EngineStatements {
+  byDump: boolean
+}
+
+const FieldNames = z.array(z.string().min(1)).max(64)
+
+/** A step of the normalization wizard (`NormalizationStep` of packages/engine-api); `ref` is the table. */
+export const EngineNormalizeRequest = z.object({
+  ref: RefPath.min(1),
+  step: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('move-group'),
+      key: FieldNames,
+      group: FieldNames.min(1),
+      target: z.string().min(1),
+      field: z.string().min(1),
+    }),
+    z.object({
+      kind: z.literal('split'),
+      key: FieldNames.min(1),
+      dependents: FieldNames.min(1),
+      target: z.string().min(1),
+    }),
+  ]),
+})
+export type EngineNormalizeRequest = z.infer<typeof EngineNormalizeRequest>
+
+export interface EngineNormalizeFacts {
+  primaryKey: string[]
+}
+export interface EngineNormalizeDependencies {
+  dependencies: { determinant: string[]; dependents: string[] }[]
+}
 
 export interface EngineObjectKinds {
   /** `ObjectKindSpec[]` of packages/engine-api. */

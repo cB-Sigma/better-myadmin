@@ -2,6 +2,7 @@ import { type ObjectRef, refLeaf } from '@bettermyadmin/engine-api'
 import type { MaintenanceOperation, ObjectKindSpec } from '@bettermyadmin/engine-api/server'
 import {
   Button,
+  Input,
   Loading,
   MessageBox,
   NativeSelect,
@@ -135,6 +136,17 @@ export default function OperationsPage({ target, actual }: { target: ObjectRef; 
               </span>
             ))}
           </div>
+        </Section>
+      )}
+      {caps.has('structure.duplicate') &&
+        (leaf?.kind === 'database' || refLeaf(actual)?.kind === 'table') && (
+          <CopySection source={leaf?.kind === 'database' ? target : actual} />
+        )}
+      {caps.has('structure.normalize') && refLeaf(actual)?.kind === 'table' && (
+        <Section title={t('Improve table structure (Normalization):')}>
+          <Link to={`${refHref(target)}/normalize` as never} data-testid="engine-normalize-link">
+            {t('Normalize')}
+          </Link>
         </Section>
       )}
       {maintenance && <Maintenance target={actual} />}
@@ -297,6 +309,166 @@ function Maintenance({ target }: { target: ObjectRef }) {
             testId="maintenance-overview"
             readable
           />
+        </div>
+      )}
+    </Section>
+  )
+}
+
+type CopyContent = 'structure' | 'data' | 'structure_and_data'
+
+const CONTENT_LABELS: Record<CopyContent, () => string> = {
+  structure: () => t('Structure only'),
+  structure_and_data: () => t('Structure and data'),
+  data: () => t('Data only'),
+}
+
+/**
+ * Copy of a table (to another name, schema or database) or of a database, with its switches and
+ * the statements it runs. A copy the server makes through the dump says so.
+ */
+function CopySection({ source }: { source: ObjectRef }) {
+  const server = source.server
+  const scope = useServerScope(server)
+  const navigate = useNavigate()
+  const isDb = source.path.length === 1
+  const [db, schema, table] = source.path
+  const [database, setDatabase] = useState(db?.name ?? '')
+  const [schemaName, setSchemaName] = useState(schema?.name ?? '')
+  const [name, setName] = useState(`${(isDb ? db?.name : table?.name) ?? ''}_copy`)
+  const [content, setContent] = useState<CopyContent>('structure_and_data')
+  const [options, setOptions] = useState<Values>({})
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const described = useQuery({
+    queryKey: adminKey(server, 'copy-options', source),
+    queryFn: () => adminApi.copyOptions(source),
+    retry: false,
+  })
+  const specs = described.data?.options ?? []
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the switches start at their defaults once described
+  useEffect(() => setOptions(defaultValues(specs)), [described.data])
+  const target: ObjectRef = isDb
+    ? { server, path: [{ kind: 'database', name }] }
+    : {
+        server,
+        path: [
+          { kind: 'database', name: database },
+          { kind: 'schema', name: schemaName },
+          { kind: table?.kind ?? 'table', name },
+        ],
+      }
+  const sent = cleanValues(specs, options)
+  const request = { source, target, content, ...(Object.keys(sent).length > 0 ? { options: sent } : {}) }
+  const complete = name !== '' && (isDb || (database !== '' && schemaName !== ''))
+  const preview = useQuery({
+    queryKey: adminKey(server, 'copy-preview', source, target.path, content, sent),
+    queryFn: () => adminApi.copy(false, request),
+    enabled: described.isSuccess && complete,
+    retry: false,
+  })
+  const run = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await adminApi.copy(true, request)
+      showMessage(
+        // i18n-new: a table or database was copied; %s is the new name
+        t('The copy %s has been made.').replace('%s', name),
+        null,
+        'success',
+      )
+      void scope.refetch()
+      void navigate({ to: `${refHref(target)}/` as never })
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (described.isError) return null
+  return (
+    <Section
+      title={isDb ? t('Copy database to') : t('Copy table to (database.table)')}
+      testId="operations-copy"
+    >
+      {described.isPending ? (
+        <Loading />
+      ) : (
+        <div className="max-w-3xl space-y-2 text-[13px]">
+          <div className="flex flex-wrap items-center gap-2">
+            {!isDb && (
+              <>
+                <Input
+                  className="w-40"
+                  value={database}
+                  onChange={(e) => setDatabase(e.target.value)}
+                  aria-label={t('Database')}
+                  data-testid="copy-database"
+                />
+                <Input
+                  className="w-32"
+                  value={schemaName}
+                  onChange={(e) => setSchemaName(e.target.value)}
+                  aria-label={t('Schema')}
+                  data-testid="copy-schema"
+                />
+              </>
+            )}
+            <Input
+              className="w-56"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              aria-label={t('Name')}
+              data-testid="copy-name"
+            />
+          </div>
+          <div className="flex flex-wrap gap-3" role="radiogroup" data-testid="copy-content">
+            {(described.data?.contents ?? []).map((c) => (
+              <label key={c} className="flex items-center gap-1">
+                <input
+                  type="radio"
+                  name="copy-content"
+                  value={c}
+                  checked={content === c}
+                  onChange={() => setContent(c)}
+                />
+                {CONTENT_LABELS[c]()}
+              </label>
+            ))}
+          </div>
+          {specs.length > 0 && (
+            <div data-testid="copy-options">
+              <PropertyForm specs={specs} values={options} onChange={setOptions} />
+            </div>
+          )}
+          {preview.isSuccess && (
+            <>
+              {preview.data.byDump && (
+                <MessageBox type="notice">
+                  {
+                    // i18n-new: a copy that is made by exporting the source and importing it into the target
+                    t('This copy is made by exporting the source and importing it into the copy.')
+                  }
+                </MessageBox>
+              )}
+              <EngineCode
+                text={statementsText(preview.data)}
+                editor={editorLanguageOf(scope.data)}
+                className="rounded-(--radius) border border-border bg-bg-subtle p-2"
+              />
+            </>
+          )}
+          {preview.isError && <EngineErrorBox error={preview.error} />}
+          <Button
+            variant="primary"
+            disabled={busy || !preview.isSuccess}
+            onClick={() => void run()}
+            data-testid="copy-run"
+          >
+            {t('Go')}
+          </Button>
+          {error !== null && <EngineErrorBox error={error} />}
         </div>
       )}
     </Section>

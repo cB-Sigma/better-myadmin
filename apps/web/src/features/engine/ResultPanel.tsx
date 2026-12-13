@@ -138,6 +138,11 @@ export function ResultPanel({
     s.effect === 'read' && s.error === null && s.single
       ? (transfer.data?.resultFormats ?? []).filter((f) => f !== 'geojson' || spatialResult)
       : []
+  /** The label the server gives a format ('OpenDocument Spreadsheet'), else its id. */
+  const formatLabel = (id: string): string => {
+    const known = ((transfer.data?.bulk ?? []) as { id: string; label: string }[]).find((f) => f.id === id)
+    return known?.label ?? (id === 'geojson' ? 'GeoJSON' : id.toUpperCase())
+  }
   const pageable = canPage(s)
   const sortable = useMemo(() => (columns === null ? new Set<string>() : sortableColumns(columns)), [columns])
   const records: GridRecord[] = useMemo(
@@ -557,10 +562,7 @@ export function ResultPanel({
                   {serverFormats.map((f) => (
                     <option key={f} value={`${f}:server`}>
                       {/* i18n-new: the server runs the query again and sends every row as a file; %s is the format (CSV, JSON) */}
-                      {t(
-                        '%s — export this result (the server runs the query again)',
-                        f === 'geojson' ? 'GeoJSON' : f.toUpperCase(),
-                      )}
+                      {t('%s — export this result (the server runs the query again)', formatLabel(f))}
                     </option>
                   ))}
                   {pageable && serverFormats.length === 0 && (

@@ -31,7 +31,13 @@ export interface ConnectionFacts {
 }
 
 /** What a connection that cannot write does not have. */
-const WRITING: readonly CapabilityKey[] = ['edit.rows', 'edit.keyless', 'edit.unset', 'edit.returning']
+const WRITING: readonly CapabilityKey[] = [
+  'edit.rows',
+  'edit.keyless',
+  'edit.unset',
+  'edit.returning',
+  'edit.findReplace',
+]
 
 const FACTS = `
 SELECT r.rolname, r.rolsuper, r.rolcreaterole, r.rolcreatedb, r.rolreplication, r.rolbypassrls,
@@ -93,7 +99,9 @@ export function deriveCapabilities(facts: ConnectionFacts, ports: ReadonlySet<Fe
     // the kinds of ./ddl.ts: databases, schemas, extensions and sequences
     keys.add('structure.create').add('structure.alter').add('structure.rename').add('structure.comments')
     keys.add('ddl.preview').add('objects.extension')
+    if (!facts.inRecovery && !facts.readOnly) keys.add('structure.duplicate')
   }
+  if (ports.has('normalization') && !facts.inRecovery && !facts.readOnly) keys.add('structure.normalize')
   if (ports.has('explain')) keys.add('query.explain').add('query.explain.visual')
   if (ports.has('accounts')) {
     keys.add('accounts').add('accounts.roles').add('accounts.changeOwnPassword')

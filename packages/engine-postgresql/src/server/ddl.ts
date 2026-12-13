@@ -729,6 +729,9 @@ export function createDdlPort(): DdlPort {
     async apply(session, change) {
       const s = pg(session)
       const texts = wrap(() => statements(s, change))
+      // the application's own idle connections to a database do not hold up its rename or drop
+      if (change.ref.path.length === 1 && change.before !== null)
+        await s.idleOut(change.ref.path[0]?.name ?? '')
       if (texts.some(alone)) {
         if (s.txStatus !== 'I') {
           refuse(

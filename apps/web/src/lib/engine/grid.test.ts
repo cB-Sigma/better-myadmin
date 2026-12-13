@@ -55,7 +55,7 @@ describe('neutral columns', () => {
 
   it('does not offer to edit a value without a source, bytes or geometry', () => {
     expect(neutralColumn(col('e', 'integer', { source: null }), 0).editable).toBe(false)
-    expect(neutralColumn(col('b', 'bytes'), 0)).toMatchObject({ editor: null, editable: false })
+    expect(neutralColumn(col('b', 'bytes'), 0)).toMatchObject({ editor: 'text', editable: true })
     expect(neutralColumn(col('g', 'geometry'), 0).editable).toBe(false)
   })
 
@@ -64,7 +64,8 @@ describe('neutral columns', () => {
       editor: 'text',
       editable: true,
     })
-    expect(neutralColumn(col('s', 'bytes'), 0, { spatialText: true }).editor).toBeNull()
+    // bytes stay bytes: typed as hexadecimal digits, not as the text of a shape
+    expect(neutralColumn(col('s', 'bytes'), 0, { spatialText: true }).editor).toBe('text')
   })
 
   it('shows a value made by functions of the engine without an editor, and says why', () => {
@@ -238,7 +239,7 @@ describe('a field that takes more than its type says', () => {
   })
 
   it('is typed even where its type is binary, and starts as bytes there', () => {
-    expect(neutralColumn(col('b', 'bytes'), 0).editor).toBeNull()
+    expect(neutralColumn(col('b', 'bytes'), 0).editor).toBe('text')
     const blob = neutralColumn(col('b', 'bytes', { valueKinds: kinds }), 0)
     expect(blob).toMatchObject({ editor: 'text', editable: true })
     expect(startKind(blob)).toBe(BYTES_KIND)

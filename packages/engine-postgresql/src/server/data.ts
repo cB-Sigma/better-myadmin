@@ -35,6 +35,7 @@ import {
   paramText,
 } from './filter.ts'
 import { type DecodedId, type IdentityPlan, decodeId, keyId, rowId } from './identity.ts'
+import { replacePreview, replaceText } from './replace.ts'
 import { type PgSession, RELKIND_KIND, type TextRow, byteaCell, pg } from './session.ts'
 import {
   UNARY_FUNCTIONS,
@@ -601,6 +602,8 @@ export function createDataPort(): DataPort {
     apply: (session, change, opts) => apply(pg(session), change, opts),
     insertForm,
     identify: identifyRows,
+    replacePreview,
+    replaceText,
   }
 }
 

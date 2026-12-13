@@ -8,6 +8,7 @@ import { useServerScope } from '../../shell/scope.ts'
 import { EngineErrorBox } from '../common.tsx'
 import { CellTable, Pills, Section } from '../objects/forms.tsx'
 import { readableValue } from '../readable.ts'
+import { StatusAdvisor, StatusMonitor } from './StatusMonitor.tsx'
 
 /** The values of a snapshot by the part of their name before the first dot ('server.backends'). */
 export function groupStatus(
@@ -37,13 +38,14 @@ export default function StatusPage({ server }: { server: number }) {
   const root = useMemo(() => ({ server, path: [] }), [server])
   const scope = useServerScope(server)
   const caps = capsOf(scope.data)
-  const [part, setPart] = useState<'server' | 'databases' | 'statements'>('server')
+  const [part, setPart] = useState<'server' | 'databases' | 'statements' | 'monitor' | 'advisor'>('server')
   const [orderBy, setOrderBy] = useState('')
   const [every, setEvery] = useState(0)
   const refetchInterval = every === 0 ? (false as const) : every * 1000
   const snapshot = useQuery({
     queryKey: adminKey(server, 'status'),
     queryFn: () => adminApi.status(server),
+    enabled: part === 'server',
     refetchInterval,
   })
   const databases = useQuery({
@@ -72,6 +74,8 @@ export default function StatusPage({ server }: { server: number }) {
           items={[
             { key: 'server' as const, label: t('Server') },
             { key: 'databases' as const, label: t('Databases') },
+            { key: 'monitor' as const, label: t('Monitor') },
+            ...(caps.has('status.advisor') ? [{ key: 'advisor' as const, label: t('Advisor') }] : []),
             ...(caps.has('status.statements')
               ? // i18n-new: the statements that used most time on the server
                 [{ key: 'statements' as const, label: t('Top statements') }]
@@ -79,7 +83,9 @@ export default function StatusPage({ server }: { server: number }) {
           ]}
         />
         {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
-        <label className="ms-auto flex items-center gap-1 text-[13px]">
+        <label
+          className={`ms-auto flex items-center gap-1 text-[13px] ${part === 'monitor' || part === 'advisor' ? 'hidden' : ''}`}
+        >
           {t('Refresh rate')}
           <NativeSelect value={String(every)} onChange={(e) => setEvery(Number(e.target.value))}>
             {[0, 5, 15, 60].map((s) => (
@@ -139,6 +145,8 @@ export default function StatusPage({ server }: { server: number }) {
             </div>
           </div>
         ))}
+      {part === 'monitor' && <StatusMonitor server={server} />}
+      {part === 'advisor' && <StatusAdvisor server={server} />}
       {part === 'databases' &&
         (databases.isPending ? (
           <Loading />

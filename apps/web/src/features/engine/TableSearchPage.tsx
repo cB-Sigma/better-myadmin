@@ -12,10 +12,12 @@ import { engineApi } from '../../lib/engine/api.ts'
 import { t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { ForeignPicker, ForeignPickerButton } from './ForeignPicker.tsx'
+import { TemporalTool } from './ValueTools.tsx'
 import { EngineErrorBox } from './common.tsx'
 import { referenceText, relationsOfField } from './foreign.ts'
 import { emptyBrowseState, formatBrowseState } from './records.ts'
 import { type ExampleEntry, emptyEntry, entryOperator, exampleRows } from './searchForm.ts'
+import { temporalOf } from './valueText.ts'
 
 const nsOf = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
 
@@ -185,6 +187,22 @@ export function TableSearchPage({
                             onOpen={() => setPicker(relationsOfField(d.relations, f.name)[0] ?? null)}
                           />
                         )}
+                        {choices === undefined &&
+                          temporalOf(info.get(f.type)?.rep) !== null &&
+                          Array.from({ length: op.operands }, (_, k) => (
+                            <TemporalTool
+                              // biome-ignore lint/suspicious/noArrayIndexKey: first and second operand
+                              key={`picker-${k}`}
+                              kind={
+                                temporalOf(info.get(f.type)?.rep) as NonNullable<
+                                  ReturnType<typeof temporalOf>
+                                >
+                              }
+                              nativeType={f.type}
+                              value={entry.values[k] ?? ''}
+                              onChange={(text) => setValue(f.name, k, text)}
+                            />
+                          ))}
                       </span>
                     )}
                   </td>

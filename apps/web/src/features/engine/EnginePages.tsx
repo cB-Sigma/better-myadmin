@@ -21,6 +21,7 @@ import { NamespaceInfoPage } from './NamespaceInfoPage.tsx'
 import { ObjectListPage } from './ObjectListPage.tsx'
 import { ObjectPage } from './ObjectPage.tsx'
 import { ObjectSearchPage } from './ObjectSearchPage.tsx'
+import { EngineFindReplace, EngineSearchPills, EngineZoomSearch } from './SearchTools.tsx'
 import { ServerHomePage } from './ServerHomePage.tsx'
 import { SqlConsolePage } from './SqlConsolePage.tsx'
 import { TableSearchPage } from './TableSearchPage.tsx'
@@ -284,7 +285,16 @@ function ContainerLevel({
   else if (page === 'structure') body = <ContainerStructure d={q.data} />
   else if (page === 'sql') body = <SqlConsolePage ns={ns} container={q.data} />
   else if (page === 'search' && browsable)
-    body = <TableSearchPage description={q.data} base={refHref(pageRef)} />
+    body = (
+      <>
+        <EngineSearchPills base={refHref(pageRef)} active="search" server={pageRef.server} />
+        <TableSearchPage description={q.data} base={refHref(pageRef)} />
+      </>
+    )
+  else if (page === 'zoom-search' && browsable)
+    body = <EngineZoomSearch description={q.data} base={refHref(pageRef)} />
+  else if (page === 'find-replace' && browsable)
+    body = <EngineFindReplace description={q.data} base={refHref(pageRef)} />
   else if (page === 'insert' && features.includes('insert'))
     body = <InsertPage description={q.data} base={refHref(pageRef)} />
   else if (page === 'edit' && features.includes('update'))

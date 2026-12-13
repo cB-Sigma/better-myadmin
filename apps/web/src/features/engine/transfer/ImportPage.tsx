@@ -40,6 +40,9 @@ import { byteSize, guessMapping, importFields, mappingProblem, parseDelimited } 
  * progress and every statement that failed; into a table a delimited file, with a preview of its
  * first rows and the column each of its columns goes to.
  */
+/** The formats the server reads row by row (apps/server/src/engines/row-import.ts). */
+const ROW_FILES = ['ods', 'xml', 'mediawiki']
+
 export default function ImportPage({ target }: { target: ObjectRef }) {
   const leaf = refLeaf(target)
   const isTable = leaf !== null && leaf.kind !== 'database' && leaf.kind !== 'schema'
@@ -435,6 +438,8 @@ function BulkImport({
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
   const format = formats.find((f) => f.id === formatId) ?? formats[0]
+  // a file the server reads row by row (a spreadsheet, XML, a wiki table): its columns go by name or place
+  const rowFile = format !== undefined && ROW_FILES.includes(format.id)
   const options = format === undefined ? {} : (values[format.id] ?? defaultValues(format.options))
   const fields = useMemo(
     () => (container.data?.fields ?? []).filter((f) => !f.generated).map((f) => f.path.join('.')),
@@ -473,7 +478,7 @@ function BulkImport({
   )
   const header = hasHeader ? (rows[0] ?? null) : null
   const sample = hasHeader ? rows.slice(1) : rows
-  const width = Math.max(0, ...rows.map((r) => r.length))
+  const width = rowFile ? 0 : Math.max(0, ...rows.map((r) => r.length))
   const guess = useMemo(() => guessMapping(header, width, fields), [header, width, fields])
   const map = mapping !== null && mapping.length === width ? mapping : guess
   const problem = width === 0 ? null : mappingProblem(map)
@@ -489,14 +494,14 @@ function BulkImport({
     abort.current = controller
     try {
       // the fields are named only when they differ from the table's own order
-      const named = importFields(map, fields)
+      const named = rowFile ? undefined : importFields(map, fields)
       const r = await adminApi.importBulk(
         container.data.ref,
         body,
         {
           format: format.id,
           ...(named === undefined ? {} : { fields: named }),
-          ...(skipExisting ? { onConflict: 'skip' as const } : {}),
+          ...(skipExisting && !rowFile ? { onConflict: 'skip' as const } : {}),
           options: cleanValues(format.options, options),
         },
         controller.signal,
@@ -533,7 +538,9 @@ function BulkImport({
             setMapping(null)
           }}
           maxSize={maxSize}
-          accept=".csv,.tsv,.txt,text/csv,text/plain"
+          accept={
+            rowFile ? `.${format?.extension ?? format?.id ?? ''}` : '.csv,.tsv,.txt,text/csv,text/plain'
+          }
         />
       </Section>
       <Section title={t('Format')} testId="import-format">
@@ -629,7 +636,7 @@ function BulkImport({
         </Section>
       )}
       {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
-      <label className="flex items-center gap-1.5 text-[13px]">
+      <label className={`flex items-center gap-1.5 text-[13px] ${rowFile ? 'hidden' : ''}`}>
         <NativeCheckbox
           checked={skipExisting}
           onChange={(e) => setSkipExisting(e.target.checked)}
@@ -641,7 +648,9 @@ function BulkImport({
       <div className="flex items-center gap-3">
         <Button
           variant="primary"
-          disabled={busy || body === null || body.size > maxSize || problem !== null || width === 0}
+          disabled={
+            busy || body === null || body.size > maxSize || problem !== null || (width === 0 && !rowFile)
+          }
           onClick={() => void run()}
           data-testid="import-go"
         >

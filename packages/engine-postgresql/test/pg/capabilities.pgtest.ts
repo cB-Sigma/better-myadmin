@@ -128,6 +128,8 @@ describe('capabilities', () => {
         'structure.comments',
         'ddl.preview',
         'structure.compare',
+        'structure.duplicate',
+        'structure.normalize',
         'objects.extension',
         'export.nativeDump',
         'export.globals',

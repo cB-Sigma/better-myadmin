@@ -18,6 +18,9 @@ import {
   type EngineRecordResponse,
   EngineReferencesRequest,
   type EngineReferencesResponse,
+  type EngineReplacePreview,
+  EngineReplaceRequest,
+  type EngineReplaceResponse,
   type EngineScope,
   EngineSearchQuery,
   EngineTreeQuery,
@@ -64,9 +67,11 @@ import { parse, parseJson } from '../http/validate.ts'
 import { APP_VERSION, breadcrumbServerName, serverScope } from '../shell/scope.ts'
 import { registerAdminRoutes } from './engine-admin.ts'
 import { registerCompareRoutes } from './engine-compare.ts'
+import { registerCopyRoutes } from './engine-copy.ts'
 import { registerDesignerRoutes } from './engine-designer.ts'
 import { registerGlobalsRoutes } from './engine-globals.ts'
 import { registerMarkRoutes } from './engine-marks.ts'
+import { registerNormalizeRoutes } from './engine-normalize.ts'
 import { registerSpatialRoutes } from './engine-spatial.ts'
 import { registerStoreRoutes, withInputTransformations } from './engine-store.ts'
 import { registerTransferRoutes } from './engine-transfer.ts'
@@ -656,7 +661,28 @@ for (const CONTAINER of CONTAINERS) {
 
   /** The change set of a request: the container of the path, each identity checked and unwrapped. */
   async function changeSet(c: Ctx, ref: ObjectRef): Promise<{ change: ChangeSet; returning: boolean }> {
-    const req = parse(EngineChangesRequest, await c.req.json().catch(() => null))
+    const raw = await c.req.text().catch(() => '')
+    let body: unknown = null
+    try {
+      body = JSON.parse(raw)
+    } catch {
+      // not JSON: the parse below refuses it
+    }
+    // a value read from a file travels as base64, a third larger than its bytes: MaxUploadSize bounds it
+    const max = c.get('deps').cfg.MaxUploadSize
+    const size = Number(c.req.header('content-length') ?? '') || raw.length
+    if (max > 0 && size > Math.ceil((max * 4) / 3) + 16_384) {
+      throw new ValidationError(
+        c
+          .get('tr')
+          .gettext(
+            'You probably tried to upload a file that is too large. Please refer to %sdocumentation%s for a workaround for this limit.',
+          )
+          .replace('%s', '')
+          .replace('%s', ''),
+      )
+    }
+    const req = parse(EngineChangesRequest, body)
     const identified = req.changes.map((ch) => ('id' in ch ? { ...ch, id: recordId(c, ref, ch.id) } : ch))
     const changes = withInputTransformations(c, ref, identified)
     return { change: { container: ref, changes }, returning: req.returning }
@@ -707,6 +733,39 @@ for (const CONTAINER of CONTAINERS) {
       return c.json(body)
     }),
   )
+
+  /** POST …/replace/preview and …/replace: find and replace in one text field */
+  for (const apply of [false, true]) {
+    engineRoutes.post(
+      `${CONTAINER}/replace${apply ? '' : '/preview'}`,
+      atContainer(async (c) => {
+        const { scope, ref } = container(c)
+        const req = parse(EngineReplaceRequest, await c.req.json().catch(() => null))
+        const text = {
+          container: ref,
+          field: req.field,
+          find: req.find,
+          replaceWith: req.replaceWith,
+          regex: req.regex,
+        }
+        return c.json(
+          await withEngine(c, scope, async (ctx): Promise<EngineReplacePreview | EngineReplaceResponse> => {
+            ctx.need('edit.findReplace')
+            const data = ctx.engine.data
+            if (data.replacePreview === undefined || data.replaceText === undefined) {
+              throw unsupported(c, 'edit.findReplace')
+            }
+            if (!apply) return { rows: await data.replacePreview(ctx.session, text) }
+            const r = await data.replaceText(ctx.session, text)
+            return {
+              affected: r.affected,
+              executed: r.executed.map((q) => ({ ...q, params: q.params ? [...q.params] : undefined })),
+            }
+          }),
+        )
+      }),
+    )
+  }
 
   /** GET …/<kind>s/:name/scope: the container as a page scope */
   engineRoutes.get(
@@ -792,6 +851,8 @@ engineRoutes.post(
 )
 
 registerAdminRoutes(engineRoutes, neutral, refOf)
+registerCopyRoutes(engineRoutes, neutral, refOf)
+registerNormalizeRoutes(engineRoutes, neutral, refOf)
 registerTransferRoutes(engineRoutes, neutral, refOf)
 registerCompareRoutes(engineRoutes, neutral)
 registerGlobalsRoutes(engineRoutes, neutral)

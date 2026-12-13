@@ -298,6 +298,8 @@ On such a server the MySQL page routes of this document (everything else below `
 | GET | `/api/servers/:s/:c/insert-form` | `InsertForm`: per field its default, identity, whether it takes input and what the form starts with |
 | POST | `/api/servers/:s/:c/changes/preview` | `{changes}` → `{statements: NativeQuery[]}`; nothing is run |
 | POST | `/api/servers/:s/:c/changes` | `{changes, returning?}` → `{atomicity, ok, results: [{affected, id, record?, error?}], executed}`. A refusal of the server is a `200` with `ok: false` and the `EngineError` in the result; with `atomicity: 'all'` nothing is kept |
+| POST | `/api/servers/:s/:c/replace/preview` | Capability `edit.findReplace`. `{field: string[], find, replaceWith?, regex?}` → `{rows: [{original, replaced, count}]}`: each distinct value of a text field that holds `find` (case-sensitive; with `regex`, the engine's own regular expression and back references), what it becomes and how many records hold it |
+| POST | `/api/servers/:s/:c/replace` | Same → `{affected, executed}`: one statement replaces in every record that holds `find`. A field that does not hold text, or an empty `find`, is refused |
 | GET | `/api/servers/:s/:c/definition`, `/:ns/definition`, `/definition?ref=` | `?owner=&privileges=&comments=&ifNotExists=&drop=` → `{query: NativeQuery, warnings}`: the statements that recreate a relation, a schema, a database, or any object named by `ref` (a sequence) |
 | POST | `/api/servers/:s/execute`, `/:ns/execute` | `{query: {language, text}, limit? (1000), offset?, orderBy?, onError? (stop, continue), tab?, runId?, count?}` → `{statements: EngineStatementResult[], skipped, transaction, tab}`. The schema of the path is first in the search path |
 | POST | `/api/servers/:s/execute/cancel` | `{tab?, runId?}` → `{cancelled}` |
@@ -372,6 +374,8 @@ Every answer of the shared features has `available`: false without a `DataDir`, 
 | POST | `/settings/reload` | `settings.write` | `{ok}` |
 | GET | `/status` | `status` | `StatusSnapshot` |
 | GET | `/status/databases` | `status` | `ResultTable`: counters per database |
+| GET | `/status/charts` | `status` | `{charts: [{id, label, unit, series: [{key, label, kind, of?}]}]}`: the monitor's lines over keys of the snapshot; `kind` is `value`, `rate` (change per second) or `ratio` (percentage of `key` in `key` + `of`) |
+| GET | `/status/advisor` | `status.advisor` | `{findings: [{id, label, severity, value, justification, recommendation, settings?}]}`: the rules that hold, most severe first (PostgreSQL: docs/reference/postgresql-advisor.md) |
 | GET | `[db]/status/statements?orderBy=&limit=` | `status.statements` | `{orders, table \| null}`; `null` when the server does not collect statement statistics in that database |
 | GET | `/databases/:db/maintenance`, `/databases/:db/schemas/:schema/maintenance` | `maintenance` | `ResultTable`: per relation dead rows, last vacuum and analyze, age |
 | POST | `/databases/:db/maintenance/operations` | `maintenance` | `{ref}` → `{operations: [{id, label, options?: PropertySpec[]}]}` for that object |
@@ -395,6 +399,12 @@ Every answer of the shared features has `available`: false without a `DataDir`, 
 | POST | `[db]/objects/properties`, `/definition`, `/dependencies` | same | `{ref}` → `ObjectProperties`, `{statements}`, `{dependsOn, dependents}` |
 | POST | `[db]/objects/changes/preview` | `ddl.preview` | `{ref, before, after, options?}` → `{statements}`; `before: null` creates, `after: null` drops |
 | POST | `[db]/objects/changes` | `structure.create` (a create), `structure.alter` | same → `{statements}` as run. A drop that other objects depend on is `409` unless the drop option says cascade |
+| POST | `[db]/objects/copy/options` | `structure.duplicate` | `{ref}` → `{options: PropertySpec[], contents}`: the switches of a copy of a table or a database (PostgreSQL, a table: `dropTarget`, `ownSequences`, `foreignKeys`, `privileges`) and the contents it is copied with (`structure_and_data`, `structure`, `data`) |
+| POST | `[db]/objects/copy/preview` | `structure.duplicate` | `{source, target, content, options?}` → `{statements, byDump}`; runs nothing. `byDump`: the copy goes through the dump of the source loaded into the target (a database's structure only, a database another connection is using, a table into another database under the same schema and name) |
+| POST | `[db]/objects/copy` | `structure.duplicate` | same → `{statements, byDump}` as run. A database is copied on the server's route (no `db`); a target that exists is `409`; a database created for a dump that then fails is dropped |
+| POST | `[db]/objects/normalize/facts` | `structure.normalize` | `{ref}` → `{primaryKey}` of a table |
+| POST | `[db]/objects/normalize/dependencies` | `structure.normalize` | `{ref}` → `{dependencies: [{determinant, dependents}]}`: 2NF, the fields a part of a composite primary key decides in every record (empty for a key of one field or a table without records) |
+| POST | `[db]/objects/normalize/preview`, `[db]/objects/normalize` | `structure.normalize` | `{ref, step}` → `{statements}`; `step` is `{kind: 'move-group', key, group, target, field}` (1NF: the non-null values of the group become the records of `target`) or `{kind: 'split', key, dependents, target}` (2NF/3NF: `target` keyed by `key`, the dependents leave the table). A step runs in one transaction |
 
 ### Export and import
 
@@ -408,6 +418,7 @@ Every answer of the shared features has `available`: false without a `DataDir`, 
 | GET | `/transfer/download/:id` | | The file as an attachment, once, within ten minutes, for the login that asked. An error before the first byte is the usual JSON error; `ExecTimeLimit` or closing the request cancels the statement on the server |
 | POST | `/databases/:db/import?onError=&options=` | `import.nativeDump` | Body: the script (plain or gzip, any content type but a form), up to `MaxUploadSize`, decompressed up to `Import.MaxDecompressedSize`. Answer: `application/x-ndjson`, one `EngineImportEvent` per line (`progress`, `issue` with the line of the statement, `notice`, and last `done {ok, statements, records, errors}` or `failed {error}`). COPY blocks are streamed to the server. `options` (JSON): `singleTransaction`, `ignoreConnect`, `ignoreOtherCommands` |
 | POST | `/:c/import?format=&fields=&options=` | `import.bulk` | Body: the file (`csv` or `text`, plain or gzip) → `{records}`; one COPY, all or nothing |
+| POST | `/:c/import?format=ods\|xml\|mediawiki&fields=&options=` | `edit.rows` | Body: an OpenDocument spreadsheet (`options.columns`: the first row names the columns), phpMyAdmin XML or a MediaWiki table → `{records}`. The server reads the first table of the file with phpMyAdmin's import plugins and inserts its rows through the data port, 500 per change set; the file's column names pick the fields when all of them are fields, else its columns go in field order. The text `NULL` (or `options.null`) is NULL |
 
 A zip holds one entry and is written without ZIP64: an export of more than 4 GiB as zip is refused when it gets there (gzip has no limit).
 

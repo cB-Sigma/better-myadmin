@@ -4,6 +4,8 @@ import type {
   EngineActivityResponse,
   EngineBulkImportResponse,
   EngineCompression,
+  EngineCopyOptions,
+  EngineCopyResult,
   EngineDefaultPrivileges,
   EngineExplainResponse,
   EngineExportTicket,
@@ -13,6 +15,9 @@ import type {
   EngineJobsResponse,
   EngineMaintenanceOperations,
   EngineMaintenanceResult,
+  EngineNormalizeDependencies,
+  EngineNormalizeFacts,
+  EngineNormalizeRequest,
   EngineObjectDependencies,
   EngineObjectParts,
   EngineSettingsResponse,
@@ -28,6 +33,7 @@ import {
   refDatabase,
 } from '@bettermyadmin/engine-api'
 import type {
+  AdvisorFinding,
   BulkFormat,
   ExplainResult,
   MaintenanceOperation,
@@ -38,6 +44,7 @@ import type {
   ReplicationReport,
   ResultTable,
   SettingRow,
+  StatusChart,
   StatusSnapshot,
 } from '@bettermyadmin/engine-api/server'
 import { call, callBody, callText } from '../api.ts'
@@ -144,6 +151,10 @@ export const adminApi = {
 
   // status
   status: (server: number) => call<StatusSnapshot>('GET', `/servers/${server}/status`),
+  statusCharts: async (server: number) =>
+    (await call<{ charts: StatusChart[] }>('GET', `/servers/${server}/status/charts`)).charts,
+  advisor: async (server: number) =>
+    (await call<{ findings: AdvisorFinding[] }>('GET', `/servers/${server}/status/advisor`)).findings,
   statusDatabases: (server: number) => call<ResultTable>('GET', `/servers/${server}/status/databases`),
   topStatements: (scope: ObjectRef, orderBy?: string, limit = 50) =>
     call<{ orders: string[]; table: CellTable | null }>(
@@ -252,6 +263,43 @@ export const adminApi = {
     call<EngineStatements>('POST', `${dbPrefix(via)}/objects/changes${apply ? '' : '/preview'}`, {
       ...change,
       ref: change.ref.path,
+    }),
+
+  /** A copy runs on a session of the source's database, a database's on the server's own. */
+  copyOptions: async (ref: ObjectRef) => {
+    const via = ref.path.length === 1 ? `/servers/${ref.server}` : dbPrefix(ref)
+    const r = await call<EngineCopyOptions>('POST', `${via}/objects/copy/options`, { ref: ref.path })
+    return { ...r, options: r.options as PropertySpec[] }
+  },
+  copy: (
+    apply: boolean,
+    copy: {
+      source: ObjectRef
+      target: ObjectRef
+      content: EngineCopyOptions['contents'][number]
+      options?: OptionValues
+    },
+  ) => {
+    const via = copy.source.path.length === 1 ? `/servers/${copy.source.server}` : dbPrefix(copy.source)
+    return call<EngineCopyResult>('POST', `${via}/objects/copy${apply ? '' : '/preview'}`, {
+      source: copy.source.path,
+      target: copy.target.path,
+      content: copy.content,
+      ...(copy.options !== undefined ? { options: copy.options } : {}),
+    })
+  },
+
+  // the normalization wizard (structure.normalize); `table` is the record container
+  normalizeFacts: (table: ObjectRef) =>
+    call<EngineNormalizeFacts>('POST', `${dbPrefix(table)}/objects/normalize/facts`, { ref: table.path }),
+  normalizeDependencies: (table: ObjectRef) =>
+    call<EngineNormalizeDependencies>('POST', `${dbPrefix(table)}/objects/normalize/dependencies`, {
+      ref: table.path,
+    }),
+  normalize: (apply: boolean, table: ObjectRef, step: EngineNormalizeRequest['step']) =>
+    call<EngineStatements>('POST', `${dbPrefix(table)}/objects/normalize${apply ? '' : '/preview'}`, {
+      ref: table.path,
+      step,
     }),
 
   // export and import

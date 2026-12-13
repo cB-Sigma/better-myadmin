@@ -40,6 +40,7 @@ import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { GisEditor } from '../gis/GisEditor'
 import { type ColumnView, emptyColumnView, shownNames } from './columnView.ts'
+import { BytesTool, TemporalTool } from './ValueTools.tsx'
 import { EngineErrorBox, errorParts, fill } from './common.tsx'
 import { type ColumnReference, referenceHref } from './foreign.ts'
 import {
@@ -55,6 +56,8 @@ import {
 import { cellExportText, copyText, resultCsv, resultJson, resultTsv, saveTextFile } from './resultExport.ts'
 import { editorInput, editorOutput, editorTakes } from './spatial/spatialEdit.ts'
 import { useGridTransform } from './store/Transformations.tsx'
+import { useUploadLimit } from './uploadLimit.ts'
+import { base64Of, bytesOfBase64, saveBytes, temporalOf } from './valueText.ts'
 
 /** A record of the grid: its identity token (null: it cannot be addressed) and its cells. */
 export interface GridRecord {
@@ -278,8 +281,9 @@ export function RecordGrid({
     }
     if (typeof initial !== 'string' && initial !== null) {
       // a value of another kind than the column's type is typed where the field takes such values
-      if (c.valueKinds === null || typedText(initial) === null) return
-      if (isBinaryCell(initial) && initial.bytes > TYPED_BYTES_MAX) {
+      if ((c.valueKinds === null && c.rep !== 'bytes') || typedText(initial) === null) return
+      // a long binary value of a binary column is replaced from a file, not typed
+      if (isBinaryCell(initial) && initial.bytes > TYPED_BYTES_MAX && c.rep !== 'bytes') {
         showMessage(
           // i18n-new: a grid cell holds too many bytes to be edited as hexadecimal digits in the grid
           t('This binary value is too long to be edited in the grid.'),
@@ -1148,11 +1152,15 @@ export function CellEditor({
   onCommit: (value: Cell) => void
   onCancel: () => void
 }) {
-  const [text, setText] = useState(typedText(initial) ?? '')
+  // a binary value longer than is typed in the grid is replaced from a file, or set NULL
+  const tooLong = isBinaryCell(initial) && initial.bytes > TYPED_BYTES_MAX
+  const [text, setText] = useState(tooLong ? '' : (typedText(initial) ?? ''))
   const [isNull, setIsNull] = useState(initial === null)
   // how the value is stored, where the field takes more than its type's own kind
   const kinds = kindsOf({ valueKinds: column.valueKinds ?? null })
   const [kind, setKind] = useState(() => {
+    // the bytes of a binary column are typed as hexadecimal digits
+    if (column.rep === 'bytes') return BYTES_KIND
     const k =
       initial === null
         ? startKind({ rep: column.rep, valueKinds: column.valueKinds ?? null })
@@ -1177,6 +1185,8 @@ export function CellEditor({
     staleTime: 300_000,
   })
   const facts = column.rep === 'geometry' ? type.data?.spatial : undefined
+  const temporal = temporalOf(column.rep)
+  const maxBytes = useUploadLimit(ns)
   const current = isNull ? '' : text
   const drawn = facts !== undefined && drawing ? editorInput(facts, current) : null
   const choices =
@@ -1191,6 +1201,11 @@ export function CellEditor({
 
   const commit = () => {
     if (done.current) return
+    // nothing typed in place of a value too long to show: it stays as it is
+    if (tooLong && !isNull) {
+      cancel()
+      return
+    }
     const value = isNull ? null : cellOfKind(kind, text)
     // not a value of the chosen kind (bytes that are not hexadecimal digits): the editor stays
     if (!isNull && value === null) {
@@ -1272,12 +1287,42 @@ export function CellEditor({
           ref={valueBox}
           className={control}
           aria-label={column.name}
+          readOnly={tooLong}
+          // i18n-new: the length of a binary value too long to edit as hexadecimal digits
+          placeholder={
+            tooLong && isBinaryCell(initial)
+              ? fill(ngettext('%1$d byte', '%1$d bytes', initial.bytes), initial.bytes)
+              : undefined
+          }
           value={isNull ? '' : text}
           onChange={(e) => {
             setText(e.target.value)
             setIsNull(false)
           }}
           onKeyDown={onKey}
+        />
+      )}
+      {kind === OWN_KIND && temporal !== null && (
+        <TemporalTool
+          kind={temporal}
+          nativeType={column.nativeType}
+          value={isNull ? '' : text}
+          onChange={(v) => {
+            setText(v)
+            setIsNull(false)
+          }}
+        />
+      )}
+      {(kind === BYTES_KIND || (kind === OWN_KIND && column.rep === 'bytes')) && (
+        <BytesTool
+          name={`${column.name}.bin`}
+          hex={isNull ? null : text}
+          maxBytes={maxBytes}
+          onBytes={(bytes) => {
+            // a file is stored as it is, however long: it is not typed
+            done.current = true
+            onCommit({ b64: base64Of(bytes), bytes: bytes.length })
+          }}
         />
       )}
       {kinds.length > 1 && (
@@ -1459,6 +1504,14 @@ function ValueViewer({
           <div data-testid="engine-viewer">{body}</div>
         </DialogBody>
         <DialogFooter>
+          {isBinaryCell(value) && !gone && (
+            <Button
+              onClick={() => saveBytes(`${column.name}.bin`, bytesOfBase64((value as { b64: string }).b64))}
+              data-testid="engine-viewer-download"
+            >
+              {t('Download')}
+            </Button>
+          )}
           {text !== '' && (
             <Button
               onClick={() => {

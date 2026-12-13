@@ -42,6 +42,9 @@ import {
 } from './recordForm.ts'
 import { type InsertEntry, InvalidEntryError, initialEntry, previewText } from './records.ts'
 import { SpatialField } from './spatial/SpatialField.tsx'
+import { BytesTool, TemporalTool } from './ValueTools.tsx'
+import { useUploadLimit } from './uploadLimit.ts'
+import { hexOf, temporalOf } from './valueText.ts'
 
 const nsOf = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
 
@@ -96,6 +99,7 @@ export function InsertPage({
   const ns = nsOf(d.ref)
   const search = useLocation({ select: (l) => l.searchStr })
   const explicitIdentity = capsOf(useServerScope(d.ref.server).data).has('edit.explicitIdentity')
+  const maxBytes = useUploadLimit(d.ref)
   const form = useQuery({
     queryKey: qk.engineInsertForm(d.ref),
     queryFn: () => engineApi.insertForm(d.ref),
@@ -330,6 +334,7 @@ export function InsertPage({
                     idPrefix={forms.length > 1 ? `${n}_` : ''}
                     stored={x.base?.cells.has(key) === true}
                     noDefault={mode === 'edit'}
+                    maxBytes={maxBytes}
                     set={(change) => patch(x.key, f, change)}
                     onExplicit={(on) =>
                       setForms((prev) =>
@@ -430,6 +435,7 @@ function FieldRow({
   idPrefix,
   stored,
   noDefault,
+  maxBytes,
   set,
   onExplicit,
   onBrowseForeign,
@@ -447,6 +453,8 @@ function FieldRow({
   stored: boolean
   /** An edit: "use the default" is not something a change of a record can say. */
   noDefault: boolean
+  /** The largest file the server takes (MaxUploadSize), null while unknown. */
+  maxBytes: number | null
   set: (patch: Partial<InsertEntry>) => void
   onExplicit: (on: boolean) => void
   /** The field is part of a reference: opens the records it can name. */
@@ -546,6 +554,23 @@ function FieldRow({
                   : ''
             }
             onChange={(text) => set({ text, mode: 'value' })}
+          />
+        )}
+        {editable && !noValue && kind === OWN_KIND && temporalOf(type?.rep) !== null && (
+          <TemporalTool
+            kind={temporalOf(type?.rep) as NonNullable<ReturnType<typeof temporalOf>>}
+            nativeType={f.nativeType}
+            value={e.mode === 'value' ? e.text : ''}
+            onChange={(text) => set({ text, mode: 'value' })}
+          />
+        )}
+        {editable && !noValue && (kind === BYTES_KIND || (kind === OWN_KIND && type?.rep === 'bytes')) && (
+          <BytesTool
+            name={`${key}.bin`}
+            hex={e.mode === 'value' ? e.text : null}
+            maxBytes={maxBytes}
+            // read from a file the value is bytes, written as hexadecimal digits whatever the field's own text form
+            onBytes={(bytes) => set({ text: hexOf(bytes), mode: 'value', kind: BYTES_KIND })}
           />
         )}
         {editable && !noValue && onBrowseForeign !== undefined && (

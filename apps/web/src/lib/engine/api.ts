@@ -12,6 +12,9 @@ import type {
   EngineKeepAliveResponse,
   EngineRecordResponse,
   EngineReferencesResponse,
+  EngineReplacePreview,
+  EngineReplaceRequest,
+  EngineReplaceResponse,
   EngineScope,
   EngineSpatialDisplayResponse,
   EngineTreeResponse,
@@ -177,6 +180,11 @@ export const engineApi = {
     call<EngineChangesPreview>('POST', `${containerPath(container)}/changes/preview`, req),
   applyChanges: (container: ObjectRef, req: EngineChangesRequest) =>
     call<EngineChangesResponse>('POST', `${containerPath(container)}/changes`, req),
+  /** POST …/replace/preview: what a find and replace in one text field would change (`edit.findReplace`). */
+  replacePreview: (container: ObjectRef, req: EngineReplaceRequest) =>
+    call<EngineReplacePreview>('POST', `${containerPath(container)}/replace/preview`, req),
+  replace: (container: ObjectRef, req: EngineReplaceRequest) =>
+    call<EngineReplaceResponse>('POST', `${containerPath(container)}/replace`, req),
   /** The statements that recreate a record container. */
   containerDefinition: (container: ObjectRef, o: DefinitionOptions = {}) =>
     call<EngineDefinitionResponse>('GET', `${containerPath(container)}/definition${definitionQuery(o)}`),
