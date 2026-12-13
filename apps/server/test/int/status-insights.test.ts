@@ -32,6 +32,9 @@ beforeAll(async () => {
     Array<{ v: number }>,
   ]
   slowLogBefore = String(rows[0]?.v) === '1' ? 'ON' : 'OFF'
+  // the digests these tests read must be recorded: on a server that has run many tests the digest
+  // table is full (performance_schema_digests_size) and new statements go unrecorded
+  if (!isMariaDb) await root.query('TRUNCATE TABLE performance_schema.events_statements_summary_by_digest')
   t = testApp()
   await t.login()
   limited = testApp(testConfig())

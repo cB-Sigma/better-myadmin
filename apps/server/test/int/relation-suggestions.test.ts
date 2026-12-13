@@ -109,6 +109,10 @@ beforeAll(async () => {
   const [v] = (await root.query('SELECT VERSION() AS v')) as Any
   mariadb = String(v[0].v).toLowerCase().includes('mariadb')
   clearSuggestionMemory()
+  // the joins of the workload are read from the statement digests; on a server that has run many
+  // tests the digest table is full (performance_schema_digests_size) and new statements go
+  // unrecorded, so it is emptied first (no performance_schema on MariaDB: nothing to empty)
+  if (!mariadb) await root.query('TRUNCATE TABLE performance_schema.events_statements_summary_by_digest')
   // the demo shop, as docker/demo/acme_store.sql creates it, under another name
   let shop = readFileSync(new URL('../../../../docker/demo/acme_store.sql', import.meta.url), 'utf8')
   shop = shop.replaceAll('acme_store', SHOP)
