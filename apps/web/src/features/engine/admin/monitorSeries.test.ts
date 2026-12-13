@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { KEEP, type Reading, addReading, chartData, formatUnit, pointOf } from './monitorSeries.ts'
+import { KEEP, type Reading, addReading, seriesOfChart, formatUnit, pointOf } from './monitorSeries.ts'
 
 const r = (at: number, values: Record<string, string>): Reading => ({ at, values })
 
@@ -22,7 +22,7 @@ describe('the points of the monitor', () => {
   })
 
   it('gives chart.js the points of each series and keeps the last readings', () => {
-    const data = chartData(
+    const data = seriesOfChart(
       { id: 'x', label: 'X', unit: 'count', series: [{ key: 'c', label: 'C', kind: 'rate' }] },
       readings,
     )

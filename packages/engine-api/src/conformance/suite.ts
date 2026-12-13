@@ -289,6 +289,10 @@ export function engineConformance(
         if (caps.has('edit.keyless') || caps.has('edit.unset') || caps.has('edit.replace')) {
           expect(caps.has('edit.rows')).toBe(true)
         }
+        const data = engine().data
+        const replaces = [data.replacePreview, data.replaceText].map((m) => typeof m === 'function')
+        expect(replaces[0]).toBe(replaces[1])
+        if (caps.has('edit.findReplace')) expect(replaces[0] && caps.has('edit.rows')).toBe(true)
       })
 
       check('describes a session in plain data', async () => {
@@ -423,6 +427,49 @@ export function engineConformance(
               if (before !== null) await ddl.apply(s, { ref: r, before, after: null }).catch(() => {})
             }
           }
+        })
+      })
+    })
+
+    // ── Find and replace ───────────────────────────────────────────────────────────────────────
+
+    describe('find and replace', () => {
+      check('previews and replaces text in one field, literally or by a regular expression', async () => {
+        if (!caps.has('edit.findReplace')) return
+        const data = engine().data
+        if (data.replacePreview === undefined || data.replaceText === undefined) {
+          throw new Error('edit.findReplace without the replace members of the data port')
+        }
+        const req = (find: string, replaceWith: string, regex = false) => ({
+          container: ref('items'),
+          field: ['name'],
+          find,
+          replaceWith,
+          regex,
+        })
+        await using(async (s) => {
+          const preview = await data.replacePreview!(s, req('item-05', 'changed'))
+          plain(preview)
+          expect(preview).toEqual([{ original: 'item-05', replaced: 'changed', count: 1 }])
+          // the text is matched as it is: a wildcard of the engine's pattern language is a character
+          expect(await data.replacePreview!(s, req('_', 'x'))).toEqual([])
+          expect(await data.replacePreview!(s, req('%', 'x'))).toEqual([])
+          const regex = await data.replacePreview!(s, req('item-0[12]$', 'x', true))
+          expect(regex.map((r) => [r.original, r.replaced])).toEqual([
+            ['item-01', 'x'],
+            ['item-02', 'x'],
+          ])
+          try {
+            const done = await data.replaceText!(s, req('item-05', 'changed'))
+            plain(done)
+            expect(done.affected).toBe(1)
+            expect(done.executed.length).toBeGreaterThan(0)
+            expect(cells(await item(s, '5'))[1]).toBe('changed')
+            expect((await data.replaceText!(s, req('no such text', 'x'))).affected).toBe(0)
+          } finally {
+            await data.replaceText!(s, req('changed', 'item-05'))
+          }
+          expect(cells(await item(s, '5'))[1]).toBe('item-05')
         })
       })
     })

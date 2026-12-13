@@ -2,6 +2,7 @@ import type { CapabilitySet } from './capabilities.ts'
 import type { Cell } from './cell.ts'
 import type { ChangeSet, RecordId } from './change.ts'
 import type { EngineError, EngineId } from './errors.ts'
+import type { FieldPath } from './filter.ts'
 import type {
   ApplyOptions,
   ApplyResult,
@@ -273,6 +274,37 @@ export interface DataPort {
     columns: readonly ColumnMeta[],
     rows: readonly (readonly Cell[])[],
   ): Promise<(RecordId | null)[]>
+  /**
+   * Find and replace in one text field: the distinct values that hold `find`, what each becomes and
+   * how many records hold it. Capability `edit.findReplace`, with `replaceText`.
+   */
+  replacePreview?(s: Session, req: TextReplace): Promise<TextReplacement[]>
+  /** Replaces in every record of the container whose field holds `find`; one statement, all or nothing. */
+  replaceText?(s: Session, req: TextReplace): Promise<TextReplaceResult>
+}
+
+/** A find and replace in one text field of a container (`DataPort.replaceText`). */
+export interface TextReplace {
+  container: ObjectRef
+  field: FieldPath
+  /** Matched as it is written, case and accents included; a regular expression of the engine's own when `regex`. */
+  find: string
+  /** With `regex`, back references are the engine's own (PostgreSQL: `\1`, MySQL: `$1`). */
+  replaceWith: string
+  regex: boolean
+}
+
+export interface TextReplacement {
+  original: string
+  replaced: string
+  /** The records that hold the original. */
+  count: number
+}
+
+export interface TextReplaceResult {
+  /** Records changed. */
+  affected: number
+  executed: NativeQuery[]
 }
 
 export interface TypeCatalog {

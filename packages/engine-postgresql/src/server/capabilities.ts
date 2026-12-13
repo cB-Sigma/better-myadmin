@@ -31,7 +31,13 @@ export interface ConnectionFacts {
 }
 
 /** What a connection that cannot write does not have. */
-const WRITING: readonly CapabilityKey[] = ['edit.rows', 'edit.keyless', 'edit.unset', 'edit.returning']
+const WRITING: readonly CapabilityKey[] = [
+  'edit.rows',
+  'edit.keyless',
+  'edit.unset',
+  'edit.returning',
+  'edit.findReplace',
+]
 
 const FACTS = `
 SELECT r.rolname, r.rolsuper, r.rolcreaterole, r.rolcreatedb, r.rolreplication, r.rolbypassrls,

@@ -1083,6 +1083,7 @@ export function CellEditor({
           className={control}
           aria-label={column.name}
           readOnly={tooLong}
+          // i18n-new: the length of a binary value too long to edit as hexadecimal digits
           placeholder={
             tooLong && isBinaryCell(initial)
               ? fill(ngettext('%1$d byte', '%1$d bytes', initial.bytes), initial.bytes)

@@ -41,7 +41,7 @@ export function pointOf(series: StatusSeries, readings: readonly Reading[], i: n
 }
 
 /** The points of every series of a chart, as chart.js takes them. */
-export function chartData(
+export function seriesOfChart(
   chart: StatusChart,
   readings: readonly Reading[],
 ): { label: string; data: { x: number; y: number }[] }[] {

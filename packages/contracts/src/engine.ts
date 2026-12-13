@@ -52,6 +52,8 @@ import { z } from 'zod'
  *   GET  …/<kind>s/:name/insert-form                                           → InsertForm
  *   POST …/<kind>s/:name/changes/preview                  EngineChangesRequest → EngineChangesPreview
  *   POST …/<kind>s/:name/changes                          EngineChangesRequest → EngineChangesResponse
+ *   POST …/<kind>s/:name/replace/preview                  EngineReplaceRequest → EngineReplacePreview
+ *   POST …/<kind>s/:name/replace                          EngineReplaceRequest → EngineReplaceResponse
  *   GET  …/<kind>s/:name/definition                       EngineDefinitionQuery → EngineDefinitionResponse
  */
 
@@ -278,6 +280,22 @@ export interface EngineChangesResponse {
     /** The change matched no record: the record was changed or removed since it was read (`ApplyResult`). */
     stale?: true
   }[]
+  executed: EngineNativeQuery[]
+}
+
+/** POST …/replace and …/replace/preview: find and replace in one text field (capability `edit.findReplace`). */
+export const EngineReplaceRequest = z.object({
+  field: z.array(z.string().min(1)).min(1),
+  find: z.string().min(1),
+  replaceWith: z.string().default(''),
+  regex: z.boolean().default(false),
+})
+export type EngineReplaceRequest = z.input<typeof EngineReplaceRequest>
+export interface EngineReplacePreview {
+  rows: { original: string; replaced: string; count: number }[]
+}
+export interface EngineReplaceResponse {
+  affected: number
   executed: EngineNativeQuery[]
 }
 

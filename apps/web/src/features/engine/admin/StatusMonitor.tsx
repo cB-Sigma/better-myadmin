@@ -16,7 +16,7 @@ import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
 import { t } from '../../../lib/i18n'
 import { EngineErrorBox } from '../common.tsx'
 import { Mark } from '../objects/forms.tsx'
-import { type Reading, addReading, chartData, formatUnit } from './monitorSeries.ts'
+import { type Reading, addReading, seriesOfChart, formatUnit } from './monitorSeries.ts'
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, Legend, Tooltip, Colors)
 
@@ -103,7 +103,7 @@ function MonitorChart({ chart, readings }: { chart: StatusChart; readings: reado
       drawn.current = null
     }
   }, [chart])
-  const data = chartData(chart, readings)
+  const data = seriesOfChart(chart, readings)
   const last = data.map((d) => d.data[d.data.length - 1]?.y)
   useEffect(() => {
     const c = drawn.current

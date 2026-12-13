@@ -16,6 +16,9 @@ import {
   type EngineRecord,
   EngineRecordRequest,
   type EngineRecordResponse,
+  type EngineReplacePreview,
+  EngineReplaceRequest,
+  type EngineReplaceResponse,
   type EngineScope,
   EngineSearchQuery,
   EngineTreeQuery,
@@ -706,6 +709,39 @@ for (const CONTAINER of CONTAINERS) {
       return c.json(body)
     }),
   )
+
+  /** POST …/replace/preview and …/replace: find and replace in one text field */
+  for (const apply of [false, true]) {
+    engineRoutes.post(
+      `${CONTAINER}/replace${apply ? '' : '/preview'}`,
+      atContainer(async (c) => {
+        const { scope, ref } = container(c)
+        const req = parse(EngineReplaceRequest, await c.req.json().catch(() => null))
+        const text = {
+          container: ref,
+          field: req.field,
+          find: req.find,
+          replaceWith: req.replaceWith,
+          regex: req.regex,
+        }
+        return c.json(
+          await withEngine(c, scope, async (ctx): Promise<EngineReplacePreview | EngineReplaceResponse> => {
+            ctx.need('edit.findReplace')
+            const data = ctx.engine.data
+            if (data.replacePreview === undefined || data.replaceText === undefined) {
+              throw unsupported(c, 'edit.findReplace')
+            }
+            if (!apply) return { rows: await data.replacePreview(ctx.session, text) }
+            const r = await data.replaceText(ctx.session, text)
+            return {
+              affected: r.affected,
+              executed: r.executed.map((q) => ({ ...q, params: q.params ? [...q.params] : undefined })),
+            }
+          }),
+        )
+      }),
+    )
+  }
 
   /** GET …/<kind>s/:name/scope: the container as a page scope */
   engineRoutes.get(

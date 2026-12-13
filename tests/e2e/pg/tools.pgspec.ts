@@ -6,7 +6,8 @@ import { adminPage, dbName, scalar } from './admin-fixtures.ts'
 import { login, runSql } from './fixtures.ts'
 
 /**
- * The tools of the PostgreSQL pages: copies of a table and of a database from the Operations page.
+ * The tools of the PostgreSQL pages: copies of a table and of a database from the Operations page,
+ * the monitor and the advisor, date pickers and bytea files, Zoom search, and Find and replace.
  */
 const DBT = dbName('tools')
 const COPIES = [dbName('tools_copy')]
@@ -24,7 +25,10 @@ test.beforeAll(async ({ browser }) => {
      CREATE TABLE shop.items (id serial PRIMARY KEY, name text NOT NULL);
      INSERT INTO shop.items (name) SELECT 'item ' || g FROM generate_series(1, 25) g;
      CREATE TABLE shop.files (id integer PRIMARY KEY, body bytea, day date, at timestamp, span interval);
-     INSERT INTO shop.files VALUES (1, '\\x00ff41'::bytea, NULL, NULL, NULL);`,
+     INSERT INTO shop.files VALUES (1, '\\x00ff41'::bytea, NULL, NULL, NULL);
+     CREATE TABLE shop.points (id integer PRIMARY KEY, price numeric, day date, city text);
+     INSERT INTO shop.points VALUES (1, 5, '2026-01-01', 'Paris'), (2, 15, '2026-02-01', 'Paris'),
+       (3, 25, '2026-03-01', 'Lyon'), (4, NULL, '2026-04-01', 'Parisville');`,
     DBT,
   )
   await page.close()
@@ -187,4 +191,87 @@ test('the grid replaces a bytea value from a file and saves a value to a file', 
   await page.getByTestId('engine-save').click()
   await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   expect(await scalar(page, 'SELECT day::text FROM shop.files WHERE id = 1', DBT)).toBe('2027-01-31')
+})
+
+test('the table search picks a date for a condition', async ({ page }) => {
+  await login(page)
+  await page.goto(`${shop}/t/files/search`)
+  await expect(page.getByTestId('engine-search-pills').locator('[aria-current="page"]')).toHaveText(
+    'Table search',
+  )
+  const row = page.getByTestId('engine-table-search').locator('tr[data-field="day"]')
+  await row.getByTestId('value-picker').first().fill('2026-05-17')
+  await expect(row.getByTestId('engine-search-value').first()).toHaveValue('2026-05-17')
+  await page.getByTestId('engine-search-go').click()
+  await expect(page).toHaveURL(/t\/files\/browse\?.*2026-05-17/)
+  await expect(page.getByTestId('engine-grid-table').locator('tr[data-row]')).toHaveCount(1)
+})
+
+test('zoom search plots two columns of the rows a condition selects, and shows the row of a point', async ({
+  page,
+}) => {
+  await login(page)
+  await page.goto(`${shop}/t/points/search`)
+  await page.getByTestId('engine-search-pills').getByRole('link', { name: 'Zoom search' }).click()
+  await expect(page).toHaveURL(/t\/points\/zoom-search$/)
+  const form = page.getByTestId('engine-zoom-search')
+  await form.getByTestId('zoom-x').selectOption('day')
+  await form.getByTestId('zoom-y').selectOption('price')
+  await page.getByTestId('zoom-label').selectOption('city')
+  await page.getByTestId('zoom-go').click()
+  const result = page.getByTestId('zoom-result')
+  // the record without a price has no place on the plot
+  await expect(result).toHaveAttribute('data-records', '4')
+  await expect(result).toHaveAttribute('data-points', '3')
+  // a condition on the vertical axis
+  await form.getByTestId('zoom-y-op').selectOption('gt')
+  await form.getByTestId('zoom-y-value').fill('10')
+  await page.getByTestId('zoom-go').click()
+  await expect(result).toHaveAttribute('data-records', '2')
+  await expect(result).toHaveAttribute('data-points', '2')
+  const canvas = page.getByTestId('zoom-canvas')
+  await expect(canvas).toHaveAttribute('data-first-point', /^\d+,\d+$/)
+  const [px, py] = ((await canvas.getAttribute('data-first-point')) ?? '').split(',').map(Number)
+  await canvas.click({ position: { x: px as number, y: py as number } })
+  const record = page.getByTestId('zoom-record')
+  await expect(record.locator('tr[data-field="city"] td')).toHaveText('Paris')
+  await expect(record.locator('tr[data-field="price"] td')).toHaveText('15')
+  await page.getByTestId('zoom-reset').click()
+  await expect(result).toHaveAttribute('data-points', '2')
+})
+
+test('find and replace previews the values it changes, then replaces them', async ({ page }) => {
+  await login(page)
+  await page.goto(`${shop}/t/points/find-replace`)
+  await expect(page.getByTestId('engine-search-pills').locator('[aria-current="page"]')).toHaveText(
+    'Find and replace',
+  )
+  const form = page.getByTestId('engine-find-replace')
+  await expect(form.getByTestId('replace-column')).toHaveValue('city')
+  await form.getByTestId('replace-find').fill('Paris')
+  await form.getByTestId('replace-with').fill('Rome')
+  await page.getByTestId('replace-go').click()
+  const preview = page.getByTestId('replace-preview')
+  await expect(preview.locator('tbody tr')).toHaveCount(2)
+  await expect(preview.locator('tbody tr').first().locator('td')).toHaveText(['2', 'Paris', 'Rome'])
+  await expect(preview.locator('tbody tr').nth(1).locator('td')).toHaveText(['1', 'Parisville', 'Romeville'])
+  // nothing is changed by the preview
+  expect(await scalar(page, "SELECT count(*) FROM shop.points WHERE city LIKE 'Paris%'", DBT)).toBe('3')
+  await page.getByTestId('replace-apply').click()
+  await expect(page.getByTestId('replace-done')).toHaveAttribute('data-affected', '3')
+  expect(await scalar(page, "SELECT string_agg(city, ',' ORDER BY id) FROM shop.points", DBT)).toBe(
+    'Rome,Rome,Lyon,Romeville',
+  )
+  // a regular expression with a back reference
+  await form.getByTestId('replace-find').fill('^R(o)me$')
+  await form.getByTestId('replace-with').fill('P\\1rt')
+  await form.getByTestId('replace-regex').check()
+  await page.getByTestId('replace-go').click()
+  await expect(preview.locator('tbody tr')).toHaveCount(1)
+  await expect(preview.locator('tbody tr').first().locator('td')).toHaveText(['2', 'Rome', 'Port'])
+  await page.getByTestId('replace-apply').click()
+  await expect(page.getByTestId('replace-done')).toHaveAttribute('data-affected', '2')
+  expect(await scalar(page, "SELECT string_agg(city, ',' ORDER BY id) FROM shop.points", DBT)).toBe(
+    'Port,Port,Lyon,Romeville',
+  )
 })

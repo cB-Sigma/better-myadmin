@@ -49,6 +49,8 @@ export const CAPABILITIES = [
   'edit.explicitIdentity',
   /** Records of some containers carry a version, and a change can be made conditional on it (`RecordData.version`). */
   'edit.version',
+  /** Text can be found and replaced in one field of every record of a container (`DataPort.replaceText`). */
+  'edit.findReplace',
   'filter.raw',
   /** Spatial values (`geometry` columns) can be prepared for a map and filtered by position. */
   'types.spatial',
