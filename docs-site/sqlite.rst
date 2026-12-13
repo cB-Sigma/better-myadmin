@@ -38,7 +38,8 @@ port or accounts: it is the files its configuration lists.
           "sqlite_files": [{ "path": "/srv/app/app.db", "name": "app" }],
           "sqlite_directories": [
             { "path": "/srv/reports", "name": "reports", "recursive": true },
-            { "path": "/srv/scratch", "name": "scratch", "read_only": false }
+            { "path": "/srv/scratch", "name": "scratch", "read_only": false,
+              "allow": { "write": ["group:analysts"] } }
           ]
         }
       ]
@@ -50,10 +51,13 @@ The directives that apply are
 :config:option:`$cfg['Servers'][$i]['busy_timeout']`,
 :config:option:`$cfg['Servers'][$i]['foreign_keys']`,
 :config:option:`$cfg['Servers'][$i]['double_quoted_strings']`,
-:config:option:`$cfg['Servers'][$i]['show_system_objects']`, ``verbose``,
-``auth_type`` and the sign-on directives, and ``AllowDeny``. ``host``,
-``port``, ``user``, ``password``, ``AllowNoPassword``, ``AllowRoot`` and the
-directives that only MySQL has are not used.
+:config:option:`$cfg['Servers'][$i]['show_system_objects']`,
+:config:option:`$cfg['Servers'][$i]['login_server']`,
+:config:option:`$cfg['Servers'][$i]['single_user']`, ``verbose``,
+``auth_type`` and the sign-on directives, ``user`` (the person of a
+``single_user`` config login), and ``AllowDeny``. ``host``, ``port``,
+``password``, ``AllowNoPassword`` and the directives that only MySQL has are
+not used.
 
 .. _sqlite-access:
 
@@ -61,34 +65,94 @@ Who may open a SQLite server
 ----------------------------
 
 A MySQL, PostgreSQL or SQL Server server checks the name and password it is
-given; a SQLite file has nobody to ask. So who may open a SQLite server is
-BetterMyAdmin's decision alone, and the configuration has to state it:
+given; a SQLite file has nobody to ask. So BetterMyAdmin itself decides, in two
+steps: its login must say **who the person is**, and the rules of each file
+entry say **what that person may do**. The rules are modelled on Datasette's
+``allow`` blocks; like Adminer, BetterMyAdmin never opens a SQLite file for a
+login nobody checked, and like CloudBeaver it offers no file a configuration
+does not name.
+
+.. _sqlite-login:
+
+The login: who the person is
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A SQLite server is refused when the configuration is read unless its
+``auth_type`` is one of these:
 
 ``auth_type: 'signon'`` (recommended)
-    Your sign-on decides, as for any other signon server: the
-    :config:option:`$cfg['Servers'][$i]['SignonURL']` page, a
-    ``SignonScript`` or a ``SignonPage`` with its identity sources (OIDC,
-    Cloudflare Access, a trusted header). The name it gives is the user shown
-    in BetterMyAdmin and is what ``AllowDeny`` rules match; the password it
-    gives is not read.
+    Your sign-on names the person: the
+    :config:option:`$cfg['Servers'][$i]['SignonURL']` page, a ``SignonScript``
+    or a ``SignonPage`` with its identity sources (OIDC, Cloudflare Access, a
+    trusted header). With a ``SignonPage``, no database login is made: the
+    person's e-mail address (else the source's subject) is the user, and the
+    e-mail address and groups the source vouched for are kept for the rules.
+    Another application writing the ``SignonSession`` itself may add them as
+    ``BMA_signon_email`` and ``BMA_signon_groups``. The password is not read.
 
-``auth_type: 'config'``
-    Whoever can reach BetterMyAdmin opens the server without a form, as with
-    phpMyAdmin's config authentication. Use it only behind a gate of your own
-    (a reverse proxy that authenticates, a private network) or limit it by
-    address with :config:option:`$cfg['Servers'][$i]['AllowDeny']`.
+``auth_type: 'cookie'`` or ``'http'`` with ``login_server``
+    The login form or the HTTP Basic prompt asks for a user name and password,
+    and :config:option:`$cfg['Servers'][$i]['login_server']` names the server
+    (one with accounts: MySQL, PostgreSQL, SQL Server) that checks them. The
+    person is that user; its ``AllowDeny`` and ``AllowRoot`` rules apply too.
 
-``'cookie'`` (the default) and ``'http'`` are refused for a SQLite server when
-the configuration is read: a login form or an HTTP Basic prompt would take any
-name and password, and an open server by default is not a default anyone should
-get without saying so. For the same reason the login form of another server
-never logs in to a SQLite server, whatever it posts.
+``auth_type: 'config'`` with ``single_user: true``
+    No login: the configured ``user`` stands for the one person who uses this
+    BetterMyAdmin, a local installation on their own machine.
+    :config:option:`$cfg['Servers'][$i]['single_user']` says so; without it a
+    config login is refused, because everyone who reached BetterMyAdmin would
+    be the same person.
 
-**Read-only unless granted.** Every file and directory rule is read-only
-unless it says ``"read_only": false``. A configuration that lists a directory
-by mistake exposes it for reading, not for writing; writing is a decision made
-per rule. A file the server's user cannot write (or whose directory it cannot
-write: SQLite keeps its journal there) is read-only whatever its rule says.
+Anything else (``cookie`` or ``http`` without ``login_server``, the default
+``cookie`` included, or ``config`` alone) stops the server at startup with an
+error that names the server. ``AllowDeny`` applies to every login.
+
+.. _sqlite-allow:
+
+The rules: what the person may do
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Every ``sqlite_files`` and ``sqlite_directories`` entry may carry an ``allow``
+block with two lists, ``open`` and ``write``. An entry of a list is:
+
+* ``"*"``: everyone signed in;
+* ``"group:<name>"``: a member of that sign-on group or role (only sign-on
+  provides groups; names are compared exactly);
+* an e-mail address (it contains ``@``; compared without regard to case);
+* anything else: the user name, compared exactly.
+
+.. code-block:: json
+
+    "sqlite_files": [
+      { "path": "/srv/app/app.db", "name": "app", "read_only": false,
+        "allow": { "open": ["group:support"], "write": ["group:dba", "ada@example.com"] } },
+      { "path": "/srv/hr/pay.db", "name": "pay",
+        "allow": { "open": ["cfo@example.com"] } }
+    ],
+    "sqlite_directories": [
+      { "path": "/srv/reports", "name": "reports", "recursive": true }
+    ]
+
+* **No match, no file.** An entry whose ``open`` and ``write`` lists both miss
+  the person is left out for them, as if it were not configured: its files are
+  not listed and a name typed into the address bar is "not found", the same way
+  PostgreSQL objects a role cannot use are hidden. Without ``open`` everyone
+  signed in may open the entry.
+* **Read-only by default.** A file is read-only unless its entry says
+  ``"read_only": false``, *and* writing needs an explicit ``write`` grant even
+  then; without ``write`` nobody may change it. A ``write`` grant implies
+  ``open``. A file the server's operating-system user cannot write (or whose
+  directory it cannot write: SQLite keeps its journal there) is read-only
+  whatever the rules say.
+* **Checked on the server, every time.** The rules are applied by the server
+  to every request: listing, every opening of a database (also a connection
+  kept from an earlier request) and every change. A person without a write
+  grant gets a connection that SQLite itself opened read-only, so neither the
+  pages nor SQL can change the file. A request that names no person (nobody
+  signed in) opens nothing.
+* An entry that is hidden for a person does not hide the same file from an
+  entry that names them: a directory entry open to everyone offers every file
+  in it. Put files with other rules in directories of their own.
 
 .. _sqlite-files:
 
@@ -125,9 +189,14 @@ SQLite in the container image
 -----------------------------
 
 Mount the directory that holds the files and name it in
-``BMA_SQLITE_DIRECTORY``. ``BMA_SQLITE_AUTH`` is required and says who may
-open it (``config`` or ``signon``, as above); the files are read-only unless
-``BMA_SQLITE_WRITABLE=1``. The SQLite server comes after the servers of
+``BMA_SQLITE_DIRECTORY``. ``BMA_SQLITE_AUTH`` is required and says how the
+person is known (:ref:`sqlite-login`): ``signon``; ``cookie`` or ``http``,
+checked by the accounts of server 1 or of the server
+``BMA_SQLITE_LOGIN_SERVER`` names; or ``config`` with
+``BMA_SQLITE_SINGLE_USER=1``. The files are read-only unless
+``BMA_SQLITE_WRITABLE=1``, which lets everyone signed in change them (for
+per-person rules, configure ``sqlite_directories`` with ``allow`` blocks
+instead). The SQLite server comes after the servers of
 ``BMA_HOST`` or ``BMA_HOSTS``; without them, the image's default ``db`` server
 is not assumed.
 
@@ -135,7 +204,7 @@ is not assumed.
 
     docker run -d -p 8080:80 \
         -e BMA_HOST=mysql \
-        -e BMA_SQLITE_DIRECTORY=/sqlite -e BMA_SQLITE_AUTH=config \
+        -e BMA_SQLITE_DIRECTORY=/sqlite -e BMA_SQLITE_AUTH=cookie \
         -v /srv/sqlite:/sqlite:ro \
         -v bma-data:/var/lib/bettermyadmin ghcr.io/cb-sigma/better-myadmin:latest
 

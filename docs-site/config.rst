@@ -2180,13 +2180,34 @@ Server connection settings
     BetterMyAdmin only, SQLite servers. The database files the server offers,
     one record each: ``path`` (absolute; the file itself must not be a
     symbolic link), ``name`` (the name the database is listed under; the file
-    name when omitted) and ``read_only`` (``true`` unless set to ``false``).
-    The browser names a database by its listed name, never by a path. A key a
-    record does not know is a configuration error, so that a misspelt
-    ``read_only`` cannot grant writing. In an environment variable, the list
-    is JSON: ``BMA__Servers__2__sqlite_files='[{"path":"/data/app.db"}]'``.
+    name when omitted), ``read_only`` (``true`` unless set to ``false``) and
+    ``allow`` (who may open and who may change it, below). The browser names
+    a database by its listed name, never by a path. A key a record does not
+    know is a configuration error, so that a misspelt ``read_only`` cannot
+    grant writing. In an environment variable, the list is JSON:
+    ``BMA__Servers__2__sqlite_files='[{"path":"/data/app.db"}]'``.
 
-    .. seealso:: :ref:`sqlite-files`
+    ``allow`` holds two lists, ``open`` and ``write``, each a name or a list
+    of names: ``"*"`` (everyone signed in), ``"group:<name>"`` (a sign-on
+    group or role), an e-mail address (compared without regard to case) or a
+    user name (compared exactly). Without ``open`` everyone signed in may
+    open the entry; without ``write`` nobody may change it, whatever
+    ``read_only`` says, and ``read_only`` wins over a ``write`` grant. A
+    person neither list names does not see the entry at all. The server
+    checks the rules on every request.
+
+    .. code-block:: json
+
+        "sqlite_files": [
+          { "path": "/srv/app/app.db", "name": "app", "read_only": false,
+            "allow": { "open": "group:support", "write": ["group:dba", "ada@example.com"] } },
+          { "path": "/srv/hr/pay.db", "name": "pay", "allow": { "open": "cfo@example.com" } }
+        ]
+
+    Here members of ``support`` read ``app``, ``dba`` members and
+    ada@example.com change it, and only cfo@example.com sees ``pay``, read-only.
+
+    .. seealso:: :ref:`sqlite-allow`, :ref:`sqlite-files`
 
 .. config:option:: $cfg['Servers'][$i]['sqlite_directories']
 
@@ -2199,11 +2220,22 @@ Server connection settings
     endings that make a file a database, as one text or a list; ``.db
     .sqlite .sqlite3 .db3`` when omitted), ``recursive`` (also the
     directories below it, eight levels at most; ``false`` when omitted) and
-    ``read_only`` (``true`` unless set to ``false``). A database is named by
-    its path below the directory. Symbolic links below the directory are
-    never followed. As for ``sqlite_files``, an unknown key is an error.
+    ``read_only`` (``true`` unless set to ``false``) and ``allow`` (as for
+    ``sqlite_files``: the rules apply to every file of the directory). A
+    database is named by its path below the directory. Symbolic links below
+    the directory are never followed. As for ``sqlite_files``, an unknown key
+    is an error.
 
-    .. seealso:: :ref:`sqlite-files`
+    .. code-block:: json
+
+        "sqlite_directories": [
+          { "path": "/srv/reports", "name": "reports", "recursive": true,
+            "allow": { "open": ["group:finance", "group:audit"] } },
+          { "path": "/srv/scratch", "name": "scratch", "read_only": false,
+            "allow": { "write": "*" } }
+        ]
+
+    .. seealso:: :ref:`sqlite-allow`, :ref:`sqlite-files`
 
 .. config:option:: $cfg['Servers'][$i]['busy_timeout']
 
@@ -2231,6 +2263,43 @@ Server connection settings
     BetterMyAdmin only, SQLite servers. Read a double-quoted name that is no
     column as a string literal, as old schemas expect. Off, such a name is an
     error, as SQLite recommends.
+
+.. config:option:: $cfg['Servers'][$i]['login_server']
+
+    :type: integer
+    :default: 0
+
+    BetterMyAdmin only, SQLite servers (and other servers without accounts).
+    With ``auth_type`` ``'cookie'`` or ``'http'``: the number of the server
+    whose accounts check the user name and password typed for this one, a
+    server with accounts (MySQL, PostgreSQL, SQL Server). The person is that
+    user, matched against the ``allow`` rules of the files. ``0``: none; a
+    SQLite server with ``cookie`` or ``http`` and no ``login_server`` is
+    refused when the configuration is read.
+
+    .. code-block:: json
+
+        "Servers": [
+          { "host": "mysql.internal" },
+          { "engine": "sqlite", "auth_type": "cookie", "login_server": 1,
+            "sqlite_directories": [{ "path": "/srv/data", "allow": { "open": ["ann", "bob"] } }] }
+        ]
+
+    .. seealso:: :ref:`sqlite-login`
+
+.. config:option:: $cfg['Servers'][$i]['single_user']
+
+    :type: boolean
+    :default: false
+
+    BetterMyAdmin only, SQLite servers. States that this BetterMyAdmin is used
+    by one person, so that a ``'config'`` login (no form) may stand for them:
+    the configured ``user`` is the person the ``allow`` rules are matched
+    against. A SQLite server with ``auth_type`` ``'config'`` and without
+    ``single_user`` is refused when the configuration is read, because
+    everyone who reached BetterMyAdmin would be the same person.
+
+    .. seealso:: :ref:`sqlite-login`
 
 Generic settings
 ----------------
