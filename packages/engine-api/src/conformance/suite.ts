@@ -1626,6 +1626,34 @@ export function engineConformance(
         })
       })
 
+      check('names the containers a statement would change, where the language can tell', async () => {
+        const lang = engine().feature('queryLanguage')
+        const samples = target.native.changing?.(ref('items'))
+        if (lang?.changes === undefined) {
+          // absent, never a member that answers nothing for everything
+          expect(samples).toBeUndefined()
+          return
+        }
+        expect(samples, 'the target gives statements for `changes`').toBeDefined()
+        const names = (r: ObjectRef) => r.path.map((p) => p.name)
+        await using(async (s) => {
+          const changes = lang.changes as NonNullable<typeof lang.changes>
+          for (const sample of samples ?? []) {
+            const found = await changes(sample.text, s)
+            plain(found)
+            expect(found, sample.text).toHaveLength(1)
+            expect(found[0]?.effect, sample.text).toBe(sample.effect)
+            expect(found[0]?.operation, sample.text).toMatch(/^[A-Z][A-Z ]*$/)
+            expect(names(found[0]?.container as ObjectRef), sample.text).toEqual(names(ref('items')))
+            expect(found[0]?.container.server).toBe(ref('items').server)
+          }
+          // a statement that reads changes nothing, and one that cannot be read is not a rejection
+          expect(await changes(target.native.selectOne, s)).toEqual([])
+          expect(await changes(target.native.syntaxError, s)).toEqual([])
+          expect(await changes('', s)).toEqual([])
+        })
+      })
+
       check('names the line a statement failed on, where the server names a place', async () => {
         await using(async (s) => {
           const syntax = await collect(

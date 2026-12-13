@@ -242,5 +242,10 @@ export interface ConformanceTarget {
      * Absent for an engine whose sessions take no parameters.
      */
     echo?: { text: string; bytes: string }
+    /**
+     * Statements that would change the container `items` (they are never run), each with what it
+     * changes: for an engine whose query language has `changes`. Absent for one that has not.
+     */
+    changing?: (items: ObjectRef) => readonly { text: string; effect: 'structure' | 'data' }[]
   }
 }

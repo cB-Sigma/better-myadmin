@@ -139,7 +139,7 @@ const CREATE_MODIFIERS = new Set([
   'constraint',
 ])
 
-interface Word {
+export interface Word {
   /** lower case text of a keyword or identifier; the text itself for other tokens */
   text: string
   token: Token
@@ -168,7 +168,12 @@ export function classify(statement: string, options: LexOptions = {}): Statement
   return analyse(significant(statement, options)).info
 }
 
-interface Analysis {
+/** The words of a statement with where its main statement starts: what changes.ts reads names from. */
+export function analyseStatement(statement: string, options: LexOptions = {}): Analysis {
+  return analyse(significant(statement, options))
+}
+
+export interface Analysis {
   info: StatementInfo
   words: Word[]
   /** index in `words` where the main statement (after WITH) starts */
