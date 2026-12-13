@@ -22,11 +22,21 @@ works:
   insert form and deleting rows, on files the person may write;
 * the SQL page with SQLite highlighting and completion (keywords, functions,
   ``PRAGMA`` names, the objects of the tab's session), a connection per tab
-  with the transaction SQLite reports, and Stop at any time.
+  with the transaction SQLite reports, and Stop at any time; a result is
+  copied, or saved as CSV or JSON;
+* Search: objects by a part of their name, and a table by example;
+* the Designer: the tables of a database and their foreign keys as lines,
+  read only, with saved pages and the diagram as SVG or PNG;
+* Recent and Favorites above the tree, kept in the browser.
 
-Import and export, uploading and downloading files, editing a result of the
-SQL page, and the forms that create and alter objects come later. Nothing
-changes for an installation that configures no SQLite server.
+Not yet: import and export (other than saving a result), uploading and
+downloading database files, editing a result of the SQL page, the forms that
+create, alter, drop, rename and empty tables and the other objects,
+maintenance from the pages (``VACUUM``, ``ANALYZE`` and ``integrity_check``
+run when typed on the SQL page), ``PRAGMA`` settings, searching the data of a
+whole database, bookmarks (saved queries), and the user's Settings pages,
+which are not available on a SQLite server. Nothing changes for an
+installation that configures no SQLite server.
 
 SQLite types loosely: outside ``STRICT`` tables a column takes a value of any
 storage class. The grid marks a value whose class is not the one its column's
@@ -36,8 +46,10 @@ editor and the insert form have **Store as** to choose the class written;
 does. A database another connection holds locked is "busy": nothing was done,
 and the SQL page offers **Try again**.
 
-SQLite 3.54 is the one Node.js 22.16 or later carries; BetterMyAdmin opens the
-files with it and needs nothing else installed.
+BetterMyAdmin opens the files with the SQLite that Node.js carries and needs
+nothing else installed. A SQLite server needs Node.js 22.16 or later (the
+other engines run on 22.5 or later); the 1.3.0 container image has Node.js
+22.23.4, which carries SQLite 3.53.4.
 
 .. _sqlite-config:
 
@@ -274,4 +286,8 @@ Known limits
 * There are no row estimates (SQLite keeps none without ``ANALYZE``) and no
   comments on objects.
 * Text that contains a NUL character is shown up to the NUL.
+* ``REAL`` values are shown with every digit the double holds
+  (``22.049999999999997``).
+* The SQL page asks for no confirmation before ``DROP``, or before ``DELETE``
+  and ``UPDATE`` without ``WHERE``.
 * Windows paths are untested.

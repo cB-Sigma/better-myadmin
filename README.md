@@ -25,12 +25,14 @@ No PHP, no Apache: one Node.js process or one Docker image. Ready for AI agents,
 |----------|----------|--------|------------|
 | **MySQL** | 8.0, 8.4 | ✅ Stable | Everything phpMyAdmin does, [measured](docs/parity.md) against 707 checklist items |
 | **MariaDB** | 10.11, 11.4 | ✅ Stable | Everything phpMyAdmin does |
-| **PostgreSQL** | 15 – 19 | 🧪 Experimental | Tree, structure and definitions, browse and edit rows, search, SQL with transactions, ER diagram, PostGIS ([docs](https://cb-sigma.github.io/better-myadmin/postgresql.html)) |
-| **SQL Server** | 2017 – 2025 (2012+ expected) | 🧪 Experimental | SQL logins, tree, structure and definitions, browse and edit rows (identity, `rowversion`), SQL with `GO` batches and messages ([docs](https://cb-sigma.github.io/better-myadmin/sqlserver.html)) |
-| **SQLite** | files on the server | 🧪 Experimental | Configured files and folders with per-person access rules, structure, browse and edit rows, SQL ([docs](https://cb-sigma.github.io/better-myadmin/sqlite.html)) |
+| **PostgreSQL** | 15 – 19 | 🧪 Experimental | Browse and edit rows, SQL with transactions and query plans, forms to create and alter objects, roles and privileges, export and import (SQL, CSV), status, activity, configuration, maintenance, extensions, ER diagram, Compare, replication, PostGIS, pg_cron jobs ([docs](https://cb-sigma.github.io/better-myadmin/postgresql.html)) |
+| **SQL Server** | 2017 – 2025 (2012+ expected) | 🧪 Experimental | SQL logins, tree, structure and definitions, browse and edit rows (identity, `rowversion`), SQL with `GO` batches and messages, search, ER diagram (read only), results as CSV/JSON ([docs](https://cb-sigma.github.io/better-myadmin/sqlserver.html)) |
+| **SQLite** | files on the server (Node 22.16+) | 🧪 Experimental | Configured files and folders with per-person access rules, structure, browse and edit rows, SQL, search, ER diagram (read only), results as CSV/JSON ([docs](https://cb-sigma.github.io/better-myadmin/sqlite.html)) |
 
-On the experimental engines, export and import, accounts and administration pages, and the forms
-that create and alter objects are still to come. All engines can share one installation, each
+PostgreSQL still lacks some of MySQL's conveniences (user settings, saved queries, foreign-key
+links in the grid and a few more, listed in its docs) before it is marked stable. On SQL Server and
+SQLite, export and import, the forms that create and alter objects, and the administration pages
+(and, on SQL Server, accounts) are still to come. All engines can share one installation, each
 server set with its `engine`.
 
 ## Quick start
@@ -63,7 +65,7 @@ Or try it in your browser with a demo database, with nothing to install:
 | ✨ **Beyond phpMyAdmin** | [Query tabs, a command palette, an ER diagram, knowledge graph export, a live dashboard and slow query analysis](#beyond-phpmyadmin), added on top of everything phpMyAdmin does. |
 | 🤖 **Agent-ready** | A built-in [MCP server](#ai-agents-and-mcp) and JSON API let Claude Code and other agents explore schemas and run SQL, as a MySQL user with that user's privileges. |
 | 🔒 **Safer defaults** | Session-id-only cookies, login rate limiting, and no PHP to patch. |
-| 📦 **Simple to run** | One process and one port, with sessions in SQLite or Redis. Runs on Node 22.5+, or from the Docker image. |
+| 📦 **Simple to run** | One process and one port, with sessions in SQLite or Redis. Runs on Node 22.5+ (22.16+ for SQLite servers), or from the Docker image. |
 
 <table>
 <tr>

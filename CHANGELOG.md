@@ -2,6 +2,29 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Docs
+
+- **PostgreSQL: the documentation now says what ships.** The PostgreSQL page, the README and the
+  coverage notes said export and import, roles and privileges, the administration pages,
+  extensions and the forms that create and alter objects were not built. They have shipped since
+  1.2.0, and the page now describes them: the forms, User accounts and Privileges, Status,
+  Activity, Configuration, Operations, query plans, Extensions, Export and Import. Its status
+  section lists what PostgreSQL servers still lack, the reason they stay experimental.
+- **Corrections to the 1.2.0 notes.** Sequences do have a form (their properties); the "Not yet"
+  lists of the PostgreSQL entry are wrong for everything except the configuration storage
+  features (bookmarks, saved preferences, two-factor authentication) and the agent API; and one
+  "Not yet" sentence is cut off.
+- **Corrections to the 1.3.0 notes.** SQL Server and SQLite servers also have Search, a read-only
+  Designer (saved pages, SVG and PNG), Recent and Favorites, and CSV and JSON of query results.
+  Not built on them yet besides what the notes list: query plans, executing a procedure from a
+  form, sequences and the spatial types (SQL Server); dropping, renaming and emptying tables,
+  maintenance from the pages and the user's Settings pages (SQLite); searching the data of a whole
+  database and bookmarks (both).
+- **SQLite needs Node.js 22.16 or later**, the other engines 22.5; the 1.3.0 container image
+  carries SQLite 3.53.4 (Node.js 22.23.4), not 3.54 as the SQLite page said.
+
 ## 1.3.0 (2026-12-13)
 
 ### New

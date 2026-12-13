@@ -7,7 +7,7 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 ## Sources and limits
 
 - pgAdmin: the inventory of node modules, dialog fields, tools and dashboard panels read from pgAdmin 4 master on 2026-12-11 (version 9.20, released 2026-12-10), and its documentation pages (`*_dialog.rst`, `query_tool.rst`, `editgrid.rst`, `schema_diff.rst`, `erd_tool.rst`, `backup_and_restore.rst`, `dashboard` and others). pgAdmin is read for *what* it offers. No code, SQL template or text of it is used ([borrowing and licences](18-multi-engine.md#borrowing-and-licences)).
-- BetterMyAdmin: the code at the commit this file was written on. `packages/engine-postgresql` (connector, sessions, catalog, type catalogue, data port, SQL language, sign-on provisioning), `packages/pg-ddl` (definitions), `packages/pg-sql` (lexer and splitter). Since then the server wiring (`apps/server/src/routes/engine*.ts`), the web pages for browsing, SQL, objects, administration and transfer, `packages/pg-dump`, `packages/pg-alter` (the change planner) and the administration ports were built and merged; the object tables below were written before that, and a cell that still says *none* or names a phase describes the plan, not necessarily the code. Rows changed since say what exists (*API*: an engine port with a route under `/api/servers/:s/engine`, no page yet).
+- BetterMyAdmin: the code at the commit this file was written on. `packages/engine-postgresql` (connector, sessions, catalog, type catalogue, data port, SQL language, sign-on provisioning), `packages/pg-ddl` (definitions), `packages/pg-sql` (lexer and splitter). Since then the server wiring (`apps/server/src/routes/engine*.ts`), the web pages for browsing, SQL, objects, administration and transfer, `packages/pg-dump`, `packages/pg-alter` (the change planner) and the administration ports were built and merged; the tables below were brought up to date with that work (forms, administration pages, export and import, Explain, Compare, replication, jobs). A cell that still says *none* or names a phase is not built (*API*: an engine port with a route under `/api/servers/:s/engine`, no page yet).
 - **Unverified** marks a statement that was not checked against a primary source. In particular: which nodes show pgAdmin's Dependencies, Dependents and Statistics tabs was not enumerated node by node (pgAdmin shows them for most objects that `pg_depend` and the statistics views know); the Grant Wizard's and Search Objects' exact type lists were not extracted; PostgreSQL 19 details beyond what the test servers showed are from memory of the development cycle.
 
 ## Reading the tables
@@ -18,7 +18,7 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 | Tree | The object is a node of `Catalog.children` in `engine-postgresql`. *built*: in the package today. |
 | Read | Its properties are read (`Catalog.describe` or a list query). |
 | DDL | `pg-ddl` writes its definition (in a database or schema script; *object* where `objectScript` also writes it alone). Verified by oracle O1 (the script restores to the same `pg_dump --schema-only`) on PostgreSQL 15 to 19. |
-| Edit | A create and alter user interface with SQL preview. Nothing exists yet; the cell names the phase. |
+| Edit | The create and alter user interface with SQL preview: the Designer forms and the administration pages, built since this file was first written; where nothing exists, the cell says so. |
 | Phase | The phase of doc 18 that owns the item, or **not planned** with the reason. Items that had no owner when this file was written are listed in [gaps assigned to phases](#gaps-assigned-to-phases). |
 
 ## Objects
@@ -29,8 +29,8 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 |---|---|---|---|---|---|---|
 | Server (connection) | B P C A D; groups, colours, SSH tunnel, post-connection SQL, tags, shared servers | from `Servers[i]` | built (version, flavour, capabilities) | n/a | configuration file and setup, as for MySQL | 3 |
 | Server group | B C A D | no | no | n/a | no | not planned: the server selector is a flat list, as in phpMyAdmin |
-| Database | B P C A D; encoding, template, tablespace, strategy, locale provider and ICU rules, connection limit, parameters, default privileges, security labels | built | built (list; owner, encoding, size: partly); `ddl` port and API: create (template, encoding, locale and provider, tablespace, connection limit), rename, owner, comment, drop (FORCE) | no (`CREATE DATABASE` is cluster-level) | none | 4: the form; stored parameters are in the `settings` API |
-| Login / group role | B P C A D; attributes, validity, connection limit, membership with ADMIN / INHERIT / SET, per-role parameters, security labels; Reassign / Drop Owned | no | `accounts` port and API: list, create, alter, drop, membership with ADMIN / INHERIT / SET, per-role parameters, privileges, default privileges, Reassign / Drop Owned; passwords sent as SCRAM verifiers | no (cluster-level) | none | 4: the pages |
+| Database | B P C A D; encoding, template, tablespace, strategy, locale provider and ICU rules, connection limit, parameters, default privileges, security labels | built | built (list; owner, encoding, size: partly); `ddl` port and API: create (template, encoding, locale and provider, tablespace, connection limit), rename, owner, comment, drop (FORCE) | no (`CREATE DATABASE` is cluster-level) | form: create, rename, change (owner, comment, connection limit), drop; tested in the browser | built |
+| Login / group role | B P C A D; attributes, validity, connection limit, membership with ADMIN / INHERIT / SET, per-role parameters, security labels; Reassign / Drop Owned | no | `accounts` port and API: list, create, alter, drop, membership with ADMIN / INHERIT / SET, per-role parameters, privileges, default privileges, Reassign / Drop Owned; passwords sent as SCRAM verifiers | no (cluster-level) | User accounts page: list, create, the role page (membership, settings, password, name), drop with Reassign / Drop Owned | built |
 | Tablespace | B P C A D; location, options, ACL | no | no | no | none; `pg-dump` `dumpGlobals` writes them (owner, location, options, privileges, comment), and the server-level Export page offers that script | 5 |
 | Replica node | B, read-only (WAL details, replication slot) | no | no | n/a | n/a | 5 with publications and subscriptions; read-only view is in the `replication` port in progress |
 | Replication slot | dashboard only | no | no | n/a | none | 5 (create and drop a slot) |
@@ -42,9 +42,9 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 
 | Object | pgAdmin | Tree | Read | DDL | Edit | Phase |
 |---|---|---|---|---|---|---|
-| Schema | B P C A D; owner, ACL, default privileges, security labels | built (system schemas behind `show_system_schemas`) | built | yes | none | 4 for create, rename, drop, owner; default privileges with grants in 4 |
+| Schema | B P C A D; owner, ACL, default privileges, security labels | built (system schemas behind `show_system_schemas`) | built | yes | form: create, rename, drop (with its contents on request); default privileges on the Privileges page | built |
 | Catalog (system schema) and catalog objects | B, read-only | built, hidden by default | built | no (never dumped) | n/a | 3 |
-| Extension | B P C A D; schema, version, cascade | no | `ddl` port and API: list, create (schema, version, cascade), update, move, drop; what depends on it listed | yes (`CREATE EXTENSION`; member objects left to it) | none | 4 server side; the page 5 |
+| Extension | B P C A D; schema, version, cascade | no | `ddl` port and API: list, create (schema, version, cascade), update, move, drop; what depends on it listed | yes (`CREATE EXTENSION`; member objects left to it) | Extensions page: available and installed, dependencies, install, drop (update and move through the API) | built |
 | Cast | B P C D | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | 5: the page |
 | Event trigger | B P C A D; enable state | no | object kind (API): list, properties | yes | create, alter (enable state, rename, owner), drop through the `ddl` API | 5: the page |
 | Foreign data wrapper | B P C A D | no | object kind (API): list, properties, options | yes | create, alter (options added, set and dropped one by one; rename, owner, comment) and drop through the `ddl` API, planned by `pg-alter`; option values that look like secrets are masked in properties, definitions, previews, the statement log and errors; in the tree under *More objects* of its database, with the list page (edit, dependencies, drop) | built |
@@ -62,20 +62,20 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 
 | Object | pgAdmin | Tree | Read | DDL | Edit | Phase |
 |---|---|---|---|---|---|---|
-| Table | B P C A D S; see [table parts](#table-level) | built | built | yes, object | none | 3 read, 4 edit |
-| View | B P C A D S; security barrier, security invoker, check option | built | built (columns; definition through `pg-ddl`) | yes, object | none | 3 read, 4 edit |
-| Materialized view | B P C A D S; with data, tablespace, access method, storage parameters; refresh (concurrently) | built | built | yes, object | none | 3 read, 4 edit and refresh |
-| Sequence | B P C A D S; current value, owned by, unlogged | built | built; `ddl` port and API: properties, create, alter (type, increment, bounds, cycle, cache, restart, owned by, owner, schema, name), drop | yes, object | none | 3 read, 4 edit (the form) |
+| Table | B P C A D S; see [table parts](#table-level) | built | built | yes, object | form with preview (Designer forms); drop lists dependents, CASCADE a choice | built |
+| View | B P C A D S; security barrier, security invoker, check option | built | built (columns; definition through `pg-ddl`) | yes, object | form with preview (Designer forms); drop lists dependents, CASCADE a choice | built |
+| Materialized view | B P C A D S; with data, tablespace, access method, storage parameters; refresh (concurrently) | built | built | yes, object | form with preview (Designer forms); drop lists dependents, CASCADE a choice | built |
+| Sequence | B P C A D S; current value, owned by, unlogged | built | built; `ddl` port and API: properties, create, alter (type, increment, bounds, cycle, cache, restart, owned by, owner, schema, name), drop | yes, object | form with preview (Designer forms) (properties) | built |
 | Foreign table | B P C A D S; columns, constraints, options, inheritance | built | built | yes, object | object kind `foreign-table` (API): create, alter (columns, table and column options), drop; a change of server is refused (drop and create) | 3 read; edit 5 |
-| Function | B P C A D S; arguments, language, volatility, strictness, security definer, leakproof, parallel, cost, rows, support function, configuration parameters, depends on extensions | built | name and signature | yes (`pg_get_functiondef`) | none | 3 read, 4 edit |
-| Procedure | as function | built | name and signature | yes | none | 3 read, 4 edit (with functions) |
-| Trigger function | B P C A D S (a separate node in pgAdmin) | as function | as function | yes | none | 4, shown as a function with a badge, not a separate kind |
+| Function | B P C A D S; arguments, language, volatility, strictness, security definer, leakproof, parallel, cost, rows, support function, configuration parameters, depends on extensions | built | name and signature | yes (`pg_get_functiondef`) | form with preview (Designer forms) from the definition; Execute form writes the call for the SQL page | built |
+| Procedure | as function | built | name and signature | yes | as function | built |
+| Trigger function | B P C A D S (a separate node in pgAdmin) | as function | as function | yes | as function | built |
 | Aggregate | B P C D S | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | 5: the page |
-| Type: enum | B P C A D S; add and rename labels | built (`type`) | type catalogue (labels) | yes | none | 4 |
-| Type: composite | B P C A D S; members | built | type catalogue (members) | yes | none | 4 |
-| Type: range, multirange | B P C A D S; subtype, operator class, collation, canonical and diff functions, multirange name | built | type catalogue | yes (range; the multirange comes with it) | none | 4 |
+| Type: enum | B P C A D S; add and rename labels | built (`type`) | type catalogue (labels) | yes | one type form (enum, domain, composite, range); enum tested in the browser | built |
+| Type: composite | B P C A D S; members | built | type catalogue (members) | yes | one type form (enum, domain, composite, range); enum tested in the browser | built |
+| Type: range, multirange | B P C A D S; subtype, operator class, collation, canonical and diff functions, multirange name | built | type catalogue | yes (range; the multirange comes with it) | one type form (enum, domain, composite, range); enum tested in the browser | built |
 | Type: base (external), shell | B P C A D S | built | type catalogue | yes | none | not planned as an edit page: needs C functions; shown read-only |
-| Domain | B P C A D S; base type, default, not null, collation | built (as `type`) | type catalogue (base type) | yes | none | 4 |
+| Domain | B P C A D S; base type, default, not null, collation | built (as `type`) | type catalogue (base type) | yes | one type form (enum, domain, composite, range); enum tested in the browser | built |
 | Domain constraint | B P C A D; not valid | no | no | yes (in the domain) | none | 4 |
 | Collation | B P C A D S; provider, locale, deterministic, rules, version | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form; in the tree under *More objects* of its schema, with the list page | 5: forms |
 | Operator | B P C D S | no | object kind (API): list, properties | yes | definition and drop (cascade) through the `ddl` API; no create or alter form | not planned as a page: read-only list at most |
@@ -89,21 +89,21 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 
 | Object | pgAdmin | Tree | Read | DDL | Edit | Phase |
 |---|---|---|---|---|---|---|
-| Column | B P C A D; type with length and precision, collation, default, not null (named, not valid, no inherit on 18), identity, generated (stored, virtual on 18), storage, compression, statistics target, per-column options, column privileges, PostGIS geometry type and SRID | built | built | yes | none | 3 read, 4 edit |
-| Primary key | B P C A D; include, deferrable, tablespace, fill factor, WITHOUT OVERLAPS (18) | under indexes, badge | built | yes | none | 4 |
-| Unique constraint | as primary key, plus NULLS NOT DISTINCT | under indexes, badge | built | yes | none | 4 |
-| Foreign key | B P C A D; match type, actions, deferrable, not valid, NOT ENFORCED and PERIOD (18), auto-created covering index | no | built (relations of the description) | yes | none | 4 |
-| Check constraint | B P C A D; no inherit, not valid, NOT ENFORCED (18) | no | built | yes | none | 4 |
+| Column | B P C A D; type with length and precision, collation, default, not null (named, not valid, no inherit on 18), identity, generated (stored, virtual on 18), storage, compression, statistics target, per-column options, column privileges, PostGIS geometry type and SRID | built | built | yes | form with preview (Designer forms) | built |
+| Primary key | B P C A D; include, deferrable, tablespace, fill factor, WITHOUT OVERLAPS (18) | under indexes, badge | built | yes | form with preview (Designer forms) | built |
+| Unique constraint | as primary key, plus NULLS NOT DISTINCT | under indexes, badge | built | yes | form with preview (Designer forms) | built |
+| Foreign key | B P C A D; match type, actions, deferrable, not valid, NOT ENFORCED and PERIOD (18), auto-created covering index | no | built (relations of the description) | yes | form with preview (Designer forms) | built |
+| Check constraint | B P C A D; no inherit, not valid, NOT ENFORCED (18) | no | built | yes | form with preview (Designer forms) | built |
 | Exclusion constraint | B P C A D; access method, operators, predicate, include, deferrable | no | **unverified** whether `describe` lists it | yes | none | 4 (phase 4 names "constraints"; exclusion needs its own form) |
-| Index | B P C A D S; access method, columns and expressions with operator class, order, nulls, collation, include, predicate, unique, nulls not distinct, concurrent build, cluster, storage parameters, tablespace | built | built | yes | none | 3 read, 4 edit |
-| Trigger | B P C A D S; row or statement, timing, events, columns, WHEN, transition tables, constraint triggers, enable state (also replica, always) | built (disabled badge) | name and state | yes | none | 3 read, 4 edit |
+| Index | B P C A D S; access method, columns and expressions with operator class, order, nulls, collation, include, predicate, unique, nulls not distinct, concurrent build, cluster, storage parameters, tablespace | built | built | yes | form with preview (Designer forms) | built |
+| Trigger | B P C A D S; row or statement, timing, events, columns, WHEN, transition tables, constraint triggers, enable state (also replica, always) | built (disabled badge) | name and state | yes | form with preview (Designer forms) | built |
 | Compound trigger | EDB only | no | no | no | none | not planned (forks) |
-| Rule | B P C A D S; event, instead, condition, commands, enable state | no | no | yes | none | 5 |
-| Row-level security policy | B P C A D S; command, roles, USING, WITH CHECK, permissive or restrictive; table switches ENABLE and FORCE | no | no | yes | none | 5 |
-| Partitions | B P C A D; range, list, hash; keys and expressions; attach, detach (concurrently), default partition; sub-partitions | built (children of the partitioned table, badges) | built (`partitioned` / `partition`) | yes (created and attached) | none | 5 |
+| Rule | B P C A D S; event, instead, condition, commands, enable state | no | no | yes | form with preview (Designer forms) | built |
+| Row-level security policy | B P C A D S; command, roles, USING, WITH CHECK, permissive or restrictive; table switches ENABLE and FORCE | no | no | yes | form with preview (Designer forms) | built |
+| Partitions | B P C A D; range, list, hash; keys and expressions; attach, detach (concurrently), default partition; sub-partitions | built (children of the partitioned table, badges) | built (`partitioned` / `partition`) | yes (created and attached) | key shown, cannot be changed; no partition management | 5 |
 | Inheritance | table dialog: inherits from; inherited columns and constraints marked | no | **unverified** | yes | none | 4 |
 | Table storage and options | fill factor, TOAST target, parallel workers, autovacuum settings for table and TOAST, access method, tablespace, unlogged, replica identity, of type | no | native bag: partly (**unverified** which options) | yes | none | 4 (belongs to Operations in phase 4) |
-| Table privileges, column privileges | every dialog's Security tab; Grant Wizard | no | no | yes (ACLs, default privileges) | none | 4 (grants) |
+| Table privileges, column privileges | every dialog's Security tab; Grant Wizard | no | no | yes (ACLs, default privileges) | Privileges page of database, schema and table; grants on many objects | built (column privileges on the page: **unverified**) |
 | Security labels | every dialog's Security tab | no | no | no | none | not planned until requested: needs a label provider (SELinux, `anon`) |
 | Comments | every dialog | n/a | built for relations and columns | yes | none | 3 read, 4 edit |
 | Dependencies and dependents | tabs on most nodes | n/a | no (`pg-ddl` reads `pg_depend` for ordering only) | n/a | n/a | 5 |
@@ -113,16 +113,16 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 
 | pgAdmin tool | What it does | BetterMyAdmin page | Backed by | State | Phase |
 |---|---|---|---|---|---|
-| Query Tool: editor | Highlighting, autocompletion, several statements, run selection or statement at cursor | SQL page and console (existing) | `sqlLanguage` (`query.sql`, `query.multi`); `Catalog.completion` | splitter, classifier and completion schema built; pages not wired | 3 |
-| Query Tool: data output | Paged results, several result sets, copy (also as Markdown), download CSV, JSON, XML, bytea as hex | results grid (existing) | `Session.execute`, `ResultItem`, `Cell` | engine side built | 3 |
-| Query Tool: editing a result | Editable when all columns come from one table and its key is present | results grid | `sqlLanguage.editableSource`, `DataPort.apply` (`edit.rows`) | built in the engine | 4 |
-| Query Tool: transactions | Auto-commit and auto-rollback switches, commit and rollback buttons, transaction status | console (new controls) | `query.session`, `query.transactionStatus`, `transactions` | session reports status; sticky session per console tab not wired | 3 |
+| Query Tool: editor | Highlighting, autocompletion, several statements, run selection or statement at cursor | SQL page and console (existing) | `sqlLanguage` (`query.sql`, `query.multi`); `Catalog.completion` | built: SQL page with highlighting, completion, several statements, errors marked in the editor | built |
+| Query Tool: data output | Paged results, several result sets, copy (also as Markdown), download CSV, JSON, XML, bytea as hex | results grid (existing) | `Session.execute`, `ResultItem`, `Cell` | built: paged, ordered by the server, row count, copy, CSV and JSON | built |
+| Query Tool: editing a result | Editable when all columns come from one table and its key is present | results grid | `sqlLanguage.editableSource`, `DataPort.apply` (`edit.rows`) | built: a result from one table with a key is edited in place | built |
+| Query Tool: transactions | Auto-commit and auto-rollback switches, commit and rollback buttons, transaction status | console (new controls) | `query.session`, `query.transactionStatus`, `transactions` | built: a tab keeps its session; state shown, Commit and Rollback | built |
 | Query Tool: cancel | Cancel the running query | console (existing) | `connector.cancel` (`query.cancel`) | built | 3 |
 | Query Tool: messages and notices | NOTICE, RAISE output, row counts | console (existing message area) | `ResultItem` messages | built | 3 |
 | Query Tool: notifications | LISTEN / NOTIFY panel | console (new panel) | none: needs an event item on a sticky session | not started | 5 |
-| Query Tool: EXPLAIN | Graphical plan, analysis table, statistics; options ANALYZE, BUFFERS, COSTS, TIMING, SETTINGS, WAL, SUMMARY | Explain view (existing page, new plan view) | `explain` (`query.explain`, `query.explain.visual`) | port and API built: options per version, typed plan tree with exclusive times, preview; ANALYZE of a changing statement is rolled back | 4 text, 5 visual ([decision 5](18-multi-engine.md#open-decisions)) |
-| Query Tool: history | Per user and database, kept across sessions | console history (existing) | engine-neutral store | exists for MySQL | 3 |
-| Query Tool: macros | Stored statements on keys, `$SELECTION$` | bookmarks (existing) | stored metadata, local store ([decision 7](18-multi-engine.md#open-decisions)) | exists for MySQL through pmadb | 4 (bookmarks without key bindings); key bindings 5 |
+| Query Tool: EXPLAIN | Graphical plan, analysis table, statistics; options ANALYZE, BUFFERS, COSTS, TIMING, SETTINGS, WAL, SUMMARY | Explain view (existing page, new plan view) | `explain` (`query.explain`, `query.explain.visual`) | built: plan tree with estimates against actuals (ANALYZE), raw output, from the SQL page | built |
+| Query Tool: history | Per user and database, kept across sessions | console history (existing) | engine-neutral store | built: kept in the browser per server and database | built |
+| Query Tool: macros | Stored statements on keys, `$SELECTION$` | bookmarks (existing) | stored metadata, local store ([decision 7](18-multi-engine.md#open-decisions)) | not started: bookmarks are not available on PostgreSQL | 4 |
 | Query Tool: scratch pad | Free text beside the editor | none | none | not started | not planned: the console keeps drafts |
 | Query Tool: graph visualiser | Line, bar, pie charts of a result | chart view of results (existing) | client only | exists for MySQL | 3 |
 | Query Tool: geometry viewer | PostGIS values on a map | GIS visualisation (existing) | type catalogue (`geometry`, `geography` as a spatial representation), capability `types.spatial`, feature port `spatial` | built for results and Browse: values of the page drawn as SVG or on OpenStreetMap; other reference systems transformed to EPSG:4326 for display only; curves approximated; TIN and polyhedral surfaces not drawn; GeoJSON export of tables and results ([PostGIS](18-multi-engine.md#postgis)) | 5 |
@@ -132,28 +132,26 @@ This file lives under `docs/architecture/` because `docs/features/NN-*.md` is th
 | Search Objects | Objects by name pattern and type | navigation filter and database search (existing) | `Catalog.search` | built for relations, routines, types, columns | 3 |
 | (none) search in data | pgAdmin has none | database and table Search (existing) | `DataPort.browse` with filters per type | filter compiler built | 4 |
 | Schema Diff | Compare two databases or schemas, generate the script; same major only | none | `compare` port: `pg-ddl` snapshots of both sides, `pg-alter` plan | API built (`POST /compare`): two databases or two schemas, on one server or two configured servers, across majors; every statement carries its safety class. Page built: the *Compare* tab of a database and of a schema picks the other side, groups the statements by object with their safety classes, leaves out what loses data until it is ticked and acknowledged, and copies, downloads or hands the kept script to the query page; it never runs it | built |
-| ERD tool | Draw tables and relations, generate SQL, images; from a database, schema or table | Designer (existing) | `Catalog.describe` relations; stored pages | exists for MySQL | 5 |
-| Schema Diff | Compare two databases or schemas, generate the script; same major only | none | `compare` port: `pg-ddl` snapshots of both sides, `pg-alter` plan | API built (`POST /compare`): two databases or two schemas, on one server or two configured servers, across majors; every statement carries its safety class; the page is not started | 5, last: the page |
-| ERD tool | Draw tables and relations, generate SQL, images; from a database, schema or table | Designer (existing), tab on a database and a schema | `Catalog.describe` relations; `DdlPort.relationChange`; pages in the local store (`saved_pages`) | built for PostgreSQL: canvas, arrange, zoom, foreign key by connecting columns and drop with preview, saved pages, SVG / PNG, link to the SQL definition. Not: multi-column references drawn on the canvas, the query builder | 5 |
-| Backup | `pg_dump` in custom, tar, plain, directory formats; sections, object filters, options | Export (existing) | `nativeDump` (`export.nativeDump`), `packages/pg-dump` | plain SQL dump (COPY or INSERT, pre-data and post-data, filters), round trips against `pg_dump` exact on 15 to 19; streamed download with gzip or zip over the API ([reference](05-api-reference.md#export-and-import)); page not started | 4 |
+| ERD tool | Draw tables and relations, generate SQL, images; from a database, schema or table | Designer (existing), tab on a database and a schema | `Catalog.describe` relations; `DdlPort.relationChange`; pages in the local store (`saved_pages`) | built for PostgreSQL: canvas, arrange, zoom, foreign key by connecting columns and drop with preview, saved pages, SVG / PNG, link to the SQL definition. Not: the query builder | built |
+| Backup | `pg_dump` in custom, tar, plain, directory formats; sections, object filters, options | Export (existing) | `nativeDump` (`export.nativeDump`), `packages/pg-dump` | built: Export page of database, schema and table (SQL script with COPY or INSERT and its switches, gzip or zip) | built |
 | Backup: custom, tar, directory formats | Archive formats for `pg_restore` | none | none | no | not planned: no external programs ([engine notes](18-multi-engine.md#postgresql-engine-notes)); the SQL dump loads with `psql` |
 | Backup globals, backup server | `pg_dumpall` (roles, tablespaces, all databases) | Export at server level (existing) | `nativeDump` + `accounts` | `pg-dump` `dumpGlobals` writes roles, settings, memberships, parameter privileges and tablespaces, compared with `pg_dumpall --globals-only` on 15 to 19, and the settings a role has in one database (`ALTER ROLE … IN DATABASE`), compared with `pg_dump --create`. Built: `GET /transfer/globals/options`, `POST /transfer/globals` and *Roles and tablespaces* on the server-level Export page, with a warning when the role cannot read password hashes; all databases in one file is not written | 4: all databases |
-| Restore | `pg_restore`, or `psql` for plain files | Import (existing) | `nativeDump` (`import.nativeDump`) | SQL loader (COPY blocks streamed, stop or continue on error, one transaction) behind a streamed upload with progress events, limits and cancellation; custom-format archives not read; page not started | 4 |
-| Import / Export data | `COPY` through `psql`: CSV, text, binary; columns, delimiter, quote, null, encoding, header, ON_ERROR | Import and Export (existing), per table and per query | `import.bulk`, `export.bulk`; data formats of `packages/export` | CSV and COPY text in both directions over COPY, of a table or (export) a query, with the format's options, over the API; binary format not offered; page not started | 3 export formats, 4 import |
-| Maintenance | VACUUM (all options), ANALYZE, REINDEX, CLUSTER on database, schema, table, index | table and database Operations (existing) | `maintenance` | port and API built ([API reference](05-api-reference.md#administration)); page not started | 4 |
+| Restore | `pg_restore`, or `psql` for plain files | Import (existing) | `nativeDump` (`import.nativeDump`) | built: Import page (SQL script, also pg_dump plain format; stop or continue on error; one transaction); custom-format archives not read | built |
+| Import / Export data | `COPY` through `psql`: CSV, text, binary; columns, delimiter, quote, null, encoding, header, ON_ERROR | Import and Export (existing), per table and per query | `import.bulk`, `export.bulk`; data formats of `packages/export` | built: CSV and COPY text out of a table or query and into a table with its columns matched; binary format not offered | built |
+| Maintenance | VACUUM (all options), ANALYZE, REINDEX, CLUSTER on database, schema, table, index | table and database Operations (existing) | `maintenance` | built: Operations page (VACUUM, ANALYZE, REINDEX with switches; sizes and last maintenance) | built |
 | Grant Wizard | Grant on many objects at once | Privileges (existing page, new mode) | `accounts` | built: change kind `privilege-many` (objects of a schema one by one, or whole kinds as `ALL TABLES / SEQUENCES / ROUTINES IN SCHEMA`; one statement per kind, one transaction, preview with safety classes), `GET [db]/accounts/grantable?schema=` lists what it can name with each kind's privileges; the schema's Privileges page has the "Grant on many objects" mode (kind filter, select-all, the privileges every selected kind shares) | 4 single object; many objects at once 5 (built) |
 | Reassign / Drop Owned, change ownership | Per role | Roles page | `accounts` | port and API built | 4 |
 | Change password | Own password | existing Change password | `accounts.changeOwnPassword` | port and API built | 4 |
 | PSQL tool | Terminal running `psql` | none | none | no | not planned: needs a binary and a shell. The console accepts `\.` COPY blocks; psql meta-commands are not executed |
 | Debugger | Step through PL/pgSQL (needs `pldbgapi` preloaded, superuser) | none | none | no | not planned until requested |
-| Dashboard: activity | Sessions, state, wait events, blocking pids; cancel, terminate; auto refresh | Processes (existing) | `activity` (`activity.cancel`, `activity.terminate`) | port and API built ([API reference](05-api-reference.md#administration)); page not started | 4 |
-| Dashboard: locks | `pg_locks` | Processes, second tab (new) | `activity` | port and API built | 4 |
+| Dashboard: activity | Sessions, state, wait events, blocking pids; cancel, terminate; auto refresh | Processes (existing) | `activity` (`activity.cancel`, `activity.terminate`) | built: Activity page, cancel and terminate after a confirmation | built |
+| Dashboard: locks | `pg_locks` | Processes, second tab (new) | `activity` | built: on the Activity page | built |
 | Dashboard: prepared transactions | `pg_prepared_xacts` | Processes, third tab (new) | `activity` | not started | 4 (list, commit prepared, rollback prepared) |
-| Dashboard: graphs | Sessions, transactions per second, tuples, block I/O | Status and Monitor (existing) | `status` | snapshot, per-database counters and statement statistics: port and API built | 4 |
-| Dashboard: configuration | `pg_settings` read-only | Variables (existing) | `settings`, `settings.write` (ALTER SYSTEM, reload) | port and API built (system and stored scopes, preview, reset); pgAdmin's panel is read-only, ours edits | 4 |
+| Dashboard: graphs | Sessions, transactions per second, tuples, block I/O | Status and Monitor (existing) | `status` | Status page: snapshot, per-database counters, top statements; live graphs not started | 4 (graphs) |
+| Dashboard: configuration | `pg_settings` read-only | Variables (existing) | `settings`, `settings.write` (ALTER SYSTEM, reload) | built: Configuration page (search, set and reset server-wide, per-database values) | built |
 | Dashboard: logs | Server log through `pg_read_binary_file` (superuser or `pg_read_server_files`) | new page | none | not started | 5 |
 | Dashboard: system statistics | CPU, memory, disk (needs the `system_stats` extension) | none | none | no | not planned until requested |
-| Dashboard: replication | `pg_stat_replication`, slots | Replication (existing page, PostgreSQL view) | `replication` | read-only report: port and API built | 5 |
+| Dashboard: replication | `pg_stat_replication`, slots | Replication (existing page, PostgreSQL view) | `replication` | built: Replication page with publications, subscriptions and slots | built |
 | Add named restore point | `pg_create_restore_point` | Replication page action | `replication` | not started | 5 |
 | Pause / resume WAL replay | `pg_wal_replay_pause`, `pg_wal_replay_resume` (**unverified** as a pgAdmin menu item) | Replication page action | `replication` | not started | 5 |
 | Reload configuration | `pg_reload_conf` | Variables page action | `settings.write` | port and API built | 4 |
@@ -195,8 +193,8 @@ Items that no phase named when this file was first written, in order of priority
 
 | # | Gap | Phase | Size |
 |---|---|---|---|
-| 1 | **Database and schema lifecycle**: create, rename, drop, owner, comment; database encoding, locale, template, connection limit, per-database parameters; schema default privileges | 4 | M |
-| 2 | **Extensions, complete**: browse installed and available versions, install, update, drop, relocate; member objects marked in the tree and protected from drop; extension types in the type catalogue (PostGIS, pgvector, hstore, citext, ltree as known representations, others as text) | 5, first | M |
+| 1 | **Database and schema lifecycle**: create, rename, drop, owner, comment; database encoding, locale, template, connection limit, per-database parameters; schema default privileges. *Built* (forms and the Privileges page) | 4 | M |
+| 2 | **Extensions, complete**: browse installed and available versions, install, update, drop, relocate; member objects marked in the tree and protected from drop; extension types in the type catalogue (PostGIS, pgvector, hstore, citext, ltree as known representations, others as text). *Built*: the Extensions page (available and installed, dependencies, install, drop); open: update and relocate on the page, member objects marked | 5, first | M |
 | 3 | **Domains and range types**: read, create, alter, domain constraints | 4, with enum and composite types | M |
 | 4 | **Table options**: storage parameters, autovacuum settings, tablespace, access method, unlogged, replica identity, inheritance, exclusion constraints | 4 (Operations and the constraint forms) | M |
 | 5 | **Server-level dump**: roles, memberships, tablespaces, database settings and all databases, in the place of `pg_dumpall`; large objects in the database dump. *Partly built*: `dumpGlobals` in `pg-dump` (roles, memberships, role settings, parameter privileges, tablespaces). The route, the server-level Export page and the per-database role settings are built. Open: all databases in one script, large objects | 4 | M |
@@ -209,13 +207,13 @@ Items that no phase named when this file was first written, in order of priority
 | 12 | **Tablespaces**: list with sizes, create, alter, drop | 5 | S |
 | 13 | **Grants on many objects at once** (the Grant Wizard's use) and per-object statistics tabs. *Grants on many objects built*; statistics tabs open | 5 | S |
 | 14 | **PostGIS in the GIS pages**, pgvector display, `pg_cron` jobs page. *Jobs page built* | 5 | M |
-| 15 | **CSV import over `COPY FROM STDIN`** with ON_ERROR handling on 17 and later (phase 4 names the dump import; the data-format import has no line) | 4 | S |
+| 15 | **CSV import over `COPY FROM STDIN`** with ON_ERROR handling on 17 and later (phase 4 names the dump import; the data-format import has no line). *Built*: the Import page reads CSV and COPY text with columns matched | 4 | S |
 
 Not planned, with the reason in the tables: server groups, pgAgent and pg_timetable, EDB-only objects, archive dump formats, the PSQL tool, the debugger, system statistics, cloud deployment, the AI assistant, security labels, edit pages for base types, operators, operator classes and FTS parsers and templates.
 
 ## Counts
 
-- Object rows: 66. With a definition written by `pg-ddl`: 48. In the engine's tree today: 23 (constraints shown as index badges and trigger functions shown as functions included). With an edit page today: 0. Owned by a phase: 53 (23 of them assigned from the gap list); not planned: 13.
-- Tool rows: 47. Engine side built, in progress on a branch, or an existing engine-neutral page: 31. Owned by a phase: 40 (9 of them assigned from the gap list); not planned: 7.
+- Object rows: 65. With a definition written by `pg-ddl`: 48. Built with a form or page (Phase column *built*): 27. Not planned: 13. The rest are owned by a phase.
+- Tool rows: 47. Built with a page: 16. Not planned: 7. The rest are built on the engine side only, or owned by a phase.
 
 The counts are of this file's rows and change with it.

@@ -1961,14 +1961,16 @@ development setup and the architecture documentation.
 
 .. _faq7_4:
 
-7.4 Can I use MySQL and PostgreSQL servers in one installation?
----------------------------------------------------------------
+7.4 Can I use MySQL, PostgreSQL, SQL Server and SQLite servers in one installation?
+-----------------------------------------------------------------------------------
 
 Yes. Give each server its :config:option:`$cfg['Servers'][$i]['engine']`
-(``BMA_ENGINES`` in the container image) and choose between them in the
-server selector. A server is one kind or the other; their databases are not
-listed together. PostgreSQL support is experimental: see :ref:`postgresql`
-and :ref:`postgresql-together`.
+(``BMA_ENGINES`` in the container image; a SQLite server has its own
+``BMA_SQLITE_*`` variables) and choose between them in the server selector. A
+server is one kind or the other; their databases are not listed together.
+PostgreSQL, SQL Server and SQLite support is experimental: see
+:ref:`postgresql`, :ref:`sqlserver`, :ref:`sqlite` and
+:ref:`postgresql-together`.
 
 .. _faq7_5:
 
@@ -1984,7 +1986,8 @@ supported (see :ref:`postgresql-versions`).
 ----------------------------------------------------------------------------
 
 No. BetterMyAdmin talks to the PostgreSQL server over its network protocol
-and writes the ``CREATE`` statements of the Definition pages itself. Nothing
+and writes the ``CREATE`` statements of the Definition pages and the scripts
+of the Export page itself, and reads ``pg_dump`` scripts on Import. Nothing
 has to be installed next to BetterMyAdmin or in your databases, and no
 extension is required.
 

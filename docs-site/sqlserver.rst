@@ -5,10 +5,11 @@ SQL Server (experimental)
 
 A BetterMyAdmin server can be a Microsoft SQL Server, next to MySQL, MariaDB,
 PostgreSQL and SQLite servers in the same installation. This support is
-**experimental**: you can browse a SQL Server, edit its rows and run T-SQL on
-it, while export and import, the administration pages and the forms that
-create and alter objects are not built yet. Nothing changes for an
-installation that configures no SQL Server.
+**experimental**: you can browse a SQL Server, edit its rows, run T-SQL, search
+it and draw its tables, while export and import, accounts, the administration
+pages and the forms that create and alter objects are not built yet (see
+:ref:`sqlserver-pages`). Nothing changes for an installation that configures
+no SQL Server.
 
 .. _sqlserver-versions:
 
@@ -107,8 +108,19 @@ What you can do
   editor. A script goes on after a failed batch unless *Continue after an
   error* is unticked. A tab keeps its own connection, with its transaction,
   ``SET`` options and temporary tables; **Stop** cancels the running batch
-  and keeps the connection.
+  and keeps the connection. A result is copied, or saved as CSV or JSON.
+* Search: objects of a database or schema by a part of their name, and a
+  table by example, the result opening in Browse with that filter.
+* The Designer of a database or schema: its tables and the foreign keys
+  between them as lines, read only; pages are saved, and the diagram is
+  exported as SVG or PNG.
+* Recent and Favorites above the tree, kept in the browser.
 
 Not yet: export and import, editing a result of the SQL page, accounts and
-permissions, the administration pages (activity, settings, jobs), and the
-forms that create and alter objects.
+permissions (logins, users, roles; sign-on does not create logins), the
+administration pages (activity, settings, jobs), the forms that create and
+alter objects (and with them changing relations in the Designer), executing a
+procedure from a form, query plans, searching the data of a whole database,
+sequences, the spatial types (``geometry`` and ``geography`` are shown as
+values, with no editor or map), and the agent API and MCP server. BetterMyAdmin
+does not yet warn when a table without a key is paged without an order.

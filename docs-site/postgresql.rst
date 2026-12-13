@@ -5,11 +5,13 @@ PostgreSQL (experimental)
 
 BetterMyAdmin started as a tool for MySQL and MariaDB. It can also be pointed
 at PostgreSQL servers, next to MySQL and MariaDB servers in the same
-installation. This support is **experimental**: you can browse a PostgreSQL
-server, edit its rows and run SQL on it, but export and import, the
-administration pages and the forms that create and alter objects are not
-built yet. Read :ref:`postgresql-status` before relying on it. Nothing changes
-for an installation that configures no PostgreSQL server.
+installation. You can browse a PostgreSQL server and edit its rows, run SQL
+with transactions, create and alter its objects through forms, manage roles
+and privileges, export and import, and use the administration pages (status,
+activity, configuration, maintenance, query plans, extensions, replication).
+This support is still marked **experimental**: some of the conveniences MySQL
+servers have are not there yet, listed under :ref:`postgresql-status`.
+Nothing changes for an installation that configures no PostgreSQL server.
 
 .. _postgresql-versions:
 
@@ -97,8 +99,9 @@ and the password is checked by the PostgreSQL server, so its
   accounts, and one sign-on page can serve servers of both kinds (see
   :ref:`signon-pipeline`).
 
-Two-factor authentication, user preferences and the other features kept in
-the configuration storage are not available on a PostgreSQL server.
+Two-factor authentication, saved user preferences and the other features kept
+in the configuration storage are not available on a PostgreSQL server yet
+(see :ref:`postgresql-differences`).
 
 .. _postgresql-together:
 
@@ -334,6 +337,97 @@ typed: their columns are shown *read-only* in the grid, with the reason in the
 header's tooltip, and the Insert form does not ask for them. They have no
 viewer.
 
+.. _postgresql-forms:
+
+Creating and changing objects
+-----------------------------
+
+Objects are created from the page of the schema or database they belong to
+(and from the menu of a heading in the navigation tree), and changed from
+their own page. There are forms for databases and schemas (create, rename,
+change, drop), tables (columns in a grid, constraints, indexes, partitioning
+shown), views and materialized views, triggers, rules, row-level security
+policies, functions and procedures, enumeration and other types, and
+sequences. On a table's Structure page, **Change** opens the form on a column
+and **Add column** on a new one.
+
+Every form shows the statements it will run before anything runs, each marked
+with what it costs: a change of the catalogue only, a scan of the table, a
+rewrite, or a loss of data. A change that loses data (dropping a column, for
+example) waits until you tick it. Dropping an object lists what depends on it,
+and ``CASCADE`` is a choice. The partition key of a partitioned table is shown
+but cannot be changed.
+
+The **Designer** of a database or schema draws its tables, keys and
+references (across schemas, names qualified). A foreign key can be drawn from
+column to column, or dropped from its line, each after its statement is shown.
+Pages of the Designer are saved with where their tables stand, and the
+diagram is exported as SVG or PNG.
+
+.. _postgresql-roles:
+
+Roles and privileges
+--------------------
+
+:guilabel:`User accounts` at server level lists the roles with what they may
+do. A role is created with a password that is never shown; its page changes
+its memberships, its stored settings, its password and its name. A role that owns objects is dropped only after they are given away
+(``REASSIGN OWNED`` and ``DROP OWNED``, in the database you choose). A role
+that may not create roles is not offered to and is told why.
+
+:guilabel:`Privileges` on a database, schema or table grants and revokes,
+with or without the grant option, and a schema's page sets **default
+privileges** for objects made later. See also :ref:`postgresql-grant-many`.
+
+.. _postgresql-admin:
+
+Administration
+--------------
+
+* :guilabel:`Status` (server): a snapshot of the server, one row per database,
+  and the statements that took the most time when ``pg_stat_statements`` is
+  installed.
+* :guilabel:`Activity` (server): the sessions and what they run, with their
+  locks; a statement is cancelled or a session ended after a confirmation.
+* :guilabel:`Configuration` (server): the settings, with a search; a value is
+  set or reset for the whole server (``ALTER SYSTEM``) or stored for one
+  database.
+* :guilabel:`Operations` (database, schema and table): ``VACUUM``,
+  ``ANALYZE`` and ``REINDEX`` with their switches, the statement shown first
+  and the server's answer after; the properties, sizes and last maintenance of
+  the object.
+* **Query plans**: from the SQL page, a plan is shown as a tree, with the
+  estimates against what happened (``EXPLAIN ANALYZE``) and the raw output.
+* :guilabel:`Extensions` (database): what the server offers and what is
+  installed, with dependencies; an extension is installed or dropped.
+* :guilabel:`Replication` and :guilabel:`Compare`: see :ref:`postgresql-more`.
+* :guilabel:`Jobs`, with pg_cron: see :ref:`postgresql-jobs`.
+
+A role that is not a superuser gets the pages its connection can use, and
+the server's own refusals where it may not.
+
+.. _postgresql-transfer:
+
+Export and import
+-----------------
+
+:guilabel:`Export` of a database, schema or table writes a SQL script (rows as
+``COPY`` blocks or ``INSERT`` statements, with switches for ownership,
+privileges, comments, ``DROP``/``IF NOT EXISTS``, one transaction, ``ON
+CONFLICT DO NOTHING`` and emptying the tables first), or the rows as CSV or
+``COPY`` text; tables and query results can also be written as GeoJSON (see
+the spatial section above). The file is downloaded, compressed with gzip or
+zip when :config:option:`$cfg['GZipDump']` or :config:option:`$cfg['ZipDump']`
+allow it, or shown on the page. A server's Export writes its roles and
+tablespaces (see :ref:`postgresql-more`).
+
+:guilabel:`Import` reads a SQL script, a dump written by this page or by
+``pg_dump`` in plain format included, statement by statement; a statement that
+fails is reported with its line and code, and the rest runs when you ask for
+it. CSV and ``COPY`` text are read into a table with the file's columns
+matched to the table's, a column left out if you wish, and rows already there
+passed over on request.
+
 .. _postgresql-grant-many:
 
 Grants on many objects at once
@@ -436,11 +530,12 @@ Schemas
 
 No configuration storage
     The :ref:`configuration storage <linked-tables>` is a set of MySQL
-    tables and is not used for PostgreSQL servers. What it holds is absent
-    there: bookmarks, the server-side SQL history, relations and the
-    designer's saved pages, tracking, recent and favourite tables,
-    saved user preferences and two-factor authentication. The history of the
-    SQL page is kept in the browser instead.
+    tables and is not used for PostgreSQL servers. Relations come from the
+    server's own foreign keys; the Designer's saved pages are kept by
+    BetterMyAdmin itself; recent and favourite tables and the history of the
+    SQL page are kept in the browser. Not available yet: bookmarks (saved
+    queries), saved user preferences, two-factor authentication, tracking,
+    central columns and transformations.
 
 Quoting
     Identifiers are quoted with double quotes (``"Order Items"``), strings
@@ -517,8 +612,8 @@ Status and known limitations
 ----------------------------
 
 Built, and tested in a browser and over the API against PostgreSQL 15 to 19:
-configuration, the four authentication modes, mixed installations, and the
-pages described above.
+configuration, the four authentication modes, mixed installations, and
+everything this page describes. No superuser is needed.
 
 Known limitations of what is built:
 
@@ -541,20 +636,24 @@ Known limitations of what is built:
 * The interface text added for PostgreSQL is English until it is translated.
 * PostgreSQL 13 and 14 are not supported (see :ref:`postgresql-versions`).
 
-Planned, not built yet:
+Not available on PostgreSQL servers yet, and being built:
 
-* **export and import** (SQL dumps and the data formats);
-* **roles and privileges**;
-* **administration**: activity and locks, settings, statistics, VACUUM,
-  ANALYZE and REINDEX, EXPLAIN, replication state;
-* **extensions**;
-* **creating, altering and dropping** databases, schemas, tables and the
-  other objects through forms. Until then, write the statement on the SQL
-  page;
-* saved queries, and the configuration storage features listed under
-  :ref:`postgresql-differences`;
+* the user's **Settings** pages (preferences), the bottom **console**,
+  keyboard shortcuts and the **command palette**;
+* **foreign keys in the data**: a value linking to the row it refers to, and a
+  choice of values in the insert, edit and search forms;
+* in the grid: hiding and showing columns, **Show all** and a chosen number
+  of rows per page, Edit, Copy and Delete on each row, and copying or
+  exporting the selected rows;
+* **bookmarks** (saved queries);
+* **copying** a table or a database;
+* a date and time picker, and uploading and downloading binary (``bytea``)
+  values;
+* tracking, central columns, transformations and two-factor authentication;
+* the normalization wizard, Zoom search, and Find and Replace;
+* the live monitor charts and the advisor;
+* export formats other than SQL, CSV, ``COPY`` text and GeoJSON;
 * the agent API and MCP server.
 
-Do not hand an installation with PostgreSQL servers to people who expect a
-finished tool. MySQL and MariaDB servers of the same installation are not
-affected.
+Until these are done the support stays marked experimental. MySQL and MariaDB
+servers of the same installation are not affected.
