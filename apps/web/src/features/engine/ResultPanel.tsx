@@ -58,6 +58,7 @@ export function ResultPanel({
   replacing = false,
   runs = 1,
   onGoToLine,
+  onRetry,
 }: {
   s: EngineStatementResult
   editorLanguage: string
@@ -72,6 +73,8 @@ export function ResultPanel({
   runs?: number
   /** Selects a line of the script in the editor (a failure of a batch names one). */
   onGoToLine?: (line: number) => void
+  /** Runs the statement again: offered when it failed because the database was locked (kind `busy`). */
+  onRetry?: () => void
 }) {
   const qc = useQueryClient()
   const [view, setView] = useState<ResultView>(() => viewOf(s))
@@ -347,6 +350,9 @@ export function ResultPanel({
       }
     >
       <PanelBody className="space-y-2">
+        {ordered && s.error?.kind === 'busy' && (
+          <EngineErrorBox error={s.error} onRetry={onRetry} retrying={replacing} />
+        )}
         {ordered && (
           <div ref={panel} className="space-y-2">
             {resultCount > 0 && (
@@ -397,7 +403,9 @@ export function ResultPanel({
             )}
           </div>
         )}
-        {!ordered && s.error !== null && <EngineErrorBox error={s.error} />}
+        {!ordered && s.error !== null && (
+          <EngineErrorBox error={s.error} onRetry={onRetry} retrying={replacing} />
+        )}
         {!ordered &&
           s.notices.map((n, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: notices are positional

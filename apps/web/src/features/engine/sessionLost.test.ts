@@ -15,6 +15,17 @@ describe('sessionLostOf', () => {
       transaction: true,
     })
   })
+  it('reads the answer of a run whose session was ended to stop its statement', () => {
+    expect(sessionLostOf({ ...answer, sessionLost: true, sessionLostBy: 'cancel' })).toEqual({
+      transaction: false,
+      cancelled: true,
+    })
+    expect(
+      sessionLostOf({ ...answer, sessionLost: true, transactionLost: true, sessionLostBy: 'cancel' }),
+    ).toEqual({ transaction: true, cancelled: true })
+    // a run on a pooled session: nothing of the page was lost
+    expect(sessionLostOf({ ...answer, sessionLost: false, sessionLostBy: 'cancel' })).toBeNull()
+  })
   it('reads the error of a run whose session was gone before it', () => {
     const gone = new ApiError(502, {
       code: 'ENGINE_ERROR',

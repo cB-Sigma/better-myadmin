@@ -7,6 +7,11 @@ export interface SessionLost {
   transaction: boolean
   /** The server ended the session because the page ran nothing for too long; absent: the connection broke. */
   idle?: true
+  /**
+   * The session did not break: it was ended to stop the statement the page was running, on an
+   * engine that can stop a statement no other way (`ServerScope.neutral.cancelEndsSession`).
+   */
+  cancelled?: true
 }
 
 /**
@@ -19,9 +24,13 @@ export function sessionLostOf(answer: EngineExecuteResponse | unknown): SessionL
     return { transaction: answer.envelope.transactionRolledBack !== false, idle: true }
   const carrier: unknown = answer instanceof ApiError ? answer.envelope : answer
   if (typeof carrier !== 'object' || carrier === null) return null
-  const { sessionLost, transactionLost } = carrier as { sessionLost?: unknown; transactionLost?: unknown }
+  const { sessionLost, transactionLost, sessionLostBy } = carrier as {
+    sessionLost?: unknown
+    transactionLost?: unknown
+    sessionLostBy?: unknown
+  }
   if (sessionLost !== true) return null
-  return { transaction: transactionLost === true }
+  return { transaction: transactionLost === true, ...(sessionLostBy === 'cancel' ? { cancelled: true } : {}) }
 }
 
 /** The idle limits of a console tab's session, in seconds (`ServerScope.neutral.console`). */

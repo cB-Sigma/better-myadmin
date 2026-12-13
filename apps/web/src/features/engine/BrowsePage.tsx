@@ -199,7 +199,7 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
       )}
 
       {q.isError ? (
-        <EngineErrorBox error={q.error} />
+        <EngineErrorBox error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : q.data === undefined ? (
         <Loading />
       ) : q.data.columns === null ? null : (

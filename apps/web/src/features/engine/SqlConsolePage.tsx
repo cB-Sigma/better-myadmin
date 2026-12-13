@@ -1,6 +1,6 @@
 import type { EngineExecuteResponse } from '@bettermyadmin/contracts'
 import type { ContainerDescription, ObjectRef } from '@bettermyadmin/engine-api'
-import { Button, MessageBox, NativeCheckbox, showMessage } from '@bettermyadmin/ui'
+import { Button, MessageBox, NativeCheckbox, showMessage, useConfirm } from '@bettermyadmin/ui'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -15,7 +15,7 @@ import type { SqlEditorHandle } from '../sql/editor/types.ts'
 import { ResultPanel } from './ResultPanel.tsx'
 import { ExplainLink } from './admin/ExplainLink.tsx'
 import { sqlDraft } from './admin/sql-draft.ts'
-import { EngineErrorBox, fill } from './common.tsx'
+import { EngineErrorBox, fill, isBusy } from './common.tsx'
 import { type HistoryEntry, addToHistory, historyKey, loadHistory, saveHistory } from './history.ts'
 import { readsObjectFacts, useObjectStatement } from './objectFacts.ts'
 import { errorMarks } from './records.ts'
@@ -54,6 +54,9 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const language = queryLanguagesOf(scope.data)[0]
   const session = caps.has('query.session')
   const canCancel = caps.has('query.cancel')
+  // stopping a statement may cost the session (an engine that ends the connection to stop it)
+  const cancelEndsSession = canCancel && scope.data?.neutral?.cancelEndsSession === true
+  const confirm = useConfirm()
   const editor = useRef<SqlEditorHandle>(null)
   const tab = useRef(newTabId())
   const used = useRef(false)
@@ -70,6 +73,10 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const [idleExpiresAt, setIdleExpiresAt] = useState<string | null>(null)
   const limits = scope.data?.neutral?.console ?? null
   const lastScript = useRef('')
+  // where the text that was run begins in the editor's script (a retry runs the rest of one)
+  const scriptOffset = useRef(0)
+  // the request that failed before a statement ran, when making it again can help (kind `busy`)
+  const failedRun = useRef<(() => void) | null>(null)
   const search = useLocation({ select: (l) => l.searchStr })
   // biome-ignore lint/correctness/useExhaustiveDependencies: what the editor starts with is read once
   const given = useMemo(() => sqlDraft.take() ?? handedOver(search), [])
@@ -100,7 +107,9 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
 
   const completion = useQuery({
     queryKey: qk.engineCompletion(ns),
-    queryFn: () => engineApi.completion(ns),
+    // on the page's own session once it has one: what that session created or attached (temporary
+    // tables, attached databases) is seen by it alone
+    queryFn: () => engineApi.completion(ns, session && used.current ? tab.current : undefined),
     enabled: ns.path.length > 0,
     staleTime: 60_000,
     retry: false,
@@ -134,15 +143,22 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
     }
   }, [ns.server])
 
-  const run = async (text: string, opts: { keep?: boolean } = {}) => {
+  /**
+   * `keep`: a commit or rollback from the page's buttons, the results shown stay. `from`: the text
+   * is the rest of the script that was run, from that offset of it (a retry after a busy error).
+   */
+  const run = async (text: string, opts: { keep?: boolean; from?: number } = {}) => {
     if (language === undefined || text.trim() === '' || running) return
     setRunning(true)
     setFailure(null)
     setLost(null)
+    failedRun.current = null
     if (opts.keep !== true) {
+      scriptOffset.current = opts.from === undefined ? 0 : scriptOffset.current + opts.from
       lastScript.current = text
       editor.current?.markErrors?.([])
     }
+    const offset = scriptOffset.current
     used.current = session
     try {
       const r = await engineApi.execute(ns, {
@@ -164,14 +180,21 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
         else showMessage(s?.message ?? text, null, 'success')
       } else {
         setResult(r)
-        editor.current?.markErrors?.(errorMarks(text, r.statements))
-        remember(
-          text,
-          r.statements.some((s) => s.error !== null),
+        editor.current?.markErrors?.(
+          errorMarks(text, r.statements).map((m) => ({ ...m, from: m.from + offset, to: m.to + offset })),
         )
+        // a retry is the script that is in the history already
+        if (opts.from === undefined)
+          remember(
+            text,
+            r.statements.some((s) => s.error !== null),
+          )
       }
-      if (r.statements.some((s) => s.reloads && s.error === null))
+      if (r.statements.some((s) => s.reloads && s.error === null) || gone !== null) {
         void qc.invalidateQueries({ queryKey: qk.engineNav(ns.server) })
+        // the names the editor completes: the session may see other objects now
+        void qc.invalidateQueries({ queryKey: qk.engineCompletion(ns) })
+      }
       if (r.statements.some((s) => s.effect !== 'read' && s.effect !== 'session'))
         void qc.invalidateQueries({ queryKey: qk.engineAll(ns.server) })
     } catch (e) {
@@ -185,7 +208,8 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
         setIdleExpiresAt(null)
         if (gone.idle === true) setFailure(null)
       }
-      if (opts.keep !== true) remember(text, true)
+      if (isBusy(e)) failedRun.current = () => void run(text, opts)
+      if (opts.keep !== true && opts.from === undefined) remember(text, true)
     } finally {
       setRunning(false)
     }
@@ -237,7 +261,27 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   const left = secondsLeft(idleExpiresAt, transaction, now, warnWithin(limits))
 
   const submit = () => void run(editor.current?.getValue() ?? '')
+  /**
+   * A statement that failed because the database was locked is run again: with what the script
+   * had after it when the script stopped there, alone when the script went on.
+   */
+  const retry = (s: EngineExecuteResponse['statements'][number]) => {
+    const stoppedHere = result !== null && result.skipped > 0 && result.statements.at(-1) === s
+    void run(stoppedHere ? lastScript.current.slice(s.start) : s.text, { from: s.start })
+  }
   const cancel = async () => {
+    // what the session holds goes with the statement: asked first when that is a transaction
+    if (cancelEndsSession && session && holdsTransaction(transaction)) {
+      const ok = await confirm({
+        // i18n-new: confirmation before the query page stops a statement on an engine that ends the session to stop it, while a transaction is open
+        question: t(
+          'Stopping this statement can end the session of this page. Its open transaction would be rolled back, and its temporary tables, attached databases and session settings would be gone. Stop it?',
+        ),
+        destructive: true,
+        force: true,
+      })
+      if (!ok) return
+    }
     try {
       const r = await engineApi.cancel(ns.server, session ? { tab: tab.current } : { runId: tab.current })
       // i18n-new: the query page's Stop found nothing running any more
@@ -292,6 +336,17 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
           <span className="text-fg-muted" role="status" data-testid="engine-running">
             {/* i18n-new: shown while the query page waits for the server */}
             {t('Running…')}
+          </span>
+        )}
+        {running && cancelEndsSession && (
+          <span className="basis-full text-fg-muted text-xs" data-testid="engine-cancel-warning">
+            {session
+              ? // i18n-new: under the Stop button of the query page while a statement runs, on an engine that ends the session to stop a statement
+                t(
+                  'Stop ends this statement. If it cannot be interrupted, the session of this page is ended with it: an open transaction is rolled back, and temporary tables, attached databases and session settings are gone.',
+                )
+              : // i18n-new: under the Stop button of the query page while a statement runs, on an engine that ends the connection to stop a statement, when the page keeps no session
+                t('Stop ends this statement, and what it changed so far is rolled back.')}
           </span>
         )}
         {transaction !== null && (
@@ -363,30 +418,46 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
         }}
       />
       {lost !== null && (
-        <MessageBox type="error">
+        <MessageBox type={lost.cancelled === true ? 'notice' : 'error'}>
           <span
             data-testid="engine-session-lost"
             data-transaction={lost.transaction ? 'lost' : undefined}
-            data-reason={lost.idle === true ? 'idle' : 'connection'}
+            data-reason={lost.cancelled === true ? 'cancel' : lost.idle === true ? 'idle' : 'connection'}
           >
-            {lost.idle === true
-              ? // i18n-new: the server ended the query page's session because nothing was run for too long
-                t(
-                  'This page ran nothing for too long, so the server ended its session. The open transaction was rolled back; temporary tables and session settings are gone. The statement was not run. The next run starts a new session.',
-                )
-              : lost.transaction
-                ? // i18n-new: the query page's connection broke while a transaction was open
+            {lost.cancelled === true
+              ? lost.transaction
+                ? // i18n-new: after Stop on the query page ended the page's session to stop the statement; a transaction was open
                   t(
-                    'The connection of this page was lost. The open transaction was rolled back; temporary tables and session settings are gone. The next run starts a new session.',
+                    'The statement was stopped, and the session of this page was reset to stop it. The open transaction was rolled back; temporary tables, attached databases and session settings are gone. The next run starts a new session.',
                   )
-                : // i18n-new: the query page's connection broke; no transaction was open
+                : // i18n-new: after Stop on the query page ended the page's session to stop the statement; no transaction was open
                   t(
-                    'The connection of this page was lost. Temporary tables and session settings are gone. The next run starts a new session.',
-                  )}
+                    'The statement was stopped, and the session of this page was reset to stop it. Temporary tables, attached databases and session settings are gone. The next run starts a new session.',
+                  )
+              : lost.idle === true
+                ? // i18n-new: the server ended the query page's session because nothing was run for too long
+                  t(
+                    'This page ran nothing for too long, so the server ended its session. The open transaction was rolled back; temporary tables and session settings are gone. The statement was not run. The next run starts a new session.',
+                  )
+                : lost.transaction
+                  ? // i18n-new: the query page's connection broke while a transaction was open
+                    t(
+                      'The connection of this page was lost. The open transaction was rolled back; temporary tables and session settings are gone. The next run starts a new session.',
+                    )
+                  : // i18n-new: the query page's connection broke; no transaction was open
+                    t(
+                      'The connection of this page was lost. Temporary tables and session settings are gone. The next run starts a new session.',
+                    )}
           </span>
         </MessageBox>
       )}
-      {failure !== null && <EngineErrorBox error={failure} />}
+      {failure !== null && (
+        <EngineErrorBox
+          error={failure}
+          retrying={running}
+          onRetry={failedRun.current !== null ? () => failedRun.current?.() : undefined}
+        />
+      )}
       {result !== null && (
         <div className="space-y-4" data-testid="engine-results">
           {result.statements.map((s) => (
@@ -396,6 +467,7 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
               replacing={running}
               runs={result.statements.filter((x) => x.index === s.index).length}
               onGoToLine={(line) => editor.current?.goToLine?.(line)}
+              onRetry={() => retry(s)}
               editorLanguage={language.editor}
               session={{
                 ns,

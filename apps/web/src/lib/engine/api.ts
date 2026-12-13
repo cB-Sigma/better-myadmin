@@ -142,7 +142,9 @@ export const engineApi = {
         limit: opts.limit,
       })}`,
     ),
-  completion: (ns: ObjectRef) => call<CompletionSchema>('GET', `${nsPath(ns)}/completion`),
+  /** With `tab`: read on that console tab's session when it holds one, so its own objects are listed. */
+  completion: (ns: ObjectRef, tab?: string) =>
+    call<CompletionSchema>('GET', `${nsPath(ns)}/completion${tab !== undefined ? query({ tab }) : ''}`),
   types: (ns: ObjectRef) => call<EngineTypesResponse>('GET', `${nsPath(ns)}/types`),
   typeInfo: (ns: ObjectRef, nativeType: string) =>
     call<TypeInfo>('GET', `${nsPath(ns)}/types/describe${query({ type: nativeType })}`),

@@ -1,5 +1,5 @@
 import type { EngineError, ObjectRef } from '@bettermyadmin/engine-api'
-import { MessageBox } from '@bettermyadmin/ui'
+import { Button, MessageBox } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
 import { ApiError } from '../../lib/api.ts'
@@ -15,6 +15,8 @@ export interface ErrorParts {
   detail: string | null
   hint: string | null
   code: string | null
+  /** The neutral kind of an engine's error ('busy', 'conflict', …); null for anything else. */
+  kind: string | null
 }
 
 export function errorParts(e: unknown): ErrorParts {
@@ -25,12 +27,25 @@ export function errorParts(e: unknown): ErrorParts {
       detail: env.detail ?? null,
       hint: env.hint ?? null,
       code: env.sqlstate ?? null,
+      kind: env.kind ?? null,
     }
   }
   if (isEngineErrorLike(e))
-    return { message: e.message, detail: e.detail, hint: e.hint, code: e.sqlState ?? e.code }
-  return { message: e instanceof Error ? e.message : String(e), detail: null, hint: null, code: null }
+    return { message: e.message, detail: e.detail, hint: e.hint, code: e.sqlState ?? e.code, kind: e.kind }
+  return {
+    message: e instanceof Error ? e.message : String(e),
+    detail: null,
+    hint: null,
+    code: null,
+    kind: null,
+  }
 }
+
+/**
+ * Whether an error says that what was asked for is locked by another connection (kind `busy`):
+ * nothing was done, and the same request can be made again.
+ */
+export const isBusy = (e: unknown): boolean => errorParts(e).kind === 'busy'
 
 const isEngineErrorLike = (e: unknown): e is EngineError =>
   e !== null && typeof e === 'object' && 'kind' in e && 'engine' in e && 'message' in e
@@ -38,13 +53,34 @@ const isEngineErrorLike = (e: unknown): e is EngineError =>
 /**
  * An error of the engine as the pages show it: the message, then the server's detail and hint on
  * their own lines, and its code (an SQLSTATE) at the end.
+ *
+ * A lock another connection holds (kind `busy`) is said in the application's words, with the
+ * engine's own message under it, and with `onRetry` a button that makes the request again.
  */
-export function EngineErrorBox({ error, className }: { error: unknown; className?: string }) {
+export function EngineErrorBox({
+  error,
+  className,
+  onRetry,
+  retrying = false,
+}: {
+  error: unknown
+  className?: string
+  /** Makes the failed request again; offered for an error that says trying again can help. */
+  onRetry?: (() => void) | undefined
+  retrying?: boolean
+}) {
   const p = errorParts(error)
+  const busy = p.kind === 'busy'
   return (
     <MessageBox type="error" {...(className !== undefined ? { className } : {})}>
-      <div data-testid="engine-error">
-        <div>
+      <div data-testid="engine-error" data-kind={p.kind ?? undefined}>
+        {busy && (
+          <div className="font-semibold" data-testid="engine-busy">
+            {/* i18n-new: an engine error of kind busy: another connection holds a lock and the wait for it ran out */}
+            {t('The database is busy (locked by another connection); try again.')}
+          </div>
+        )}
+        <div className={busy ? 'mt-1 text-[13px]' : undefined}>
           {p.message}
           {p.code !== null && (
             <span className="ml-2 font-mono text-xs opacity-80" title="SQLSTATE">
@@ -57,6 +93,20 @@ export function EngineErrorBox({ error, className }: { error: unknown; className
           <div className="mt-1 text-[13px] italic">
             {/* i18n-new: introduces the server's suggestion that follows an error (PostgreSQL's HINT) */}
             {t('Hint:')} {p.hint}
+          </div>
+        )}
+        {busy && onRetry !== undefined && (
+          <div className="mt-2">
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={retrying}
+              onClick={onRetry}
+              data-testid="engine-retry"
+            >
+              {/* i18n-new: button under a "database is busy" error: makes the same request again */}
+              {t('Try again')}
+            </Button>
           </div>
         )}
       </div>
