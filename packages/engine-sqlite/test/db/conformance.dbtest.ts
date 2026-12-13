@@ -168,6 +168,8 @@ function target(): ConformanceTarget {
       rawFilter: '"qty" > 250',
       // SQLite names no place in an error
       echo: { text: 'SELECT ?', bytes: 'SELECT ?' },
+      removeTags: 'DELETE FROM "tags"',
+      readThenRemove: 'SELECT 1; DELETE FROM "tags"',
     },
   }
 }

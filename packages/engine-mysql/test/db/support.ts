@@ -369,6 +369,7 @@ export function conformanceTarget(database: string): ConformanceTarget {
       // a killed SLEEP that is the whole statement returns 1 without an error; as a condition it fails
       slow: 'SELECT 1 FROM `items` WHERE SLEEP(20)',
       rawFilter: '`qty` > 250',
+      removeTags: 'DELETE FROM `tags`',
     },
   }
 }

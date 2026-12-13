@@ -242,5 +242,12 @@ export interface ConformanceTarget {
      * Absent for an engine whose sessions take no parameters.
      */
     echo?: { text: string; bytes: string }
+    /** Removes every record of `tags`, for the tests of a read-only statement (`ExecuteOptions.readOnly`). */
+    removeTags: string
+    /**
+     * `selectOne` and `removeTags` as one text of two statements. Absent for an engine without the
+     * capability `query.readOnly`.
+     */
+    readThenRemove?: string
   }
 }

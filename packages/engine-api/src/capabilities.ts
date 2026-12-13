@@ -37,6 +37,11 @@ export const CAPABILITIES = [
    * and the messages in the order they came, instead of the last result and the notices.
    */
   'query.messages',
+  /**
+   * A statement can be run so that the server itself refuses whatever it would change
+   * (`ExecuteOptions.readOnly`): data, structure, anything the engine stores.
+   */
+  'query.readOnly',
   // records
   'edit.rows',
   'edit.keyless',

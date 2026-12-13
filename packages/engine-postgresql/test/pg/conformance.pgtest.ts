@@ -181,6 +181,8 @@ function target(): ConformanceTarget {
       rawFilter: '"qty" > 250',
       failsOnLine: { text: 'SELECT 1,\n  2,\n  FROM nowhere', line: 3 },
       echo: { text: 'SELECT $1::text', bytes: 'SELECT $1::bytea' },
+      removeTags: `DELETE FROM ${at('tags')}`,
+      readThenRemove: `SELECT 1; DELETE FROM ${at('tags')}`,
     },
   }
 }

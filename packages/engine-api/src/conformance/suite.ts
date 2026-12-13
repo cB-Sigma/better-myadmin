@@ -1717,6 +1717,90 @@ export function engineConformance(
         expect(engine().connector.normaliseError(thrown)?.kind).toBe('not-found')
       })
 
+      check('runs a read-only statement that reads, and leaves no transaction open', async () => {
+        if (!caps.has('query.readOnly')) return
+        await using(async (s) => {
+          const items = await collect(
+            s.execute(
+              { language: target.native.language, text: target.native.selectOne },
+              { readOnly: true },
+            ),
+          )
+          plain(items)
+          expect(items.map((i) => i.kind)).toEqual(['columns', 'rows', 'done'])
+          const rows = items.find((i) => i.kind === 'rows')
+          expect(rows?.kind === 'rows' && rows.rows).toEqual([['1']])
+          expect(s.transaction === null || s.transaction === 'idle').toBe(true)
+        })
+      })
+
+      check('refuses the change of a read-only statement and changes nothing', async () => {
+        if (!caps.has('query.readOnly')) return
+        await using(async (s) => {
+          const before = await exactCount(s, 'tags')
+          expect(before).toBeGreaterThan(0)
+          const items = await collect(
+            s.execute(
+              { language: target.native.language, text: target.native.removeTags },
+              { readOnly: true },
+            ),
+          )
+          plain(items)
+          const last = items[items.length - 1]
+          expect(last?.kind).toBe('error')
+          if (last?.kind !== 'error') return
+          expect(isEngineError(last.error)).toBe(true)
+          expect(last.error.kind).toBe('permission')
+          expect(s.transaction === null || s.transaction === 'idle').toBe(true)
+          expect(await exactCount(s, 'tags')).toBe(before)
+          // the session is what it was: the next statement, not asked to be read-only, is not
+          const next = await collect(
+            s.execute({ language: target.native.language, text: target.native.selectOne }),
+          )
+          expect(next.map((i) => i.kind)).toEqual(['columns', 'rows', 'done'])
+        })
+      })
+
+      check('runs nothing of a read-only text that holds more than one statement', async () => {
+        if (!caps.has('query.readOnly')) return
+        const text = target.native.readThenRemove
+        expect(text, 'an engine with query.readOnly gives native.readThenRemove').toBeDefined()
+        if (text === undefined) return
+        await using(async (s) => {
+          const before = await exactCount(s, 'tags')
+          const items = await collect(
+            s.execute({ language: target.native.language, text }, { readOnly: true }),
+          )
+          expect(items.map((i) => i.kind)).toEqual(['error'])
+          expect(await exactCount(s, 'tags')).toBe(before)
+          // the text is two statements: the first alone does run
+          const first = engine().feature('queryLanguage')?.split(text, s)[0]?.text
+          if (first !== undefined) {
+            const alone = await collect(
+              s.execute({ language: target.native.language, text: first }, { readOnly: true }),
+            )
+            expect(alone.map((i) => i.kind)).toEqual(['columns', 'rows', 'done'])
+          }
+        })
+      })
+
+      check('runs nothing read-only on a connection that cannot keep a statement from changing', async () => {
+        if (caps.has('query.readOnly')) return
+        await using(async (s) => {
+          const before = await exactCount(s, 'tags')
+          for (const text of [target.native.removeTags, target.native.selectOne]) {
+            const items = await collect(
+              s.execute({ language: target.native.language, text }, { readOnly: true }),
+            )
+            plain(items)
+            expect(items.map((i) => i.kind)).toEqual(['error'])
+            const only = items[0]
+            expect(only?.kind === 'error' && isEngineError(only.error)).toBe(true)
+          }
+          expect(await exactCount(s, 'tags')).toBe(before)
+        })
+      })
+
       check(
         'cancels a running statement while it is being read',
         async () => {

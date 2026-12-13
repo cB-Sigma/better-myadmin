@@ -105,6 +105,21 @@ export class MysqlSession implements Session {
       }
       return
     }
+    // Not offered (no `query.readOnly`): START TRANSACTION READ ONLY ends at the first statement that
+    // commits implicitly, which then runs, and the session's own read-only mode is a setting the
+    // statement can change back. A statement asked to be read-only is never run in any other way.
+    if (opts.readOnly === true) {
+      yield {
+        kind: 'error',
+        error: engineError({
+          engine: 'mysql',
+          kind: 'other',
+          message: 'MySQL does not run a statement read-only',
+          statement: query.text,
+        }),
+      }
+      return
+    }
     let result: Awaited<ReturnType<Conn['query']>>
     try {
       result = await this.conn.query(query.text, opts.label ?? 'engine.execute')

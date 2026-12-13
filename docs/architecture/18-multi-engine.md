@@ -165,6 +165,8 @@ interface ExecuteOptions {
   unbuffered?: boolean
   maxRows?: number
   signal?: AbortSignal
+  /** The statement may read and must not change anything (capability `query.readOnly`, revision 5). */
+  readOnly?: boolean
 }
 ```
 
@@ -476,7 +478,7 @@ The vocabulary is one constant in `packages/engine-api`. A key names a product f
 | Area | Keys |
 |---|---|
 | Structure | `schemas`, `structure.create`, `structure.alter`, `structure.rename`, `structure.comments`, `ddl.transactional`, `ddl.preview` |
-| Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab), `query.transactionStatus` (the session knows whether a transaction is open or failed) |
+| Queries | `query.sql`, `query.multi`, `query.cancel`, `query.explain`, `query.explain.visual`, `query.profiling`, `query.format`, `query.lint`, `query.session` (a sticky session per console tab), `query.transactionStatus` (the session knows whether a transaction is open or failed), `query.readOnly` (a statement can be run so that the server refuses whatever it would change) |
 | Records | `edit.rows`, `edit.keyless`, `edit.unset`, `edit.replace`, `edit.returning` (a change returns the record as stored), `edit.explicitIdentity` (an insert may give a value to a field numbered on request), `edit.version` (records carry a version a change can be tied to), `filter.raw`, `types.spatial` (spatial values travel as the text of their bytes and can be prepared for a map), `count.exact`, `count.estimate`, `paging.offset`, `paging.cursor`, `transactions` |
 | Object kinds | `objects.view`, `objects.matview`, `objects.routine`, `objects.trigger`, `objects.event`, `objects.sequence`, `objects.type`, `objects.extension`, `objects.partition`, `objects.policy`, `objects.index`, `objects.foreignKey`, `objects.foreignTable`, `objects.synonym` |
 | Accounts | `accounts`, `accounts.hosts` (`user@host`), `accounts.roles`, `accounts.memberships`, `accounts.changeOwnPassword`, `accounts.locking`, `accounts.authPlugins` (the authentication plugin of an account can be chosen), `accounts.activeRoles` (privileges held through the session's active roles count) |
@@ -802,6 +804,13 @@ Conformance kit:
 | `GET …/completion?tab=` | The names an editor completes are read on the tab's own session when it is idle (`ConsoleSessions.borrow`), so what only that session sees is completed: its temporary tables and the databases it attached. Without a tab, or while the tab runs a statement, a pooled session answers as before. | None in what is answered for the other engines; their temporary objects are now completed too where the catalogue lists them. |
 
 Turned down while building it: a per-container `recordIdentity`. A SQLite record is addressed by its rowid or by its key depending on the table, and the suite's key tests assume an identity that changes with the key. The engine keeps that promise instead of asking for a way out of it ([notes](#sqlite-engine-notes), *Record identity*).
+
+**Revision 5** (the agent API and the MCP server on the engine interface: the first caller that runs a statement for someone who asked that it change nothing). One optional member and one capability; an engine without the capability changed only in that it now refuses.
+
+| Change | Reason | MySQL, PostgreSQL, SQL Server, SQLite; server |
+|---|---|---|
+| `ExecuteOptions.readOnly`, capability `query.readOnly` | "Run this, and it must not change anything" is a promise only the server can keep: a list of statement types kept by the application is a guess about a language it does not parse (a function that writes, a `WITH` clause that deletes, a procedure). The engine runs the statement the way its server has for it and leaves nothing behind: no open transaction, no setting the statement made. A refused change is an `error` item of kind `permission`. The text is one statement; with more than one, inside a transaction, with `unbuffered`, and without the capability the session yields one `error` item and runs nothing, so a statement asked to be read-only is never run in any other way, whatever the engine. | **PostgreSQL**: `BEGIN TRANSACTION READ ONLY`, a savepoint, the statement by the extended protocol (one statement by the server's own rule), `ROLLBACK`. The savepoint is what makes `SET TRANSACTION READ WRITE` fail: at the top level the server takes it until the first query has run. `25006` is now kind `permission` (was `other`). **SQLite**: `PRAGMA query_only` around the statement; a PRAGMA that sets a value, `ATTACH`, `DETACH` and `VACUUM` are refused by what they are, because `query_only` does not cover them (the journal mode is written to the file regardless). **SQL Server**: no capability. It has no read-only transaction and no setting a batch could not undo. **MySQL**: no capability. `START TRANSACTION READ ONLY` ends at the first statement that commits implicitly, which then runs (`CREATE TABLE` does, on 8.4), and the session's read-only mode is a setting the statement can change back. Both refuse the option. Server: `agent/neutral.ts` is the caller. |
+| Conformance: `native.removeTags`, `native.readThenRemove?` | Four tests. With the capability: a read-only statement reads and leaves the session idle; a change is refused as `permission` and the records are all there; a text of two statements runs neither. Without it: the option is refused for a reading statement as for a changing one, and nothing ran. | Every engine's target gives `removeTags`; PostgreSQL and SQLite give `readThenRemove`. |
 
 **Requested for a later revision:**
 
