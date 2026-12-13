@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_TRANSFORMATIONS,
   type DefaultTransformations,
   applyOutputTransformation,
-} from '../src/transformations.ts'
+} from '@bettermyadmin/transformations'
+import { describe, expect, it } from 'vitest'
 
 /**
  * `$cfg['DefaultTransformations']`: a column without options takes the configured ones

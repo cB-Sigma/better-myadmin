@@ -112,6 +112,9 @@ importers:
       '@bettermyadmin/sql-lexer':
         specifier: workspace:*
         version: link:../../packages/sql-lexer
+      '@bettermyadmin/transformations':
+        specifier: workspace:*
+        version: link:../../packages/transformations
       '@hono/node-server':
         specifier: 2.1.7
         version: 2.1.7(hono@4.13.18)
@@ -582,6 +585,9 @@ importers:
       '@bettermyadmin/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@bettermyadmin/transformations':
+        specifier: workspace:*
+        version: link:../transformations
 
   packages/pdf:
     dependencies:
@@ -692,6 +698,12 @@ importers:
       typescript:
         specifier: 5.8.3
         version: 5.8.3
+
+  packages/transformations:
+    dependencies:
+      '@bettermyadmin/i18n':
+        specifier: workspace:*
+        version: link:../i18n
 
   packages/ui:
     dependencies:

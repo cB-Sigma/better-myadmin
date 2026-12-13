@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest'
 import {
   applyInputTransformation,
   applyOutputTransformation,
@@ -8,7 +7,8 @@ import {
   inetPton,
   parseTransformationOptions,
   transformationNoWrap,
-} from '../src/transformations.ts'
+} from '@bettermyadmin/transformations'
+import { describe, expect, it } from 'vitest'
 
 const html = (file: string, v: string | Uint8Array, o: string[] = [], ctx = {}) => {
   const r = applyOutputTransformation(file, v, o, ctx)
