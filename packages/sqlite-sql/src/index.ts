@@ -38,6 +38,7 @@ export {
   type ParsedTable,
   type ParsedTrigger,
   indexCondition,
+  indexTerms,
   parseCreateTable,
   parseTriggerHead,
 } from './table.ts'

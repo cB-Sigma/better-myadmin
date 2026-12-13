@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { indexCondition, parseCreateTable, parseTriggerHead } from '../src/index.ts'
+import { indexCondition, indexTerms, parseCreateTable, parseTriggerHead } from '../src/index.ts'
 
 const TABLES = [
   `CREATE TABLE plain (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT 'x, y' COLLATE NOCASE, n NUMERIC(10, 2) DEFAULT (1 + 2), u UNIQUE)`,
@@ -126,5 +126,16 @@ describe('triggers and indexes as text', () => {
     )
     expect(indexCondition('CREATE UNIQUE INDEX i ON t (a)')).toBeNull()
     expect(indexCondition("CREATE INDEX i ON t (a) WHERE b = 'where'")).toBe("b = 'where'")
+  })
+
+  it('reads the terms of an index, expressions as written', () => {
+    expect(indexTerms('CREATE INDEX i ON t (a, (b + 1), lower(c) COLLATE NOCASE DESC) WHERE a > 0')).toEqual([
+      'a',
+      '(b + 1)',
+      'lower(c) COLLATE NOCASE DESC',
+    ])
+    expect(indexTerms('CREATE UNIQUE INDEX IF NOT EXISTS "s"."i" ON "t" ( "a,b" )')).toEqual(['"a,b"'])
+    expect(indexTerms("CREATE INDEX i ON t (substr(a, 1, 2), 'on')")).toEqual(['substr(a, 1, 2)', "'on'"])
+    expect(indexTerms('CREATE TABLE t (a)')).toBeNull()
   })
 })

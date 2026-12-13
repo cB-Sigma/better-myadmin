@@ -279,6 +279,9 @@ async function scopeOf(c: Ctx, ref: ObjectRef): Promise<EngineScope> {
       if (exported) tabs.push('export')
       if (imported) tabs.push('import')
       if (definition) tabs.push('definition')
+      // the engine's own facts of the database or schema (a SQLite file's header) have a page
+      if (summary.facts.native !== undefined && Object.keys(summary.facts.native).length > 0)
+        tabs.push('info')
       tabs.push(...adminTabs(ctx, ref.path.length === 1 ? 'database' : 'schema'))
     } else if (container) {
       if (can('browse')) tabs.push('browse')
