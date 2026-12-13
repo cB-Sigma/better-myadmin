@@ -170,6 +170,24 @@ jobs:
           path: .data/e2e-mssql-results
           if-no-files-found: ignore
 
+  # SQLite: the browser suite (tests/e2e/sqlite) over files it writes itself; no container
+  sqlite:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22.23.4, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e:sqlite
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-sqlite-results
+          path: .data/e2e-sqlite-results
+          if-no-files-found: ignore
+
   # NOTE: the live-reference parity jobs (parity mysql / mariadb) are intentionally NOT here. They
   # start a live reference phpMyAdmin and compare live output, which is inherently flaky on shared
   # 2-core runners (transient Docker Hub pulls, dropped HTTP/DB sockets), so they run in nightly.yml.

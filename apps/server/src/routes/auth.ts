@@ -73,7 +73,10 @@ authRoutes.get('/state', async (c) => {
     twoFactorPending: login !== undefined && !login.twoFactorOk,
     servers: serverIndexes(cfg)
       .map((index) => ({ s: getServer(cfg, index)!, index }))
-      .filter(({ s }) => !phpEmpty(s.host))
+      // phpMyAdmin skips a server without a host; an engine without a port (SQLite files) has none
+      .filter(
+        ({ s, index }) => !phpEmpty(s.host) || c.get('deps').engines.descriptor(index).defaultPort === 0,
+      )
       .map(({ s, index }) => {
         const { engines } = c.get('deps')
         const neutral = engines.mysqlPages(index) ? null : engines.neutral(index)

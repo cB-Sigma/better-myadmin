@@ -10,8 +10,8 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
-| ✅ | `AllowArbitraryServer` | apps/server/src/setup/checks.ts:175<br>apps/server/src/setup/checks.ts:178<br>apps/server/src/setup/checks.ts:179<br>apps/server/src/auth/cookie.ts:48<br>apps/server/src/routes/auth.ts:89 |  |
-| ✅ | `ArbitraryServerRegexp` | apps/server/src/auth/cookie.ts:49<br>apps/server/src/auth/cookie.ts:52 |  |
+| ✅ | `AllowArbitraryServer` | apps/server/src/setup/checks.ts:175<br>apps/server/src/setup/checks.ts:178<br>apps/server/src/setup/checks.ts:179<br>apps/server/src/auth/cookie.ts:53<br>apps/server/src/routes/auth.ts:89 |  |
+| ✅ | `ArbitraryServerRegexp` | apps/server/src/auth/cookie.ts:54<br>apps/server/src/auth/cookie.ts:57 |  |
 | ✅ | `AuthLog` | apps/server/src/auth/auth-log.ts:31<br>apps/server/src/auth/auth-log.ts:42 |  |
 | ✅ | `AuthLogSuccess` | apps/server/src/auth/auth-log.ts:31<br>apps/server/src/auth/auth-log.ts:41 |  |
 | ✅ | `blowfish_secret` | apps/server/src/setup/checks.ts:85<br>apps/server/src/setup/checks.ts:105<br>apps/server/src/setup/checks.ts:166<br>apps/server/src/setup/config-generator.ts:69<br>apps/server/src/auth/signon-page.ts:157 |  |
@@ -33,7 +33,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `CookieSameSite` | apps/server/src/app.ts:266<br>apps/server/src/i18n.ts:37 |  |
 | ✅ | `CSPAllow` | apps/server/src/http/headers.ts:16 |  |
 | ✅ | `DBG/demo` | apps/server/src/routes/meta.ts:20<br>apps/server/src/setup/service.ts:55<br>apps/server/src/setup/service.ts:119<br>apps/web/src/features/shell/DemoBanner.tsx:15<br>apps/web/src/features/shell/session/DemoNotice.tsx:7 |  |
-| ✅ | `DefaultConnectionCollation` | apps/server/src/routes/shell.ts:85<br>apps/server/src/server-admin/context.ts:59<br>packages/engine-mysql/src/server/connection/pool-manager.ts:238<br>packages/engine-mysql/src/server/connection/pool-manager.ts:285 |  |
+| ✅ | `DefaultConnectionCollation` | apps/server/src/routes/shell.ts:85<br>apps/server/src/server-admin/context.ts:59<br>packages/engine-mysql/src/server/connection/pool-manager.ts:248<br>packages/engine-mysql/src/server/connection/pool-manager.ts:295 |  |
 | ✅ | `DefaultLang` | apps/server/src/setup/service.ts:79<br>apps/web/src/features/setup/OverviewPage.tsx:193<br>apps/web/src/features/setup/OverviewPage.tsx:195<br>apps/web/src/features/setup/OverviewPage.tsx:196<br>apps/server/src/i18n.ts:13 |  |
 | ✅ | `DefaultTabServer` | apps/server/src/navigation/service.ts:70<br>apps/web/src/features/shell/Breadcrumb.tsx:42 |  |
 | ✅ | `DefaultTabTable` | apps/server/src/browse/special-links.ts:144<br>apps/server/src/navigation/nodes.ts:707<br>apps/server/src/privileges/service.ts:226<br>apps/web/src/features/shell/Breadcrumb.tsx:56<br>apps/web/src/routes/s/$server/db/$db/t/$table/index.tsx:13 |  |
@@ -74,35 +74,35 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `QueryHistoryDB` | apps/server/src/metadata/service.ts:314<br>apps/server/src/routes/metadata.ts:390<br>packages/metadata/src/history.ts:39<br>packages/metadata/src/history.ts:50 |  |
 | ✅ | `SendErrorReports` | apps/server/src/routes/telemetry.ts:60<br>apps/web/src/features/shell/layout/ShellLayout.tsx:197 | X19 |
 | ✅ | `ServerDefault` | apps/server/src/setup/service.ts:80<br>apps/web/src/features/setup/OverviewPage.tsx:207<br>apps/web/src/features/setup/OverviewPage.tsx:209<br>apps/web/src/features/setup/OverviewPage.tsx:210<br>apps/server/src/app.ts:226 |  |
-| ✅ | `Servers/*/AllowDeny/order` | apps/server/src/auth/login.ts:28<br>apps/server/src/auth/login.ts:29 |  |
-| ✅ | `Servers/*/AllowDeny/rules` | apps/server/src/auth/login.ts:32 |  |
-| ✅ | `Servers/*/AllowNoPassword` | apps/server/src/setup/checks.ts:158<br>apps/server/src/auth/login.ts:39<br>apps/server/src/privileges/privileges.ts:432<br>apps/server/src/shell/password.ts:88 |  |
-| ✅ | `Servers/*/AllowRoot` | apps/server/src/auth/login.ts:37<br>apps/server/src/auth/login.ts:115 |  |
-| ✅ | `Servers/*/auth_http_realm` | apps/server/src/auth/http.ts:40<br>apps/server/src/auth/http.ts:42 |  |
+| ✅ | `Servers/*/AllowDeny/order` | apps/server/src/auth/login.ts:33<br>apps/server/src/auth/login.ts:34 |  |
+| ✅ | `Servers/*/AllowDeny/rules` | apps/server/src/auth/login.ts:37 |  |
+| ✅ | `Servers/*/AllowNoPassword` | apps/server/src/setup/checks.ts:158<br>apps/server/src/auth/login.ts:44<br>apps/server/src/privileges/privileges.ts:432<br>apps/server/src/shell/password.ts:88 |  |
+| ✅ | `Servers/*/AllowRoot` | apps/server/src/auth/login.ts:42<br>apps/server/src/auth/login.ts:120 |  |
+| ✅ | `Servers/*/auth_http_realm` | apps/server/src/auth/http.ts:41<br>apps/server/src/auth/http.ts:43 |  |
 | ✅ | `Servers/*/auth_type` | apps/server/src/preferences/validator.ts:189<br>apps/server/src/preferences/validator.ts:192<br>apps/server/src/setup/checks.ts:137<br>apps/server/src/setup/service.ts:87<br>apps/server/src/agent/auth.ts:93 |  |
-| ✅ | `Servers/*/compress` | packages/engine-mysql/src/server/connection/control.ts:25<br>packages/engine-mysql/src/server/connection/pool-manager.ts:43 |  |
+| ✅ | `Servers/*/compress` | packages/engine-mysql/src/server/connection/control.ts:25<br>packages/engine-mysql/src/server/connection/pool-manager.ts:53 |  |
 | ✅ | `Servers/*/controlhost` | packages/engine-mysql/src/server/connection/control.ts:18 |  |
 | ✅ | `Servers/*/controlport` | packages/engine-mysql/src/server/connection/control.ts:35 |  |
 | ✅ | `Servers/*/controluser` | apps/server/src/preferences/validator.ts:233<br>apps/server/src/preferences/validator.ts:236<br>apps/server/src/preferences/validator.ts:237<br>apps/server/src/preferences/validator.ts:253<br>apps/server/src/shell/home.ts:69 |  |
 | ✅ | `Servers/*/DisableIS` | apps/server/src/database/events.ts:46<br>apps/server/src/database/tables.ts:122<br>apps/server/src/export/service.ts:104<br>apps/server/src/metadata/service.ts:320<br>apps/server/src/metadata/service.ts:363 |  |
-| ✅ | `Servers/*/hide_connection_errors` | apps/server/src/auth/login.ts:59<br>apps/server/src/auth/login.ts:93<br>apps/server/src/auth/login.ts:97<br>packages/engine-mysql/src/server/connection/control.ts:33<br>packages/engine-mysql/src/server/connection/control.ts:283 |  |
-| ✅ | `Servers/*/host` | apps/server/src/preferences/validator.ts:215<br>apps/server/src/preferences/validator.ts:250<br>apps/server/src/setup/service.ts:84<br>apps/server/src/auth/cookie.ts:60<br>apps/server/src/auth/http.ts:41 |  |
+| ✅ | `Servers/*/hide_connection_errors` | apps/server/src/auth/login.ts:64<br>apps/server/src/auth/login.ts:98<br>apps/server/src/auth/login.ts:102<br>packages/engine-mysql/src/server/connection/control.ts:33<br>packages/engine-mysql/src/server/connection/control.ts:283 |  |
+| ✅ | `Servers/*/host` | apps/server/src/preferences/validator.ts:215<br>apps/server/src/preferences/validator.ts:250<br>apps/server/src/setup/service.ts:84<br>apps/server/src/auth/cookie.ts:65<br>apps/server/src/auth/http.ts:42 |  |
 | ✅ | `Servers/*/LogoutURL` | apps/server/src/routes/auth.ts:263 |  |
 | ✅ | `Servers/*/password` | apps/server/src/preferences/validator.ts:219<br>apps/server/src/setup/service.ts:89<br>apps/server/src/agent/auth.ts:95 |  |
-| ✅ | `Servers/*/SessionTimeZone` | packages/engine-mysql/src/server/connection/pool-manager.ts:122<br>packages/engine-mysql/src/server/connection/pool-manager.ts:124<br>packages/engine-mysql/src/server/connection/pool-manager.ts:354 |  |
-| ✅ | `Servers/*/SignonCookieParams/httponly` | apps/server/src/auth/signon.ts:89 |  |
-| ✅ | `Servers/*/SignonCookieParams/samesite` | apps/server/src/auth/signon.ts:84 |  |
-| ✅ | `Servers/*/SignonCookieParams/secure` | apps/server/src/auth/signon.ts:88 |  |
-| ✅ | `Servers/*/SignonScript` | apps/server/src/auth/signon.ts:148<br>apps/server/src/auth/signon.ts:150<br>apps/server/src/auth/signon.ts:152 |  |
+| ✅ | `Servers/*/SessionTimeZone` | packages/engine-mysql/src/server/connection/pool-manager.ts:132<br>packages/engine-mysql/src/server/connection/pool-manager.ts:134<br>packages/engine-mysql/src/server/connection/pool-manager.ts:364 |  |
+| ✅ | `Servers/*/SignonCookieParams/httponly` | apps/server/src/auth/signon.ts:110 |  |
+| ✅ | `Servers/*/SignonCookieParams/samesite` | apps/server/src/auth/signon.ts:105 |  |
+| ✅ | `Servers/*/SignonCookieParams/secure` | apps/server/src/auth/signon.ts:109 |  |
+| ✅ | `Servers/*/SignonScript` | apps/server/src/auth/signon.ts:169<br>apps/server/src/auth/signon.ts:171<br>apps/server/src/auth/signon.ts:173 |  |
 | ✅ | `Servers/*/SignonSession` | apps/server/src/preferences/validator.ts:185<br>apps/server/src/preferences/validator.ts:201<br>apps/server/src/preferences/validator.ts:202<br>apps/server/src/auth/signon-page.ts:147<br>apps/server/src/auth/signon-page.ts:161 |  |
 | ✅ | `Servers/*/SignonURL` | apps/server/src/preferences/validator.ts:186<br>apps/server/src/preferences/validator.ts:207<br>apps/server/src/preferences/validator.ts:208<br>apps/server/src/auth/signon-context.ts:64<br>apps/server/src/auth/signon-page.ts:130 |  |
-| ✅ | `Servers/*/socket` | apps/server/src/preferences/validator.ts:217<br>apps/server/src/preferences/validator.ts:252<br>apps/server/src/setup/service.ts:86<br>packages/engine-mysql/src/server/connection/control.ts:24<br>packages/engine-mysql/src/server/connection/pool-manager.ts:47 |  |
+| ✅ | `Servers/*/socket` | apps/server/src/preferences/validator.ts:217<br>apps/server/src/preferences/validator.ts:252<br>apps/server/src/setup/service.ts:86<br>packages/engine-mysql/src/server/connection/control.ts:24<br>packages/engine-mysql/src/server/connection/pool-manager.ts:57 |  |
 | ✅ | `Servers/*/tracking_add_drop_database` | apps/server/src/table/tracker.ts:158 |  |
 | ✅ | `Servers/*/tracking_add_drop_table` | apps/server/src/table/tracking.ts:199 |  |
 | ✅ | `Servers/*/tracking_add_drop_view` | apps/server/src/table/tracking.ts:202 |  |
 | ✅ | `Servers/*/tracking_version_auto_create` | apps/server/src/table/tracker.ts:138 |  |
 | ✅ | `Servers/*/user` | apps/server/src/preferences/validator.ts:184<br>apps/server/src/preferences/validator.ts:195<br>apps/server/src/preferences/validator.ts:196<br>apps/server/src/preferences/validator.ts:218<br>apps/server/src/setup/service.ts:88 |  |
-| ✅ | `Servers/*/verbose` | apps/server/src/setup/service.ts:83<br>apps/server/src/auth/http.ts:41<br>apps/server/src/auth/signon-context.ts:72<br>apps/server/src/auth/signon-provisioning.ts:363<br>apps/server/src/export/service.ts:128 |  |
+| ✅ | `Servers/*/verbose` | apps/server/src/setup/service.ts:83<br>apps/server/src/auth/http.ts:42<br>apps/server/src/auth/signon-context.ts:72<br>apps/server/src/auth/signon-provisioning.ts:370<br>apps/server/src/export/service.ts:128 |  |
 | ➖ | `SessionSavePath` |  | n/a: PHP session.save_path; sessions live in our SessionStore (DataDir / RedisUrl) |
 | ✅ | `ShowCreateDb` | apps/server/src/navigation/nodes.ts:452<br>apps/server/src/server-admin/databases.ts:243<br>apps/server/src/server-admin/databases.ts:263 |  |
 | ✅ | `ShowDatabasesNavigationAsTree` | apps/server/src/navigation/nodes.ts:184<br>apps/server/src/navigation/nodes.ts:447<br>apps/server/src/navigation/service.ts:64<br>apps/server/src/navigation/service.ts:107<br>apps/server/src/navigation/tree.ts:556 |  |
@@ -198,7 +198,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `DefaultTabDatabase` | apps/server/src/browse/special-links.ts:144<br>apps/server/src/navigation/nodes.ts:470<br>apps/server/src/privileges/service.ts:225<br>apps/server/src/server-admin/databases.ts:281<br>apps/server/src/server-admin/databases.ts:334 |  |
 | ✅ | `DefaultTransformations/Inline/0` | packages/mysql-types/src/transformations.ts:236<br>packages/mysql-types/src/transformations.ts:320<br>packages/mysql-types/src/transformations.ts:410<br>packages/mysql-types/src/transformations.ts:507<br>packages/mysql-types/src/transformations.ts:609 | read under a computed name — defaults.<Plugin> (TransformationsPlugin::getOptions) |
 | ✅ | `MaxExactCountViews` | apps/server/src/database/structure.ts:376<br>apps/server/src/database/tables.ts:228<br>apps/server/src/database/tables.ts:232<br>apps/server/src/database/tables.ts:236<br>apps/server/src/export/page.ts:52 |  |
-| ✅ | `MysqlMinVersion/internal` | apps/server/src/auth/login.ts:65 |  |
+| ✅ | `MysqlMinVersion/internal` | apps/server/src/auth/login.ts:70 |  |
 | ✅ | `PmaNoRelation_DisableWarning` | apps/server/src/database/operations.ts:51<br>apps/server/src/routes/metadata.ts:131<br>apps/server/src/shell/home.ts:264 |  |
 | ✅ | `PropertiesNumColumns` | apps/server/src/database/structure.ts:192<br>apps/server/src/database/structure.ts:209 |  |
 | ✅ | `Schema/dia_orientation` | packages/schema/src/index.ts:46 | read under a computed name — option name (Plugins::getDefault, $cfg['Schema']) |
@@ -233,13 +233,13 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ➖ | `LoginCookieValidityDisableWarning` |  | n/a: HomeController only gates the warning that PHP's session.gc_maxlifetime is lower than LoginCookieValidity; no PHP session here |
 | ✅ | `NavigationDisplayServers` | apps/web/src/features/navigation/NavigationPanel.tsx:610<br>apps/server/src/navigation/service.ts:68<br>apps/server/src/shell/home.ts:271<br>apps/web/src/features/navigation/NavigationPanel.tsx:614 |  |
 | ✅ | `Servers/*/controlpass` | apps/server/src/preferences/validator.ts:233<br>apps/server/src/preferences/validator.ts:242<br>apps/server/src/preferences/validator.ts:243<br>apps/server/src/preferences/validator.ts:254<br>apps/server/src/shell/home.ts:69 |  |
-| ✅ | `Servers/*/ssl` | apps/server/src/setup/checks.ts:112<br>packages/engine-mysql/src/server/connection/control.ts:26<br>packages/engine-mysql/src/server/connection/pool-manager.ts:54 |  |
-| ✅ | `Servers/*/ssl_ca` | packages/engine-mssql/src/server/conn.ts:34<br>packages/engine-mysql/src/server/connection/control.ts:29<br>packages/engine-mysql/src/server/connection/pool-manager.ts:60<br>packages/engine-postgresql/src/server/connector.ts:72 |  |
-| ✅ | `Servers/*/ssl_ca_path` | packages/engine-mysql/src/server/connection/control.ts:30<br>packages/engine-mysql/src/server/connection/pool-manager.ts:61 |  |
-| ✅ | `Servers/*/ssl_cert` | packages/engine-mysql/src/server/connection/control.ts:28<br>packages/engine-mysql/src/server/connection/pool-manager.ts:58<br>packages/engine-postgresql/src/server/connector.ts:73 |  |
-| ✅ | `Servers/*/ssl_ciphers` | packages/engine-mysql/src/server/connection/control.ts:31<br>packages/engine-mysql/src/server/connection/pool-manager.ts:64 |  |
-| ✅ | `Servers/*/ssl_key` | packages/engine-mysql/src/server/connection/control.ts:27<br>packages/engine-mysql/src/server/connection/pool-manager.ts:57<br>packages/engine-postgresql/src/server/connector.ts:74 |  |
-| ✅ | `Servers/*/ssl_verify` | packages/engine-mysql/src/server/connection/control.ts:32<br>packages/engine-mysql/src/server/connection/pool-manager.ts:55 |  |
+| ✅ | `Servers/*/ssl` | apps/server/src/setup/checks.ts:112<br>packages/engine-mysql/src/server/connection/control.ts:26<br>packages/engine-mysql/src/server/connection/pool-manager.ts:64 |  |
+| ✅ | `Servers/*/ssl_ca` | packages/engine-mssql/src/server/conn.ts:34<br>packages/engine-mysql/src/server/connection/control.ts:29<br>packages/engine-mysql/src/server/connection/pool-manager.ts:70<br>packages/engine-postgresql/src/server/connector.ts:72 |  |
+| ✅ | `Servers/*/ssl_ca_path` | packages/engine-mysql/src/server/connection/control.ts:30<br>packages/engine-mysql/src/server/connection/pool-manager.ts:71 |  |
+| ✅ | `Servers/*/ssl_cert` | packages/engine-mysql/src/server/connection/control.ts:28<br>packages/engine-mysql/src/server/connection/pool-manager.ts:68<br>packages/engine-postgresql/src/server/connector.ts:73 |  |
+| ✅ | `Servers/*/ssl_ciphers` | packages/engine-mysql/src/server/connection/control.ts:31<br>packages/engine-mysql/src/server/connection/pool-manager.ts:74 |  |
+| ✅ | `Servers/*/ssl_key` | packages/engine-mysql/src/server/connection/control.ts:27<br>packages/engine-mysql/src/server/connection/pool-manager.ts:67<br>packages/engine-postgresql/src/server/connector.ts:74 |  |
+| ✅ | `Servers/*/ssl_verify` | packages/engine-mysql/src/server/connection/control.ts:32<br>packages/engine-mysql/src/server/connection/pool-manager.ts:65 |  |
 | ✅ | `Servers/*/usergroups` | packages/metadata/src/storage.ts:38<br>packages/metadata/src/storage.ts:61<br>packages/metadata/src/storage.ts:84<br>packages/metadata/src/storage.ts:192<br>packages/metadata/src/storage.ts:194 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
 | ✅ | `Servers/*/users` | packages/metadata/src/storage.ts:38<br>packages/metadata/src/storage.ts:60<br>packages/metadata/src/storage.ts:83<br>packages/metadata/src/storage.ts:192<br>packages/metadata/src/storage.ts:193 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
 | ✅ | `ShowChgPassword` | apps/server/src/shell/home.ts:273<br>apps/server/src/shell/password.ts:32 |  |
@@ -489,7 +489,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Export/yaml_structure_or_data` | packages/export/src/plugins/simple.ts:25<br>packages/export/src/plugins/simple.ts:82<br>packages/export/src/plugins/simple.ts:83 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `GD2Available` | apps/web/src/features/transformations/registry.tsx:82 |  |
 | ✅ | `maxRowPlotLimit` | apps/web/src/features/table/search/ZoomSearchPage.tsx:259<br>apps/web/src/features/table/search/ZoomSearchPage.tsx:263<br>apps/server/src/table/search.ts:207 |  |
-| ✅ | `MysqlMinVersion/human` | apps/server/src/auth/login.ts:68 |  |
+| ✅ | `MysqlMinVersion/human` | apps/server/src/auth/login.ts:73 |  |
 | 🔀 | `PersistentConnections` |  | X24 — connections are always pooled per session and server |
 | ✅ | `Servers/*/control_compress` | packages/engine-mysql/src/server/connection/control.ts:37 |  |
 | ✅ | `Servers/*/control_hide_connection_errors` | packages/engine-mysql/src/server/connection/control.ts:45<br>packages/engine-mysql/src/server/connection/control.ts:46 |  |
@@ -501,6 +501,6 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Servers/*/control_ssl_ciphers` | packages/engine-mysql/src/server/connection/control.ts:43 |  |
 | ✅ | `Servers/*/control_ssl_key` | packages/engine-mysql/src/server/connection/control.ts:39 |  |
 | ✅ | `Servers/*/control_ssl_verify` | packages/engine-mysql/src/server/connection/control.ts:44 |  |
-| ✅ | `Servers/*/SignonCookieParams/domain` | apps/server/src/auth/signon.ts:87 |  |
-| ✅ | `Servers/*/SignonCookieParams/lifetime` | apps/server/src/auth/signon.ts:90 |  |
-| ✅ | `Servers/*/SignonCookieParams/path` | apps/server/src/auth/signon.ts:86 |  |
+| ✅ | `Servers/*/SignonCookieParams/domain` | apps/server/src/auth/signon.ts:108 |  |
+| ✅ | `Servers/*/SignonCookieParams/lifetime` | apps/server/src/auth/signon.ts:111 |  |
+| ✅ | `Servers/*/SignonCookieParams/path` | apps/server/src/auth/signon.ts:107 |  |

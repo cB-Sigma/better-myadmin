@@ -78,6 +78,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `%d waiting for a restart`
 - `%s (draft, may change)`
 - `%s (released)`
+- `%s affinity`
 - `%s not found. It may have been dropped or renamed.`
 - `%s was changed.`
 - `%s was created.`
@@ -515,6 +516,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Rewrites the table`
 - `Rollback`
 - `Rolled back in %s unless the page is used`
+- `Rowid (the INTEGER PRIMARY KEY)`
+- `Rowid and the row's values`
 - `Rows %1$d – %2$d`
 - `Rows as a file`
 - `Rows examined`
@@ -668,6 +671,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `This row was changed by someone else since you opened it, so it was not deleted. Nothing was saved.`
 - `This row was changed by someone else since you opened it, so your edit was not saved. Nothing was saved.`
 - `This server does not collect statement statistics.`
+- `This server has no user accounts: it is opened through its sign-on or its configuration, not with a user name and password.`
 - `This server, or your account on it, does not support this operation.`
 - `This statement cannot be sorted.`
 - `This table has no unique key. A row is addressed by where it is stored and by its content: an edit is refused when the row has changed in the meantime.`
@@ -824,8 +828,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 |---|---|---|
 | [routes.json](../../../tools/parity/inventory/routes.json) | 200 | src/Routing/Routes.php::collect (FastRoute collector, executed) + Routing::callSetupController |
 | [controls.json](../../../tools/parity/inventory/controls.json) | 1102 | resources/templates/**/*.twig (HTML controls, links, link_or_button) + PHP helpers (tools/parity/php/helpers.php) |
-| [directives.json](../../../tools/parity/inventory/directives.json) | 488 | packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php) |
+| [directives.json](../../../tools/parity/inventory/directives.json) | 495 | packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php) |
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 314 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3372 tests.
+Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 314 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3448 tests.
