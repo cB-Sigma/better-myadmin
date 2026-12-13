@@ -1,6 +1,6 @@
 import type { EngineChangesResponse } from '@bettermyadmin/contracts'
 import type { Cell, ColumnMeta, EngineError, FieldPath, ObjectRef } from '@bettermyadmin/engine-api'
-import { isBinaryCell } from '@bettermyadmin/engine-api'
+import { isBinaryCell, isTaggedCell } from '@bettermyadmin/engine-api'
 import {
   Button,
   Dialog,
@@ -20,7 +20,21 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Expand, Lock } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { engineApi } from '../../lib/engine/api.ts'
-import { type NeutralColumn, cellView, editText, isSpatialHex, neutralColumn } from '../../lib/engine/grid.ts'
+import {
+  BYTES_KIND,
+  type NeutralColumn,
+  OWN_KIND,
+  cellOfKind,
+  cellView,
+  editText,
+  isSpatialHex,
+  kindOfCell,
+  kindsOf,
+  neutralColumn,
+  sameCell,
+  startKind,
+  typedText,
+} from '../../lib/engine/grid.ts'
 import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { GisEditor } from '../gis/GisEditor'
@@ -30,6 +44,7 @@ import {
   type SortKey,
   buildChanges,
   hexDump,
+  isStaleConflict,
   isVersionConflict,
   prettyJson,
   previewText,
@@ -96,6 +111,9 @@ export interface AppliedChanges {
 
 const NS = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
 
+/** Bytes are typed in the grid as hexadecimal digits up to this many; longer ones are replaced, not edited. */
+const TYPED_BYTES_MAX = 4096
+
 /**
  * Records as a grid (docs/architecture/18-multi-engine.md#records): every cell by its
  * representation, long and structured values in a viewer that fetches the whole value, and — when
@@ -160,10 +178,14 @@ export function RecordGrid({
   const [errors, setErrors] = useState<Map<string, EngineError>>(new Map())
   // rows whose change the server refused because the record is not the version that was read, and
   // the deletes of that request (they are not pending: the request is what is sent again)
-  const [conflicts, setConflicts] = useState<{ rows: Set<string>; deletes: readonly string[] }>({
-    rows: new Set(),
-    deletes: [],
-  })
+  // `versioned`: those of them whose change carried a version, and can be sent again without it
+  const [conflicts, setConflicts] = useState<{
+    rows: Set<string>
+    versioned: Set<string>
+    deletes: readonly string[]
+  }>({ rows: new Set(), versioned: new Set(), deletes: [] })
+  // the request the server could not take because the database was locked: made again on request
+  const retry = useRef<(() => void) | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
   const [viewer, setViewer] = useState<{ record: GridRecord; col: number } | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
@@ -177,7 +199,7 @@ export function RecordGrid({
     setSelected(new Set())
     setEditing(null)
     setErrors(new Map())
-    setConflicts({ rows: new Set(), deletes: [] })
+    setConflicts({ rows: new Set(), versioned: new Set(), deletes: [] })
     setFailure(null)
   }, [records])
 
@@ -216,7 +238,19 @@ export function RecordGrid({
         return
       }
     }
-    if (typeof initial !== 'string' && initial !== null) return
+    if (typeof initial !== 'string' && initial !== null) {
+      // a value of another kind than the column's type is typed where the field takes such values
+      if (c.valueKinds === null || typedText(initial) === null) return
+      if (isBinaryCell(initial) && initial.bytes > TYPED_BYTES_MAX) {
+        showMessage(
+          // i18n-new: a grid cell holds too many bytes to be edited as hexadecimal digits in the grid
+          t('This binary value is too long to be edited in the grid.'),
+          null,
+          'warning',
+        )
+        return
+      }
+    }
     setEditing({ row: rowKey, col: c.index, initial: editText(initial, c) })
   }
 
@@ -234,7 +268,7 @@ export function RecordGrid({
       setUpdates((prev) => {
         const next = new Map(prev)
         const cells = new Map(next.get(id) ?? [])
-        if (!cut && value === original) cells.delete(c.name)
+        if (!cut && sameCell(value, original)) cells.delete(c.name)
         else cells.set(c.name, value)
         next.set(id, cells)
         return next
@@ -272,14 +306,19 @@ export function RecordGrid({
       )
       const refused = new Map<string, EngineError>()
       const stale = new Set<string>()
+      const versioned = new Set<string>()
       r.results.forEach((res, i) => {
         const origin = origins[i]
         if (res.error === undefined || origin === undefined) return
         refused.set(rowKeyOf(origin), res.error)
-        if (isVersionConflict(changes[i], res.error)) stale.add(rowKeyOf(origin))
+        if (isVersionConflict(changes[i], res.error)) {
+          stale.add(rowKeyOf(origin))
+          versioned.add(rowKeyOf(origin))
+        } else if (isStaleConflict(changes[i], res)) stale.add(rowKeyOf(origin))
       })
       setErrors(refused)
-      setConflicts({ rows: stale, deletes })
+      setConflicts({ rows: stale, versioned, deletes })
+      retry.current = () => void apply(deletes, overwrite)
       if (r.ok) {
         const affected = r.results.reduce((n, res) => n + res.affected, 0)
         showMessage(
@@ -296,6 +335,7 @@ export function RecordGrid({
         await onApplied?.({ response: r, origins })
       }
     } catch (e) {
+      retry.current = () => void apply(deletes, overwrite)
       setFailure(e)
     } finally {
       setBusy(false)
@@ -348,7 +388,7 @@ export function RecordGrid({
     setUpdates(new Map())
     setInserts([])
     setErrors(new Map())
-    setConflicts({ rows: new Set(), deletes: [] })
+    setConflicts({ rows: new Set(), versioned: new Set(), deletes: [] })
     setFailure(null)
     setEditing(null)
   }
@@ -371,7 +411,14 @@ export function RecordGrid({
 
   return (
     <div data-testid={testId} aria-busy={busy}>
-      {failure !== null && <EngineErrorBox error={failure} className="mb-2" />}
+      {failure !== null && (
+        <EngineErrorBox
+          error={failure}
+          className="mb-2"
+          retrying={busy}
+          onRetry={retry.current !== null ? () => retry.current?.() : undefined}
+        />
+      )}
       {writable && keyless && (can.update || can.delete) && records.length > 0 && (
         <MessageBox type="notice" className="mb-2">
           <span data-testid="engine-keyless">
@@ -463,13 +510,22 @@ export function RecordGrid({
                   key={rowKey}
                   error={error}
                   span={span}
+                  busy={busy}
+                  onRetry={() => retry.current?.()}
                   conflict={
                     conflicts.rows.has(rowKey) && record.id !== null
                       ? {
                           deleting: conflicts.deletes.length > 0,
                           busy,
                           ...(onReload !== undefined ? { onReload: () => void reload() } : {}),
-                          onOverwrite: () => void apply(conflicts.deletes, new Set([record.id as string])),
+                          // the same change without the version; a change that carried none is
+                          // addressed by what the record was, and has nothing to leave out
+                          ...(conflicts.versioned.has(rowKey)
+                            ? {
+                                onOverwrite: () =>
+                                  void apply(conflicts.deletes, new Set([record.id as string])),
+                              }
+                            : {}),
                         }
                       : undefined
                   }
@@ -554,7 +610,7 @@ export function RecordGrid({
                             />
                           ) : (
                             <>
-                              <CellText view={view} />
+                              <CellText view={view} column={c} />
                               {big && (
                                 <button
                                   type="button"
@@ -581,7 +637,13 @@ export function RecordGrid({
               const rowKey = `new:${ii}`
               const error = errors.get(rowKey)
               return (
-                <RowFragment key={rowKey} error={error} span={span}>
+                <RowFragment
+                  key={rowKey}
+                  error={error}
+                  span={span}
+                  busy={busy}
+                  onRetry={() => retry.current?.()}
+                >
                   <tr data-new-row={ii} className="bg-bg-inset!">
                     {selectable && <td />}
                     <td>
@@ -611,7 +673,7 @@ export function RecordGrid({
                             setEditing({
                               row: rowKey,
                               col: c.index,
-                              initial: has ? (editText(value, c) as string | null) : '',
+                              initial: has ? editText(value, c) : '',
                             })
                           }
                         >
@@ -624,7 +686,7 @@ export function RecordGrid({
                               onCancel={() => setEditing(null)}
                             />
                           ) : has ? (
-                            <CellText view={cellView(value, c, { limitChars })} />
+                            <CellText view={cellView(value, c, { limitChars })} column={c} />
                           ) : (
                             // i18n-new: placeholder in a new row's cell that was not filled in: the column's default applies
                             <span className="text-fg-subtle italic">{t('default')}</span>
@@ -727,7 +789,8 @@ interface RowConflict {
   deleting: boolean
   busy: boolean
   onReload?: () => void
-  onOverwrite: () => void
+  /** Sends the change again whatever the record is now; absent when the change cannot be made that way. */
+  onOverwrite?: () => void
 }
 
 function RowFragment({
@@ -735,11 +798,16 @@ function RowFragment({
   error,
   span,
   conflict,
+  busy = false,
+  onRetry,
 }: {
   children: ReactNode
   error: EngineError | undefined
   span: number
   conflict?: RowConflict | undefined
+  busy?: boolean
+  /** Sends the grid's changes again (after a refusal that says the database was locked). */
+  onRetry?: () => void
 }) {
   return (
     <>
@@ -775,18 +843,20 @@ function RowFragment({
                       {t('Reload the rows')}
                     </Button>
                   )}
-                  <Button
-                    size="sm"
-                    disabled={conflict.busy}
-                    onClick={conflict.onOverwrite}
-                    data-testid="engine-conflict-overwrite"
-                  >
-                    {conflict.deleting
-                      ? // i18n-new: button under a conflict message of the grid: deletes the row although someone else changed it
-                        t('Delete it anyway')
-                      : // i18n-new: button under a conflict message of the grid: stores the typed values over the other person's change
-                        t('Save my values anyway')}
-                  </Button>
+                  {conflict.onOverwrite !== undefined && (
+                    <Button
+                      size="sm"
+                      disabled={conflict.busy}
+                      onClick={conflict.onOverwrite}
+                      data-testid="engine-conflict-overwrite"
+                    >
+                      {conflict.deleting
+                        ? // i18n-new: button under a conflict message of the grid: deletes the row although someone else changed it
+                          t('Delete it anyway')
+                        : // i18n-new: button under a conflict message of the grid: stores the typed values over the other person's change
+                          t('Save my values anyway')}
+                    </Button>
+                  )}
                 </div>
               </div>
             </MessageBox>
@@ -796,7 +866,7 @@ function RowFragment({
         error !== undefined && (
           <tr data-testid="engine-row-error">
             <td colSpan={span}>
-              <EngineErrorBox error={error} />
+              <EngineErrorBox error={error} onRetry={onRetry} retrying={busy} />
             </td>
           </tr>
         )
@@ -805,19 +875,47 @@ function RowFragment({
   )
 }
 
-function CellText({ view }: { view: ReturnType<typeof cellView> }) {
+/**
+ * The kind a value is of, beside the value, where it is not the kind its column's type would make
+ * it: text in a number column, bytes in a column that is not binary.
+ */
+function KindBadge({ kind }: { kind: string }) {
+  return (
+    <span
+      className="ms-1.5 inline-block rounded-sm border border-border bg-bg-subtle px-1 align-baseline font-normal font-sans text-[10px] text-fg-muted leading-4"
+      // i18n-new: tooltip of the mark beside a grid value that is stored as another kind than its column's type; %s is the kind (text, integer, blob)
+      title={t('Stored as %s, which is not what the type of the column says.', kind)}
+      data-testid="engine-cell-kind"
+    >
+      {kind}
+    </span>
+  )
+}
+
+function CellText({
+  view,
+  column,
+}: {
+  view: ReturnType<typeof cellView>
+  column?: Pick<NeutralColumn, 'rep' | 'valueKinds'>
+}) {
   if (view.kind === 'null') return <span className="text-fg-subtle italic">NULL</span>
-  if (view.kind === 'bytes')
+  if (view.kind === 'bytes') {
+    // bytes where the column's type is not binary: said, as for any value of another kind
+    const word = column !== undefined && column.rep !== 'bytes' ? column.valueKinds?.bytes : undefined
     return (
       <span className="font-mono text-xs">
         {view.text} <span className="text-fg-muted">({view.bytes} B)</span>
+        {word !== undefined && <KindBadge kind={word} />}
       </span>
     )
+  }
   const cls = view.code !== null ? 'font-mono text-xs' : ''
   return (
     <span className={`whitespace-pre-wrap break-words ${cls}`}>
       {view.text}
       {view.partial && !view.text.endsWith('…') ? '…' : ''}
+      {view.tag !== null && <KindBadge kind={view.tag} />}
     </span>
   )
 }
@@ -838,14 +936,25 @@ export function CellEditor({
   onCommit,
   onCancel,
 }: {
-  column: Pick<NeutralColumn, 'name' | 'rep' | 'nativeType' | 'nullable'>
+  column: Pick<NeutralColumn, 'name' | 'rep' | 'nativeType' | 'nullable'> &
+    Partial<Pick<NeutralColumn, 'valueKinds'>>
   ns: ObjectRef
   initial: Cell
   onCommit: (value: Cell) => void
   onCancel: () => void
 }) {
-  const [text, setText] = useState(typeof initial === 'string' ? initial : '')
+  const [text, setText] = useState(typedText(initial) ?? '')
   const [isNull, setIsNull] = useState(initial === null)
+  // how the value is stored, where the field takes more than its type's own kind
+  const kinds = kindsOf({ valueKinds: column.valueKinds ?? null })
+  const [kind, setKind] = useState(() => {
+    const k =
+      initial === null
+        ? startKind({ rep: column.rep, valueKinds: column.valueKinds ?? null })
+        : kindOfCell(initial)
+    return kinds.includes(k) ? k : OWN_KIND
+  })
+  const [invalid, setInvalid] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const valueBox = useRef<HTMLInputElement & HTMLTextAreaElement & HTMLSelectElement>(null)
   const done = useRef(false)
@@ -866,17 +975,25 @@ export function CellEditor({
   const current = isNull ? '' : text
   const drawn = facts !== undefined && drawing ? editorInput(facts, current) : null
   const choices =
-    column.rep === 'boolean'
-      ? BOOL
-      : column.rep === 'enum' && type.data?.enumValues !== undefined
-        ? type.data.enumValues.map((v) => ({ value: v, label: v }))
-        : null
+    kind !== OWN_KIND
+      ? null
+      : column.rep === 'boolean'
+        ? BOOL
+        : column.rep === 'enum' && type.data?.enumValues !== undefined
+          ? type.data.enumValues.map((v) => ({ value: v, label: v }))
+          : null
   const multiline = column.rep === 'text' || column.rep === 'json' || text.includes('\n') || text.length > 60
 
   const commit = () => {
     if (done.current) return
+    const value = isNull ? null : cellOfKind(kind, text)
+    // not a value of the chosen kind (bytes that are not hexadecimal digits): the editor stays
+    if (!isNull && value === null) {
+      setInvalid(true)
+      return
+    }
     done.current = true
-    onCommit(isNull ? null : text)
+    onCommit(value)
   }
   const cancel = () => {
     done.current = true
@@ -957,6 +1074,42 @@ export function CellEditor({
           }}
           onKeyDown={onKey}
         />
+      )}
+      {kinds.length > 1 && (
+        <label className="flex items-center gap-1 text-start text-[11px] text-fg-muted">
+          {/* i18n-new: label of the choice, in a grid cell's editor, of the kind a value is stored as (integer, real, text, blob) */}
+          {t('Store as')}
+          <select
+            className="rounded-(--radius) border border-border bg-bg px-1 py-0.5 text-[11px] text-fg"
+            value={kind}
+            disabled={isNull}
+            onChange={(e) => {
+              setKind(e.target.value)
+              setInvalid(false)
+            }}
+            onKeyDown={onKey}
+            // i18n-new: tooltip of the choice of the kind a value is stored as; "automatic" is its first entry
+            title={t('Automatic: the value is stored as the type of the column makes of it.')}
+            data-testid="engine-cell-kind-choice"
+          >
+            {kinds.map((k) => (
+              <option key={k} value={k}>
+                {k === OWN_KIND
+                  ? // i18n-new: first entry of the choice of the kind a value is stored as: the column's type decides
+                    t('automatic')
+                  : k === BYTES_KIND
+                    ? `${column.valueKinds?.bytes ?? ''} (hex)`
+                    : k}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {invalid && (
+        <span className="text-start text-[11px] text-error" role="alert" data-testid="engine-cell-invalid">
+          {/* i18n-new: under a grid cell's editor: the typed text is not a binary value written as hexadecimal digits */}
+          {t('Type the bytes as hexadecimal digits, for example 48656c6c6f.')}
+        </span>
       )}
       {column.nullable !== false && (
         // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
@@ -1069,7 +1222,13 @@ function ValueViewer({
       </>
     )
   } else {
-    text = typeof value === 'string' ? (editText(value, column) as string) : JSON.stringify(value, null, 2)
+    // a value of another kind than its column's type is its text: the kind is said in the grid
+    text =
+      typeof value === 'string'
+        ? (editText(value, column) as string)
+        : isTaggedCell(value)
+          ? value.v
+          : JSON.stringify(value, null, 2)
     if (column.rep === 'json') text = prettyJson(text)
     body = (
       <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words font-mono text-xs" dir="ltr">

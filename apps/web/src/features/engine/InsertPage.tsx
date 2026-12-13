@@ -15,11 +15,12 @@ import { useRouter } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { engineApi } from '../../lib/engine/api.ts'
 import { capsOf } from '../../lib/engine/caps.ts'
+import { BYTES_KIND, OWN_KIND, kindsOf, startKind } from '../../lib/engine/grid.ts'
 import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { useServerScope } from '../shell/scope.ts'
 import { EngineErrorBox, fill } from './common.tsx'
-import { type InsertEntry, initialEntry, insertChange, previewText } from './records.ts'
+import { type InsertEntry, InvalidEntryError, initialEntry, insertChange, previewText } from './records.ts'
 import { SpatialField } from './spatial/SpatialField.tsx'
 
 const nsOf = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
@@ -73,7 +74,18 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
       const key = f.path.join('.')
       return { ...prev, [key]: { ...(prev[key] ?? initialEntry(f)), ...patch } }
     })
-  const changes = () => [insertChange(fields, entries, (f) => info(f)?.functions ?? [])]
+  // the kind a value is stored as when none was chosen: bytes in a binary field that takes them
+  const kindOf = (f: InsertFormField): string =>
+    startKind({ rep: info(f)?.rep ?? 'text', valueKinds: f.valueKinds ?? null })
+  const changes = () => [insertChange(fields, entries, (f) => info(f)?.functions ?? [], kindOf)]
+  /** What the form cannot send as it is filled in, as an error the page shows. */
+  const refusal = (e: unknown): unknown =>
+    e instanceof InvalidEntryError
+      ? new Error(
+          // i18n-new: the insert form was sent with a binary value that is not written as hexadecimal digits; %s is the column
+          t('%s: type the bytes as hexadecimal digits, for example 48656c6c6f.', e.field),
+        )
+      : e
   const submit = async () => {
     setBusy(true)
     setError(null)
@@ -92,7 +104,7 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
         setExplicit(new Set())
       }
     } catch (e) {
-      setError(e)
+      setError(refusal(e))
     } finally {
       setBusy(false)
     }
@@ -102,7 +114,7 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
     try {
       setPreview(previewText((await engineApi.previewChanges(d.ref, { changes: changes() })).statements))
     } catch (e) {
-      setError(e)
+      setError(refusal(e))
     }
   }
 
@@ -115,7 +127,7 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
         void submit()
       }}
     >
-      {error !== null && <EngineErrorBox error={error} />}
+      {error !== null && <EngineErrorBox error={error} onRetry={() => void submit()} retrying={busy} />}
       <Table zebra>
         <thead>
           <tr>
@@ -138,6 +150,9 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
             const onRequest = f.identity === 'on-request'
             const numbered = onRequest && !explicit.has(key)
             const editable = f.editable && !numbered
+            // the kinds the field takes beside its type's own: how the typed value is stored
+            const kinds = kindsOf({ valueKinds: f.valueKinds ?? null })
+            const kind = e.kind ?? kindOf(f)
             return (
               <tr key={key} data-field={key}>
                 <th scope="row">
@@ -201,7 +216,8 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                     <FieldEditor
                       id={id}
                       name={key}
-                      type={type}
+                      // a value of another kind than the type's own is typed as text
+                      type={kind === OWN_KIND ? type : undefined}
                       value={e.mode === 'value' ? e.text : ''}
                       placeholder={
                         e.mode === 'null'
@@ -217,6 +233,29 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                       }
                       onChange={(text) => set(f, { text, mode: 'value' })}
                     />
+                  )}
+                  {editable && !noValue && kinds.length > 1 && (
+                    // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
+                    <label className="ms-2 inline-flex items-center gap-1 align-top text-fg-muted text-xs">
+                      {t('Store as')}
+                      <NativeSelect
+                        value={kind}
+                        disabled={e.fn !== ''}
+                        onChange={(ev) => set(f, { kind: ev.target.value })}
+                        title={t('Automatic: the value is stored as the type of the column makes of it.')}
+                        data-testid="engine-insert-kind"
+                      >
+                        {kinds.map((k) => (
+                          <option key={k} value={k}>
+                            {k === OWN_KIND
+                              ? t('automatic')
+                              : k === BYTES_KIND
+                                ? `${f.valueKinds?.bytes ?? ''} (hex)`
+                                : k}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </label>
                   )}
                   {f.editable && onRequest && explicitIdentity && (
                     // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label

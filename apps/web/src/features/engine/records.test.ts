@@ -1,6 +1,8 @@
 import type { InsertFormField, TypeInfo } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
+import { BYTES_KIND } from '../../lib/engine/grid.ts'
 import {
+  InvalidEntryError,
   buildChanges,
   buildFilter,
   emptyBrowseState,
@@ -10,6 +12,7 @@ import {
   initialEntry,
   insertChange,
   insertValues,
+  isStaleConflict,
   isVersionConflict,
   listValues,
   nextSort,
@@ -313,6 +316,75 @@ describe('a record version in the change set', () => {
     expect(isVersionConflict(versioned, { kind: 'constraint' })).toBe(false)
     expect(isVersionConflict({ op: 'insert', values: [] }, { kind: 'conflict' })).toBe(false)
     expect(isVersionConflict(undefined, { kind: 'conflict' })).toBe(false)
+  })
+
+  it('tells a change whose record is no longer what was read, where the engine says so', () => {
+    const update = { op: 'update' as const, id: 'a', set: [] }
+    const conflict = { kind: 'conflict' as const }
+    expect(isStaleConflict(update, { error: conflict, stale: true })).toBe(true)
+    expect(isStaleConflict({ op: 'delete', id: 'a' }, { error: conflict, stale: true })).toBe(true)
+    // an engine that does not say so keeps its own message on the row
+    expect(isStaleConflict(update, { error: conflict })).toBe(false)
+    expect(isStaleConflict(update, { error: { kind: 'constraint' }, stale: true })).toBe(false)
+    expect(isStaleConflict({ op: 'insert', values: [] }, { error: conflict, stale: true })).toBe(false)
+    expect(isStaleConflict(update, { stale: true })).toBe(false)
+    expect(isStaleConflict(undefined, { error: conflict, stale: true })).toBe(false)
+  })
+})
+
+describe('the values of the form by the kind chosen for them', () => {
+  const kinds = { tags: ['integer', 'real', 'text'], bytes: 'blob' }
+  const field = (name: string): InsertFormField => ({
+    path: [name],
+    nativeType: 'INTEGER',
+    nullable: true,
+    default: null,
+    identity: null,
+    generated: false,
+    initial: 'null',
+    editable: true,
+    valueKinds: kinds,
+  })
+  const fields = [field('a'), field('b'), field('c'), field('d')]
+  const none = () => []
+
+  it('sends plain text unless a kind was chosen, and bytes from their digits', () => {
+    const entries = {
+      a: { mode: 'value' as const, text: '12', fn: '' },
+      b: { mode: 'value' as const, text: '12', fn: '', kind: 'text' },
+      c: { mode: 'value' as const, text: 'cafe', fn: '', kind: BYTES_KIND },
+      d: { mode: 'null' as const, text: 'ignored', fn: '', kind: 'integer' },
+    }
+    expect(insertValues(fields, entries, none)).toEqual([
+      { field: ['a'], value: '12' },
+      { field: ['b'], value: { t: 'text', v: '12' } },
+      { field: ['c'], value: { b64: 'yv4=', bytes: 2 } },
+      { field: ['d'], value: null },
+    ])
+  })
+
+  it('takes the kind a field starts as when none was chosen', () => {
+    const entries = { a: { mode: 'value' as const, text: '00ff', fn: '' } }
+    expect(insertValues(fields, entries, none, () => BYTES_KIND)).toEqual([
+      { field: ['a'], value: { b64: 'AP8=', bytes: 2 } },
+    ])
+  })
+
+  it('refuses bytes that are not hexadecimal digits, naming the field', () => {
+    const entries = { c: { mode: 'value' as const, text: 'hello', fn: '', kind: BYTES_KIND } }
+    expect(() => insertValues(fields, entries, none)).toThrow(InvalidEntryError)
+    try {
+      insertValues(fields, entries, none)
+    } catch (e) {
+      expect((e as InvalidEntryError).field).toBe('c')
+    }
+  })
+
+  it('gives a function the typed text, whatever kind was chosen', () => {
+    const entries = { a: { mode: 'value' as const, text: 'x', fn: 'upper', kind: 'integer' } }
+    expect(insertValues(fields, entries, () => [{ name: 'upper', takesValue: true }])).toEqual([
+      { field: ['a'], value: 'x', fn: 'upper' },
+    ])
   })
 })
 

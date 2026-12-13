@@ -6,10 +6,13 @@ import {
   type FieldPath,
   type RecordData,
   type Representation,
+  type ValueKinds,
+  binaryCell,
   isBinaryCell,
   isListCell,
   isMapCell,
   isTaggedCell,
+  taggedCell,
 } from '@bettermyadmin/engine-api'
 import { decodeEwkb } from './ewkb.ts'
 
@@ -48,6 +51,11 @@ export interface NeutralColumn {
   editable: boolean
   /** Why values of the column's type are not typed (a raster, a topology element); null: they are. */
   readOnly: string | null
+  /**
+   * What the field takes beside values of its own type (`ColumnMeta.valueKinds`: any storage class
+   * in a SQLite column outside a STRICT table); null: what its type says and nothing else.
+   */
+  valueKinds: ValueKinds | null
 }
 
 const END_ALIGNED: ReadonlySet<Representation> = new Set(['integer', 'decimal', 'float'])
@@ -86,6 +94,8 @@ export function neutralColumn(
   // a representation this build does not know edits as text (a newer server)
   let editor: GridEditor = Object.hasOwn(EDITORS, meta.rep) ? EDITORS[meta.rep] : 'text'
   if (meta.rep === 'geometry' && opts.spatialText === true) editor = 'text'
+  // a field that takes any kind of value is typed whatever its type: bytes as hexadecimal digits
+  if (editor === null && meta.valueKinds !== undefined) editor = 'text'
   // values made by the engine's functions are shown, never typed
   if (meta.readOnly !== undefined) editor = null
   return {
@@ -98,7 +108,92 @@ export function neutralColumn(
     nullable: meta.nullable,
     editable: meta.source !== null && editor !== null,
     readOnly: meta.readOnly ?? null,
+    valueKinds: meta.valueKinds ?? null,
   }
+}
+
+// ── values of a chosen kind ────────────────────────────────────────────────────────────────────
+
+/**
+ * How a typed value is stored in a field that takes more than its type's own kind
+ * (`NeutralColumn.valueKinds`): `OWN_KIND` is plain text, of which the field's type makes what it
+ * makes of any value; `BYTES_KIND` is bytes, typed as hexadecimal digits; anything else is the tag
+ * of a `TaggedCell`.
+ */
+export const OWN_KIND = ''
+export const BYTES_KIND = '\u0000bytes'
+
+/** The kinds a field offers, in the order a form lists them; only its own when it takes no other. */
+export function kindsOf(column: Pick<NeutralColumn, 'valueKinds'>): string[] {
+  const k = column.valueKinds
+  if (k === null) return [OWN_KIND]
+  return [OWN_KIND, ...k.tags, ...(k.bytes !== undefined ? [BYTES_KIND] : [])]
+}
+
+/** The kind a cell is of: what an editor of the cell starts with. */
+export function kindOfCell(cell: Cell): string {
+  if (isTaggedCell(cell)) return cell.t
+  if (isBinaryCell(cell)) return BYTES_KIND
+  return OWN_KIND
+}
+
+/** The kind a new value of the field starts as: bytes in a binary field that takes them, else its own. */
+export const startKind = (column: Pick<NeutralColumn, 'valueKinds' | 'rep'>): string =>
+  column.rep === 'bytes' && column.valueKinds?.bytes !== undefined ? BYTES_KIND : OWN_KIND
+
+/** The bytes of a binary cell as hexadecimal digits; null when the cell holds only their beginning. */
+export function hexOfBinary(cell: { b64: string; bytes: number }): string | null {
+  let bin: string
+  try {
+    bin = atob(cell.b64)
+  } catch {
+    return null
+  }
+  if (bin.length !== cell.bytes) return null
+  let out = ''
+  for (let i = 0; i < bin.length; i++) out += bin.charCodeAt(i).toString(16).padStart(2, '0')
+  return out
+}
+
+/**
+ * Hexadecimal digits as a binary cell: `48656c6c6f`, with or without `0x` or `X'…'` around them,
+ * spaces and line breaks between bytes allowed. Null when the text is not that.
+ */
+export function binaryFromHex(text: string): Cell | null {
+  let digits = text.trim()
+  const quoted = /^x'([\s\S]*)'$/i.exec(digits)
+  if (quoted !== null) digits = quoted[1] as string
+  else if (/^0x/i.test(digits)) digits = digits.slice(2)
+  digits = digits.replace(/\s+/g, '')
+  if (!/^(?:[0-9a-f]{2})*$/i.test(digits)) return null
+  const bytes = new Uint8Array(digits.length / 2)
+  for (let i = 0; i < bytes.length; i++) bytes[i] = Number.parseInt(digits.slice(i * 2, i * 2 + 2), 16)
+  return binaryCell(bytes)
+}
+
+/** A typed text as a cell of a kind; null when the text is not a value of that kind (bytes that are not hexadecimal). */
+export function cellOfKind(kind: string, text: string): Cell | null {
+  if (kind === OWN_KIND) return text
+  if (kind === BYTES_KIND) return binaryFromHex(text)
+  return taggedCell(kind, text)
+}
+
+/** What an editor shows of a cell: its text, or the hexadecimal digits of its bytes; null when it cannot be typed. */
+export function typedText(cell: Cell): string | null {
+  if (cell === null) return null
+  if (typeof cell === 'string') return cell
+  if (isTaggedCell(cell)) return cell.v
+  if (isBinaryCell(cell)) return hexOfBinary(cell)
+  return null
+}
+
+/** Whether two scalar cells are the same value of the same kind. */
+export function sameCell(a: Cell, b: Cell): boolean {
+  if (a === b) return true
+  if (a === null || b === null || typeof a === 'string' || typeof b === 'string') return false
+  if (isTaggedCell(a) && isTaggedCell(b)) return a.t === b.t && a.v === b.v
+  if (isBinaryCell(a) && isBinaryCell(b)) return a.bytes === b.bytes && a.b64 === b.b64
+  return false
 }
 
 export type CellKind = 'null' | 'empty' | 'text' | 'bytes' | 'list' | 'map' | 'tagged'
@@ -297,6 +392,7 @@ export function neutralGrid(
       nullable: null,
       editable: false,
       readOnly: null,
+      valueKinds: null,
     }
   })
   return {

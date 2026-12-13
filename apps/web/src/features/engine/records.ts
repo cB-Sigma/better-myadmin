@@ -7,6 +7,7 @@ import type {
   InsertFormField,
   TypeInfo,
 } from '@bettermyadmin/engine-api'
+import { OWN_KIND, cellOfKind } from '../../lib/engine/grid.ts'
 
 /**
  * The state of a browse page and the changes of its grid as plain data
@@ -259,11 +260,39 @@ export const isVersionConflict = (change: Change | undefined, error: Pick<Engine
   (change.op === 'update' || change.op === 'delete') &&
   change.version !== undefined
 
+/**
+ * Whether the server refused an update or a delete because the record it addresses is no longer
+ * there as it was read: an engine that addresses a record by what it was says so with the refusal
+ * (`stale`; a SQLite row without a key, by its rowid and a fingerprint of its values).
+ */
+export const isStaleConflict = (
+  change: Change | undefined,
+  result: { error?: Pick<EngineError, 'kind'> | undefined; stale?: true | undefined },
+): boolean =>
+  result.stale === true &&
+  result.error?.kind === 'conflict' &&
+  change !== undefined &&
+  (change.op === 'update' || change.op === 'delete')
+
 /** What one field of the form holds: how it is filled, and the text when it is a value. */
 export interface InsertEntry {
   mode: 'default' | 'null' | 'value'
   text: string
   fn: string
+  /**
+   * The kind the value is stored as, where the field takes more than its type's own
+   * (`InsertFormField.valueKinds`; lib/engine/grid.ts `OWN_KIND`, `BYTES_KIND`, or a tag). Absent:
+   * not chosen, which is the field's own kind, or bytes for a binary field that takes them.
+   */
+  kind?: string
+}
+
+/** The typed text of a field of the insert form is not a value of the kind chosen for it. */
+export class InvalidEntryError extends Error {
+  constructor(readonly field: string) {
+    super(field)
+    this.name = 'InvalidEntryError'
+  }
 }
 
 export const initialEntry = (f: InsertFormField): InsertEntry => ({ mode: f.initial, text: '', fn: '' })
@@ -273,6 +302,8 @@ export function insertValues(
   fields: readonly InsertFormField[],
   entries: Readonly<Record<string, InsertEntry>>,
   functionsOf: (f: InsertFormField) => TypeInfo['functions'],
+  /** The kind a field's value is stored as when its entry names none; absent: its own. */
+  kindOf: (f: InsertFormField) => string = () => OWN_KIND,
 ): FieldValue[] {
   const out: FieldValue[] = []
   for (const f of fields) {
@@ -284,7 +315,10 @@ export function insertValues(
       continue
     }
     const fn = functionsOf(f).find((x) => x.name === e.fn)
-    const value: Cell = fn !== undefined && !fn.takesValue ? null : e.text
+    // a function is given the typed text; a value alone is of the kind chosen for it
+    const typed = fn !== undefined ? e.text : cellOfKind(e.kind ?? kindOf(f), e.text)
+    if (typed === null) throw new InvalidEntryError(f.path.join('.'))
+    const value: Cell = fn !== undefined && !fn.takesValue ? null : typed
     out.push({ field: f.path, value, ...(fn !== undefined ? { fn: fn.name } : {}) })
   }
   return out
@@ -299,8 +333,9 @@ export function insertChange(
   fields: readonly InsertFormField[],
   entries: Readonly<Record<string, InsertEntry>>,
   functionsOf: (f: InsertFormField) => TypeInfo['functions'],
+  kindOf?: (f: InsertFormField) => string,
 ): Change {
-  const values = insertValues(fields, entries, functionsOf)
+  const values = insertValues(fields, entries, functionsOf, kindOf)
   const explicit = fields.some(
     (f) =>
       f.identity === 'on-request' &&

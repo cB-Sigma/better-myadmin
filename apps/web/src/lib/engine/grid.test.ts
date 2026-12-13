@@ -1,13 +1,23 @@
 import { type ColumnMeta, binaryCell, listCell, mapCell, taggedCell } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
 import {
+  BYTES_KIND,
+  OWN_KIND,
+  binaryFromHex,
+  cellOfKind,
   cellToJson,
   cellView,
   editText,
+  hexOfBinary,
   isSpatialHex,
+  kindOfCell,
+  kindsOf,
   neutralColumn,
   neutralGrid,
+  sameCell,
+  startKind,
   toGridCell,
+  typedText,
 } from './grid.ts'
 
 const col = (name: string, rep: ColumnMeta['rep'], o: Partial<ColumnMeta> = {}): ColumnMeta => ({
@@ -212,5 +222,78 @@ describe('neutral grids', () => {
       ['tagged', 'null', 'list'],
     ])
     expect(neutralGrid(null, [])).toEqual({ columns: [], rows: [] })
+  })
+})
+
+describe('a field that takes more than its type says', () => {
+  const kinds = { tags: ['integer', 'real', 'text'], bytes: 'blob' }
+
+  it('offers its own kind alone unless the column says it takes others', () => {
+    const strict = neutralColumn(col('n', 'integer'), 0)
+    expect(strict.valueKinds).toBeNull()
+    expect(kindsOf(strict)).toEqual([OWN_KIND])
+    const loose = neutralColumn(col('n', 'integer', { valueKinds: kinds }), 0)
+    expect(kindsOf(loose)).toEqual([OWN_KIND, 'integer', 'real', 'text', BYTES_KIND])
+    expect(kindsOf({ valueKinds: { tags: ['objectId'] } })).toEqual([OWN_KIND, 'objectId'])
+  })
+
+  it('is typed even where its type is binary, and starts as bytes there', () => {
+    expect(neutralColumn(col('b', 'bytes'), 0).editor).toBeNull()
+    const blob = neutralColumn(col('b', 'bytes', { valueKinds: kinds }), 0)
+    expect(blob).toMatchObject({ editor: 'text', editable: true })
+    expect(startKind(blob)).toBe(BYTES_KIND)
+    expect(startKind(neutralColumn(col('n', 'integer', { valueKinds: kinds }), 0))).toBe(OWN_KIND)
+    expect(startKind(neutralColumn(col('b', 'bytes'), 0))).toBe(OWN_KIND)
+    // what the engine's functions make stays untyped
+    expect(neutralColumn(col('r', 'bytes', { valueKinds: kinds, readOnly: 'made' }), 0).editor).toBeNull()
+  })
+
+  it('reads the kind of a cell and writes a typed text as a cell of a kind', () => {
+    expect(kindOfCell('12')).toBe(OWN_KIND)
+    expect(kindOfCell(null)).toBe(OWN_KIND)
+    expect(kindOfCell(taggedCell('text', '12'))).toBe('text')
+    expect(kindOfCell(binaryCell(new Uint8Array([1])))).toBe(BYTES_KIND)
+    expect(cellOfKind(OWN_KIND, '12')).toBe('12')
+    expect(cellOfKind('integer', '9223372036854775807')).toEqual({ t: 'integer', v: '9223372036854775807' })
+    expect(cellOfKind(BYTES_KIND, 'cafe')).toEqual({ b64: 'yv4=', bytes: 2 })
+    expect(cellOfKind(BYTES_KIND, 'not hex')).toBeNull()
+  })
+
+  it('reads bytes typed as hexadecimal digits, in the spellings people use', () => {
+    const hello = binaryCell(new TextEncoder().encode('Hello'))
+    for (const text of ['48656c6c6f', '48656C6C6F', '0x48656c6c6f', "X'48656c6c6f'", ' 48 65 6c\n6c 6f '])
+      expect(binaryFromHex(text), text).toEqual(hello)
+    expect(binaryFromHex('')).toEqual({ b64: '', bytes: 0 })
+    for (const text of ['4', '486', 'zz', '0x', "X'48", 'Hello']) {
+      if (text === '0x') expect(binaryFromHex(text)).toEqual({ b64: '', bytes: 0 })
+      else expect(binaryFromHex(text), text).toBeNull()
+    }
+  })
+
+  it('shows a cell to an editor as text, bytes as their digits when they are all there', () => {
+    expect(typedText(null)).toBeNull()
+    expect(typedText('a')).toBe('a')
+    expect(typedText(taggedCell('real', '1.5'))).toBe('1.5')
+    expect(typedText(binaryCell(new Uint8Array([0, 255, 16])))).toBe('00ff10')
+    expect(hexOfBinary({ b64: 'AP8=', bytes: 2 })).toBe('00ff')
+    // the server sent the beginning only
+    expect(hexOfBinary({ b64: 'AP8=', bytes: 2000 })).toBeNull()
+    expect(typedText(listCell(['a']))).toBeNull()
+  })
+
+  it('compares cells by value and kind', () => {
+    expect(sameCell('1', '1')).toBe(true)
+    expect(sameCell(null, null)).toBe(true)
+    expect(sameCell('1', taggedCell('integer', '1'))).toBe(false)
+    expect(sameCell(taggedCell('text', '1'), taggedCell('integer', '1'))).toBe(false)
+    expect(sameCell(taggedCell('text', '1'), taggedCell('text', '1'))).toBe(true)
+    expect(sameCell(binaryCell(new Uint8Array([1])), binaryCell(new Uint8Array([1])))).toBe(true)
+    expect(sameCell(binaryCell(new Uint8Array([1])), binaryCell(new Uint8Array([2])))).toBe(false)
+    expect(sameCell(null, '')).toBe(false)
+  })
+
+  it('draws a value of another kind with its tag', () => {
+    const view = cellView(taggedCell('text', 'abc'), neutralColumn(col('n', 'integer'), 0))
+    expect(view).toMatchObject({ kind: 'tagged', text: 'abc', tag: 'text' })
   })
 })
