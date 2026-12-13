@@ -278,3 +278,22 @@ test('command palette: the tabs of the level, the common commands and objects of
   await expect(page.locator('#user_prefs_tabs')).toBeVisible()
   expect(bad).toEqual([])
 })
+
+test('the object search offers the kinds the engine has: sequences and functions beside tables', async ({
+  page,
+}) => {
+  await login(page)
+  await page.goto(`/s/1/db/${DBS}/schema/app/search`)
+  const form = page.getByTestId('engine-object-search')
+  for (const kind of ['table', 'view', 'matview', 'sequence', 'function', 'type'])
+    await expect(form.locator(`[data-kind-filter="${kind}"]`)).toBeVisible()
+  // a kind of another engine is not offered
+  await expect(form.locator('[data-kind-filter="synonym"]')).toHaveCount(0)
+  await page.getByTestId('engine-object-search-text').fill('widget')
+  const results = page.getByTestId('engine-object-search-results')
+  await expect(results.locator('tbody tr')).toHaveCount(3)
+  await form.locator('[data-kind-filter="sequence"]').check()
+  await expect(page).toHaveURL(/kinds=sequence/)
+  await expect(results.locator('tbody tr')).toHaveCount(1)
+  await expect(results).toContainText('widget_seq')
+})
