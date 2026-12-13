@@ -237,18 +237,21 @@ export function InsertPage({ description: d, base }: { description: ContainerDes
                   {editable && !noValue && kinds.length > 1 && (
                     // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
                     <label className="ms-2 inline-flex items-center gap-1 align-top text-fg-muted text-xs">
+                      {/* i18n-new: label of the choice, beside a field of the insert form, of the kind a value is stored as (integer, real, text, blob) */}
                       {t('Store as')}
                       <NativeSelect
                         value={kind}
                         disabled={e.fn !== ''}
                         onChange={(ev) => set(f, { kind: ev.target.value })}
+                        // i18n-new: tooltip of the choice of the kind a value is stored as; "automatic" is its first entry
                         title={t('Automatic: the value is stored as the type of the column makes of it.')}
                         data-testid="engine-insert-kind"
                       >
                         {kinds.map((k) => (
                           <option key={k} value={k}>
                             {k === OWN_KIND
-                              ? t('automatic')
+                              ? // i18n-new: first entry of the choice of the kind a value is stored as: the column's type decides
+                                t('automatic')
                               : k === BYTES_KIND
                                 ? `${f.valueKinds?.bytes ?? ''} (hex)`
                                 : k}
