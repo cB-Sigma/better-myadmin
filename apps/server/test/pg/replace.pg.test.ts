@@ -19,7 +19,7 @@ const cities = async () =>
 beforeAll(async () => {
   db = await createDatabase('replace')
   await admin(
-    `CREATE TABLE public.places (id integer PRIMARY KEY, city varchar(40), code char(3), n integer)`,
+    'CREATE TABLE public.places (id integer PRIMARY KEY, city varchar(40), code char(3), n integer)',
     undefined,
     db,
   )
