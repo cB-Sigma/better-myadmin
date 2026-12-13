@@ -312,6 +312,7 @@ export class PgConnector implements Connector {
           }
         },
         onClose: () => void this.#live.get(req.loginKey)?.delete(session),
+        idleOut: (db) => this.#idleOut(db),
       })
       if (schema !== null) {
         // unqualified names resolve in the scope's schema first, then as the role's own path says
@@ -363,6 +364,19 @@ export class PgConnector implements Connector {
     } finally {
       s.release()
     }
+  }
+
+  async #idleOut(database: string): Promise<void> {
+    const ends: Promise<void>[] = []
+    for (const [key, entry] of [...this.#pools]) {
+      if (!key.endsWith(`${KEY_SEP}${database}`)) continue
+      this.#pools.delete(key)
+      // the idle connections end now; one in use when it is given back, which is not waited for
+      const idle = entry.pool.idleCount
+      const end = entry.pool.end().catch(() => {})
+      if (idle === entry.pool.totalCount) ends.push(end)
+    }
+    await Promise.all(ends)
   }
 
   async #drop(key: string): Promise<void> {

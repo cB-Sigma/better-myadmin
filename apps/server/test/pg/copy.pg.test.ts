@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { connect } from '../../../../tests/pg/support/client.ts'
 import {
   createDatabase,
   databaseName,
@@ -258,7 +259,8 @@ describe('the copy of a database', () => {
   })
 
   it('copies a database in use through the dump, and its structure only', async () => {
-    // the application holds connections to `db`: TEMPLATE refuses, the dump does it
+    // another client is connected to `db`: TEMPLATE refuses, the dump does it
+    const holder = await connect({ database: db })
     const whole = databaseName('copy_busy')
     made.push(whole)
     const r = await t.post(`${S}/objects/copy`, {
@@ -279,6 +281,33 @@ describe('the copy of a database', () => {
     })
     expect(s.status, JSON.stringify(s.json)).toBe(200)
     expect(await one('SELECT count(*)::text FROM public.src', shape)).toBe('0')
+    await holder.end()
+  })
+
+  it('renames a database the application itself has connections to', async () => {
+    const before = await createDatabase('copy_ren')
+    await admin('CREATE TABLE public.r (id integer)', undefined, before)
+    // a request in the database leaves a pooled connection to it
+    const touched = await t.post(`/api/servers/1/databases/${before}/objects/copy/options`, {
+      ref: tableRef('r', 'public', before),
+    })
+    expect(touched.status).toBe(200)
+    const after = databaseName('copy_renamed')
+    made.push(after)
+    const props = await t.post(`${S}/objects/properties`, { ref: dbRef(before) })
+    expect(props.status, JSON.stringify(props.json)).toBe(200)
+    const r = await t.post(`${S}/objects/changes`, {
+      ref: dbRef(before),
+      before: props.json,
+      after: { ...props.json, values: { ...props.json.values, name: after } },
+    })
+    expect(r.status, JSON.stringify(r.json)).toBe(200)
+    expect(await one('SELECT count(*)::text FROM public.r', after)).toBe('0')
+    // and the renamed database is reached under its new name
+    const again = await t.post(`/api/servers/1/databases/${after}/objects/copy/options`, {
+      ref: tableRef('r', 'public', after),
+    })
+    expect(again.status).toBe(200)
   })
 
   it('refuses a copy onto a database that is there, and leaves it alone', async () => {

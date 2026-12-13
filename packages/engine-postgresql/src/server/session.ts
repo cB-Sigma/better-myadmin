@@ -232,6 +232,12 @@ export interface PgSessionInit {
   sibling: <T>(fn: (s: PgSession) => Promise<T>) => Promise<T>
   /** Called once when the session is given back or closed. */
   onClose: () => void
+  /**
+   * Closes the idle pooled connections of this process to a database, of every login: a statement
+   * that needs the database without other connections (RENAME, TEMPLATE) does not wait on them.
+   * A connection in use is closed when it is given back.
+   */
+  idleOut?: (database: string) => Promise<void>
 }
 
 /**
@@ -256,6 +262,7 @@ export class PgSession implements Session {
   #cancel: (pid: number) => Promise<void>
   #onClose: () => void
   #sibling: PgSessionInit['sibling']
+  #idleOut: PgSessionInit['idleOut']
   #closed = false
   /** Statements from outside ran on it: the connection is cleaned before it is reused. */
   #dirty = false
@@ -280,8 +287,14 @@ export class PgSession implements Session {
     this.#cancel = init.cancel
     this.#onClose = init.onClose
     this.#sibling = init.sibling
+    this.#idleOut = init.idleOut
     this.pid = (init.client as unknown as { processID?: number }).processID ?? 0
     this.target = { pid: this.pid, database: init.database }
+  }
+
+  /** See `PgSessionInit.idleOut`; nothing where the session was made without it. */
+  async idleOut(database: string): Promise<void> {
+    if (database !== this.database) await this.#idleOut?.(database)
   }
 
   /** The index of the configured server, for the object references this session produces. */

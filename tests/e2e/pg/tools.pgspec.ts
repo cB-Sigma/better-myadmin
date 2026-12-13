@@ -67,7 +67,7 @@ test('a table is copied into another schema with its rows, from the Operations p
   await expect(taken).toContainText('already exists')
 })
 
-test('a database in use is copied through the dump, under a new name', async ({ page }) => {
+test('a database is copied under a new name', async ({ page }) => {
   const [target = ''] = COPIES
   await login(page)
   await page.goto(`/s/1/db/${DBT}/operations`)

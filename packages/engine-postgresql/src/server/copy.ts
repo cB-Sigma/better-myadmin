@@ -313,6 +313,8 @@ export function withCopies(port: DdlPort): DdlPort {
         return queries(texts)
       }
       if (s.txStatus !== 'I') refuse('CREATE DATABASE cannot run inside a transaction block', '25001')
+      // the application's own idle connections to the source do not count as using it
+      await s.idleOut(copy.source.path[0]?.name ?? '')
       try {
         await run(s, texts[0] as string, [], 'ddl')
       } catch (e) {
