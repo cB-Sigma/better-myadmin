@@ -26,6 +26,7 @@ import {
   withEngine,
 } from '../engines/http.ts'
 import { containerQuery, isRowFormat, rowFormats, writeRows } from '../engines/row-formats.ts'
+import { RowImportError, insertRows, isRowImport, readRowTables } from '../engines/row-import.ts'
 import {
   COMPRESSION_MIME,
   COMPRESSION_SUFFIX,
@@ -164,7 +165,12 @@ const writesRows = (ctx: EngineCtx): boolean =>
 /** The bulk formats of the connection: the engine's, then the row formats the server writes. */
 const formatsOf = (c: Ctx, ctx: EngineCtx, port: NativeDumpPort | null): BulkFormat[] => {
   const own = engineFormatsOf(ctx, port)
-  return writesRows(ctx) ? [...own, ...rowFormats(own, c.get('tr'))] : own
+  if (!writesRows(ctx)) return own
+  // a file read row by row is inserted through the data port
+  const rows = rowFormats(own, c.get('tr')).map((f) =>
+    ctx.caps.has('edit.rows') ? f : { ...f, exportOnly: true },
+  )
+  return [...own, ...rows]
 }
 
 /** A row format the server writes for this job (the engine has no format of that id). */
@@ -682,6 +688,40 @@ export function registerTransferRoutes(
     }),
   )
 
+  /** A file the server reads row by row (ODS, XML, MediaWiki): its first table, into the container. */
+  async function importRows(
+    c: Ctx,
+    ctx: EngineCtx,
+    run: { session: Session; signal: AbortSignal },
+    container: ObjectRef,
+    q: EngineBulkImportQuery,
+    body: AsyncIterable<Uint8Array>,
+  ): Promise<number> {
+    const parts: Uint8Array[] = []
+    for await (const part of body) parts.push(part)
+    const options = q.options ?? {}
+    const flag = (v: unknown, def: boolean) =>
+      v === undefined ? def : v === true || v === 'true' || v === '1'
+    try {
+      const tables = await readRowTables(q.format, Buffer.concat(parts), {
+        columns: flag(options.columns, true),
+        tr: c.get('tr'),
+      })
+      const first = tables[0]
+      if (first === undefined) return 0
+      // the export writes NULL as the text NULL in all three
+      const nullText = typeof options.null === 'string' && options.null !== '' ? options.null : 'NULL'
+      return await insertRows(ctx, run.session, container, first, {
+        ...(q.fields !== undefined ? { fields: q.fields } : {}),
+        nullText,
+        signal: run.signal,
+      })
+    } catch (e) {
+      if (e instanceof RowImportError) throw new ValidationError(e.message)
+      throw e
+    }
+  }
+
   /** POST …/<kind>s/:name/import: the body is a file of a bulk format */
   const bulkImport = neutral(async (c) => {
     const q = parse(EngineBulkImportQuery, c.req.query())
@@ -694,11 +734,17 @@ export function registerTransferRoutes(
     let broken = false
     try {
       const ctx = await engineCtxOf(c, run.session, run.request)
-      ctx.need('import.bulk')
-      const port = ctx.port('nativeDump')
-      const bulkImport = port.bulkImport?.bind(port)
-      if (bulkImport === undefined) throw unsupported(c, 'import.bulk')
+      const port = ctx.engine.feature('nativeDump')
       const takes = engineFormatsOf(ctx, port).filter((f) => f.exportOnly !== true)
+      if (!takes.some((f) => f.id === q.format) && isRowImport(q.format) && ctx.caps.has('edit.rows')) {
+        const body: EngineBulkImportResponse = {
+          records: await importRows(c, ctx, run, at.ref, q, uploadBody(c.req.raw.body, limits)),
+        }
+        return c.json(body)
+      }
+      ctx.need('import.bulk')
+      const bulkImport = port?.bulkImport?.bind(port)
+      if (bulkImport === undefined) throw unsupported(c, 'import.bulk')
       if (!takes.some((f) => f.id === q.format)) {
         throw notOneOf(
           c,

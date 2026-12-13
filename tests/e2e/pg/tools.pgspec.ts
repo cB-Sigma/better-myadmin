@@ -321,3 +321,35 @@ test('the normalization wizard moves a repeating group, then the fields a part o
   ).toBe('10=pen,20=ink')
   await expect(wizard.getByTestId('norm-table')).not.toContainText('product_name')
 })
+
+test('a MediaWiki table and phpMyAdmin XML are imported into a table from the Import page', async ({
+  page,
+}) => {
+  await login(page)
+  await runSql(page, 'CREATE TABLE shop.wiki_in (id integer PRIMARY KEY, word text)', DBT)
+  const wiki = join(tmpdir(), `bma-e2e-${process.pid}.mediawiki`)
+  writeFileSync(wiki, '{| class="wikitable"\n|-\n | 1\n | alpha\n|-\n | 2\n | NULL\n|}\n')
+  await page.goto(`${shop}/t/wiki_in/import`)
+  const form = page.getByTestId('engine-import')
+  await form.getByTestId('import-format-select').selectOption('mediawiki')
+  await form.getByTestId('import-file').setInputFiles(wiki)
+  await form.getByTestId('import-go').click()
+  await expect(form.getByTestId('import-done')).toHaveAttribute('data-records', '2')
+  expect(
+    await scalar(
+      page,
+      "SELECT string_agg(id || '=' || coalesce(word, '∅'), ',' ORDER BY id) FROM shop.wiki_in",
+      DBT,
+    ),
+  ).toBe('1=alpha,2=∅')
+  const xml = join(tmpdir(), `bma-e2e-${process.pid}.xml`)
+  writeFileSync(
+    xml,
+    '<?xml version="1.0" encoding="utf-8"?>\n<pma_xml_export version="1.0">\n<database name="x">\n<table name="wiki_in">\n<column name="id">3</column>\n<column name="word">gamma</column>\n</table>\n</database>\n</pma_xml_export>\n',
+  )
+  await form.getByTestId('import-format-select').selectOption('xml')
+  await form.getByTestId('import-file').setInputFiles(xml)
+  await form.getByTestId('import-go').click()
+  await expect(form.getByTestId('import-done')).toHaveAttribute('data-records', '1')
+  expect(await scalar(page, 'SELECT word FROM shop.wiki_in WHERE id = 3', DBT)).toBe('gamma')
+})

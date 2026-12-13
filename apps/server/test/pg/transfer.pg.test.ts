@@ -102,8 +102,14 @@ describe('options', () => {
       'jsmodule',
       'toon',
     ])
-    // the formats the server writes go out only
-    expect(bulk.filter((f) => f.exportOnly === true).length).toBe(13)
+    // the formats the server writes go out only, but for those it reads row by row
+    expect(bulk.filter((f) => f.exportOnly !== true).map((f) => f.id)).toEqual([
+      'csv',
+      'text',
+      'xml',
+      'mediawiki',
+      'ods',
+    ])
     expect(r.json.resultFormats).toEqual(expect.arrayContaining(['csv', 'text', 'json', 'xml', 'ods', 'pdf']))
     expect(r.json.compressions).toEqual(['none', 'gzip', 'zip'])
     expect(r.json.filenameTemplates).toEqual({ database: '@DATABASE@', table: '@TABLE@' })
@@ -403,6 +409,61 @@ describe('the formats the server writes from the rows', () => {
     const file = await plain.get(`/api/servers/1/transfer/download/${ticket.json.id}`)
     expect(file.status).toBe(403)
     expect(file.json.error.kind ?? file.json.kind ?? file.json).toBeTruthy()
+  })
+})
+
+describe('files read row by row', () => {
+  const into = (table: string, format: string, body: Uint8Array, params: Json = {}) =>
+    t.req('POST', `${dbPath}/schemas/public/tables/${table}/import${q({ format, ...params })}`, body)
+  const rows = (table: string) => admin(`SELECT * FROM public.${table} ORDER BY 1`, undefined, db)
+  const exported = [
+    ['1', 'one', null],
+    ['2', 'two, "quoted"', 'ünï'],
+    ['3', 'three', ''],
+  ]
+
+  it('loads an OpenDocument spreadsheet, phpMyAdmin XML and a MediaWiki table written by the export', async () => {
+    for (const format of ['ods', 'xml', 'mediawiki']) {
+      const table = `rows_in_${format}`
+      await admin(
+        `CREATE TABLE public.${table} (id integer PRIMARY KEY, name text NOT NULL, note text)`,
+        undefined,
+        db,
+      )
+      const file = await download(t, dbPath, {
+        kind: 'bulk',
+        source: { container: tableRef('bulk_t') },
+        format,
+        ...(format === 'mediawiki' ? { options: { caption: 'false', headers: 'true' } } : {}),
+      })
+      const r = await into(
+        table,
+        format,
+        file.file.bytes,
+        format === 'ods' ? { options: { null: 'NULL' } } : {},
+      )
+      expect(r.status, `${format}: ${JSON.stringify(r.json)}`).toBe(200)
+      expect(r.json).toEqual({ records: 3 })
+      const got = await rows(table)
+      // an empty text is written as nothing, and read back as NULL by the spreadsheet
+      expect(got.map((x) => x.slice(0, 2))).toEqual(exported.map((x) => x.slice(0, 2)))
+      expect(got[0]?.[2]).toBeNull()
+      expect(got[1]?.[2]).toBe('ünï')
+    }
+  })
+
+  it('maps the columns of a file without names by place, and refuses a file wider than the table', async () => {
+    await admin('CREATE TABLE public.rows_narrow (id integer PRIMARY KEY)', undefined, db)
+    const file = await download(t, dbPath, {
+      kind: 'bulk',
+      source: { container: tableRef('bulk_t') },
+      format: 'xml',
+    })
+    const r = await into('rows_narrow', 'xml', file.file.bytes)
+    expect(r.status).toBe(400)
+    expect(await rows('rows_narrow')).toEqual([])
+    const mapped = await into('rows_narrow', 'xml', file.file.bytes, { fields: ['id', null, null] })
+    expect(mapped.json).toEqual({ records: 3 })
   })
 })
 

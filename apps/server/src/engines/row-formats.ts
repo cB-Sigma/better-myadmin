@@ -26,6 +26,7 @@ import {
 } from '@bettermyadmin/export'
 import type { Translator } from '@bettermyadmin/i18n'
 import { EngineHttpError } from './http.ts'
+import { isRowImport } from './row-import.ts'
 
 /**
  * Files of records that the server writes itself from the rows of a statement, for an engine whose
@@ -175,7 +176,8 @@ export function rowFormats(engineFormats: readonly BulkFormat[], tr: Translator)
   return FORMATS.filter((f) => !taken.has(idOf(f))).map((f) => ({
     id: idOf(f),
     label: f.label,
-    exportOnly: true,
+    // a file the server reads row by row is imported too (./row-import.ts)
+    ...(isRowImport(idOf(f)) ? {} : { exportOnly: true }),
     extension: f.extension,
     mimeType: f.mimeType,
     options: f.options.map((o) => ({ ...o, label: tr.gettext(o.label) })),
