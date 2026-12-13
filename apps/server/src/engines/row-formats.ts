@@ -2,6 +2,7 @@ import {
   type Cell,
   type ColumnMeta,
   type NativeQuery,
+  type ObjectRef,
   type PropertySpec,
   cellBytes,
   isBinaryCell,
@@ -20,10 +21,10 @@ import {
   TableInfo,
   createPlugin,
   decodeBytes,
+  recordField,
+  recordParserContext,
 } from '@bettermyadmin/export'
 import type { Translator } from '@bettermyadmin/i18n'
-import { MysqlType, createFieldMetadata } from '@bettermyadmin/mysql-types'
-import { Context as SqlContext } from '@bettermyadmin/sql-lexer'
 import { EngineHttpError } from './http.ts'
 
 /**
@@ -183,52 +184,24 @@ export function rowFormats(engineFormats: readonly BulkFormat[], tr: Translator)
 
 export const isRowFormat = (id: string): boolean => FORMATS.some((f) => idOf(f) === id)
 
-/** The MySQL protocol type a column of another engine is written as (alignment, number cells). */
-function mysqlTypeOf(col: ColumnMeta): number {
-  switch (col.rep) {
-    case 'integer':
-      return MysqlType.LONGLONG
-    case 'decimal':
-      return MysqlType.NEWDECIMAL
-    case 'float':
-      return MysqlType.DOUBLE
-    case 'boolean':
-      return MysqlType.TINY
-    case 'date':
-      return MysqlType.DATE
-    case 'time':
-      return MysqlType.TIME
-    case 'timestamp':
-      return MysqlType.DATETIME
-    case 'bytes':
-      return MysqlType.BLOB
-    case 'json':
-      return MysqlType.JSON
-    case 'geometry':
-      return MysqlType.GEOMETRY
-    default:
-      return MysqlType.VAR_STRING
-  }
-}
-
-const BINARY_CHARSET = 63
-const UTF8_CHARSET = 255
-
-function fieldOf(col: ColumnMeta, db: string, table: string): ExportField {
-  const type = mysqlTypeOf(col)
-  const binary = col.rep === 'bytes'
-  const meta = createFieldMetadata({
-    name: col.name,
-    orgName: col.source?.field ?? col.name,
+/** A column of another engine as the plugins read one (alignment, number cells, bytes). */
+const fieldOf = (col: ColumnMeta, db: string, table: string): ExportField =>
+  recordField(
+    { name: col.name, orgName: col.source?.field ?? col.name, rep: col.rep, nullable: col.nullable },
+    db,
     table,
-    orgTable: table,
-    type,
-    // BLOB_FLAG for bytes, NOT_NULL where the engine knows
-    flags: (binary ? 16 : 0) | (col.nullable === false ? 1 : 0),
-    charsetNr: binary ? BINARY_CHARSET : UTF8_CHARSET,
-    length: 0,
-  })
-  return { ...meta, type, db }
+  )
+
+/** The statement that reads a container's records: the chosen fields, or all of them. */
+export function containerQuery(
+  language: string,
+  sql: { quoteIdentifier(name: string): string; qualify(ref: ObjectRef): string },
+  ref: ObjectRef,
+  fields: readonly string[] | undefined,
+): { language: string; text: string } {
+  const list =
+    fields !== undefined && fields.length > 0 ? fields.map((f) => sql.quoteIdentifier(f)).join(', ') : '*'
+  return { language, text: `SELECT ${list} FROM ${sql.qualify(ref)}` }
 }
 
 /** A cell as the plugins read one: text, bytes kept byte for byte, structured values as JSON. */
@@ -399,7 +372,7 @@ export async function writeRows(job: RowExport): Promise<void> {
     charset: null,
     tableData: job.table === '' ? [] : [job.table],
     timeZone: job.timeZone,
-    parserContext: new SqlContext(),
+    parserContext: recordParserContext(),
     compatibilities: [],
     rawQuery: job.table === '',
     currentTableIsView: false,

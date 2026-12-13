@@ -368,6 +368,9 @@ On such a server the MySQL page routes of this document (everything else below `
 | POST | `[db]/objects/properties`, `/definition`, `/dependencies` | same | `{ref}` → `ObjectProperties`, `{statements}`, `{dependsOn, dependents}` |
 | POST | `[db]/objects/changes/preview` | `ddl.preview` | `{ref, before, after, options?}` → `{statements}`; `before: null` creates, `after: null` drops |
 | POST | `[db]/objects/changes` | `structure.create` (a create), `structure.alter` | same → `{statements}` as run. A drop that other objects depend on is `409` unless the drop option says cascade |
+| POST | `[db]/objects/copy/options` | `structure.duplicate` | `{ref}` → `{options: PropertySpec[], contents}`: the switches of a copy of a table or a database (PostgreSQL, a table: `dropTarget`, `ownSequences`, `foreignKeys`, `privileges`) and the contents it is copied with (`structure_and_data`, `structure`, `data`) |
+| POST | `[db]/objects/copy/preview` | `structure.duplicate` | `{source, target, content, options?}` → `{statements, byDump}`; runs nothing. `byDump`: the copy goes through the dump of the source loaded into the target (a database's structure only, a database another connection is using, a table into another database under the same schema and name) |
+| POST | `[db]/objects/copy` | `structure.duplicate` | same → `{statements, byDump}` as run. A database is copied on the server's route (no `db`); a target that exists is `409`; a database created for a dump that then fails is dropped |
 
 ### Export and import
 

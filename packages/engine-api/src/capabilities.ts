@@ -18,6 +18,8 @@ export const CAPABILITIES = [
   'ddl.preview',
   /** Two namespaces can be compared and the statements that close the difference written. */
   'structure.compare',
+  /** A record container or a database can be copied: its structure, its records, or both (`DdlPort.copy`). */
+  'structure.duplicate',
   // queries
   /** A console exists, in whatever language; `query.sql`: the language is SQL. */
   'query.native',

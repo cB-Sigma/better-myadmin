@@ -25,7 +25,7 @@ import {
   unsupported,
   withEngine,
 } from '../engines/http.ts'
-import { isRowFormat, rowFormats, writeRows } from '../engines/row-formats.ts'
+import { containerQuery, isRowFormat, rowFormats, writeRows } from '../engines/row-formats.ts'
 import {
   COMPRESSION_MIME,
   COMPRESSION_SUFFIX,
@@ -98,7 +98,7 @@ const uploadLimits = (c: Ctx) => {
  * A connection of its own for one transfer, with what ends it early: the request being closed and
  * `ExecTimeLimit`. Either stops the statement that runs.
  */
-async function dedicated(c: Ctx, scope: Scope) {
+export async function dedicated(c: Ctx, scope: Scope) {
   const { engine } = neutralEngine(c)
   const request = openRequest(c, scope)
   const free = c.get('deps').engines.transfers.take(request.loginKey)
@@ -282,10 +282,7 @@ async function writeRowFile(
   if ('container' in job.source) {
     const ref = refOf(c, job.source.container)
     table = ref.path[ref.path.length - 1]?.name ?? ''
-    const fields = job.source.fields?.length
-      ? job.source.fields.map((f) => sql.quoteIdentifier(f)).join(', ')
-      : '*'
-    query = { language, text: `SELECT ${fields} FROM ${sql.qualify(ref)}` }
+    query = containerQuery(language, sql, ref, job.source.fields)
   } else {
     query = { language: job.source.query.language, text: job.source.query.text }
   }

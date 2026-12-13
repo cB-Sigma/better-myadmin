@@ -55,6 +55,9 @@ import { EngineNativeQuery, RefPath } from './engine.ts'
  *   POST [db]objects/dependencies                        EngineRefRequest     → EngineObjectDependencies
  *   POST [db]objects/changes/preview                     EngineObjectChangeRequest → EngineStatements
  *   POST [db]objects/changes                             EngineObjectChangeRequest → EngineStatements
+ *   POST [db]objects/copy/options                        EngineRefRequest → EngineCopyOptions
+ *   POST [db]objects/copy/preview                        EngineObjectCopyRequest → EngineCopyResult
+ *   POST [db]objects/copy                                EngineObjectCopyRequest → EngineCopyResult
  */
 
 /** A cell of the engine's data model (text, null, or a tagged object). */
@@ -386,6 +389,32 @@ export const EngineObjectChangeRequest = z
   })
   .refine((v) => v.before !== null || v.after !== null, { message: 'a change creates, alters or drops' })
 export type EngineObjectChangeRequest = z.infer<typeof EngineObjectChangeRequest>
+
+/** A copy of a record container or a database (`ObjectCopy` of packages/engine-api). */
+export const EngineObjectCopyRequest = z.object({
+  source: RefPath.min(1),
+  target: RefPath.min(1),
+  content: z.enum(['structure', 'data', 'structure_and_data']),
+  /** Values of the `copyOptions` of the source. */
+  options: EngineOptionValues.optional(),
+})
+export type EngineObjectCopyRequest = z.infer<typeof EngineObjectCopyRequest>
+
+export interface EngineCopyOptions {
+  /** `PropertySpec[]` of packages/engine-api. */
+  options: unknown[]
+  /** The contents the engine copies this object with. */
+  contents: ('structure' | 'data' | 'structure_and_data')[]
+}
+
+/**
+ * The statements of a copy. `byDump`: the copy goes, or went, through the dump of the source
+ * loaded into the target, which the statements do not show (a database another connection is
+ * using, a database's structure only, a table into another database).
+ */
+export interface EngineCopyResult extends EngineStatements {
+  byDump: boolean
+}
 
 export interface EngineObjectKinds {
   /** `ObjectKindSpec[]` of packages/engine-api. */

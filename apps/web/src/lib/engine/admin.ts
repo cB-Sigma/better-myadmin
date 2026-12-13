@@ -4,6 +4,8 @@ import type {
   EngineActivityResponse,
   EngineBulkImportResponse,
   EngineCompression,
+  EngineCopyOptions,
+  EngineCopyResult,
   EngineDefaultPrivileges,
   EngineExplainResponse,
   EngineExportTicket,
@@ -253,6 +255,30 @@ export const adminApi = {
       ...change,
       ref: change.ref.path,
     }),
+
+  /** A copy runs on a session of the source's database, a database's on the server's own. */
+  copyOptions: async (ref: ObjectRef) => {
+    const via = ref.path.length === 1 ? `/servers/${ref.server}` : dbPrefix(ref)
+    const r = await call<EngineCopyOptions>('POST', `${via}/objects/copy/options`, { ref: ref.path })
+    return { ...r, options: r.options as PropertySpec[] }
+  },
+  copy: (
+    apply: boolean,
+    copy: {
+      source: ObjectRef
+      target: ObjectRef
+      content: EngineCopyOptions['contents'][number]
+      options?: OptionValues
+    },
+  ) => {
+    const via = copy.source.path.length === 1 ? `/servers/${copy.source.server}` : dbPrefix(copy.source)
+    return call<EngineCopyResult>('POST', `${via}/objects/copy${apply ? '' : '/preview'}`, {
+      source: copy.source.path,
+      target: copy.target.path,
+      content: copy.content,
+      ...(copy.options !== undefined ? { options: copy.options } : {}),
+    })
+  },
 
   // export and import
   transferOptions: async (db: ObjectRef) => {

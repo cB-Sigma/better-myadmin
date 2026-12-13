@@ -351,6 +351,44 @@ export interface DdlPort {
   relationChange?(s: Session, relation: RelationChange): Promise<DdlChange>
   /** The words `RelationChange.onDelete` and `onUpdate` take, the engine's default first. */
   relationRules?(s: Session): readonly string[]
+  /**
+   * The switches of a copy of the object (capability `structure.duplicate`): what else goes with it
+   * (references, privileges, a sequence of its own), whether one that is in the way is dropped. An
+   * empty list for a kind the engine copies without switches; refused for one it does not copy.
+   */
+  copyOptions?(s: Session, ref: ObjectRef): Promise<readonly PropertySpec[]>
+  /** The statements of a copy, without running them. */
+  copyScript?(s: Session, copy: ObjectCopy): Promise<NativeQuery[]>
+  /**
+   * Runs a copy and returns what `copyScript` returns; nothing of a copy that fails is left behind
+   * where the engine's DDL is transactional. A container is copied on a session of its database.
+   * A database is copied on a server-scope session, by the server itself where it can (PostgreSQL's
+   * `CREATE DATABASE … TEMPLATE`); a source another connection is using is refused with kind
+   * `busy`. Then, and for a database copy of the structure only, the app copies through the dump
+   * (`copyByDump`).
+   */
+  copy?(s: Session, copy: ObjectCopy): Promise<NativeQuery[]>
+  /**
+   * The values of `nativeDump.exportOptions` that dump `content` and nothing else, for a copy the
+   * app makes by dumping the source and loading the dump into the target: a database (into a new
+   * database it creates by `apply`), or a container into a namespace of another database. Absent:
+   * the engine copies only what `copy` copies.
+   */
+  copyByDump?(content: ObjectCopy['content']): Readonly<Record<string, Cell>>
+}
+
+/**
+ * A new object like one that exists: a record container under another name or in another namespace
+ * of the same database, or a database. `content` says what goes into it: the structure only, the
+ * records only (into a container that is already there), or both.
+ */
+export interface ObjectCopy {
+  source: ObjectRef
+  /** The reference the copy has: the same kind as the source, on the same server. */
+  target: ObjectRef
+  content: 'structure' | 'data' | 'structure_and_data'
+  /** Values of `copyOptions`, by name. */
+  options?: Readonly<Record<string, Cell>>
 }
 
 // ── Definitions ────────────────────────────────────────────────────────────────────────────────

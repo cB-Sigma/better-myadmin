@@ -11,6 +11,7 @@ import { createCapabilityProbe } from './capabilities.ts'
 import { createCatalog } from './catalog.ts'
 import { createComparePort } from './compare.ts'
 import { PgConnector, type PgConnectorOptions } from './connector.ts'
+import { withCopies } from './copy.ts'
 import { createDataPort } from './data.ts'
 import { createDdlPort } from './ddl.ts'
 import { createDefinitionsPort } from './definitions.ts'
@@ -47,7 +48,7 @@ export function createPostgresqlEngine(opts: PgConnectorOptions = {}): Engine {
       sqlLanguage: createSqlLanguagePort(),
       provisioning: createLoginProvisioner(),
       definitions: createDefinitionsPort(),
-      ddl: withObjectKinds(createDdlPort()),
+      ddl: withCopies(withObjectKinds(createDdlPort())),
       nativeDump: createNativeDumpPort(),
       compare: createComparePort(),
       spatial: createSpatialPort(),

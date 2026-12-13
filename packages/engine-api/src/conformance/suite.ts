@@ -19,7 +19,16 @@ import {
 } from '../model.ts'
 import type { Scope, Session } from '../ports.ts'
 import { REPRESENTATIONS, type ResultItem } from '../query.ts'
-import { type ObjectRef, parseRefKey, refChild, refEquals, refKey, refShapeError, serverRef } from '../ref.ts'
+import {
+  type ObjectRef,
+  parseRefKey,
+  refChild,
+  refEquals,
+  refKey,
+  refParent,
+  refShapeError,
+  serverRef,
+} from '../ref.ts'
 import {
   ASTRAL_VALUE,
   CONFORMANCE_FIXTURE,
@@ -260,6 +269,11 @@ export function engineConformance(
         if (settings !== null && caps.has('settings')) {
           expect(typeof settings.set === 'function').toBe(caps.has('settings.write'))
         }
+        const ddl = engine().feature('ddl')
+        if (ddl !== null) {
+          const copies = [ddl.copyOptions, ddl.copyScript, ddl.copy].map((m) => typeof m === 'function')
+          expect(copies).toEqual(Array(3).fill(caps.has('structure.duplicate')))
+        }
       })
 
       check('agrees with its descriptor about namespaces, paging and counting', () => {
@@ -318,6 +332,55 @@ export function engineConformance(
           expect(engine().connector.normaliseError(thrown)?.kind).toBe('auth')
         },
       )
+    })
+
+    // ── Copies ─────────────────────────────────────────────────────────────────────────────────
+
+    describe('copies', () => {
+      check('copies a record container with its records, or its structure only', async () => {
+        if (!caps.has('structure.duplicate')) return
+        const ddl = engine().feature('ddl')
+        if (ddl?.copy === undefined || ddl.copyScript === undefined || ddl.copyOptions === undefined) {
+          throw new Error('structure.duplicate without the copy members of the ddl port')
+        }
+        const source = ref('items')
+        const kind = source.path[source.path.length - 1]?.kind ?? ''
+        const parent = refParent(source)
+        if (parent === null) throw new Error('A container placed at the server')
+        const stamp = String(Date.now() % 1_000_000)
+        const full = refChild(parent, kind, `items_copy_${stamp}`)
+        const empty = refChild(parent, kind, `items_shape_${stamp}`)
+        await using(async (s) => {
+          for (const o of await ddl.copyOptions!(s, source)) plain(o)
+          const script = await ddl.copyScript!(s, { source, target: full, content: 'structure_and_data' })
+          expect(script.length).toBeGreaterThan(0)
+          // the script is only words: nothing exists until the copy runs
+          expect(await failure(() => engine().catalog.describe(s, full))).toBe('not-found')
+          try {
+            await ddl.copy!(s, { source, target: full, content: 'structure_and_data' })
+            await ddl.copy!(s, { source, target: empty, content: 'structure' })
+            const d = await engine().catalog.describe(s, full)
+            const fields = (await engine().catalog.describe(s, source)).fields.map((f) => f.path.join('.'))
+            expect(d.fields.map((f) => f.path.join('.'))).toEqual(fields)
+            const count = async (r: ObjectRef) =>
+              (await engine().data.count(s, { container: r, filter: null, mode: 'exact' })).value
+            expect(await count(full)).toBe(ITEM_COUNT)
+            expect(await count(empty)).toBe(0)
+            // records only, into the container that is there
+            await ddl.copy!(s, { source, target: empty, content: 'data' })
+            expect(await count(empty)).toBe(ITEM_COUNT)
+            // a copy onto a name that is taken is refused, not merged
+            expect(
+              await failure(() => ddl.copy!(s, { source, target: full, content: 'structure' })),
+            ).not.toBeNull()
+          } finally {
+            for (const r of [full, empty]) {
+              const before = await ddl.properties(s, r).catch(() => null)
+              if (before !== null) await ddl.apply(s, { ref: r, before, after: null }).catch(() => {})
+            }
+          }
+        })
+      })
     })
 
     // ── Catalogue ──────────────────────────────────────────────────────────────────────────────
