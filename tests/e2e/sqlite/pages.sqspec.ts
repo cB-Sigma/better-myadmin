@@ -28,7 +28,9 @@ test('the tree opens a database down to a table', async ({ page }) => {
   await tree.locator('[data-kind="schema"][data-name="main"] button').first().click()
   // the level loads after the click: wait for its heading or, with one kind only, the row itself
   const tables = tree.locator('[data-group="table"]')
-  await expect(tree.locator('[data-group="table"], [data-kind="table"][data-name="orders"]').first()).toBeVisible()
+  await expect(
+    tree.locator('[data-group="table"], [data-kind="table"][data-name="orders"]').first(),
+  ).toBeVisible()
   if ((await tables.count()) > 0 && (await tables.getAttribute('aria-expanded')) !== 'true')
     await tables.locator('button').first().click()
   await tree.locator('[data-kind="table"][data-name="orders"] a').click()

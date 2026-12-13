@@ -96,7 +96,9 @@ test('the tree: databases, schemas, grouped kinds, the current object, a synonym
   await tree.locator('[data-kind="schema"][data-name="dbo"] button').first().click()
   // the level loads after the click: wait for its heading or, with one kind only, the row itself
   const synonyms = tree.locator('[data-group="synonym"]')
-  await expect(tree.locator('[data-group="synonym"], [data-kind="synonym"][data-name="clients"]').first()).toBeVisible()
+  await expect(
+    tree.locator('[data-group="synonym"], [data-kind="synonym"][data-name="clients"]').first(),
+  ).toBeVisible()
   if ((await synonyms.count()) > 0 && (await synonyms.getAttribute('aria-expanded')) !== 'true')
     await synonyms.locator('button').first().click()
   await tree.locator('[data-kind="synonym"][data-name="clients"] a').click()
