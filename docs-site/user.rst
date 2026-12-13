@@ -8,6 +8,7 @@ User Guide
     two_factor
     transformations
     bookmarks
+    local_store
     query_tabs
     privileges
     relations

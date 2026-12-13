@@ -803,6 +803,13 @@ Conformance kit:
 
 Turned down while building it: a per-container `recordIdentity`. A SQLite record is addressed by its rowid or by its key depending on the table, and the suite's key tests assume an identity that changes with the key. The engine keeps that promise instead of asking for a way out of it ([notes](#sqlite-engine-notes), *Record identity*).
 
+**Revision 5** (the configuration store of servers that are not MySQL, [doc 22](22-configuration-store.md)). One optional member.
+
+| Change | Reason | Server, web |
+|---|---|---|
+| `QueryLanguagePort.changes?(statement, session): Promise<StatementChange[]>`; `StatementChange {container, effect ('structure' \| 'data'), operation}` | Tracking records the statements the application runs against a tracked table. For a statement typed on the query page, or planned by the `ddl` port, only the engine's language can say which containers it changes: the name may be unqualified (the search path decides), quoted, or an index whose table is meant. Asked before the statement runs, so a dropped table can still be named; empty rather than an error. | PostgreSQL implements it (`pg-sql/src/changes.ts`, names resolved by the server). MySQL has phpMyAdmin's tracker; SQL Server and SQLite do not implement it, and their Tracking page says that only changes of rows are recorded. Server: `engines/tracking.ts`. |
+| Conformance: `ConformanceTarget.native.changing?(items)` | Samples of statements that change the suite's `items` container, with the effect each has; the suite checks `changes` names that container, and nothing for a statement that reads. Skipped where the language has no `changes`. | PostgreSQL's target declares them. |
+
 **Requested for a later revision:**
 
 | Request | Why not in revision 2 |

@@ -57,7 +57,8 @@ the ``ssl`` directives, the sign-on directives, ``AllowNoPassword`` and
 
 Directives that only make sense for MySQL are ignored on a PostgreSQL server:
 the configuration storage (``pmadb`` and its tables, ``controluser``),
-``compress``, ``DisableIS``, ``SessionTimeZone`` and tracking.
+``compress``, ``DisableIS``, ``SessionTimeZone`` and the ``tracking_*``
+directives.
 
 In the container image the engine is set with ``BMA_ENGINE`` for the one
 server of ``BMA_HOST``, or with ``BMA_ENGINES`` for the servers of
@@ -97,8 +98,9 @@ and the password is checked by the PostgreSQL server, so its
   accounts, and one sign-on page can serve servers of both kinds (see
   :ref:`signon-pipeline`).
 
-Two-factor authentication, user preferences and the other features kept in
-the configuration storage are not available on a PostgreSQL server.
+Two-factor authentication and saved user preferences work as on a MySQL
+server; they are kept in BetterMyAdmin's own store instead of a
+configuration storage (see :ref:`local-store`).
 
 .. _postgresql-together:
 
@@ -436,11 +438,13 @@ Schemas
 
 No configuration storage
     The :ref:`configuration storage <linked-tables>` is a set of MySQL
-    tables and is not used for PostgreSQL servers. What it holds is absent
-    there: bookmarks, the server-side SQL history, relations and the
-    designer's saved pages, tracking, recent and favourite tables,
-    saved user preferences and two-factor authentication. The history of the
-    SQL page is kept in the browser instead.
+    tables and is not used for PostgreSQL servers. What it holds is kept in
+    BetterMyAdmin's own store in :config:option:`$cfg['DataDir']` instead,
+    and nothing is created in the PostgreSQL server: bookmarks, the
+    server-side SQL history, saved user preferences, two-factor
+    authentication, central columns, transformations and tracking (see
+    :ref:`local-store`, which also says what tracking does not record), as
+    well as the designer's saved pages and recent and favourite tables.
 
 Quoting
     Identifiers are quoted with double quotes (``"Order Items"``), strings
@@ -551,8 +555,6 @@ Planned, not built yet:
 * **creating, altering and dropping** databases, schemas, tables and the
   other objects through forms. Until then, write the statement on the SQL
   page;
-* saved queries, and the configuration storage features listed under
-  :ref:`postgresql-differences`;
 * the agent API and MCP server.
 
 Do not hand an installation with PostgreSQL servers to people who expect a

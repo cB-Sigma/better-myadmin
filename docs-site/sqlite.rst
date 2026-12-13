@@ -275,3 +275,13 @@ Known limits
   comments on objects.
 * Text that contains a NUL character is shown up to the NUL.
 * Windows paths are untested.
+
+Bookmarks, preferences and tracking
+-----------------------------------
+
+SQLite has no configuration storage and BetterMyAdmin writes none into your
+files. Bookmarks, saved preferences, the kept query history, two-factor
+authentication, central columns, transformations and tracking are kept in
+BetterMyAdmin's own store, per person as the sign-on names them: see
+:ref:`local-store`. Tracking records the changes of rows made in the grid
+and the insert form; statements typed on the SQL page are not recorded.

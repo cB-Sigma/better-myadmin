@@ -112,3 +112,13 @@ What you can do
 Not yet: export and import, editing a result of the SQL page, accounts and
 permissions, the administration pages (activity, settings, jobs), and the
 forms that create and alter objects.
+
+Bookmarks, preferences and tracking
+-----------------------------------
+
+SQL Server has no configuration storage, and BetterMyAdmin creates nothing
+in your databases. Bookmarks, saved preferences, the kept query history,
+two-factor authentication, central columns, transformations and tracking
+are kept in BetterMyAdmin's own store, per login: see :ref:`local-store`.
+Tracking records the changes of rows made in the grid and the insert form;
+statements typed on the SQL page are not recorded.

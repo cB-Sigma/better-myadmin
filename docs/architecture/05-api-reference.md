@@ -323,6 +323,33 @@ On such a server the MySQL page routes of this document (everything else below `
 
 **Errors.** An error of the engine is `ENGINE_ERROR` with `engine`, `kind` (the `ErrorKind` of `packages/engine-api`), `message`, and when the server gave them `detail`, `hint`, `sqlstate`, `position` and `docUrl`. The status follows the kind: `auth` 401, `permission` 403, `not-found` 404, `conflict` 409, `connection` 502, `timeout` 504, anything else 400 (`syntax`, `constraint`, `invalid-value` for a value that cannot be one of its type, `other`). `UNSUPPORTED` (404) is a request for something the server's engine, or this connection, does not have; `capability` names the missing capability key or port.
 
+### The configuration store
+
+For the servers of this section the things phpMyAdmin keeps in its configuration storage are kept in BetterMyAdmin's own store ([doc 22](22-configuration-store.md)); types in `packages/contracts/src/engine-store.ts`. The routes of a person's own data are the ones the MySQL pages use, served for every engine: `bookmarks`, `bookmarks/:id`, `bookmarks/:id/delete`, `console/bookmarks`, `sql/history`, `prefs`, `prefs/option`, `prefs/reset`, `preferences/…` (with `preferences/two-factor`) and `console/config` (see [SQL execution](#sql-execution) and [Preferences and page settings](#preferences-and-page-settings)). `bookmarks/:id/run` stays a MySQL page route.
+
+Every answer of the shared features has `available`: false without a `DataDir`, where a write is `404 UNSUPPORTED` (`capability: 'store'`).
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/servers/:s/bookmarks/:id/resolve` | `{variables?}` → `{bookmark, query}`: the statement with its variables filled in, for a page that runs it itself. Every engine. |
+| POST | `/api/servers/:s/execute`, `/:ns/execute` | `history: true` adds the script, once it ran without an error and with secrets redacted, to the person's query history (`GET sql/history`). |
+| GET | `/api/servers/:s/databases/:db/central-columns?pos=&limit=&filter=` | `EngineCentralColumns {available, columns, total, pos, limit}` |
+| POST | `/api/servers/:s/databases/:db/central-columns` | `{column: {name, type, nullable?, default?, collation?, extra?}}` → `EngineCentralColumnsResult {ok, changed, skipped, message}`; a name that is on the list is `ok: false` |
+| POST | `/api/servers/:s/databases/:db/central-columns/update` | `{original, column}`; `404` for a name that is not on the list |
+| POST | `/api/servers/:s/databases/:db/central-columns/delete` | `{names}` |
+| POST | `/api/servers/:s/:c/central-columns` | `{action: 'add' \| 'remove', columns}`: columns of the container, as the catalog describes them |
+| GET | `/api/servers/:s/:c/transformations` | `EngineTransformations {available, enabled (BrowseMIME), columns, fields, mimeTypes, display, input}`: what is stored per column and the plugins this server offers |
+| POST | `/api/servers/:s/:c/transformations` | `{column, mimetype?, transformation?, transformationOptions?, inputTransformation?, inputTransformationOptions?}`; everything empty removes it. `400` for a plugin that is not offered, `404` for an unknown column |
+| GET | `/api/servers/:s/:c/tracking` | `EngineTrackingPage {available, tracked, versions, console}`; `403` for a login that may not read the container |
+| POST | `/api/servers/:s/:c/tracking/versions` | `{structure?, data?}`: a new version with a snapshot of the container |
+| POST | `/api/servers/:s/:c/tracking/toggle` | `{version, active}` |
+| POST | `/api/servers/:s/:c/tracking/versions/delete` | `{version}`: the version and its log |
+| POST | `/api/servers/:s/:c/tracking/report` | `{version, kind? (structure, data, both), from?, to?, users?}` → `EngineTrackingReport {version, entries, snapshot, definition}` |
+| POST | `/api/servers/:s/:c/tracking/entries/delete` | `{version, id}`: one line of the log |
+| GET | `/api/servers/:s/databases/:db/tracking` | `EngineTrackedTables {available, tables}`: the containers of the database that have a version, with their newest |
+
+`POST :c/changes` and `:c/changes/preview` apply the input transformations of the container's columns to the typed values first; a value one refuses is `400 VALIDATION` and nothing is written. The scope of a database carries the tab keys `central_columns` and `tracking`, that of a container `tracking` (for a login that may read it), when the store exists.
+
 ### Administration
 
 `apps/server/src/routes/engine-admin.ts` and `engine-compare.ts` (compare, replication actions), contracts `packages/contracts/src/engine-admin.ts` and `engine-compare.ts`. A route exists for a connection when the engine has the port and the connection the capability (the port's key, or the one named); otherwise `404 UNSUPPORTED`. `[db]` is an optional `databases/:db/` prefix that chooses the database the statements run in. Whatever changes something has a preview that returns `{statements: NativeQuery[]}` and runs nothing; the route that applies answers the statements it ran. A password is masked in both, in the query log and in errors. Changes of an engine's own shape (`change`, `target`, option values) are checked by the engine: a `400 VALIDATION` names the member.

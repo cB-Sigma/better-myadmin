@@ -346,7 +346,9 @@ BetterMyAdmin adds :config:option:`$cfg['Servers'][$i]['SignonPage']`,
     (:file:`sessions.sqlite`), the generated :config:option:`$cfg['blowfish_secret']`
     (:file:`secret`) and the local metadata store (:file:`local-metadata.sqlite`),
     which keeps per-user data such as recent tables when no
-    :ref:`linked-tables` is configured. ``~`` is the home directory of the
+    :ref:`linked-tables` is configured, and everything a configuration
+    storage would hold for servers that cannot have one (PostgreSQL, SQL
+    Server, SQLite: see :ref:`local-store`). ``~`` is the home directory of the
     user running BetterMyAdmin. The directory is created (mode ``0700``) if
     it does not exist. In the Docker image it is ``/var/lib/bettermyadmin``;
     mount a volume there to keep the data across container restarts.
