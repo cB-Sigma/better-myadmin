@@ -79,8 +79,11 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
   // the request that failed before a statement ran, when making it again can help (kind `busy`)
   const failedRun = useRef<(() => void) | null>(null)
   const search = useLocation({ select: (l) => l.searchStr })
+  const draft = useMemo(() => sqlDraft.peekDraft(), [])
+  // forgotten once on the screen, not while rendering: a render React throws away keeps it
+  useEffect(() => sqlDraft.drop(draft), [draft])
   // biome-ignore lint/correctness/useExhaustiveDependencies: what the editor starts with is read once
-  const arrived = useMemo(() => sqlDraft.takeDraft() ?? { text: handedOver(search), run: false }, [])
+  const arrived = useMemo(() => draft ?? { text: handedOver(search), run: false }, [draft])
   const given = arrived.text
   // on a table's page with nothing handed over, the editor starts with the query the server writes for it
   const starter = useObjectStatement(

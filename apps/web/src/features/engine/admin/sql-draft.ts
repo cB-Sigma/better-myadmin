@@ -36,4 +36,12 @@ export const sqlDraft = {
     draft = null
     return d
   },
+  /** The draft, left in place: read while rendering, as a render React throws away must not lose it. */
+  peekDraft(): SqlDraft | null {
+    return draft
+  },
+  /** Forgets a draft once the page that shows it is on the screen (unless another came since). */
+  drop(d: SqlDraft | null): void {
+    if (d !== null && draft === d) draft = null
+  },
 }

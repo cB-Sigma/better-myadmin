@@ -3,7 +3,7 @@ import type { ExplainResult, PlanTree } from '@bettermyadmin/engine-api/server'
 import { Button, NativeCheckbox, PageHeader, PmaIcon, Table } from '@bettermyadmin/ui'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
 import { editorLanguageOf, queryLanguagesOf } from '../../../lib/engine/language.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
@@ -34,7 +34,11 @@ export default function ExplainPage({ ns }: { ns: ObjectRef }) {
   const scope = useServerScope(server)
   const language = queryLanguagesOf(scope.data)[0]
   const editor = useRef<SqlEditorHandle>(null)
-  const initial = useMemo(() => explainDraft.take() ?? '', [])
+  // read while rendering, forgotten once on the screen: a render thrown away (a part still loading)
+  // would otherwise take the statement with it and the page would open empty
+  const handed = useMemo(() => explainDraft.peek(), [])
+  useEffect(() => explainDraft.drop(handed), [handed])
+  const initial = handed ?? ''
   const specs = useQuery({
     queryKey: adminKey(server, 'explain-options', ns),
     queryFn: () => adminApi.explainOptions(ns),
