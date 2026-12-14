@@ -273,6 +273,15 @@ export function engineConformance(
         if (status !== null && caps.has('status') && typeof status.advise === 'function') {
           expect(caps.has('status.advisor')).toBe(true)
         }
+        const dump = engine().feature('nativeDump')
+        if (dump !== null) {
+          // a member behind a capability that is on is there (revision 6: `exportFile`)
+          if (caps.has('export.file')) expect(typeof dump.exportFile).toBe('function')
+          if (caps.has('export.bulk')) expect(typeof dump.bulkExport).toBe('function')
+          if (caps.has('import.bulk')) expect(typeof dump.bulkImport).toBe('function')
+        } else {
+          expect(caps.any('export.nativeDump', 'import.nativeDump', 'export.file')).toBe(false)
+        }
         const ddl = engine().feature('ddl')
         if (ddl !== null) {
           const copies = [ddl.copyOptions, ddl.copyScript, ddl.copy].map((m) => typeof m === 'function')
@@ -378,6 +387,72 @@ export function engineConformance(
               expect(f.recommendation).not.toBe('')
             }
           }
+        })
+      })
+    })
+
+    // ── Transfer ───────────────────────────────────────────────────────────────────────────────
+
+    describe('transfer', () => {
+      const dedicated = async <T>(fn: (s: Session) => Promise<T>): Promise<T> => {
+        const s = await engine().connector.openDedicated(target.request(scope))
+        try {
+          return await fn(s)
+        } finally {
+          s.release()
+        }
+      }
+      const sink = () => {
+        const pieces: Uint8Array[] = []
+        const encoder = new TextEncoder()
+        return {
+          pieces,
+          out: {
+            write: async (c: string | Uint8Array) =>
+              void pieces.push(typeof c === 'string' ? encoder.encode(c) : c),
+          },
+          text: () => new TextDecoder().decode(Buffer.concat(pieces)),
+        }
+      }
+
+      check('dumps the namespace as a script that names its containers', async () => {
+        const dump = engine().feature('nativeDump')
+        if (dump === null || !caps.has('export.nativeDump')) return
+        await dedicated(async (s) => {
+          for (const o of dump.exportOptions(s)) plain(o)
+          const out = sink()
+          await dump.export(s, { objects: [], options: {} }, out.out)
+          const name = ref('items').path.at(-1)?.name ?? ''
+          expect(out.text()).toContain(name)
+        })
+      })
+
+      check('writes the records of a container in a bulk format of its own', async () => {
+        const dump = engine().feature('nativeDump')
+        if (dump?.bulkExport === undefined || !caps.has('export.bulk')) return
+        await dedicated(async (s) => {
+          const format = (dump.bulkFormats?.(s) ?? []).find(
+            (f) => f.exportOnly !== true && f.needs === undefined,
+          )
+          if (format === undefined) return
+          const out = sink()
+          await dump.bulkExport!(s, { source: { container: ref('items') }, format: format.id }, out.out)
+          expect(out.text().length).toBeGreaterThan(0)
+        })
+      })
+
+      check('copies the database as its own file, or has no such copy', async () => {
+        const dump = engine().feature('nativeDump')
+        if (!caps.has('export.file')) {
+          expect(caps.has('export.file') && typeof dump?.exportFile === 'function').toBe(false)
+          return
+        }
+        await dedicated(async (s) => {
+          const out = sink()
+          await dump!.exportFile!(s, out.out)
+          expect(out.pieces.reduce((n, p) => n + p.byteLength, 0)).toBeGreaterThan(0)
+          // the session is still usable: the copy leaves no transaction open
+          expect(s.transaction === 'open').toBe(false)
         })
       })
     })

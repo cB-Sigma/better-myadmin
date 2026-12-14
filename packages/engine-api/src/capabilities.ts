@@ -126,6 +126,8 @@ export const CAPABILITIES = [
   'import.nativeDump',
   'import.bulk',
   'export.bulk',
+  /** The database can be downloaded as the engine's own file, copied at one moment (a SQLite file). */
+  'export.file',
   // stored metadata
   'metadata.pmadb',
   'metadata.tracking',

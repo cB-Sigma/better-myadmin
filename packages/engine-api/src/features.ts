@@ -1036,4 +1036,10 @@ export interface NativeDumpPort {
     input: AsyncIterable<Uint8Array>,
     req: BulkImportRequest,
   ): Promise<number | BulkImportResult>
+  /**
+   * The database of the session as the engine's own file (capability `export.file`): one
+   * consistent state of it, written to `out` as it is read. Needs a session of its own. Only for a
+   * file the session may open; nothing is left behind on the server.
+   */
+  exportFile?(s: Session, out: OutputHandler, signal?: AbortSignal): Promise<void>
 }

@@ -66,7 +66,7 @@ export function sqliteRefParts(r: ObjectRef): {
  * The session that can see a ref: a connection has one database open, so what is asked of another
  * database is asked of the wrong session.
  */
-function inDatabase(s: Session, db: string): SqliteSession {
+export function inDatabase(s: Session, db: string): SqliteSession {
   const session = sq(s)
   if (session.database !== db)
     throw new SqliteEngineError(

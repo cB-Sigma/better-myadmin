@@ -50,6 +50,7 @@ export const CAPABILITY_PORT: Readonly<Partial<Record<CapabilityKey, FeatureKey>
   'import.nativeDump': 'nativeDump',
   'import.bulk': 'nativeDump',
   'export.bulk': 'nativeDump',
+  'export.file': 'nativeDump',
 })
 
 /** The keys whose feature port the engine has, or that need none. */
