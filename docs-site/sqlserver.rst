@@ -109,6 +109,8 @@ What you can do
   error* is unticked. A tab keeps its own connection, with its transaction,
   ``SET`` options and temporary tables; **Stop** cancels the running batch
   and keeps the connection. A result is copied, or saved as CSV or JSON.
+* Export and import (the Export and Import pages of a database, a schema or
+  a table). See :ref:`sqlserver-transfer`.
 * Search: objects of a database or schema by a part of their name, and a
   table by example, the result opening in Browse with that filter.
 * The Designer of a database or schema: its tables and the foreign keys
@@ -121,7 +123,7 @@ What you can do
   values a key can take, and columns can be hidden and moved, every row shown,
   and selected rows copied or exported as CSV or JSON.
 
-Not yet: export and import, editing a result of the SQL page, accounts and
+Not yet: editing a result of the SQL page, accounts and
 permissions (logins, users, roles; sign-on does not create logins), the
 administration pages (activity, settings, jobs), the forms that create and
 alter objects (and with them changing relations in the Designer), executing a
@@ -129,6 +131,69 @@ procedure from a form, query plans, searching the data of a whole database,
 sequences, the spatial types (``geometry`` and ``geography`` are shown as
 values, with no editor or map). BetterMyAdmin does not yet warn when a table
 without a key is paged without an order.
+
+.. _sqlserver-transfer:
+
+Export and import
+-----------------
+
+**Export** writes a database, some of its schemas or some of its objects as a
+T-SQL script whose batches are separated by ``GO`` lines, the form sqlcmd and
+SQL Server Management Studio read. The script creates, in this order: the
+schemas, the user-defined types (alias and table types), the sequences, the
+synonyms, the tables, views, functions and procedures (each after the objects
+it depends on), then loads the rows, then creates the indexes, the foreign
+keys and the triggers, so that loading the rows fires no trigger and checks
+no reference. The statements of each object are those of its Definition page.
+A table exported on its own comes with its triggers.
+
+The rows are ``INSERT`` statements naming their columns; identity values are
+kept with ``SET IDENTITY_INSERT`` and the identity goes on from where it was
+(``DBCC CHECKIDENT … RESEED``), and so does a sequence (``ALTER SEQUENCE …
+RESTART``, SQL Server 2017 and later). Computed and ``rowversion`` columns
+and the period columns of a temporal table are left out: the server fills
+them. Values are written so that they read back exactly under any language
+and ``DATEFORMAT``: ``float`` and ``real`` with 17 digits, ``decimal`` and
+``money`` with all their digits, binary values in hexadecimal, dates in ISO
+8601 with every fractional digit, strings as Unicode constants (a NUL
+character included), ``sql_variant`` with its base type, and ``hierarchyid``,
+``geometry`` and ``geography`` as their bytes. Where the database allows
+snapshot isolation, the whole export reads one snapshot.
+
+The options: structure and data, structure only or data only; ``DROP``
+before each object is created (foreign keys first); keeping identity values;
+rows per ``INSERT`` (at most 1000) and rows per batch; and, for data only,
+emptying the tables first (``DELETE``, the tables of references last) and
+disabling the tables' triggers while the rows load. The file can be
+compressed (gzip, zip) as for the other servers. Not written: logins, users,
+roles and permissions, extended properties, CLR assemblies and their types
+and routines, the indexes of views, columnstore, XML, spatial and full-text
+indexes, partitioning, and the history table of a temporal table; the script
+says where it leaves something out, in a ``-- Warning:`` comment.
+
+**Import** runs a script batch by batch as it arrives, cut at ``GO`` lines
+as sqlcmd cuts it: ``GO 5`` runs a batch five times, ``GO 0`` not at all, a
+``GO`` inside a string or a block comment is text of the batch. A file in
+UTF-8, or in UTF-16 with a byte order mark (as Management Studio saves
+scripts), is read; sqlcmd's own commands (``:r``, ``:setvar``) and
+``$(variables)`` are not. The import stops at the first batch that fails,
+or goes on when asked, and each error says on which line of the file its
+batch starts. A batch that is only ``USE`` of another database is refused
+unless *Ignore USE* is ticked (the import stays in the database it was
+started in).
+
+Transactions: without *one transaction*, each batch is committed as it runs,
+unless the script opens a transaction of its own; what ran before a failure
+stays. With *one transaction*, the import begins a transaction, stops at the
+first error and rolls everything back; otherwise it commits at the end.
+``SET XACT_ABORT`` is left as the script sets it. Statements SQL Server does
+not run inside a transaction (``CREATE DATABASE``, ``BACKUP``, …) fail there.
+
+**CSV and tab-separated text** move the rows of a table, or of one
+``SELECT``, both ways. An import into a table runs in one transaction: a row
+the table does not take stores nothing, or, with *skip*, a row whose key is
+already there is passed over. Binary, ``hierarchyid`` and spatial values are
+written and read as ``0x…`` hexadecimal.
 
 The :ref:`agent API and MCP server <agents>` serve SQL Server: an agent signs
 in as a login, and that login's permissions decide. Query plans and read-only

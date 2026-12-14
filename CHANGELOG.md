@@ -2,6 +2,16 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### New
+
+- **SQL Server: export and import.** A database, schemas or objects export as a T-SQL script with
+  `GO` batches in dependency order (rows as `INSERT` with `SET IDENTITY_INSERT`, values written
+  exactly, triggers last); scripts import batch by batch as sqlcmd reads them (`GO n`, UTF-16),
+  stopping at the first error or going on, optionally in one transaction; CSV and tab-separated
+  text go both ways for a table or a query.
+
 ## 1.4.0 (2026-12-13)
 
 ### New
