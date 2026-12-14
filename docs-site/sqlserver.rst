@@ -6,9 +6,9 @@ SQL Server (experimental)
 A BetterMyAdmin server can be a Microsoft SQL Server, next to MySQL, MariaDB,
 PostgreSQL and SQLite servers in the same installation. This support is
 **experimental**: you can browse a SQL Server, edit its rows, run T-SQL, search
-it and draw its tables, while export and import, accounts, the administration
-pages and the forms that create and alter objects are not built yet (see
-:ref:`sqlserver-pages`). Nothing changes for an installation that configures
+it, draw its tables, manage logins, users and permissions, and use the
+administration pages (status, sessions, configuration, maintenance, query
+plans), while export and import are not built yet (see :ref:`sqlserver-pages`). Nothing changes for an installation that configures
 no SQL Server.
 
 .. _sqlserver-versions:
@@ -74,9 +74,14 @@ Logging in
 Only **SQL Server logins** (a user name and a password) are supported.
 Windows, Kerberos and Microsoft Entra ID sign-in and Always Encrypted are not.
 The login form, HTTP Basic, ``config`` and sign-on modes work as for the other
-engines; the sign-on helper's ``SignonPage`` creates logins on MySQL, MariaDB
-and PostgreSQL only, so a sign-on to a SQL Server passes the user and
-password of an existing login.
+engines. The sign-on helper creates SQL logins as it does MySQL and
+PostgreSQL accounts, when the creator account has ``ALTER ANY LOGIN``
+(``securityadmin`` or ``sysadmin``): the login is made with the derived
+password and ``CHECK_POLICY = OFF`` (the derived password is long and random,
+and must not expire under the person), and, when the server's configured
+database is not a system database, gets a user there without roles. Ending a
+timed grant disables the login and ends its sessions. A Windows or Entra login
+or a server role of the same name is never changed.
 
 .. _sqlserver-pages:
 
@@ -120,19 +125,63 @@ What you can do
   links to the row it refers to, the insert, edit and search forms offer the
   values a key can take, and columns can be hidden and moved, every row shown,
   and selected rows copied or exported as CSV or JSON.
+* **Logins and permissions** (Server › User accounts): SQL logins with their
+  password, *Enforce password policy* and *Enforce password expiration*
+  (``CHECK_POLICY``, ``CHECK_EXPIRATION``), default database, enabled or
+  disabled, and the fixed server roles ``sysadmin``, ``dbcreator`` and
+  ``securityadmin`` as flags; user-defined server roles and memberships;
+  for each login its users in the databases it can reach, with their
+  database roles. Windows and Microsoft Entra logins and the fixed roles are
+  listed and not changed. Changing your own password asks the server with the
+  password you signed in with, so a login without ``ALTER ANY LOGIN`` can
+  change its own; a password the policy refuses is shown with the server's
+  reason. Every change shows its statements first, passwords masked.
+* **Privileges** of a database, schema, table, view or routine:
+  ``GRANT`` (with ``WITH GRANT OPTION``), ``DENY`` and ``REVOKE``
+  to the database's users and roles. A denied privilege is shown as ✗; a
+  revoke also removes a denial and cascades to what was granted on.
+* **Status**: version, edition, uptime, sessions and blocking, buffer cache,
+  page life expectancy, waits, per-database log use and last backups, the
+  most expensive statements (``sys.dm_exec_query_stats``), a live monitor of
+  nine charts and an advisor of twenty rules (listed with their thresholds in
+  the repository's ``docs/reference/sqlserver-advisor.md``). The counters, statements and advisor need ``VIEW SERVER
+  STATE``; without it the page shows what the login can see and says why.
+* **Activity**: sessions and requests (``sys.dm_exec_sessions`` and
+  ``…_requests``) with their statement, waits and blocking chains, and the
+  locks; **Kill** ends a session when the login has ``ALTER ANY
+  CONNECTION`` (SQL Server cannot cancel only the statement of another
+  session). Without ``VIEW SERVER STATE`` a login sees its own sessions.
+* **Configuration**: ``sys.configurations`` with each option's range and
+  whether it needs a restart; a change runs ``sp_configure`` and
+  ``RECONFIGURE`` with ``ALTER SETTINGS``. Advanced options are offered when
+  *show advanced options* is on. Database options (recovery model,
+  compatibility level, page verify, snapshot isolation, auto statistics,
+  auto close and shrink, read only, …) are changed with ``ALTER DATABASE …
+  SET``.
+* **Maintenance** (Operations of a database or table): rebuild or reorganize
+  indexes (with fill factor, ``ONLINE`` on editions that have it, sort in
+  tempdb, MAXDOP), ``UPDATE STATISTICS`` (full scan, sample, resample) and
+  ``sp_updatestats``, ``DBCC CHECKDB`` and ``CHECKTABLE``, and shrinking a
+  database; the indexes are listed with their fragmentation.
+* **Query plans**: the estimated plan (``SHOWPLAN_XML``) and the actual plan
+  (``STATISTICS XML``) of a statement, drawn as a tree of operators with
+  their costs, rows, seek predicates, warnings and missing indexes. The actual
+  plan runs the statement in a transaction that is rolled back. Showing a plan
+  needs ``SHOWPLAN`` in the database.
 
-Not yet: export and import, editing a result of the SQL page, accounts and
-permissions (logins, users, roles; sign-on does not create logins), the
-administration pages (activity, settings, jobs), the forms that create and
-alter objects (and with them changing relations in the Designer), executing a
-procedure from a form, query plans, searching the data of a whole database,
+Not yet: export and import, editing a result of the SQL page, SQL Server
+Agent jobs, replication and availability groups, Windows and Entra logins
+(listed, not created), the forms that create and alter objects (and with them
+changing relations in the Designer), executing a procedure from a form,
+searching the data of a whole database,
 sequences, the spatial types (``geometry`` and ``geography`` are shown as
 values, with no editor or map). BetterMyAdmin does not yet warn when a table
 without a key is paged without an order.
 
 The :ref:`agent API and MCP server <agents>` serve SQL Server: an agent signs
-in as a login, and that login's permissions decide. Query plans and read-only
-queries are not offered there.
+in as a login, and that login's permissions decide. Query plans are offered
+there (estimated and actual, as on the Explain page); read-only queries are
+not, because SQL Server has no read-only transaction.
 
 Bookmarks, preferences and tracking
 -----------------------------------

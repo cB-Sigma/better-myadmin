@@ -826,6 +826,20 @@ Turned down while building it: a per-container `recordIdentity`. A SQLite record
 
 Nothing was added for the links themselves: `ContainerDescription.relations`, `ColumnMeta.source` and `BrowseRequest.projection` already carry what the grid, the insert form and the search form need.
 
+**Revision 6** (SQL Server administration). Every member is optional, and no engine's existing answers changed.
+
+| Change | Reason | In the engines, server, web |
+|---|---|---|
+| `ACCOUNT_ATTRIBUTES`, `AccountAttribute`, `ROLE_MODEL_ATTRIBUTES`, `isAccountAttribute`; `AccountsPort.attributes?` | The account pages drew PostgreSQL's role model (replication, bypass RLS, connection limit, valid until, comment) for every engine. A SQL Server login has none of these and has a password policy, password expiration and a default database. The engine names the attributes it has, from one shared list; the pages offer no field outside it. Without the list, the PostgreSQL model. | SQL Server names login, superuser (sysadmin), createDb (dbcreator), createRole (securityadmin), password, memberOf, checkPolicy, checkExpiration, defaultDatabase. Server: `attributes` in `GET accounts`. Web: `hasAttribute`, `roleChange(…, attributes)`. |
+| `AccountsPort.grantees?(s)` | Who a privilege can be granted to is not always the account list: on SQL Server a grant in a database goes to its users and roles, not to logins. | SQL Server. Server: `GET [db]accounts/grantees`. Web: the privilege forms use it when the engine has it. |
+| `PrivilegeReport.deny?`, an entry's `denied` | SQL Server's DENY wins over every grant; showing it as held, or not at all, would be wrong. A report says the engine has DENY, and an entry marks a denied privilege. | SQL Server (`deny` action of the `privilege` change). Web: ✗ in the matrix. |
+| `AccountsPort.changeOwnPassword?(s, password, current?)` | SQL Server asks a login without ALTER ANY LOGIN for its current password (`OLD_PASSWORD`). The server passes the password the session signed in with, so the person is not asked again. | Server: the own-password route. PostgreSQL and MySQL ignore it. |
+| SQL Server change kinds `database-user`, `database-role`; `membership.database` | A login is mapped to a user per database, with database roles; these are SQL Server's own and named by `changeKinds` like any other kind. | SQL Server. |
+| Conformance: "names its account attributes and grantees as plain data, and masks passwords in previews" | Attributes within the shared list, grantees unique strings, `changeKindsFor` within `changeKinds`, a create preview without the password, and a plain privileges report with a boolean `deny`. | Runs on every engine with `accounts` (MySQL, PostgreSQL, SQL Server; SQLite skips). |
+| `LoginProvisioner` on SQL Server; capability `signon.provision` with ALTER ANY LOGIN | Sign-on makes logins as on MySQL and PostgreSQL. No interface change. | `engine-mssql/src/server/admin/provision.ts`; server `mssqlProvisioning()`. |
+
+The SQL Server activity, settings, status, maintenance and explain ports use the existing interfaces unchanged; `ExplainPort` returns the `tree` format, so the agent API's explain is on for SQL Server through the `query.explain` capability.
+
 **Requested for a later revision:**
 
 | Request | Why not in revision 2 |

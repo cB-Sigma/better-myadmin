@@ -2,6 +2,24 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### New
+
+- **SQL Server administration.** Logins, server and database roles, database users and
+  GRANT/DENY/REVOKE at server, database, schema and object level, with the password policy
+  options; changing one's own password; sign-on creates SQL logins. The status page with a live
+  monitor and an advisor of twenty rules, sessions with blocking and Kill, the server
+  configuration and database options, index and statistics maintenance, DBCC checks and shrink,
+  and estimated and actual query plans (also in the agent API). A login without VIEW SERVER STATE
+  or the other permissions gets the pages it can use and a reason for the rest. Tested on SQL
+  Server 2017, 2019, 2022 and 2025.
+
+### Fixed
+
+- A server page that the server's engine does not have (Export, Replication or Jobs on SQL
+  Server) shows "not available" at once instead of the page frame first.
+
 ## 1.4.0 (2026-12-13)
 
 ### New
