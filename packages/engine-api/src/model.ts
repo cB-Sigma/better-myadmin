@@ -536,7 +536,10 @@ export interface SpatialDisplayItem {
 /**
  * How a definition kept as text is offered in parts. The page shows the fields of the shape; the
  * engine reads the text into them (`DdlPort.takeApart`) and writes it from them (`putTogether`, or
- * the parts sent as the field's value, a record, in a change).
+ * the parts sent as the field's value, a record, in a change). A field of a shape that an engine's
+ * definitions do not have (a deferrable key, where NULLs sort in an index) is absent from its parts
+ * and from `choices`, and the page does not show it; one only some engines have (a clustered key)
+ * is shown where the parts carry it.
  */
 export interface DefinitionPartsSpec {
   /** What the definition is of, which says the fields: 'constraint', 'index-key', 'routine'. */

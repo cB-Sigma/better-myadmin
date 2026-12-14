@@ -9,6 +9,7 @@ import {
   DialogTitle,
   Input,
   Loading,
+  MessageBox,
   NativeCheckbox,
   NativeSelect,
   Textarea,

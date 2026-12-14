@@ -226,7 +226,7 @@ function SequenceBody({ target, editor }: { target: ObjectRef; editor: string })
   )
 }
 
-const VOLATILITY: Record<RoutineFacts['volatility'], string> = {
+const VOLATILITY: Record<NonNullable<RoutineFacts['volatility']>, string> = {
   immutable: 'IMMUTABLE',
   stable: 'STABLE',
   volatile: 'VOLATILE',
@@ -255,7 +255,7 @@ function RoutineBody({ target, ns, editor }: { target: ObjectRef; ns: ObjectRef;
             </bdo>,
           ],
           [t('Language'), f.language],
-          ...(f.kind === 'procedure'
+          ...(f.kind === 'procedure' || f.volatility === null || f.strict === null || f.parallel === null
             ? []
             : ([
                 // i18n-new: whether a function's result depends only on its arguments (IMMUTABLE, STABLE, VOLATILE)
@@ -265,10 +265,12 @@ function RoutineBody({ target, ns, editor }: { target: ObjectRef; ns: ObjectRef;
                 // i18n-new: whether a function may run in a parallel query
                 [t('Parallel'), f.parallel.toUpperCase()],
               ] as const)),
-          // i18n-new: a routine runs with the rights of its owner (SECURITY DEFINER) or of its caller
-          [t('Security'), f.securityDefiner ? 'DEFINER' : 'INVOKER'],
+          ...(f.securityDefiner === null
+            ? []
+            : // i18n-new: a routine runs with the rights of its owner (SECURITY DEFINER) or of its caller
+              ([[t('Security'), f.securityDefiner ? 'DEFINER' : 'INVOKER']] as const)),
           // i18n-new: the role that owns a database object
-          [t('Owner'), f.owner],
+          ...(f.owner === '' ? [] : ([[t('Owner'), f.owner]] as const)),
         ]}
       />
       {f.args.length > 0 && (
@@ -473,7 +475,7 @@ function TypeBody({ target }: { target: ObjectRef }) {
             </span>,
           ],
           // i18n-new: the role that owns a database object
-          [t('Owner'), f.owner],
+          ...(f.owner === '' ? [] : ([[t('Owner'), f.owner]] as const)),
           ...(f.domain === null
             ? []
             : ([
