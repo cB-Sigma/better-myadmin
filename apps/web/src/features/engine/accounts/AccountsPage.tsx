@@ -22,6 +22,7 @@ import { t } from '../../../lib/i18n'
 import { useServerScope } from '../../shell/scope.ts'
 import { EngineErrorBox } from '../common.tsx'
 import { CellTable, ChangeDialog, Mark, Section, useChangeDialog } from '../objects/forms.tsx'
+import PrivilegesPage from './PrivilegesPage.tsx'
 import {
   POLICY_FLAGS,
   type PolicyFlag,
@@ -103,6 +104,8 @@ export default function AccountsPage({ server, rest }: { server: number; rest: s
         {t('Your role may not make every change to accounts here: what it cannot do is not offered.')}
       </p>
     ) : null
+  if (rest === 'server' && q.data.serverPrivileges === true)
+    return <PrivilegesPage target={{ server, path: [] }} />
   if (rest.startsWith('account/')) {
     const name = rest.slice('account/'.length)
     const role = roles.find((r) => r.name === name)
@@ -123,6 +126,14 @@ export default function AccountsPage({ server, rest }: { server: number; rest: s
   return (
     <>
       {hint}
+      {q.data.serverPrivileges === true && (
+        <p className="mb-2 text-[13px]">
+          <Link to={`/s/${server}/privileges/server` as never} data-testid="accounts-server-privileges">
+            {/* i18n-new: link to the privileges granted on the server itself (SQL Server: CONNECT SQL, VIEW SERVER STATE, ...) */}
+            {t('Server privileges')}
+          </Link>
+        </p>
+      )}
       <AccountList server={server} roles={roles} kinds={kinds} current={q.data.current} />
     </>
   )
@@ -974,6 +985,10 @@ function AccountDetail({
         </Section>
       )}
 
+      {kinds.has('database-user') && role.login && !role.readOnly && (
+        <DatabaseUsers server={server} login={role.name} databaseNames={databases.data ?? []} />
+      )}
+
       <Section
         // i18n-new: heading of the list of privileges on objects a role was granted
         title={t('Privileges granted to this account')}
@@ -1097,5 +1112,240 @@ function AccountDetail({
       )}
       <ChangeDialog server={server} change={dialog.change} onClose={dialog.close} />
     </div>
+  )
+}
+
+interface DatabaseUser {
+  database: string
+  user: string
+  defaultSchema: string | null
+  roles: string[]
+}
+
+/**
+ * The users a login has in databases (SQL Server: a login is mapped to a user per database), with
+ * their default schema and database roles: a user is added or dropped, its default schema changed
+ * and its roles granted or revoked, each change shown first.
+ */
+function DatabaseUsers({
+  server,
+  login,
+  databaseNames,
+}: {
+  server: number
+  login: string
+  databaseNames: string[]
+}) {
+  const q = useQuery({
+    queryKey: adminKey(server, 'account', login),
+    queryFn: () => adminApi.account(server, login),
+  })
+  const { dialog, run } = useAccountChange(server)
+  const [add, setAdd] = useState({ database: '', schema: '', roles: '' })
+  const [schemas, setSchemas] = useState<Record<string, string>>({})
+  const [roleOf, setRoleOf] = useState<Record<string, string>>({})
+  const users = (q.data?.account?.native.databases ?? []) as DatabaseUser[]
+  const mapped = new Set(users.map((u) => u.database))
+  const list = (v: string) =>
+    v
+      .split(',')
+      .map((x) => x.trim())
+      .filter((x) => x !== '')
+  return (
+    <Section
+      // i18n-new: heading of the users a SQL Server login has in databases
+      title={t('Database users')}
+      testId="account-database-users"
+    >
+      {q.isError && <EngineErrorBox error={q.error} />}
+      <Table zebra data-testid="database-users">
+        <thead>
+          <tr>
+            <th>{t('Database')}</th>
+            <th>{t('User')}</th>
+            {/* i18n-new: column: the schema a database user's unqualified names are looked up and created in */}
+            <th>{t('Default schema')}</th>
+            {/* i18n-new: column: the database roles a user is a member of */}
+            <th>{t('Database roles')}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {users.map((u) => {
+            const schema = schemas[u.database] ?? u.defaultSchema ?? ''
+            return (
+              <tr key={u.database} data-database={u.database}>
+                <td>{u.database}</td>
+                <td>{u.user}</td>
+                <td>
+                  <span className="flex items-center gap-1">
+                    <Input
+                      className="max-w-40"
+                      value={schema}
+                      onChange={(e) => setSchemas({ ...schemas, [u.database]: e.target.value })}
+                      data-testid="database-user-schema"
+                    />
+                    <Button
+                      size="sm"
+                      disabled={schema.trim() === '' || schema === (u.defaultSchema ?? '')}
+                      onClick={() =>
+                        void run(`${t('Default schema')}: ${u.user}`, [
+                          {
+                            kind: 'database-user',
+                            action: 'alter',
+                            database: u.database,
+                            name: u.user,
+                            defaultSchema: schema.trim(),
+                          },
+                        ])
+                      }
+                      data-testid="database-user-schema-set"
+                    >
+                      {t('Go')}
+                    </Button>
+                  </span>
+                </td>
+                <td>
+                  <span className="flex flex-wrap items-center gap-1">
+                    {u.roles.map((r) => (
+                      <Mark key={r}>
+                        {r}{' '}
+                        <button
+                          type="button"
+                          className="text-error"
+                          aria-label={`${t('Revoke')} ${r}`}
+                          data-revoke-role={r}
+                          onClick={() =>
+                            void run(`${t('Revoke')}: ${r}`, [
+                              {
+                                kind: 'membership',
+                                action: 'revoke',
+                                role: r,
+                                member: u.user,
+                                database: u.database,
+                              },
+                            ])
+                          }
+                        >
+                          ×
+                        </button>
+                      </Mark>
+                    ))}
+                    <Input
+                      className="max-w-36"
+                      value={roleOf[u.database] ?? ''}
+                      placeholder="db_datareader"
+                      onChange={(e) => setRoleOf({ ...roleOf, [u.database]: e.target.value })}
+                      data-testid="database-user-role"
+                    />
+                    <Button
+                      size="sm"
+                      disabled={(roleOf[u.database] ?? '').trim() === ''}
+                      onClick={() =>
+                        void run(`${t('Add')}: ${roleOf[u.database]}`, [
+                          {
+                            kind: 'membership',
+                            action: 'grant',
+                            role: (roleOf[u.database] ?? '').trim(),
+                            member: u.user,
+                            database: u.database,
+                          },
+                        ])
+                      }
+                      data-testid="database-user-role-add"
+                    >
+                      {t('Add')}
+                    </Button>
+                  </span>
+                </td>
+                <td>
+                  <Button
+                    size="sm"
+                    variant="link"
+                    className="text-error"
+                    onClick={() =>
+                      void run(
+                        `${t('Drop')}: ${u.user}`,
+                        [{ kind: 'database-user', action: 'drop', database: u.database, name: u.user }],
+                        { destructive: true },
+                      )
+                    }
+                    data-action="drop-user"
+                  >
+                    {t('Drop')}
+                  </Button>
+                </td>
+              </tr>
+            )
+          })}
+          <tr data-testid="database-user-add">
+            <td>
+              <NativeSelect
+                value={add.database}
+                onChange={(e) => setAdd({ ...add, database: e.target.value })}
+                data-testid="database-user-database"
+              >
+                <option value="" />
+                {databaseNames
+                  .filter((d) => !mapped.has(d))
+                  .map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+              </NativeSelect>
+            </td>
+            <td>{login}</td>
+            <td>
+              <Input
+                className="max-w-40"
+                value={add.schema}
+                placeholder="dbo"
+                onChange={(e) => setAdd({ ...add, schema: e.target.value })}
+                data-testid="database-user-new-schema"
+              />
+            </td>
+            <td>
+              <Input
+                className="max-w-56"
+                value={add.roles}
+                placeholder="db_datareader, db_datawriter"
+                onChange={(e) => setAdd({ ...add, roles: e.target.value })}
+                data-testid="database-user-new-roles"
+              />
+            </td>
+            <td>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={add.database === ''}
+                onClick={() =>
+                  void run(
+                    // i18n-new: title of the confirmation of mapping a login to a user of a database; %s is the database
+                    t('Add a user in %s').replace('%s', add.database),
+                    [
+                      {
+                        kind: 'database-user',
+                        action: 'create',
+                        database: add.database,
+                        login,
+                        ...(add.schema.trim() !== '' ? { defaultSchema: add.schema.trim() } : {}),
+                        ...(list(add.roles).length > 0 ? { roles: list(add.roles) } : {}),
+                      },
+                    ],
+                    { done: () => setAdd({ database: '', schema: '', roles: '' }) },
+                  )
+                }
+                data-testid="database-user-create"
+              >
+                {t('Add')}
+              </Button>
+            </td>
+          </tr>
+        </tbody>
+      </Table>
+      {dialog.previewError !== null && <EngineErrorBox error={dialog.previewError} />}
+      <ChangeDialog server={server} change={dialog.change} onClose={dialog.close} />
+    </Section>
   )
 }

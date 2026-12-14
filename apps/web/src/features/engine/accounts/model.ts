@@ -228,22 +228,29 @@ export function privilegeChanges(
   target: PrivilegeTarget,
   grantee: string | null,
   held: GranteeRow['held'],
-  want: ReadonlyMap<string, { grantable: boolean }>,
+  want: ReadonlyMap<string, { grantable: boolean; denied?: boolean }>,
+  /** What is denied now (an engine with DENY): a GRANT or a REVOKE of it replaces the denial. */
+  denied: ReadonlySet<string> = new Set(),
 ): Record<string, unknown>[] {
   const grant: string[] = []
   const grantWith: string[] = []
   const revoke: string[] = []
   const revokeOption: string[] = []
+  const deny: string[] = []
   for (const [p, w] of want) {
     const h = held.get(p)
-    if (h === undefined) (w.grantable ? grantWith : grant).push(p)
+    if (w.denied === true) {
+      if (!denied.has(p)) deny.push(p)
+    } else if (h === undefined) (w.grantable ? grantWith : grant).push(p)
     else if (w.grantable && !h.grantable) grantWith.push(p)
     else if (!w.grantable && h.grantable) revokeOption.push(p)
   }
   for (const p of held.keys()) if (!want.has(p)) revoke.push(p)
+  for (const p of denied) if (!want.has(p)) revoke.push(p)
   const base = { kind: 'privilege', target, grantees: [grantee] }
   return [
     ...(revoke.length > 0 ? [{ ...base, action: 'revoke', privileges: revoke }] : []),
+    ...(deny.length > 0 ? [{ ...base, action: 'deny', privileges: deny }] : []),
     ...(revokeOption.length > 0
       ? [{ ...base, action: 'revoke', privileges: revokeOption, grantOption: true }]
       : []),
