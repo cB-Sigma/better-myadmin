@@ -56,6 +56,7 @@ export { MssqlConnector, type MssqlConnectorOptions } from './connector.ts'
 export { createMssqlDefinitionsPort } from './definitions.ts'
 export * from './admin/activity.ts'
 export * from './admin/settings.ts'
+export { createMssqlMaintenancePort, type MssqlMaintenancePort } from './admin/maintenance.ts'
 export {
   createMssqlStatusPort,
   STATEMENT_ORDERS as MSSQL_STATEMENT_ORDERS,

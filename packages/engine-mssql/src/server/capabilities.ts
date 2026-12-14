@@ -76,6 +76,8 @@ export function deriveMssqlCapabilities(
     keys.add('status')
     if (facts.viewServerState) keys.add('status.advisor').add('status.statements')
   }
+  // what each operation needs (ALTER on the table, db_owner for DBCC CHECKDB) the server checks
+  if (ports.has('maintenance') && !facts.readOnly) keys.add('maintenance')
   return capabilitiesWithPorts(keys, (port) => ports.has(port))
 }
 

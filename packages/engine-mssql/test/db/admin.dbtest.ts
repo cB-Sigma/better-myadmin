@@ -2,11 +2,13 @@
  * The administration ports: activity (sessions, locks, KILL) and settings (the configuration and
  * database options), as the administrator and as a login with no server permissions.
  */
+import { type ObjectRef, ref } from '@bettermyadmin/engine-api'
 import type { Credentials } from '@bettermyadmin/engine-api/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   type MssqlActivityPort,
   MssqlConn,
+  type MssqlMaintenancePort,
   type MssqlSettingsPort,
   type MssqlStatusPort,
   createMssqlEngine,
@@ -346,5 +348,86 @@ describe('status', () => {
     // the databases list works without it
     const t = await low.using((s) => lowPort.databases(s))
     expect(t.rows.length).toBeGreaterThan(0)
+  })
+})
+
+describe('maintenance', () => {
+  const port = h.engine.feature('maintenance') as MssqlMaintenancePort
+  const dbRef = ref(1, ['database', DB])
+  const tableRef = ref(1, ['database', DB], ['schema', 'dbo'], ['table', 't'])
+
+  it('offers the database and table operations, the indexes of the table among their options', async () => {
+    expect((await h.using((s) => port.operations(s, dbRef))).map((o) => o.id)).toEqual([
+      'update-statistics',
+      'checkdb',
+      'shrink',
+    ])
+    const ops = await h.using((s) => port.operations(s, tableRef))
+    expect(ops.map((o) => o.id)).toEqual(['rebuild', 'reorganize', 'update-statistics', 'checktable'])
+    const index = ops[0]?.options?.find((o) => o.name === 'index')
+    expect(index?.options?.length).toBe(2)
+  })
+
+  it('writes the statements with their options and refuses what was not offered', async () => {
+    const text = (r: ObjectRef, id: string, o?: Record<string, string>) =>
+      h.using(async (s) => port.statement(s, r, id, o).text)
+    expect(await text(tableRef, 'rebuild', { fillfactor: '90', sortInTempdb: 'true' })).toBe(
+      'ALTER INDEX ALL ON [dbo].[t] REBUILD WITH (FILLFACTOR = 90, SORT_IN_TEMPDB = ON)',
+    )
+    expect(await text(tableRef, 'update-statistics', { fullscan: 'true' })).toBe(
+      'UPDATE STATISTICS [dbo].[t] WITH FULLSCAN',
+    )
+    expect(await text(dbRef, 'checkdb', { physicalOnly: 'true' })).toBe(
+      `DBCC CHECKDB (N'${DB}') WITH NO_INFOMSGS, PHYSICAL_ONLY`,
+    )
+    expect(await text(dbRef, 'shrink', { targetPercent: '10' })).toBe(
+      `DBCC SHRINKDATABASE (N'${DB}', 10) WITH NO_INFOMSGS`,
+    )
+    await expect(text(tableRef, 'rebuild', { fillfactor: '101' })).rejects.toMatchObject({
+      kind: 'invalid-value',
+    })
+    await expect(text(tableRef, 'rebuild', { nope: '1' })).rejects.toMatchObject({ kind: 'invalid-value' })
+    await expect(text(tableRef, 'update-statistics', { fullscan: 'true', resample: 'true' })).rejects.toThrow(
+      /one of/,
+    )
+    // from another database the table's statement runs in its own
+    const other = await harness('master').using(async (s) => port.statement(s, tableRef, 'checktable').text)
+    expect(other).toBe(`EXEC [${DB}].sys.sp_executesql N'DBCC CHECKTABLE (N''[dbo].[t]'') WITH NO_INFOMSGS'`)
+  })
+
+  it('runs each operation and reports what the server says', async () => {
+    const run = (r: ObjectRef, id: string, o?: Record<string, string>) =>
+      h.using(async (s) => {
+        const out = []
+        for await (const item of port.run(s, r, id, o)) out.push(item)
+        return out
+      })
+    for (const id of ['rebuild', 'reorganize', 'update-statistics', 'checktable'])
+      expect(
+        (await run(tableRef, id)).filter((i) => i.kind === 'error'),
+        id,
+      ).toEqual([])
+    for (const id of ['update-statistics', 'checkdb'])
+      expect(
+        (await run(dbRef, id)).filter((i) => i.kind === 'error'),
+        id,
+      ).toEqual([])
+    expect((await run(dbRef, 'shrink', { truncateOnly: 'true' })).filter((i) => i.kind === 'error')).toEqual(
+      [],
+    )
+    const bad = await run(tableRef, 'vacuum')
+    expect(bad[0]?.kind).toBe('error')
+  })
+
+  it('lists the indexes with their fragmentation, and without it for a login that may not see it', async () => {
+    const t = await h.using((s) => port.overview(s, dbRef))
+    const col = (n: string) => t.columns.findIndex((c) => c.name === n)
+    const row = t.rows.find((r) => r[col('table')] === 't')
+    expect(row?.[col('fragmentation_percent')]).not.toBeNull()
+    expect(Number(row?.[col('rows')])).toBe(1)
+    const lowT = await low.using((s) =>
+      (low.engine.feature('maintenance') as MssqlMaintenancePort).overview(s, dbRef),
+    )
+    expect(lowT.rows.every((r) => r[col('fragmentation_percent')] === null)).toBe(true)
   })
 })
