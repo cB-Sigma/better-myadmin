@@ -30,7 +30,13 @@ describe('readTableDefinition', () => {
   if (def === null) throw new Error('not read')
 
   it('reads the name and the options', () => {
-    expect(def).toMatchObject({ schema: 'main', name: 'orders', temporary: false, withoutRowid: true, strict: true })
+    expect(def).toMatchObject({
+      schema: 'main',
+      name: 'orders',
+      temporary: false,
+      withoutRowid: true,
+      strict: true,
+    })
   })
 
   it('keeps every column as written, with what each clause says', () => {
@@ -81,7 +87,9 @@ describe('readTableDefinition', () => {
       { kind: 'check', expression: 'net >= 0 /* a ) in a comment */' },
     ])
     expect(def.columns[4]?.clauses).toMatchObject([{ kind: 'default', value: '(round(net * 0.2, 2))' }])
-    expect(def.columns[5]?.clauses).toMatchObject([{ kind: 'generated', expression: 'net + tax', stored: true }])
+    expect(def.columns[5]?.clauses).toMatchObject([
+      { kind: 'generated', expression: 'net + tax', stored: true },
+    ])
     expect(def.columns[6]?.clauses).toMatchObject([
       { kind: 'generated', expression: "code || ',' || id", stored: false },
     ])
@@ -118,7 +126,11 @@ describe('readTableDefinition', () => {
   })
 
   it('writes the same table from its pieces', () => {
-    const again = writeCreateTable('"x"', [...def.columns.map((c) => c.text), ...def.constraints.map((c) => c.text)], def)
+    const again = writeCreateTable(
+      '"x"',
+      [...def.columns.map((c) => c.text), ...def.constraints.map((c) => c.text)],
+      def,
+    )
     expect(again.endsWith(') WITHOUT ROWID, STRICT')).toBe(true)
     const back = readTableDefinition(again)
     expect(back?.columns).toEqual(def.columns)
@@ -151,7 +163,13 @@ describe('readTableDefinition', () => {
       'CREATE TABLE t (a, b, CHECK (a), CHECK (b), CONSTRAINT t_check2 CHECK (1), UNIQUE (a), UNIQUE (a))',
     )
     if (d === null) throw new Error('not read')
-    expect(constraintEntries(d).map((e) => e.name)).toEqual(['t_check', 't_check3', 't_check2', 't_a_key', 't_a_key2'])
+    expect(constraintEntries(d).map((e) => e.name)).toEqual([
+      't_check',
+      't_check3',
+      't_check2',
+      't_a_key',
+      't_a_key2',
+    ])
   })
 
   it('is null for what is no list of columns', () => {
@@ -168,7 +186,9 @@ describe('readTableDefinition', () => {
   })
 
   it('reads a column named like a keyword when it is quoted, and a temporary table', () => {
-    const d = readTableDefinition('CREATE TEMP TABLE IF NOT EXISTS "t" ("check" INT, "primary" TEXT, `unique`)')
+    const d = readTableDefinition(
+      'CREATE TEMP TABLE IF NOT EXISTS "t" ("check" INT, "primary" TEXT, `unique`)',
+    )
     expect(d?.temporary).toBe(true)
     expect(d?.columns.map((c) => c.name)).toEqual(['check', 'primary', 'unique'])
   })
@@ -176,11 +196,26 @@ describe('readTableDefinition', () => {
 
 describe('writeReference', () => {
   it('writes only what is not the default', () => {
-    const base = { table: 'p t', columns: null, onUpdate: 'NO ACTION', onDelete: 'NO ACTION', deferrable: '', match: null } as const
+    const base = {
+      table: 'p t',
+      columns: null,
+      onUpdate: 'NO ACTION',
+      onDelete: 'NO ACTION',
+      deferrable: '',
+      match: null,
+    } as const
     expect(writeReference(base)).toBe('REFERENCES "p t"')
     expect(
-      writeReference({ ...base, columns: ['a', 'b"c'], onUpdate: 'CASCADE', onDelete: 'SET DEFAULT', deferrable: 'deferred' }),
-    ).toBe('REFERENCES "p t" ("a", "b""c") ON UPDATE CASCADE ON DELETE SET DEFAULT DEFERRABLE INITIALLY DEFERRED')
+      writeReference({
+        ...base,
+        columns: ['a', 'b"c'],
+        onUpdate: 'CASCADE',
+        onDelete: 'SET DEFAULT',
+        deferrable: 'deferred',
+      }),
+    ).toBe(
+      'REFERENCES "p t" ("a", "b""c") ON UPDATE CASCADE ON DELETE SET DEFAULT DEFERRABLE INITIALLY DEFERRED',
+    )
   })
 })
 
@@ -197,16 +232,22 @@ describe('stored statements under another name', () => {
   })
 
   it('writes a schema before the name as it was spelt', () => {
-    expect(withCreatedSchema('CREATE INDEX [my idx] ON t (a)', '"main"')).toBe('CREATE INDEX "main".[my idx] ON t (a)')
-    expect(withCreatedSchema('CREATE VIEW temp.v AS SELECT 1', '"aux"')).toBe('CREATE VIEW "aux".v AS SELECT 1')
+    expect(withCreatedSchema('CREATE INDEX [my idx] ON t (a)', '"main"')).toBe(
+      'CREATE INDEX "main".[my idx] ON t (a)',
+    )
+    expect(withCreatedSchema('CREATE VIEW temp.v AS SELECT 1', '"aux"')).toBe(
+      'CREATE VIEW "aux".v AS SELECT 1',
+    )
     expect(withCreatedSchema('DROP TABLE t', '"main"')).toBeNull()
   })
 
   it('writes the table after ON', () => {
-    expect(withOnTable('CREATE INDEX i ON t (a) WHERE a > 0', '"other"')).toBe('CREATE INDEX i ON "other" (a) WHERE a > 0')
-    expect(withOnTable('CREATE TRIGGER tr AFTER UPDATE OF a, b ON "t" WHEN 1 BEGIN SELECT 1; END', '"n"')).toBe(
-      'CREATE TRIGGER tr AFTER UPDATE OF a, b ON "n" WHEN 1 BEGIN SELECT 1; END',
+    expect(withOnTable('CREATE INDEX i ON t (a) WHERE a > 0', '"other"')).toBe(
+      'CREATE INDEX i ON "other" (a) WHERE a > 0',
     )
+    expect(
+      withOnTable('CREATE TRIGGER tr AFTER UPDATE OF a, b ON "t" WHEN 1 BEGIN SELECT 1; END', '"n"'),
+    ).toBe('CREATE TRIGGER tr AFTER UPDATE OF a, b ON "n" WHEN 1 BEGIN SELECT 1; END')
     expect(withOnTable('CREATE TABLE t (a)', '"n"')).toBeNull()
   })
 })

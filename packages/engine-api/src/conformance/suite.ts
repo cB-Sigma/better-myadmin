@@ -451,7 +451,11 @@ export function engineConformance(
         // the same way down from the other database: every namespace below it by the name it has here
         const made: ObjectRef = {
           server: source.server,
-          path: [...other.path, ...source.path.slice(1, -1), { kind, name: `items_far_${Date.now() % 1_000_000}` }],
+          path: [
+            ...other.path,
+            ...source.path.slice(1, -1),
+            { kind, name: `items_far_${Date.now() % 1_000_000}` },
+          ],
         }
         const copy = { source, target: made, content: 'structure_and_data' as const }
         const there = async <T>(fn: (s: Session) => Promise<T>): Promise<T> => {
@@ -473,9 +477,9 @@ export function engineConformance(
           await there(async (s) => {
             const fields = (await engine().catalog.describe(s, made)).fields.map((f) => f.path.join('.'))
             expect(fields).toEqual(fixtureContainer('items').fields.map((f) => f.name))
-            expect((await engine().data.count(s, { container: made, filter: null, mode: 'exact' })).value).toBe(
-              ITEM_COUNT,
-            )
+            expect(
+              (await engine().data.count(s, { container: made, filter: null, mode: 'exact' })).value,
+            ).toBe(ITEM_COUNT)
           })
           // the session of the source is as it was: it reaches its own database and no other
           await using(async (s) => {
@@ -492,43 +496,48 @@ export function engineConformance(
         }
       })
 
-      check('empties a record container: the statements first, then every record and nothing else', async () => {
-        if (!caps.has('structure.empty')) return
-        const ddl = engine().feature('ddl')
-        if (ddl?.empty === undefined || ddl.emptyScript === undefined) {
-          throw new Error('structure.empty without the empty members of the ddl port')
-        }
-        // tried on a copy, where the engine can make one
-        if (!caps.has('structure.duplicate') || ddl.copy === undefined) return
-        const source = ref('items')
-        const kind = source.path[source.path.length - 1]?.kind ?? ''
-        const parent = refParent(source)
-        if (parent === null) throw new Error('A container placed at the server')
-        const copy = refChild(parent, kind, `items_empty_${Date.now() % 1_000_000}`)
-        await using(async (s) => {
-          const count = async (r: ObjectRef) =>
-            (await engine().data.count(s, { container: r, filter: null, mode: 'exact' })).value
-          try {
-            await ddl.copy!(s, { source, target: copy, content: 'structure_and_data' })
-            const script = await ddl.emptyScript!(s, copy)
-            plain(script)
-            expect(script.length).toBeGreaterThan(0)
-            // the script is only words
-            expect(await count(copy)).toBe(ITEM_COUNT)
-            const ran = await ddl.empty!(s, copy)
-            expect(ran).toEqual(script)
-            expect(await count(copy)).toBe(0)
-            const fields = (await engine().catalog.describe(s, source)).fields.map((f) => f.path.join('.'))
-            expect((await engine().catalog.describe(s, copy)).fields.map((f) => f.path.join('.'))).toEqual(fields)
-            expect(await count(source)).toBe(ITEM_COUNT)
-            // what is no record container has nothing to empty
-            expect(await failure(() => ddl.empty!(s, parent))).not.toBeNull()
-          } finally {
-            const before = await ddl.properties(s, copy).catch(() => null)
-            if (before !== null) await ddl.apply(s, { ref: copy, before, after: null }).catch(() => {})
+      check(
+        'empties a record container: the statements first, then every record and nothing else',
+        async () => {
+          if (!caps.has('structure.empty')) return
+          const ddl = engine().feature('ddl')
+          if (ddl?.empty === undefined || ddl.emptyScript === undefined) {
+            throw new Error('structure.empty without the empty members of the ddl port')
           }
-        })
-      })
+          // tried on a copy, where the engine can make one
+          if (!caps.has('structure.duplicate') || ddl.copy === undefined) return
+          const source = ref('items')
+          const kind = source.path[source.path.length - 1]?.kind ?? ''
+          const parent = refParent(source)
+          if (parent === null) throw new Error('A container placed at the server')
+          const copy = refChild(parent, kind, `items_empty_${Date.now() % 1_000_000}`)
+          await using(async (s) => {
+            const count = async (r: ObjectRef) =>
+              (await engine().data.count(s, { container: r, filter: null, mode: 'exact' })).value
+            try {
+              await ddl.copy!(s, { source, target: copy, content: 'structure_and_data' })
+              const script = await ddl.emptyScript!(s, copy)
+              plain(script)
+              expect(script.length).toBeGreaterThan(0)
+              // the script is only words
+              expect(await count(copy)).toBe(ITEM_COUNT)
+              const ran = await ddl.empty!(s, copy)
+              expect(ran).toEqual(script)
+              expect(await count(copy)).toBe(0)
+              const fields = (await engine().catalog.describe(s, source)).fields.map((f) => f.path.join('.'))
+              expect((await engine().catalog.describe(s, copy)).fields.map((f) => f.path.join('.'))).toEqual(
+                fields,
+              )
+              expect(await count(source)).toBe(ITEM_COUNT)
+              // what is no record container has nothing to empty
+              expect(await failure(() => ddl.empty!(s, parent))).not.toBeNull()
+            } finally {
+              const before = await ddl.properties(s, copy).catch(() => null)
+              if (before !== null) await ddl.apply(s, { ref: copy, before, after: null }).catch(() => {})
+            }
+          })
+        },
+      )
     })
 
     // ── Normalization ──────────────────────────────────────────────────────────────────────────
