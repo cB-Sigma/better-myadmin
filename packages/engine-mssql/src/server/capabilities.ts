@@ -10,6 +10,14 @@ export interface ConnectionFacts {
   flavor: string
   /** The database of the connection cannot be written to (READ_ONLY, a readable secondary). */
   readOnly: boolean
+  /** VIEW SERVER STATE: the DMVs show every session and the server's counters, not only the login's own. */
+  viewServerState: boolean
+  /** ALTER SETTINGS: sp_configure may change the configuration (sysadmin, serveradmin). */
+  alterSettings: boolean
+  /** ALTER ANY CONNECTION: KILL may end another session (sysadmin, processadmin). */
+  alterAnyConnection: boolean
+  /** ALTER ANY LOGIN: logins may be created and changed (sysadmin, securityadmin). */
+  alterAnyLogin: boolean
 }
 
 /** What a connection that cannot write does not have. */
@@ -21,14 +29,24 @@ const WRITING: readonly CapabilityKey[] = [
   'edit.version',
 ]
 
+const FACTS = `SELECT CONVERT(nvarchar(60), DATABASEPROPERTYEX(DB_NAME(), 'Updateability')),
+  ${['VIEW SERVER STATE', 'ALTER SETTINGS', 'ALTER ANY CONNECTION', 'ALTER ANY LOGIN']
+    .map((p) => `CONVERT(int, ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, '${p}'), 0))`)
+    .join(',\n  ')}`
+
 export async function mssqlConnectionFacts(session: Session): Promise<ConnectionFacts> {
   const s = ms(session)
-  const r = await s.row(
-    "SELECT CONVERT(nvarchar(60), DATABASEPROPERTYEX(DB_NAME(), 'Updateability'))",
-    undefined,
-    'capabilities',
-  )
-  return { versionInt: s.identity.versionInt, flavor: s.identity.flavor, readOnly: r?.[0] === 'READ_ONLY' }
+  const r = await s.row(FACTS, undefined, 'capabilities')
+  const has = (i: number) => String(r?.[i]) === '1'
+  return {
+    versionInt: s.identity.versionInt,
+    flavor: s.identity.flavor,
+    readOnly: r?.[0] === 'READ_ONLY',
+    viewServerState: has(1),
+    alterSettings: has(2),
+    alterAnyConnection: has(3),
+    alterAnyLogin: has(4),
+  }
 }
 
 /**
@@ -41,6 +59,18 @@ export function deriveMssqlCapabilities(
 ): CapabilityKey[] {
   const keys = new Set<CapabilityKey>(MSSQL_STATIC_CAPABILITIES)
   if (facts.readOnly) for (const key of WRITING) keys.delete(key)
+  if (ports.has('activity')) {
+    // a login without VIEW SERVER STATE sees its own sessions; KILL needs ALTER ANY CONNECTION.
+    // SQL Server cannot cancel another session's statement, only end the session
+    keys.add('activity').add('activity.progress')
+    if (facts.alterAnyConnection) keys.add('activity.terminate')
+  }
+  if (ports.has('settings')) {
+    keys.add('settings')
+    // the configuration needs ALTER SETTINGS; database options (the stored scope) need ALTER on
+    // the database, which the server checks per database
+    if (facts.alterSettings) keys.add('settings.write')
+  }
   return capabilitiesWithPorts(keys, (port) => ports.has(port))
 }
 

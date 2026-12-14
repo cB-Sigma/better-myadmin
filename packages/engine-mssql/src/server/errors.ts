@@ -54,8 +54,8 @@ const KINDS: ReadonlyMap<number, EngineErrorKind> = new Map([
       8102, 8114, 8115, 8152, 8169, 2628, 6522, 529, 8170,
     ],
   ),
-  // no permission on the object, the database, the statement; not allowed to see the database
-  ...numbers('permission', [229, 230, 262, 297, 300, 916, 3704, 15247, 15406, 21089, 5011, 1834]),
+  // no permission on the object, the database, the statement (KILL: 6102); not allowed to see the database
+  ...numbers('permission', [229, 230, 262, 297, 300, 916, 3704, 15247, 15406, 21089, 5011, 1834, 6102]),
   // the object, database, column, index, login or user is already there; deadlock victim; snapshot conflict
   ...numbers('conflict', [2714, 1801, 2705, 1913, 15025, 15023, 2759, 1205, 3960, 1779, 1781]),
   // lock request time out period exceeded (SET LOCK_TIMEOUT)

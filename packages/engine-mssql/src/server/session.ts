@@ -1,5 +1,6 @@
 import {
   type Cell,
+  type ColumnMeta,
   type NativeQuery,
   type ResultItem,
   cellBytes,
@@ -120,6 +121,62 @@ export class MssqlSession implements Session {
       return out
     } catch (e) {
       const error = normaliseMssqlError(e, text)
+      this.#log.record({
+        ...entry,
+        ms: performance.now() - started,
+        rows: null,
+        ...(error !== null ? { error } : {}),
+      })
+      throw e
+    }
+  }
+
+  /**
+   * The last result of one of the engine's own queries with its columns, logged: what the
+   * administration pages show as a table.
+   */
+  async table(
+    text: string,
+    params?: readonly Param[],
+    label?: string,
+  ): Promise<{ columns: ColumnMeta[]; rows: Cell[][] }> {
+    const started = performance.now()
+    const entry = { query: { language: MSSQL_TSQL, text }, ...(label !== undefined ? { label } : {}) }
+    let columns: TdsColumn[] | undefined
+    let rows: Cell[][] = []
+    try {
+      for await (const e of this.conn.run(text, params)) {
+        if (e.t === 'columns') {
+          columns = e.columns
+          rows = []
+        } else if (e.t === 'rows') for (const r of e.rows) rows.push(cellsOf(columns, r))
+      }
+      this.#log.record({ ...entry, ms: performance.now() - started, rows: rows.length })
+      return { columns: (columns ?? []).map(tdsColumnMeta), rows }
+    } catch (e) {
+      const error = normaliseMssqlError(e, text)
+      this.#log.record({
+        ...entry,
+        ms: performance.now() - started,
+        rows: null,
+        ...(error !== null ? { error } : {}),
+      })
+      throw e
+    }
+  }
+
+  /** Runs one of the engine's own statements for its effect, logged; `logAs` hides a secret. */
+  async exec(text: string, params?: readonly Param[], label?: string, logAs?: string): Promise<void> {
+    const started = performance.now()
+    const entry = {
+      query: { language: MSSQL_TSQL, text: logAs ?? text },
+      ...(label !== undefined ? { label } : {}),
+    }
+    try {
+      await this.conn.exec(text, params)
+      this.#log.record({ ...entry, ms: performance.now() - started, rows: null })
+    } catch (e) {
+      const error = normaliseMssqlError(e, logAs ?? text)
       this.#log.record({
         ...entry,
         ms: performance.now() - started,
