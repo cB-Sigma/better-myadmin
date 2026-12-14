@@ -99,6 +99,15 @@ class Pool {
       )
   }
 
+  /** Closes the connections nobody is using: a database is renamed or dropped only without them. */
+  dropIdle(): void {
+    for (const e of this.idle.splice(0)) {
+      clearTimeout(e.timer)
+      this.size--
+      e.conn.close()
+    }
+  }
+
   /** A lent connection was closed instead of returned. */
   forget(): void {
     this.size--
@@ -191,6 +200,10 @@ export class MssqlConnector implements Connector {
         schema,
         log: req.log,
         pool,
+        idleOut: (name) => {
+          const suffix = `${KEY_SEP}${name}`.toLowerCase()
+          for (const [key, other] of this.#pools) if (key.toLowerCase().endsWith(suffix)) other.dropIdle()
+        },
         onClose: () => void this.#live.get(req.loginKey)?.delete(session),
       })
       let live = this.#live.get(req.loginKey)

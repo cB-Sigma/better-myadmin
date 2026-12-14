@@ -56,6 +56,11 @@ export interface SessionInit {
   log: OpenRequest['log']
   /** Where the connection goes back to when the session is released; null for a dedicated session. */
   pool: { release(c: MssqlConn): void; forget(): void } | null
+  /**
+   * Closes the application's idle pooled connections to a database, so a statement that needs it
+   * without other connections (a rename, a drop) does not wait on them.
+   */
+  idleOut?: (database: string) => void
   onClose: () => void
 }
 
@@ -72,6 +77,7 @@ export class MssqlSession implements Session {
   readonly #log: OpenRequest['log']
   readonly #pool: SessionInit['pool']
   readonly #onClose: () => void
+  readonly #idleOut: SessionInit['idleOut']
   #ended = false
 
   constructor(init: SessionInit) {
@@ -86,6 +92,13 @@ export class MssqlSession implements Session {
     this.#log = init.log
     this.#pool = init.pool
     this.#onClose = init.onClose
+    this.#idleOut = init.idleOut
+  }
+
+  /** See `SessionInit.idleOut`. The server lets go of a closed connection a moment later. */
+  idleOut(database: string): void {
+    if (this.#idleOut === undefined) return
+    this.#idleOut(database)
   }
 
   /**

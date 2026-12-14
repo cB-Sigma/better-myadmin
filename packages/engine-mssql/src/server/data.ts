@@ -22,6 +22,7 @@ import { type Column, type Plan, fieldOf, tablePlan } from './catalog.ts'
 import type { Param } from './conn.ts'
 import { MssqlEngineError, normaliseMssqlError } from './errors.ts'
 import { MssqlParams, bindAs, compileMssqlFilter, paramOf } from './filter.ts'
+import { replacePreview, replaceText } from './replace.ts'
 import { ms } from './session.ts'
 import { UNARY_FUNCTIONS, VALUE_FUNCTIONS, baseName, specOf } from './types.ts'
 
@@ -361,6 +362,8 @@ export async function mssqlInsertForm(s: Session, container: ObjectRef): Promise
 
 export function createMssqlDataPort(): DataPort {
   return {
+    replacePreview,
+    replaceText,
     async browse(s, req) {
       const p = await tablePlan(s, req.container)
       if (!('offset' in req.page)) throw new MssqlEngineError('other', 'This engine pages by offset')

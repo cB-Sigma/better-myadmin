@@ -230,6 +230,16 @@ function target(): ConformanceTarget {
       failsOnLine: { text: 'SELECT 1,\n  2,\n  FROM nowhere', line: 3 },
       echo: { text: 'SELECT @p0', bytes: 'SELECT @p0' },
       removeTags: `DELETE FROM ${at('tags')}`,
+      changing: () => [
+        { text: `INSERT INTO ${at('items')} (id) VALUES (900001)`, effect: 'data' },
+        { text: `UPDATE ${at('items')} SET qty = 1 WHERE id = 900001`, effect: 'data' },
+        { text: `UPDATE i SET qty = 1 FROM ${at('items')} AS i WHERE i.id = 900001`, effect: 'data' },
+        { text: `DELETE FROM ${at('items')} WHERE id = 900001`, effect: 'data' },
+        { text: `TRUNCATE TABLE ${at('items')}`, effect: 'data' },
+        { text: `ALTER TABLE ${at('items')} ADD extra int NULL`, effect: 'structure' },
+        { text: `CREATE INDEX ix_extra ON ${at('items')} (qty)`, effect: 'structure' },
+        { text: `DROP TABLE ${at('items')}`, effect: 'structure' },
+      ],
     },
   }
 }

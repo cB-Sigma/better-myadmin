@@ -9,12 +9,20 @@ import { createMssqlCapabilityProbe } from './capabilities.ts'
 import { createMssqlCatalog } from './catalog.ts'
 import { MssqlConnector, type MssqlConnectorOptions } from './connector.ts'
 import { createMssqlDataPort } from './data.ts'
+import { createMssqlDdlPort } from './ddl/index.ts'
 import { createMssqlDefinitionsPort } from './definitions.ts'
 import { createTsqlLanguagePort } from './language.ts'
+import { createMssqlNormalizationPort } from './normalization.ts'
 import { createMssqlTypeCatalog } from './types.ts'
 
 /** The feature ports this build has. Capabilities that need a port are off without it. */
-const PORTS: ReadonlySet<FeatureKey> = new Set(['queryLanguage', 'sqlLanguage', 'definitions'])
+const PORTS: ReadonlySet<FeatureKey> = new Set([
+  'queryLanguage',
+  'sqlLanguage',
+  'definitions',
+  'ddl',
+  'normalization',
+])
 
 /** A SQL Server engine with its own connection pools. One per application. */
 export function createMssqlEngine(opts: MssqlConnectorOptions = {}): Engine {
@@ -25,7 +33,12 @@ export function createMssqlEngine(opts: MssqlConnectorOptions = {}): Engine {
     data: createMssqlDataPort(),
     types: createMssqlTypeCatalog(),
     capabilities: createMssqlCapabilityProbe(PORTS),
-    features: { sqlLanguage: createTsqlLanguagePort(), definitions: createMssqlDefinitionsPort() },
+    features: {
+      sqlLanguage: createTsqlLanguagePort(),
+      definitions: createMssqlDefinitionsPort(),
+      ddl: createMssqlDdlPort(),
+      normalization: createMssqlNormalizationPort(),
+    },
   })
 }
 
@@ -43,7 +56,9 @@ export {
 } from './catalog.ts'
 export { type Param, type RunEvent, MssqlConn, tdsColumnMeta, realText, mssqlServerSettings } from './conn.ts'
 export { MssqlConnector, type MssqlConnectorOptions } from './connector.ts'
+export { MSSQL_OBJECT_KINDS, RELATION_RULES, createMssqlDdlPort, defaultRelationName } from './ddl/index.ts'
 export { createMssqlDefinitionsPort } from './definitions.ts'
+export { createMssqlNormalizationPort } from './normalization.ts'
 export {
   EXACT_COUNT_LIMIT,
   compileMssqlChange,

@@ -35,6 +35,7 @@ export const MSSQL_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'edit.returning',
   'edit.explicitIdentity',
   'edit.version',
+  'edit.findReplace',
   'filter.raw',
   'filter.text',
   'count.exact',
@@ -47,7 +48,15 @@ export const MSSQL_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'objects.index',
   'objects.foreignKey',
   'objects.synonym',
+  'objects.sequence',
   'structure.definitions',
+  'structure.create',
+  'structure.alter',
+  'structure.rename',
+  'structure.comments',
+  'structure.duplicate',
+  'structure.normalize',
+  'ddl.preview',
 ]
 
 export const mssqlDescriptor: EngineDescriptor = {
@@ -55,7 +64,7 @@ export const mssqlDescriptor: EngineDescriptor = {
   label: 'SQL Server',
   namespaces: ['database', 'schema'],
   containers: MSSQL_CONTAINER_KINDS,
-  searchKinds: ['procedure', 'function', 'trigger', 'synonym', 'type'],
+  searchKinds: ['procedure', 'function', 'trigger', 'sequence', 'synonym', 'type'],
   defaultPort: 1433,
   rootAccounts: ['sa'],
   connectionSettings: [

@@ -27,6 +27,7 @@ const KIND_CODES: Readonly<Record<string, readonly string[]>> = {
   procedure: ['P', 'PC', 'X'],
   function: ['FN', 'IF', 'TF', 'FS', 'FT', 'AF'],
   trigger: ['TR', 'TA'],
+  sequence: ['SO'],
   synonym: ['SN'],
   type: ['TY'],
 }
@@ -41,6 +42,7 @@ const LABELS: Readonly<Record<string, string>> = {
   procedure: 'Procedures',
   function: 'Functions',
   trigger: 'Triggers',
+  sequence: 'Sequences',
   synonym: 'Synonyms',
   type: 'Types',
 }
@@ -52,6 +54,7 @@ const ICONS: Readonly<Record<string, string>> = {
   procedure: 'procedure',
   function: 'function',
   trigger: 'trigger',
+  sequence: 'sequence',
   type: 'type',
 }
 
