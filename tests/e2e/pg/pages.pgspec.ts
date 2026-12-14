@@ -371,6 +371,8 @@ test('a role that is no superuser sees what it may and is told what it may not',
   await page.goto(`${shop}/sql`)
   await typeQuery(page, 'delete from customers')
   await page.getByTestId('engine-run').click()
+  // a DELETE with no WHERE is asked about first
+  await page.getByRole('alertdialog').getByRole('button', { name: 'OK' }).click()
   await expect(page.getByTestId('engine-statement').getByTestId('engine-error')).toContainText(
     'permission denied',
   )

@@ -255,6 +255,8 @@ test('the session keeps what a batch set: a temporary table, SET options, an ope
   // NOCOUNT still silences the count
   await typeQuery(page, 'UPDATE #kept SET a = a + 1\nSELECT a, @@LANGUAGE AS lang FROM #kept ORDER BY a')
   await page.getByTestId('engine-run').click()
+  // an UPDATE with no WHERE is asked about first
+  await page.getByRole('alertdialog').getByRole('button', { name: 'OK' }).click()
   await expect(unit.locator('tr[data-row="1"] td[data-column="a"]')).toHaveText('43')
   await expect(unit.locator('tr[data-row="0"] td[data-column="lang"]')).toHaveText('Deutsch')
   await unit.getByRole('tab', { name: /Messages/ }).click()

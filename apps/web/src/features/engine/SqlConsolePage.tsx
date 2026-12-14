@@ -12,10 +12,12 @@ import { qk } from '../../lib/queryKeys.ts'
 import { useServerScope } from '../shell/scope.ts'
 import { SqlEditor } from '../sql/editor/SqlEditor.tsx'
 import type { SqlEditorHandle } from '../sql/editor/types.ts'
+import { DO_YOU_REALLY, confirmationText } from '../sql/logic.ts'
 import { ResultPanel } from './ResultPanel.tsx'
 import { ExplainLink } from './admin/ExplainLink.tsx'
 import { SQL_DRAFT_EVENT, SQL_RAN_EVENT, type SqlRan, sqlDraft } from './admin/sql-draft.ts'
 import { EngineErrorBox, fill, isBusy } from './common.tsx'
+import { destructiveStatement } from './destructive.ts'
 import { type HistoryEntry, addToHistory, historyKey, loadHistory, saveHistory } from './history.ts'
 import { readsObjectFacts, useObjectStatement } from './objectFacts.ts'
 import { errorMarks } from './records.ts'
@@ -156,6 +158,16 @@ export function SqlConsolePage({ ns, container }: { ns: ObjectRef; container?: C
    */
   const run = async (text: string, opts: { keep?: boolean; from?: number } = {}) => {
     if (language === undefined || text.trim() === '' || running) return
+    // what a person runs is asked about first when it drops, truncates, or changes every row
+    // (phpMyAdmin's "Do you really want to execute"); the page's own COMMIT and a retry are not
+    if (opts.keep !== true && opts.from === undefined && language.editor.startsWith('sql')) {
+      const asked = destructiveStatement(text)
+      if (
+        asked !== null &&
+        !(await confirm({ question: confirmationText(asked, t(DO_YOU_REALLY)), destructive: true }))
+      )
+        return
+    }
     setRunning(true)
     setFailure(null)
     setLost(null)
