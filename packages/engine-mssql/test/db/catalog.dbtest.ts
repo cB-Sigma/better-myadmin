@@ -247,7 +247,7 @@ describe('describe', () => {
         provenance: 'declared',
         comment: 'People who buy',
         // what the login may do with its rows
-        features: ['browse', 'insert', 'update', 'delete'],
+        features: ['browse', 'insert', 'update', 'delete', 'alter', 'rename', 'drop', 'comment'],
       })
       expect(d.rowEstimate).toEqual({ value: 3, quality: 'estimated' })
       const f = Object.fromEntries(d.fields.map((x) => [x.path[0], x]))
@@ -403,7 +403,7 @@ describe('describe', () => {
         keys: [],
         indexes: [],
         rowEstimate: null,
-        features: ['browse'],
+        features: ['browse', 'alter', 'rename', 'drop', 'comment'],
       })
       expect(v.fields.map((x) => [x.path[0], x.nativeType])).toEqual([
         ['id', 'bigint'],
