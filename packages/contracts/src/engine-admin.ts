@@ -175,7 +175,8 @@ export type EngineGrantsQuery = z.infer<typeof EngineGrantsQuery>
  * `ref` the report carries the `target` the engine made of it, for the changes that follow.
  */
 export const EnginePrivilegesRequest = z
-  .object({ target: tagged.optional(), ref: RefPath.min(1).optional() })
+  // an empty `ref` is the server: its privileges where the engine has server-level ones
+  .object({ target: tagged.optional(), ref: RefPath.optional() })
   .refine((v) => (v.target === undefined) !== (v.ref === undefined), {
     message: 'target or ref: one of them is needed',
   })
@@ -189,6 +190,8 @@ export interface EngineAccountsResponse {
   allChangeKinds?: string[]
   /** The account of the connection. */
   current: string
+  /** The engine has privileges on the server itself (SQL Server: GRANT ... TO a login; revision 6). */
+  serverPrivileges?: boolean
   /**
    * The attributes of the role model the engine has (revision 6); absent: those of PostgreSQL.
    * The pages offer no field and no flag outside it.
@@ -280,7 +283,9 @@ export const EngineJobRunsQuery = z.object({
   // a number (pg_cron) or a uniqueidentifier (SQL Server Agent)
   job: z
     .string()
-    .regex(/^(?:[1-9][0-9]{0,18}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})$/)
+    .regex(
+      /^(?:[1-9][0-9]{0,18}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})$/,
+    )
     .optional(),
   offset: z.coerce.number().int().min(0).max(1_000_000_000).default(0),
   limit: z.coerce.number().int().min(1).max(500).default(50),
