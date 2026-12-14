@@ -126,7 +126,7 @@ describe('the store on a SQL Server', () => {
   it('tracking records the changes of rows made in the grid', async () => {
     expect((await post(`${table}/tracking/versions`, {})).status).toBe(200)
     const page = await get(`${table}/tracking`)
-    expect(page.json).toMatchObject({ available: true, tracked: true, console: false })
+    expect(page.json).toMatchObject({ available: true, tracked: true, console: true })
     const changed = await post(`${table}/changes`, {
       changes: [
         {
@@ -146,5 +146,17 @@ describe('the store on a SQL Server', () => {
     // what ran is recorded: on SQL Server the INSERT inside the batch that returns the stored row
     expect(entries[0]?.statement).toMatch(/INSERT INTO/)
     expect(report.json.snapshot.columns.map((x: Json) => x.name)).toEqual(['id', 'name', 'ip'])
+    // a statement typed on the query page is recorded for the table it changes, and no other
+    const typed = await post(`${db}/execute`, {
+      query: {
+        language: 'sql:mssql',
+        text: "UPDATE dbo.items SET name = N'drei' WHERE id = 3; SELECT 1 AS one",
+      },
+    })
+    expect(typed.status, JSON.stringify(typed.json)).toBe(200)
+    const after = (await post(`${table}/tracking/report`, { version: 1 })).json.entries as Json[]
+    expect(after).toHaveLength(2)
+    expect(after[1]).toMatchObject({ kind: 'data' })
+    expect(after[1]?.statement).toMatch(/UPDATE dbo\.items/)
   })
 })

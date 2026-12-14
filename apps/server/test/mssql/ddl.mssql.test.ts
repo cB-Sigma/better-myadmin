@@ -214,6 +214,10 @@ describe('the forms of objects on a SQL Server', () => {
     // what the login may read, it reads
     const seen = await post(`${db}/schemas/shop/tables/orders/browse`, {}, reader)
     expect(seen.status, JSON.stringify(seen.json)).toBe(200)
+    // and the catalogue says who may alter the table: what hangs on that follows it
+    const path = `${db}/schemas/shop/tables/orders/transformations`
+    expect((await t.req('GET', path)).json).toMatchObject({ editable: true })
+    expect((await reader.req('GET', path)).json).toMatchObject({ editable: false })
   })
 })
 

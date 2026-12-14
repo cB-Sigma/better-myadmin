@@ -192,5 +192,5 @@ SQL Server has no configuration storage, and BetterMyAdmin creates nothing
 in your databases. Bookmarks, saved preferences, the kept query history,
 two-factor authentication, central columns, transformations and tracking
 are kept in BetterMyAdmin's own store, per login: see :ref:`local-store`.
-Tracking records the changes of rows made in the grid and the insert form;
-statements typed on the SQL page are not recorded.
+Tracking records the changes of rows made in the grid and the insert form,
+and the statements typed on the SQL page that change a tracked table.
