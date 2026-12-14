@@ -28,7 +28,7 @@ const chromium =
 
 export default defineConfig({
   testDir: '.',
-  testMatch: ['console.sqspec.ts', 'grid.sqspec.ts'],
+  testMatch: ['console.sqspec.ts', 'grid.sqspec.ts', 'ops.sqspec.ts'],
   outputDir: join(repo, '.data/e2e-sqlite-console-results'),
   timeout: 60_000,
   retries: process.env.CI ? 2 : 0,
