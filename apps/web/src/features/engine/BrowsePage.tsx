@@ -273,6 +273,17 @@ export function BrowsePage({ description: d, base }: { description: ContainerDes
         />
       )}
 
+      {q.data?.unstableOrder === true && records.length > 0 && (
+        <MessageBox type="notice">
+          <span data-testid="engine-unstable-order">
+            {/* i18n-new: notice above the rows of a table that has no key while no sort order is chosen */}
+            {t(
+              'This table has no key and no sort order is chosen: the server may return its rows in a different order each time, so a row can show on two pages or on none. Sort by a column for a steady order.',
+            )}
+          </span>
+        </MessageBox>
+      )}
+
       {q.isError ? (
         <EngineErrorBox error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : q.data === undefined ? (
