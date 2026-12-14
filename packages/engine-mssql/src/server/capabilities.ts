@@ -63,6 +63,8 @@ export function deriveMssqlCapabilities(
     // what a login may change the server checks; the pages offer what changeKindsFor says
     keys.add('accounts').add('accounts.roles').add('accounts.memberships').add('accounts.changeOwnPassword')
   }
+  // sign-on makes SQL logins with the creator account's ALTER ANY LOGIN
+  if (ports.has('provisioning') && facts.alterAnyLogin) keys.add('signon.provision')
   if (ports.has('activity')) {
     // a login without VIEW SERVER STATE sees its own sessions; KILL needs ALTER ANY CONNECTION.
     // SQL Server cannot cancel another session's statement, only end the session

@@ -8,6 +8,8 @@ import {
   freshDatabase,
   named,
 } from '../../../../packages/engine-mssql/test/db/support.ts'
+import { signonPagePath } from '../../src/auth/signon-context.ts'
+import { createSignonHelper, mssqlProvisioning, signonServers } from '../../src/auth/signon-provisioning.ts'
 import { testApp } from '../support/app.ts'
 
 /**
@@ -23,24 +25,25 @@ const D = `${S}/databases/${DB}`
 
 type App = ReturnType<typeof testApp>
 const apps: App[] = []
-const appFor = async (user: string, password: string) => {
-  const t = testApp(
-    resolveConfig(
-      {
-        blowfish_secret: 'test-secret-test-secret-test-secret!',
-        DataDir: '',
-        Servers: [
-          {
-            host: String(SERVER.host),
-            port: Number(SERVER.port),
-            engine: 'mssql',
-            trust_server_certificate: true,
-          },
-        ],
-      },
-      {},
-    ),
+const configWith = (more: Record<string, unknown> = {}) =>
+  resolveConfig(
+    {
+      blowfish_secret: 'test-secret-test-secret-test-secret!',
+      DataDir: '',
+      Servers: [
+        {
+          host: String(SERVER.host),
+          port: Number(SERVER.port),
+          engine: 'mssql',
+          trust_server_certificate: true,
+          ...more,
+        },
+      ],
+    },
+    {},
   )
+const appFor = async (user: string, password: string) => {
+  const t = testApp(configWith())
   apps.push(t)
   const r = await t.login(user, password)
   return { t, status: r.status }
@@ -187,5 +190,49 @@ describe('the administration pages of a SQL Server', () => {
     expect(again.status).toBe(200)
     const old = await appFor(LOW, LOW_PASS)
     expect(old.status).not.toBe(200)
+  })
+
+  it('signon: the helper makes a SQL login, which then signs in, and locks it', async () => {
+    const name = named('sso')
+    const cfg = configWith({ auth_type: 'signon', SignonSession: 'SignonMs', SignonURL: '/signon' })
+    const engines = { mssql: mssqlProvisioning() }
+    const servers = signonServers(cfg, '/signon', signonPagePath, engines)
+    expect(servers.map((x) => [x.engine, x.canProvision])).toEqual([['mssql', true]])
+    const helper = createSignonHelper({ cfg, engines }, servers, {
+      clientIp: '203.0.113.9',
+      peerIp: '203.0.113.9',
+      defaultServer: 1,
+      base: '/signon',
+      returnTo: '/',
+    })
+    const creator = { user: CREDS.user, password: CREDS.password }
+    try {
+      const made = await helper.ensureLogin({
+        admin: creator,
+        login: { name, password: 'derived-0123456789' },
+      })
+      expect(made).toMatchObject({ created: true, outcome: 'created' })
+      const again = await helper.ensureLogin({
+        admin: creator,
+        login: { name, password: 'derived-0123456789' },
+      })
+      expect(again.outcome).toBe('unchanged')
+      const signed = await appFor(name, 'derived-0123456789')
+      expect(signed.status).toBe(200)
+      const server = await get(signed.t, S)
+      expect(server.json.caps).not.toContain('signon.provision')
+      expect((await get(sa, S)).json.caps).toContain('signon.provision')
+      const locked = await helper.lockLogin({ admin: creator, name })
+      expect(locked.changed).toBe(true)
+      expect((await appFor(name, 'derived-0123456789')).status).not.toBe(200)
+    } finally {
+      await admin(
+        'master',
+        `DECLARE @k nvarchar(max) = N'';
+         SELECT @k += N'KILL ' + CONVERT(nvarchar(10), session_id) + N';' FROM sys.dm_exec_sessions WHERE login_name = N'${name}';
+         EXEC (@k)`,
+        `IF SUSER_ID(N'${name}') IS NOT NULL DROP LOGIN [${name}]`,
+      )
+    }
   })
 })

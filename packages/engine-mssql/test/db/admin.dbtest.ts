@@ -11,10 +11,12 @@ import {
   type MssqlActivityPort,
   MssqlConn,
   type MssqlExplainPort,
+  MssqlLoginProvisionError,
   type MssqlMaintenancePort,
   type MssqlSettingsPort,
   type MssqlStatusPort,
   createMssqlEngine,
+  mssqlLoginName,
 } from '../../src/server/index.ts'
 import {
   SERVER,
@@ -827,5 +829,90 @@ describe('accounts', () => {
     const conn = await MssqlConn.open(SERVER, { user: LOW, password: 'Other-Pass-2026!z' }, DB)
     conn.close()
     await admin('master', `ALTER LOGIN [${LOW}] WITH PASSWORD = N'${LOW_CREDS.password}'`)
+  })
+})
+
+describe('provisioning', () => {
+  const port = h.engine.feature('provisioning')!
+  const NAME = named('prov')
+  const P1 = 'derived-0123456789abcdef'
+  const P2 = 'derived-fedcba9876543210'
+  const canConnect = async (password: string) => {
+    try {
+      const c = await MssqlConn.open(SERVER, { user: NAME, password }, DB)
+      c.close()
+      return true
+    } catch {
+      return false
+    }
+  }
+  afterAll(async () => {
+    await admin(DB, `IF USER_ID(N'${NAME}') IS NOT NULL DROP USER [${NAME}]`)
+    await admin('master', `IF SUSER_ID(N'${NAME}') IS NOT NULL DROP LOGIN [${NAME}]`)
+  })
+
+  it('names a login for any identity, and refuses what SQL Server would not make a SQL login of', () => {
+    expect(port.loginName('ana@example.com')).toEqual({ name: 'ana@example.com' })
+    const long = port.loginName('x'.repeat(300))
+    expect('name' in long && [...long.name].length).toBe(128)
+    expect(port.loginName('x'.repeat(300))).toEqual(long)
+    expect(mssqlLoginName('DOMAIN\\ana')).toHaveProperty('error')
+    expect(mssqlLoginName('##MS_x')).toHaveProperty('error')
+  })
+
+  it('makes a login with a user in the database, keeps a matching password, sets another', async () => {
+    expect(await h.using((s) => port.ensureLogin(s, { name: NAME, password: P1 }))).toEqual({
+      created: true,
+      passwordChanged: true,
+      outcome: 'created',
+    })
+    expect(await canConnect(P1)).toBe(true)
+    const user = await adminRows(
+      DB,
+      `SELECT COUNT(*) FROM sys.database_role_members m JOIN sys.database_principals p ON p.principal_id = m.member_principal_id WHERE p.name = N'${NAME}'`,
+    )
+    expect(user[0]?.[0]).toBe('0')
+    expect(await h.using((s) => port.ensureLogin(s, { name: NAME, password: P1 }))).toMatchObject({
+      outcome: 'unchanged',
+    })
+    expect(await h.using((s) => port.ensureLogin(s, { name: NAME, password: P2 }))).toMatchObject({
+      outcome: 'updated',
+    })
+    expect(await canConnect(P2)).toBe(true)
+    expect(await canConnect(P1)).toBe(false)
+  })
+
+  it('locks a login and ends its sessions, and unlocks it', async () => {
+    const held = await MssqlConn.open(SERVER, { user: NAME, password: P2 }, DB)
+    try {
+      const locked = await h.using((s) => port.lockLogin(s, NAME))
+      expect(locked.changed).toBe(true)
+      expect(locked.terminated).toBeGreaterThanOrEqual(1)
+      expect(await canConnect(P2)).toBe(false)
+      await expect(h.using((s) => port.ensureLogin(s, { name: NAME, password: P2 }))).rejects.toBeInstanceOf(
+        MssqlLoginProvisionError,
+      )
+      expect(await h.using((s) => port.lockLogin(s, NAME))).toMatchObject({ changed: false })
+      expect(await h.using((s) => port.unlockLogin(s, NAME))).toEqual({ changed: true })
+      expect(await canConnect(P2)).toBe(true)
+    } finally {
+      held.close()
+    }
+  })
+
+  it('leaves a role or an unknown name alone', async () => {
+    await expect(
+      h.using((s) => port.ensureLogin(s, { name: 'sysadmin', password: P1 })),
+    ).rejects.toMatchObject({
+      reason: 'not-a-login',
+    })
+    await expect(h.using((s) => port.lockLogin(s, `${NAME}_none`))).rejects.toMatchObject({
+      reason: 'not-found',
+    })
+  })
+
+  it('is offered to a login with ALTER ANY LOGIN only', async () => {
+    expect((await h.using((s) => h.engine.capabilities(s))).has('signon.provision')).toBe(true)
+    expect((await low.using((s) => low.engine.capabilities(s))).has('signon.provision')).toBe(false)
   })
 })
