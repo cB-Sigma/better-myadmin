@@ -390,7 +390,10 @@ export async function tableParts(
   if (Number(unsupportedIndexes?.[0] ?? 0) > 0)
     warnings.push('Columnstore, XML, spatial and full-text indexes of the table are not written.')
 
-  for (const index of indexes_.values()) {
+  // the primary key first: the server creates it before the unique constraints of the same
+  // statement, so the statements give the same index ids where they are run again
+  const keys = [...indexes_.values()].sort((x, y) => Number(y.primary) - Number(x.primary))
+  for (const index of keys) {
     if (!index.primary && !index.constraint) continue
     lines.push(
       `${type ? '' : `CONSTRAINT ${quoteName(index.name)} `}${index.primary ? 'PRIMARY KEY' : 'UNIQUE'} ${
@@ -405,7 +408,8 @@ export async function tableParts(
     [id],
     'table checks',
   )
-  for (const x of checks) lines.push(`${type ? '' : `CONSTRAINT ${quoteName(text(x[0]))} `}CHECK ${text(x[1])}`)
+  for (const x of checks)
+    lines.push(`${type ? '' : `CONSTRAINT ${quoteName(text(x[0]))} `}CHECK ${text(x[1])}`)
 
   const foreignRows = await session.rows(
     `SELECT fk.name, rs.name, rt.name, pc.name, rc.name, fk.delete_referential_action_desc,
@@ -480,6 +484,7 @@ export async function tableParts(
     indexes.push(`${statement};`)
   }
   // i18n-new: API warning of a table type whose indexes are not written
-  if (type && indexes.length > 0) warnings.push(`The indexes of the table type ${schema}.${name} are not written.`)
+  if (type && indexes.length > 0)
+    warnings.push(`The indexes of the table type ${schema}.${name} are not written.`)
   return { name: table, create, checksOff, foreignKeys, indexes: type ? [] : indexes, warnings }
 }
