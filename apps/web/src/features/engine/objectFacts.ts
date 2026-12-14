@@ -102,10 +102,12 @@ export interface RoutineFacts {
   returns: string | null
   returnsSet: boolean
   language: string
-  volatility: 'immutable' | 'stable' | 'volatile'
-  strict: boolean
-  securityDefiner: boolean
-  parallel: 'safe' | 'restricted' | 'unsafe'
+  /** null: the engine's routines have no such property (as the three below). */
+  volatility: 'immutable' | 'stable' | 'volatile' | null
+  strict: boolean | null
+  securityDefiner: boolean | null
+  parallel: 'safe' | 'restricted' | 'unsafe' | null
+  /** '' where the engine names none. */
   owner: string
   comment: string | null
   /** The body as stored; for a compiled function the symbol name. */
@@ -141,10 +143,15 @@ export function routineFacts(v: Values): RoutineFacts {
     returns: kind === 'procedure' ? null : text(v.returns),
     returnsSet: bool(v.returnsSet),
     language: str(v.language),
-    volatility: oneOf(v.volatility, ['immutable', 'stable', 'volatile'] as const, 'volatile'),
-    strict: bool(v.strict),
-    securityDefiner: bool(v.securityDefiner),
-    parallel: oneOf(v.parallel, ['safe', 'restricted', 'unsafe'] as const, 'unsafe'),
+    // a fact the engine does not give is not shown, instead of being shown as its weakest value
+    volatility:
+      v.volatility == null
+        ? null
+        : oneOf(v.volatility, ['immutable', 'stable', 'volatile'] as const, 'volatile'),
+    strict: v.strict == null ? null : bool(v.strict),
+    securityDefiner: v.securityDefiner == null ? null : bool(v.securityDefiner),
+    parallel:
+      v.parallel == null ? null : oneOf(v.parallel, ['safe', 'restricted', 'unsafe'] as const, 'unsafe'),
     owner: str(v.owner),
     comment: text(v.comment),
     source: str(v.source),
@@ -284,6 +291,8 @@ export interface TypeFacts {
     collation: string | null
     opclass: string | null
   } | null
+  /** The statement that makes the type, where the engine gives it with the facts. */
+  definition: string | null
 }
 
 export function typeFacts(v: Values): TypeFacts {
@@ -293,14 +302,16 @@ export function typeFacts(v: Values): TypeFacts {
     kind,
     owner: str(v.owner),
     comment: text(v.comment),
+    definition: text(v.definition),
     labels: items(v.labels).flatMap((l) => (typeof l === 'string' ? [l] : [])),
     attributes: maps(v.attributes).map((a) => ({
       name: str(a.name),
       type: str(a.type),
       comment: text(a.comment),
     })),
+    // a type over another one: PostgreSQL's domain, SQL Server's alias type
     domain:
-      kind === 'domain'
+      kind === 'domain' || text(v.base) !== null
         ? {
             base: str(v.base),
             notNull: bool(v.notNull),

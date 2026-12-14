@@ -30,6 +30,18 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   exactly, triggers last); scripts import batch by batch as sqlcmd reads them (`GO n`, UTF-16),
   stopping at the first error or going on, optionally in one transaction; CSV and tab-separated
   text go both ways for a table or a query.
+- **SQL Server: structure.** Forms that create, change and drop databases, schemas, tables
+  (identity, computed and `rowversion` columns, named defaults, collation), keys, indexes
+  (clustered or not, included columns, filtered), foreign keys, checks, views, procedures,
+  functions, triggers, sequences, synonyms and user-defined types. Every change shows its
+  statements first; what SQL Server ties to a column (defaults, keys, indexes, checks, computed
+  columns) is dropped and put back around the change, in one transaction. A change that loses
+  data waits for a tick.
+- **SQL Server:** an Execute form for procedures and functions (return value and `OUTPUT`
+  parameters as a row), foreign keys added and removed in the Designer, copying a table into
+  another schema or database, find and replace (regular expressions on SQL Server 2025), Zoom
+  search, the normalization wizard, sequences in the tree and the search, and a notice above a
+  table without a key that is browsed with no sort order.
 
 ## 1.4.0 (2026-12-13)
 

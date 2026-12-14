@@ -14,6 +14,8 @@ export type KeyParts = {
   nullsNotDistinct?: boolean
   deferrable?: string
   overlaps?: boolean
+  /** Whether the rows of the table are stored in the order of the key (SQL Server). */
+  clustered?: string
 }
 export type CheckParts = {
   type: 'check'
@@ -31,7 +33,7 @@ export type ForeignParts = {
   matchFull?: boolean
   onUpdate: string
   onDelete: string
-  deferrable: string
+  deferrable?: string
   notValid?: boolean
   period?: boolean
   notEnforced?: boolean

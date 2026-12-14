@@ -114,8 +114,26 @@ What you can do
 * Search: objects of a database or schema by a part of their name, and a
   table by example, the result opening in Browse with that filter.
 * The Designer of a database or schema: its tables and the foreign keys
-  between them as lines, read only; pages are saved, and the diagram is
-  exported as SVG or PNG.
+  between them as lines. A foreign key is drawn from column to column and
+  removed by its line, each after its statement is shown; pages are saved,
+  and the diagram is exported as SVG or PNG.
+* Forms that create, change and drop: databases, schemas, tables, views,
+  procedures, functions, triggers, indexes, constraints, sequences, synonyms
+  and user-defined types. Every change shows its statements first, each with
+  what it costs; one that loses data waits until you tick that you understood.
+  See :ref:`sqlserver-structure`.
+* The page of a procedure or function lists its parameters and has an
+  **Execute** form. It writes the call for the SQL page: the return value and
+  every ``OUTPUT`` parameter come back as a row after the result sets.
+* Copying a table (structure, data or both) under a new name, into another
+  schema or into another database of the server, from its Operations page.
+* Find and replace in one text column, with a preview of every value that
+  changes. The text is matched as written, whatever the collation of the
+  column. Regular expressions are offered on SQL Server 2025 and later.
+* Zoom search, and the normalization wizard (1NF to 3NF) on a table.
+* Sequences, in the tree, the search and on a page of their own.
+* A table without a key that is browsed with no sort order says so above its
+  rows: the server may return them in a different order on each page.
 * Recent and Favorites above the tree, kept in the browser.
 * The same shell as the other servers: Settings, the bottom console, the
   command palette and keyboard shortcuts. In the grid a foreign-key value
@@ -125,12 +143,11 @@ What you can do
 
 Not yet: editing a result of the SQL page, accounts and
 permissions (logins, users, roles; sign-on does not create logins), the
-administration pages (activity, settings, jobs), the forms that create and
-alter objects (and with them changing relations in the Designer), executing a
-procedure from a form, query plans, searching the data of a whole database,
-sequences, the spatial types (``geometry`` and ``geography`` are shown as
-values, with no editor or map). BetterMyAdmin does not yet warn when a table
-without a key is paged without an order.
+administration pages (activity, settings, jobs), query plans, searching the
+data of a whole database, emptying a table from a form (``TRUNCATE TABLE`` on
+the SQL page does it), copying a whole database, and a map or a shape editor
+for the spatial types (``geometry`` and ``geography`` are read and edited as
+their text, ``POINT (1 2)``).
 
 .. _sqlserver-transfer:
 
@@ -199,6 +216,40 @@ The :ref:`agent API and MCP server <agents>` serve SQL Server: an agent signs
 in as a login, and that login's permissions decide. Query plans and read-only
 queries are not offered there.
 
+.. _sqlserver-structure:
+
+Changing structure
+------------------
+
+SQL Server ties more to a column than its type, and BetterMyAdmin writes what
+the change needs around it. The preview shows all of it, and it runs in one
+transaction: a statement that fails leaves the table as it was.
+
+* A default is a constraint with a name. Changing the type of a column that
+  has one drops the constraint and adds it again under the same name.
+* Keys, indexes, checks, foreign keys and computed columns that use a column
+  whose type or name changes are dropped before the change and created again
+  after it, with their comments.
+* A column is renamed with ``sp_rename``; so are tables, indexes and
+  constraints. A view, procedure, function or trigger is kept as the
+  statement that made it, and the name in that statement follows the form.
+* What SQL Server does not allow is refused before anything runs, with the
+  reason: making a column an identity or taking that away, changing the seed
+  of an identity, turning a column into a computed one or back, changing a
+  ``rowversion`` column, and dropping a column that a computed column you keep
+  still uses.
+* A statement about a database (create, rename, drop) runs alone and cannot
+  be rolled back. Renaming or dropping a database closes BetterMyAdmin's own
+  idle connections to it first; the server still refuses while someone else
+  is connected.
+* Comments are the extended property ``MS_Description``, the one SQL Server
+  Management Studio shows.
+
+A copy of a table keeps its columns, identity, defaults, keys, indexes and
+checks; names that must be unique in the schema get the new table's name.
+Foreign keys are copied when you ask for them, triggers only on request, and
+into another database only what does not point outside the table.
+
 Bookmarks, preferences and tracking
 -----------------------------------
 
@@ -206,5 +257,5 @@ SQL Server has no configuration storage, and BetterMyAdmin creates nothing
 in your databases. Bookmarks, saved preferences, the kept query history,
 two-factor authentication, central columns, transformations and tracking
 are kept in BetterMyAdmin's own store, per login: see :ref:`local-store`.
-Tracking records the changes of rows made in the grid and the insert form;
-statements typed on the SQL page are not recorded.
+Tracking records the changes of rows made in the grid and the insert form,
+and the statements typed on the SQL page that change a tracked table.

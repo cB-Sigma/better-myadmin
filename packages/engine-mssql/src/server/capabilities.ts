@@ -2,7 +2,9 @@ import { type CapabilityKey, type CapabilitySet, capabilitySet } from '@bettermy
 import { capabilitiesWithPorts } from '@bettermyadmin/engine-api/server'
 import type { FeatureKey, Session } from '@bettermyadmin/engine-api/server'
 import { MSSQL_STATIC_CAPABILITIES } from '../descriptor/index.ts'
+import { REGEX_FROM_MAJOR } from './replace.ts'
 import { ms } from './session.ts'
+import { mssqlVersionInt } from './version.ts'
 
 /** What a connection is allowed and able to do, read once per capability computation. */
 export interface ConnectionFacts {
@@ -21,6 +23,8 @@ const WRITING: readonly CapabilityKey[] = [
   'edit.version',
   'import.nativeDump',
   'import.bulk',
+  'edit.findReplace',
+  'edit.findReplaceRegex',
 ]
 
 export async function mssqlConnectionFacts(session: Session): Promise<ConnectionFacts> {
@@ -42,6 +46,8 @@ export function deriveMssqlCapabilities(
   ports: ReadonlySet<FeatureKey>,
 ): CapabilityKey[] {
   const keys = new Set<CapabilityKey>(MSSQL_STATIC_CAPABILITIES)
+  // regular expressions came with SQL Server 2025
+  if (facts.versionInt >= mssqlVersionInt(REGEX_FROM_MAJOR)) keys.add('edit.findReplaceRegex')
   if (facts.readOnly) for (const key of WRITING) keys.delete(key)
   return capabilitiesWithPorts(keys, (port) => ports.has(port))
 }

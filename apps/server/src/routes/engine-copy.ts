@@ -233,8 +233,10 @@ export function registerCopyRoutes(
                   byDump: false,
                 }
               } catch (e) {
-                // a database another connection is using: through the dump, where the engine can
-                const busy = ctx.engine.connector.normaliseError(e)?.kind === 'busy'
+                // a database another connection is using, or one the server has no statement to
+                // copy: through the dump, where the engine can
+                const refused = ctx.engine.connector.normaliseError(e)
+                const busy = refused?.kind === 'busy' || refused?.sqlState === '0A000'
                 if (!busy || !isDatabase(copy.source) || dumpOf(ctx, ddl) === null) throw e
                 plan = 'database-dump'
               }

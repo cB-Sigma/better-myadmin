@@ -1,6 +1,12 @@
 import type { ObjectRef } from '@bettermyadmin/engine-api'
-import type { Session, SqlLanguagePort, StatementInfo } from '@bettermyadmin/engine-api/server'
+import type {
+  Session,
+  SqlLanguagePort,
+  StatementChange,
+  StatementInfo,
+} from '@bettermyadmin/engine-api/server'
 import {
+  changedObjects,
   classifyBatch,
   countQuery,
   lexTsql,
@@ -96,6 +102,87 @@ export function createTsqlLanguagePort(): SqlLanguagePort {
     redact: (batch) => redactBatchSecrets(batch),
 
     countQuery: (batch) => countQuery(batch),
+
+    /**
+     * The tables and views a batch names as changed, resolved the way the session would: a name
+     * without a schema in the login's default schema, one with a database in that database.
+     */
+    async changes(batch, s): Promise<StatementChange[]> {
+      const session = ms(s)
+      let found: ReturnType<typeof changedObjects>
+      try {
+        found = changedObjects(batch)
+      } catch {
+        return []
+      }
+      if (found.length === 0) return []
+      const out: StatementChange[] = []
+      const seen = new Set<string>()
+      try {
+        for (const change of found) {
+          const parts = change.name
+          const named = parts.length === 3 ? (parts[0] as string) : null
+          const db = named === null || named === '' ? null : quoteName(named)
+          const sys = db === null ? 'sys' : `${db}.sys`
+          let at: { database: string; schema: string; name: string; kind: string } | null = null
+          if (change.creates) {
+            const schema = parts.length > 1 ? (parts[parts.length - 2] as string) : ''
+            const row = await session.row(
+              `SELECT ${db === null ? 'DB_NAME()' : `(SELECT name FROM sys.databases WHERE name = ${quoteConstant(named as string)})`}, ` +
+                `${schema === '' ? 'SCHEMA_NAME()' : `(SELECT name FROM ${sys}.schemas WHERE name = ${quoteConstant(schema)})`}`,
+              undefined,
+              'changes',
+            )
+            if (typeof row?.[0] === 'string' && typeof row[1] === 'string')
+              at = {
+                database: row[0],
+                schema: row[1],
+                name: parts[parts.length - 1] as string,
+                kind: change.operation.endsWith('VIEW') ? 'view' : 'table',
+              }
+          } else {
+            // OBJECT_ID reads the name as the session would; a trigger stands for the table it is on
+            const written = quoteQualifiedName(...parts.map((x) => x))
+            const row = await session.row(
+              `SELECT ${db === null ? 'DB_NAME()' : `DB_NAME(DB_ID(${quoteConstant(named as string)}))`}, sc.name, o.name, RTRIM(o.type)
+                 FROM ${sys}.objects x
+                 JOIN ${sys}.objects o ON o.object_id = ${change.viaTrigger === true ? 'x.parent_object_id' : 'x.object_id'}
+                 JOIN ${sys}.schemas sc ON sc.schema_id = o.schema_id
+                WHERE x.object_id = OBJECT_ID(@p0) AND o.type IN ('U', 'V')`,
+              [written],
+              'changes',
+            )
+            if (row !== undefined && typeof row[0] === 'string')
+              at = {
+                database: row[0],
+                schema: String(row[1]),
+                name: String(row[2]),
+                kind: row[3] === 'V' ? 'view' : 'table',
+              }
+          }
+          if (at === null) continue
+          const key = JSON.stringify([at, change.effect, change.operation])
+          if (seen.has(key)) continue
+          seen.add(key)
+          out.push({
+            container: {
+              server: s.server.index,
+              path: [
+                { kind: 'database', name: at.database },
+                { kind: 'schema', name: at.schema },
+                { kind: at.kind, name: at.name },
+              ],
+            },
+            effect: change.effect,
+            operation: change.operation,
+          })
+        }
+      } catch {
+        // a name that cannot be looked up (no right to, a connection in trouble) is not attributed
+        return []
+      }
+      return out
+    },
 
     /**
      * Null: the protocol does not say which table a result column comes from, so the columns of a

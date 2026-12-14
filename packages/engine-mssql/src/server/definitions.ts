@@ -1,6 +1,6 @@
 /**
  * The `definitions` port of the SQL Server engine (capability `structure.definitions`): the
- * statements that recreate a table, a view, a routine, a trigger, a synonym, an alias type, a
+ * statements that recreate a table, a view, a routine, a trigger, a synonym, a sequence, an alias type, a
  * schema or a database, as T-SQL batches separated by `GO`.
  *
  * Views, routines and triggers are stored as the text they were created with (sys.sql_modules),
@@ -64,6 +64,8 @@ async function definitionOf(s: Session, ref: ObjectRef): Promise<Definition> {
       return synonymDefinition(s, p.db, p.schema, p.name)
     case 'type':
       return typeDefinition(s, p.db, p.schema, p.name)
+    case 'sequence':
+      return sequenceDefinition(s, p.db, p.schema, p.name)
     default: {
       const codes = MODULE_CODES[p.kind]
       if (codes === undefined) throw unwritable(`No definition can be written for a ${p.kind}`)
@@ -173,6 +175,34 @@ async function synonymDefinition(s: Session, db: string, schema: string, name: s
   )
   if (r === undefined) throw new MssqlEngineError('not-found', `There is no synonym "${schema}.${name}"`)
   return script([`CREATE SYNONYM ${qualified(schema, name)} FOR ${text(r[0])};`])
+}
+
+async function sequenceDefinition(s: Session, db: string, schema: string, name: string): Promise<Definition> {
+  const d = quoteName(db)
+  const r = await ms(s).row(
+    `SELECT ty.name, CONVERT(nvarchar(10), sq.precision), CONVERT(nvarchar(40), sq.start_value),
+            CONVERT(nvarchar(40), sq.increment), CONVERT(nvarchar(40), sq.minimum_value),
+            CONVERT(nvarchar(40), sq.maximum_value), CONVERT(nvarchar(1), sq.is_cycling),
+            CONVERT(nvarchar(1), sq.is_cached), CONVERT(nvarchar(20), sq.cache_size)
+       FROM ${d}.sys.sequences sq
+       JOIN ${d}.sys.schemas sc ON sc.schema_id = sq.schema_id
+       JOIN ${d}.sys.types ty ON ty.user_type_id = sq.system_type_id
+      WHERE sc.name = @p0 AND sq.name = @p1`,
+    [schema, name],
+    'sequence definition',
+  )
+  if (r === undefined) throw new MssqlEngineError('not-found', `There is no sequence "${schema}.${name}"`)
+  const type = text(r[0])
+  const cache = r[7] !== '1' ? 'NO CACHE' : r[8] === null ? 'CACHE' : `CACHE ${text(r[8])}`
+  return script([
+    `CREATE SEQUENCE ${qualified(schema, name)} AS ${type === 'decimal' || type === 'numeric' ? `${type}(${text(r[1])},0)` : type}
+    START WITH ${text(r[2])}
+    INCREMENT BY ${text(r[3])}
+    MINVALUE ${text(r[4])}
+    MAXVALUE ${text(r[5])}
+    ${r[6] === '1' ? 'CYCLE' : 'NO CYCLE'}
+    ${cache};`,
+  ])
 }
 
 async function typeDefinition(s: Session, db: string, schema: string, name: string): Promise<Definition> {

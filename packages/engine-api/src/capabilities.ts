@@ -63,6 +63,8 @@ export const CAPABILITIES = [
   'edit.version',
   /** Text can be found and replaced in one field of every record of a container (`DataPort.replaceText`). */
   'edit.findReplace',
+  /** The text to find can be a regular expression of the engine's own (`TextReplace.regex`). */
+  'edit.findReplaceRegex',
   'filter.raw',
   /** A filter can look for a text in several fields at once, whatever their types (`FilterText`). */
   'filter.text',

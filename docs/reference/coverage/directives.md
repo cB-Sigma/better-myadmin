@@ -140,7 +140,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ➖ | `LinkLengthLimit` |  | n/a: Generator::linkOrButton turns a link whose URL is longer into a POST (data-post); the SPA navigates client-side and sends parameters in API bodies, so no URL length applies |
 | ✅ | `MaxExactCount` | apps/server/src/browse/grid.ts:595<br>apps/server/src/database/structure.ts:293<br>apps/server/src/database/tables.ts:224<br>apps/server/src/export/page.ts:47<br>apps/server/src/query/pipeline.ts:740 |  |
 | ✅ | `MaxRows` | apps/server/src/agent/neutral.ts:307<br>apps/server/src/agent/service.ts:178<br>apps/server/src/browse/grid.ts:608<br>apps/server/src/browse/grid.ts:874<br>apps/server/src/browse/view-state.ts:57 |  |
-| ✅ | `Order` | apps/server/src/routes/console.ts:23<br>apps/server/src/routes/console.ts:51<br>apps/web/src/features/console/Console.tsx:978<br>apps/web/src/features/console/Console.tsx:981<br>apps/web/src/features/engine/designer/builders/DefinitionBuilder.tsx:727 |  |
+| ✅ | `Order` | apps/server/src/routes/console.ts:23<br>apps/server/src/routes/console.ts:51<br>apps/web/src/features/console/Console.tsx:978<br>apps/web/src/features/console/Console.tsx:981<br>apps/web/src/features/engine/designer/builders/DefinitionBuilder.tsx:747 |  |
 | ✅ | `ProtectBinary` | apps/server/src/browse/grid.ts:1161<br>apps/server/src/insert-edit/form.ts:405<br>apps/server/src/insert-edit/form.ts:479 |  |
 | ✅ | `RelationalDisplay` | apps/server/src/browse/view-state.ts:70 |  |
 | ✅ | `RememberSorting` | apps/server/src/browse/service.ts:67 |  |
@@ -162,7 +162,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
-| ✅ | `BrowseMIME` | apps/server/src/browse/grid.ts:1318<br>apps/server/src/routes/engine-store.ts:455<br>apps/server/src/routes/insert-edit.ts:146<br>apps/server/src/routes/table-structure.ts:136<br>apps/server/src/table/ddl.ts:343 |  |
+| ✅ | `BrowseMIME` | apps/server/src/browse/grid.ts:1318<br>apps/server/src/routes/engine-store.ts:456<br>apps/server/src/routes/insert-edit.ts:146<br>apps/server/src/routes/table-structure.ts:136<br>apps/server/src/table/ddl.ts:343 |  |
 | ✅ | `CharEditing` | apps/server/src/insert-edit/form.ts:693<br>apps/server/src/table/forms.ts:98 |  |
 | ✅ | `CharTextareaCols` | apps/server/src/insert-edit/form.ts:586<br>apps/server/src/insert-edit/form.ts:702 |  |
 | ✅ | `DefaultFunctions` | apps/server/src/insert-edit/form.ts:363 |  |

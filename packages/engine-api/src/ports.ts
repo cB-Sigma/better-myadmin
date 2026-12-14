@@ -289,7 +289,8 @@ export interface DataPort {
   ): Promise<(RecordId | null)[]>
   /**
    * Find and replace in one text field: the distinct values that hold `find`, what each becomes and
-   * how many records hold it. Capability `edit.findReplace`, with `replaceText`.
+   * how many records hold it. Capability `edit.findReplace`, with `replaceText`. A request with
+   * `regex` on a connection without `edit.findReplaceRegex` is refused.
    */
   replacePreview?(s: Session, req: TextReplace): Promise<TextReplacement[]>
   /** Replaces in every record of the container whose field holds `find`; one statement, all or nothing. */
@@ -302,7 +303,7 @@ export interface TextReplace {
   field: FieldPath
   /** Matched as it is written, case and accents included; a regular expression of the engine's own when `regex`. */
   find: string
-  /** With `regex`, back references are the engine's own (PostgreSQL: `\1`, MySQL: `$1`). */
+  /** With `regex`, back references are the engine's own (PostgreSQL and SQL Server: `\1`, MySQL: `$1`). */
   replaceWith: string
   regex: boolean
 }

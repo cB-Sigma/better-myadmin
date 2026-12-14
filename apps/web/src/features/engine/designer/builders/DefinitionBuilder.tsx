@@ -480,6 +480,18 @@ function ConstraintBuilder({ spec, value, onChange, disabled, sql }: BuilderProp
               />
             </Row>
           )}
+          {(p.type === 'primary' || p.type === 'unique') && p.clustered !== undefined && (
+            // i18n-new: label of the choice whether the rows of a table are stored in the order of a key (SQL Server: CLUSTERED)
+            <Row label={t('Storage')}>
+              <Choice
+                field="clustered"
+                value={p.clustered}
+                choices={choicesOf(spec.parts, 'clustered')}
+                disabled={disabled}
+                onChange={(clustered) => set({ ...p, clustered })}
+              />
+            </Row>
+          )}
           {(p.type === 'primary' || p.type === 'unique') && p.include !== undefined && (
             // i18n-new: columns stored in the index of a key without being part of the key (INCLUDE)
             <Row label={t('Also stored (INCLUDE)')}>
@@ -615,16 +627,18 @@ function ConstraintBuilder({ spec, value, onChange, disabled, sql }: BuilderProp
                   onChange={(onUpdate) => set({ ...p, onUpdate })}
                 />
               </Row>
-              {/* i18n-new: when a foreign key is checked: at each statement, or at the end of the transaction */}
-              <Row label={t('Checked')}>
-                <Choice
-                  field="deferrable"
-                  value={p.deferrable}
-                  choices={deferrable}
-                  disabled={disabled}
-                  onChange={(d) => set({ ...p, deferrable: d })}
-                />
-              </Row>
+              {p.deferrable !== undefined && (
+                // i18n-new: when a foreign key is checked: at each statement, or at the end of the transaction
+                <Row label={t('Checked')}>
+                  <Choice
+                    field="deferrable"
+                    value={p.deferrable}
+                    choices={deferrable}
+                    disabled={disabled}
+                    onChange={(d) => set({ ...p, deferrable: d })}
+                  />
+                </Row>
+              )}
               {p.matchFull !== undefined && (
                 <Check
                   field="matchFull"

@@ -27,6 +27,7 @@ const KIND_CODES: Readonly<Record<string, readonly string[]>> = {
   procedure: ['P', 'PC', 'X'],
   function: ['FN', 'IF', 'TF', 'FS', 'FT', 'AF'],
   trigger: ['TR', 'TA'],
+  sequence: ['SO'],
   synonym: ['SN'],
   type: ['TY'],
 }
@@ -41,6 +42,7 @@ const LABELS: Readonly<Record<string, string>> = {
   procedure: 'Procedures',
   function: 'Functions',
   trigger: 'Triggers',
+  sequence: 'Sequences',
   synonym: 'Synonyms',
   type: 'Types',
 }
@@ -52,6 +54,7 @@ const ICONS: Readonly<Record<string, string>> = {
   procedure: 'procedure',
   function: 'function',
   trigger: 'trigger',
+  sequence: 'sequence',
   type: 'type',
 }
 
@@ -677,12 +680,12 @@ export function createMssqlCatalog(): Catalog {
       // what this login may write: a table of a database that takes writes. A view's records have
       // no identity the data port could address, so a view is browsed only.
       const features = ['browse']
+      const p = parts(r)
+      const securable =
+        p.db === ms(s).database
+          ? `${quoteName(p.schema as string)}.${quoteName(p.name as string)}`
+          : `${db}.${quoteName(p.schema as string)}.${quoteName(p.name as string)}`
       if (pl.kind === 'table') {
-        const p = parts(r)
-        const securable =
-          p.db === ms(s).database
-            ? `${quoteName(p.schema as string)}.${quoteName(p.name as string)}`
-            : `${db}.${quoteName(p.schema as string)}.${quoteName(p.name as string)}`
         const [may] = await ms(s).rows(
           `SELECT CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(@p0, 'OBJECT', 'INSERT'), 0)),
                   CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(@p0, 'OBJECT', 'UPDATE'), 0)),
@@ -697,6 +700,13 @@ export function createMssqlCatalog(): Catalog {
           if (may[2] === '1') features.push('delete')
         }
       }
+      // what the forms of the ddl port may do to it: the server's ALTER permission on the object
+      const [alter] = await ms(s).rows(
+        `SELECT CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(@p0, 'OBJECT', 'ALTER'), 0))`,
+        [securable],
+        'permissions',
+      )
+      if (alter?.[0] === '1') features.push('alter', 'rename', 'drop', 'comment')
       const description: ContainerDescription = {
         ref: r,
         kind: pl.kind,

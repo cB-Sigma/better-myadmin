@@ -394,7 +394,8 @@ export interface DdlPort {
    * A database is copied on a server-scope session, by the server itself where it can (PostgreSQL's
    * `CREATE DATABASE … TEMPLATE`); a source another connection is using is refused with kind
    * `busy`. Then, and for a database copy of the structure only, the app copies through the dump
-   * (`copyByDump`).
+   * (`copyByDump`). An engine whose server has no statement that copies a database refuses one as
+   * not supported (SQLSTATE 0A000), and the app copies through the dump as well.
    */
   copy?(s: Session, copy: ObjectCopy): Promise<NativeQuery[]>
   /**
@@ -406,9 +407,8 @@ export interface DdlPort {
   copyByDump?(content: ObjectCopy['content']): Readonly<Record<string, Cell>>
   /**
    * True when `copy` itself puts a record container into another database of the server, on the
-   * session of the source's database (revision 6): an engine whose connection reaches one database
-   * and can still reach into another (SQLite attaches the other file, by the name the server's
-   * rules give it). The app then asks the engine, and not the dump, for such a copy; the target
+   * session of the source's database (revision 6): SQL Server names any database of the server
+   * (three-part names); SQLite attaches the other file, by the name the server's rules give it. The app then asks the engine, and not the dump, for such a copy; the target
    * may have another name than the source. Absent: a copy into another database goes through
    * `copyByDump`. The engine checks by itself that the session's person may change the target.
    */
