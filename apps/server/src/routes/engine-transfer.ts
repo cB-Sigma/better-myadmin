@@ -327,6 +327,10 @@ export function registerTransferRoutes(
         const has = (key: CapabilityKey) => port !== null && ctx.caps.has(key)
         return {
           dump: port !== null && has('export.nativeDump') ? port.exportOptions(ctx.session) : null,
+          file:
+            port?.exportFile !== undefined && has('export.file')
+              ? (port.fileType ?? { extension: 'bin', mimeType: 'application/octet-stream' })
+              : null,
           import:
             port !== null && has('import.nativeDump') ? (port.importOptions?.(ctx.session) ?? []) : null,
           bulk:
@@ -376,6 +380,8 @@ export function registerTransferRoutes(
         const refs = job.objects.map((path) => refOf(c, path))
         const only = refs.length === 1 ? refs[0] : undefined
         if (only !== undefined && only.path.length > 2) table = only.path[only.path.length - 1]?.name ?? ''
+      } else if (job.kind === 'file') {
+        // the engine's own file: its type is the engine's (below)
       } else {
         if ('container' in job.source) {
           const ref = refOf(c, job.source.container)
@@ -387,6 +393,15 @@ export function registerTransferRoutes(
       }
       let bulkSpec: BulkFormat | undefined
       await withEngine(c, scope, async (ctx) => {
+        if (job.kind === 'file') {
+          // a copy of the file is for whoever may open it: the session of the request is theirs
+          ctx.need('export.file')
+          const port = ctx.port('nativeDump')
+          if (port.exportFile === undefined) throw unsupported(c, 'export.file')
+          extension = port.fileType?.extension ?? 'bin'
+          mimeType = port.fileType?.mimeType ?? 'application/octet-stream'
+          return
+        }
         if (resultAsJson(job)) {
           // written here from the rows of the statement: the engine needs no bulk path for it
           ctx.need('query.native')
@@ -495,7 +510,9 @@ export function registerTransferRoutes(
             ? 'query.native'
             : job.kind === 'dump'
               ? 'export.nativeDump'
-              : 'export.bulk',
+              : job.kind === 'file'
+                ? 'export.file'
+                : 'export.bulk',
         )
       } catch (e) {
         run.end(false)
@@ -532,6 +549,10 @@ export function registerTransferRoutes(
           await writeRowFile(c, ctx, ticket, job, packed, run.signal, refOf)
         } else if (port === null) {
           throw unsupported(c, 'export.bulk')
+        } else if (job.kind === 'file') {
+          const exportFile = port.exportFile?.bind(port)
+          if (exportFile === undefined) throw unsupported(c, 'export.file')
+          await exportFile(run.session, packed, run.signal)
         } else if (job.kind === 'dump') {
           await port.export(
             run.session,

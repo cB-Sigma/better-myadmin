@@ -321,6 +321,9 @@ export const adminApi = {
       ...req,
       objects: req.objects.map((o) => o.path),
     }),
+  /** The database as the engine's own file (`export.file`). */
+  exportFile: (db: ObjectRef, req: { compression: EngineCompression; filename?: string }) =>
+    call<EngineExportTicket>('POST', `${dbPrefix(db)}/export`, { kind: 'file', ...req }),
   exportBulk: (
     db: ObjectRef,
     req: {

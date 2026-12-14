@@ -736,10 +736,9 @@ async function exportFile(session: Session, out: OutputHandler, signal?: AbortSi
   }
 }
 
-export function createSqliteDumpPort(): NativeDumpPort & {
-  exportFile(s: Session, out: OutputHandler, signal?: AbortSignal): Promise<void>
-} {
+export function createSqliteDumpPort(): NativeDumpPort {
   return {
+    fileType: { extension: 'sqlite', mimeType: 'application/vnd.sqlite3' },
     exportOptions: () => EXPORT_OPTIONS.map((o) => ({ ...o })),
     export: (s, req, out) => dumpTo(sq(s), req, out),
     importOptions: () => IMPORT_OPTIONS.map((o) => ({ ...o })),

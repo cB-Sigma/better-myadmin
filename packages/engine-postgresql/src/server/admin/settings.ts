@@ -55,7 +55,7 @@ export interface StoredSetting {
   value: string
 }
 
-export interface PgSettingsPort extends Required<SettingsPort> {
+export interface PgSettingsPort extends Required<Omit<SettingsPort, 'level'>> {
   list(s: Session): Promise<PgSettingRow[]>
   /**
    * Scope 'system' (the default): ALTER SYSTEM and, unless the parameter needs a restart, a reload.

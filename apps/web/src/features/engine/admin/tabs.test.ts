@@ -25,7 +25,7 @@ describe('the tabs the server names', () => {
     // apps/server/src/routes/engine.ts adminTabs: every key must be one the registry knows
     for (const key of ['status', 'engine-activity', 'rights', 'engine-settings', 'replication'])
       expect(tabDef('server', key), key).toBeDefined()
-    for (const key of ['export', 'import', 'operation', 'privileges', 'engine-extensions'])
+    for (const key of ['export', 'import', 'operation', 'privileges', 'engine-extensions', 'engine-settings'])
       expect(tabDef('database', key), key).toBeDefined()
     for (const key of ['export', 'import', 'operation', 'privileges'])
       expect(tabDef('schema', key), key).toBeDefined()

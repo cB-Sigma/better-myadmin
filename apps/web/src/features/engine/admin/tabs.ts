@@ -17,6 +17,8 @@ registerTab('server', 'engine-settings', { text: 'Configuration', icon: 's_vars'
 // i18n-new: tab of the page of the jobs the server runs on a schedule (pg_cron)
 registerTab('server', 'engine-jobs', { text: 'Jobs', icon: 'b_events', path: 'jobs' })
 registerTab('database', 'engine-jobs', { text: 'Jobs', icon: 'b_events', path: 'jobs' })
+// the settings of each database, where an engine keeps them there (a SQLite file's PRAGMAs)
+registerTab('database', 'engine-settings', { text: 'Configuration', icon: 's_vars', path: 'configuration' })
 registerTab('database', 'engine-extensions', { text: 'Extensions', icon: 'b_plugin', path: 'extensions' })
 // i18n-new: tab of the page that compares two databases or two schemas
 registerTab('database', 'engine-compare', { text: 'Compare', icon: 'b_tblanalyse', path: 'compare' })
@@ -38,6 +40,7 @@ export const ADMIN_PATHS: Record<TabLevel, readonly string[]> = {
     'export',
     'import',
     'operations',
+    'configuration',
     'privileges',
     'extensions',
     'objects',

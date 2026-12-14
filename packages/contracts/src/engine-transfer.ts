@@ -62,6 +62,11 @@ export const EngineExportRequest = z.discriminatedUnion('kind', [
     options: EngineOptionValues.optional(),
     ...common,
   }),
+  /** The database as the engine's own file, copied at one moment (`export.file`: a SQLite file). */
+  z.object({
+    kind: z.literal('file'),
+    ...common,
+  }),
 ])
 export type EngineExportRequest = z.infer<typeof EngineExportRequest>
 
@@ -79,6 +84,11 @@ export interface EngineTransferOptions {
   import: unknown[] | null
   /** `BulkFormat[]`, when the connection has `export.bulk` or `import.bulk`. */
   bulk: unknown[] | null
+  /**
+   * The database can be downloaded as the engine's own file (`export.file`): its file name
+   * extension and media type; null when it cannot.
+   */
+  file?: { extension: string; mimeType: string } | null
   compressions: EngineCompression[]
   /** The default file name templates, by what is exported. */
   filenameTemplates: { database: string; table: string }

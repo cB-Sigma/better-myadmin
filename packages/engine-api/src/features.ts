@@ -1047,4 +1047,6 @@ export interface NativeDumpPort {
    * file the session may open; nothing is left behind on the server.
    */
   exportFile?(s: Session, out: OutputHandler, signal?: AbortSignal): Promise<void>
+  /** The file name extension and media type of what `exportFile` writes. */
+  readonly fileType?: { extension: string; mimeType: string }
 }

@@ -24,12 +24,13 @@ import { EngineCode, EngineErrorBox, useContainer } from '../common.tsx'
 import { Pills, PropertyForm, Section, type Values, cleanValues, defaultValues } from '../objects/forms.tsx'
 import { byteSize } from './csv.ts'
 
-type Mode = 'dump' | 'bulk'
+type Mode = 'dump' | 'bulk' | 'file'
 
 /**
  * Export of a database, a schema or a table: the engine's own dump as a script (which objects,
  * structure, data or both, and how rows are written), or the records of a table or a query in a
- * delimited format. The file is downloaded, or shown on the page; a running export can be stopped.
+ * delimited format, or (where the engine has one) the database as its own file, copied at one
+ * moment. The file is downloaded, or shown on the page; a running export can be stopped.
  */
 export default function ExportPage({ target }: { target: ObjectRef }) {
   const server = target.server
@@ -69,6 +70,7 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
   const modes: Mode[] = [
     ...(o.dump !== null ? (['dump'] as const) : []),
     ...(o.bulk !== null && o.bulk.length > 0 ? (['bulk'] as const) : []),
+    ...(o.file != null && leaf?.kind === 'database' ? (['file'] as const) : []),
   ]
   const current: Mode | undefined = mode ?? modes[0]
   if (current === undefined)
@@ -90,6 +92,8 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
   const language = queryLanguagesOf(scope.data)[0]
   const allFields = (container.data?.fields ?? []).map((f) => f.path.join('.'))
   const tableRef = container.data?.ref
+  // a database file is only ever a download
+  const asFile = output === 'file' || current === 'file'
 
   const objects = (): ObjectRef[] => {
     if (isTable) return tableRef !== undefined ? [tableRef] : []
@@ -98,13 +102,15 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
   }
   const ready =
     !busy &&
-    (current === 'dump'
-      ? isTable
-        ? tableRef !== undefined
-        : whole || picked.size > 0
-      : isTable
-        ? tableRef !== undefined && (fields === null || fields.length > 0)
-        : query.trim() !== '')
+    (current === 'file'
+      ? true
+      : current === 'dump'
+        ? isTable
+          ? tableRef !== undefined
+          : whole || picked.size > 0
+        : isTable
+          ? tableRef !== undefined && (fields === null || fields.length > 0)
+          : query.trim() !== '')
 
   const go = async () => {
     setBusy(true)
@@ -116,22 +122,24 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
     try {
       const common = { compression, ...(template.trim() !== '' ? { filename: template.trim() } : {}) }
       const ticket =
-        current === 'dump'
-          ? await adminApi.exportDump(db, {
-              objects: objects(),
-              options: cleanValues(dumpSpecs, dumpValues),
-              ...common,
-            })
-          : await adminApi.exportBulk(db, {
-              source:
-                isTable && tableRef !== undefined
-                  ? { container: tableRef, ...(fields !== null ? { fields } : {}) }
-                  : { query: { language: language?.id ?? '', text: query } },
-              format: bulkFormat?.id ?? '',
-              options: cleanValues(bulkFormat?.options ?? [], bulkValues),
-              ...common,
-            })
-      if (output === 'text' && compression === 'none') {
+        current === 'file'
+          ? await adminApi.exportFile(db, common)
+          : current === 'dump'
+            ? await adminApi.exportDump(db, {
+                objects: objects(),
+                options: cleanValues(dumpSpecs, dumpValues),
+                ...common,
+              })
+            : await adminApi.exportBulk(db, {
+                source:
+                  isTable && tableRef !== undefined
+                    ? { container: tableRef, ...(fields !== null ? { fields } : {}) }
+                    : { query: { language: language?.id ?? '', text: query } },
+                format: bulkFormat?.id ?? '',
+                options: cleanValues(bulkFormat?.options ?? [], bulkValues),
+                ...common,
+              })
+      if (output === 'text' && compression === 'none' && current !== 'file') {
         const text = await adminApi.downloadText(server, ticket.id, {
           signal: controller.signal,
           onProgress: setReceived,
@@ -180,11 +188,14 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
               m === 'dump'
                 ? // i18n-new: kind of export: a script of statements that recreates the objects and their rows
                   t('SQL script')
-                : isTable
-                  ? // i18n-new: kind of export: the rows of the table as a delimited file (CSV)
-                    t('Rows as a file')
-                  : // i18n-new: kind of export: the rows a query returns as a delimited file (CSV)
-                    t('Result of a query as a file'),
+                : m === 'file'
+                  ? // i18n-new: kind of export: the database as the server's own file (a SQLite file), copied at one moment
+                    t('Database file')
+                  : isTable
+                    ? // i18n-new: kind of export: the rows of the table as a delimited file (CSV)
+                      t('Rows as a file')
+                    : // i18n-new: kind of export: the rows a query returns as a delimited file (CSV)
+                      t('Result of a query as a file'),
           }))}
         />
       )}
@@ -237,6 +248,18 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
             )}
           </div>
         </Section>
+      )}
+
+      {current === 'file' && (
+        <MessageBox type="notice">
+          <span data-testid="export-file-note">
+            {
+              /* i18n-new: what the database file export of the export page gives; %s is the file name extension */ t(
+                'A copy of the whole database file as it is at one moment, which opens as it is (.%s). It is made on the server and removed once it has been sent.',
+              ).replace('%s', o.file?.extension ?? '')
+            }
+          </span>
+        </MessageBox>
       )}
 
       {current === 'dump' && (
@@ -317,17 +340,17 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
             <label className="flex items-center gap-1">
               <Radio
                 name="export-output"
-                checked={output === 'file'}
+                checked={asFile}
                 onChange={() => setOutput('file')}
                 data-testid="export-as-file"
               />
               {t('Save output to a file')}
             </label>
             {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
-            <label className="flex items-center gap-1">
+            <label className={current === 'file' ? 'hidden' : 'flex items-center gap-1'}>
               <Radio
                 name="export-output"
-                checked={output === 'text'}
+                checked={!asFile}
                 onChange={() => {
                   setOutput('text')
                   setCompression('none')
@@ -337,7 +360,7 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
               {t('View output as text')}
             </label>
           </div>
-          {output === 'file' && (
+          {asFile && (
             <div className="flex flex-wrap items-center gap-4">
               {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
               <label className="flex items-center gap-1 whitespace-nowrap">
@@ -366,7 +389,7 @@ export default function ExportPage({ target }: { target: ObjectRef }) {
               </label>
             </div>
           )}
-          {output === 'file' && (
+          {asFile && (
             <p className="text-xs text-fg-muted">
               {/* i18n-new: hint under the file name template of the export page */}
               {t(

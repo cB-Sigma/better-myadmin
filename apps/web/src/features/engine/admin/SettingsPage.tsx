@@ -1,3 +1,4 @@
+import { type ObjectRef, refKey } from '@bettermyadmin/engine-api'
 import type { SettingRow } from '@bettermyadmin/engine-api/server'
 import {
   Button,
@@ -65,10 +66,13 @@ export function settingCategories(rows: readonly RichSetting[]): string[] {
   )
 }
 
-const scopeLabel = (level: 'system' | 'stored'): string =>
+const scopeLabel = (level: 'system' | 'stored', database: boolean): string =>
   level === 'system'
-    ? // i18n-new: where a setting's value is written: the configuration of the whole server
-      t('The server configuration')
+    ? database
+      ? // i18n-new: where a setting's value is written: the database itself (a SQLite file's PRAGMA)
+        t('The database')
+      : // i18n-new: where a setting's value is written: the configuration of the whole server
+        t('The server configuration')
     : // i18n-new: where a setting's value is written: stored for a database and/or a user, applied when they connect
       t('Stored for a database or an account')
 
@@ -77,8 +81,10 @@ const scopeLabel = (level: 'system' | 'stored'): string =>
  * effect; a value is set or reset in a scope after its statement was shown. The values stored per
  * database and account are a part of their own.
  */
-export default function SettingsPage({ server }: { server: number }) {
-  const root = useMemo(() => ({ server, path: [] }), [server])
+export default function SettingsPage({ server, database }: { server: number; database?: ObjectRef }) {
+  const root = useMemo(() => database ?? { server, path: [] }, [server, database])
+  // the settings of one database (an engine whose settings live in each database): its own keys
+  const at = database === undefined ? null : refKey(database)
   const qc = useQueryClient()
   const [part, setPart] = useState<'all' | 'stored'>('all')
   const [filter, setFilter] = useState<SettingFilter>({
@@ -90,7 +96,7 @@ export default function SettingsPage({ server }: { server: number }) {
   const [editing, setEditing] = useState<RichSetting | null>(null)
   const [error, setError] = useState<unknown>(null)
   const dialog = useChangeDialog()
-  const q = useQuery({ queryKey: adminKey(server, 'settings'), queryFn: () => adminApi.settings(root) })
+  const q = useQuery({ queryKey: adminKey(server, 'settings', at), queryFn: () => adminApi.settings(root) })
   const stored = useQuery({
     queryKey: adminKey(server, 'settings-stored'),
     queryFn: () => adminApi.storedSettings(server),
@@ -102,7 +108,7 @@ export default function SettingsPage({ server }: { server: number }) {
   const scopes = q.data?.scopes ?? []
   const pending = rows.filter((r) => r.pendingRestart === true).length
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: adminKey(server, 'settings') })
+    void qc.invalidateQueries({ queryKey: adminKey(server, 'settings', at) })
     void qc.invalidateQueries({ queryKey: adminKey(server, 'settings-stored') })
   }
 
@@ -146,17 +152,19 @@ export default function SettingsPage({ server }: { server: number }) {
         {t('Configuration')}
       </PageHeader>
       <div className="flex flex-wrap items-center gap-3">
-        <Pills
-          testId="settings-parts"
-          value={part}
-          onChange={setPart}
-          items={[
-            // i18n-new: every setting of the server
-            { key: 'all' as const, label: t('All settings') },
-            // i18n-new: values of settings kept for one database and/or one user
-            { key: 'stored' as const, label: t('Per database and account') },
-          ]}
-        />
+        {database === undefined && (
+          <Pills
+            testId="settings-parts"
+            value={part}
+            onChange={setPart}
+            items={[
+              // i18n-new: every setting of the server
+              { key: 'all' as const, label: t('All settings') },
+              // i18n-new: values of settings kept for one database and/or one user
+              { key: 'stored' as const, label: t('Per database and account') },
+            ]}
+          />
+        )}
         {pending > 0 && (
           <Mark tone="warn">
             {/* i18n-new: %d settings were changed but only take effect when the server restarts */}
@@ -358,6 +366,7 @@ export default function SettingsPage({ server }: { server: number }) {
           key={editing.name}
           setting={editing}
           scopes={scopes}
+          ofDatabase={database !== undefined}
           error={dialog.previewError}
           onClose={() => {
             setEditing(null)
@@ -379,9 +388,12 @@ function SettingEditor({
   onClose,
   onChange,
   hidden,
+  ofDatabase,
 }: {
   setting: RichSetting
   scopes: readonly ('system' | 'stored')[]
+  /** A setting of one database: written to it, with no default to go back to. */
+  ofDatabase: boolean
   error: unknown
   onClose: () => void
   onChange: (value: string | null, scope: SettingScopeValue) => void
@@ -410,9 +422,11 @@ function SettingEditor({
       footer={
         <>
           <Button onClick={onClose}>{t('Cancel')}</Button>
-          <Button onClick={() => onChange(null, scope())} data-testid="setting-reset">
-            {t('Reset')}
-          </Button>
+          {!ofDatabase && (
+            <Button onClick={() => onChange(null, scope())} data-testid="setting-reset">
+              {t('Reset')}
+            </Button>
+          )}
           <Button variant="primary" onClick={() => onChange(value, scope())} data-testid="setting-set">
             {t('Save')}
           </Button>
@@ -480,7 +494,7 @@ function SettingEditor({
                 >
                   {scopes.map((s) => (
                     <option key={s} value={s}>
-                      {scopeLabel(s)}
+                      {scopeLabel(s, ofDatabase)}
                     </option>
                   ))}
                 </NativeSelect>

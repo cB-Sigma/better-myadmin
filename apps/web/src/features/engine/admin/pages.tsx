@@ -61,6 +61,8 @@ export function adminPage(
     else if (rest === 'jobs') page = <JobsPage scope={target} />
   } else {
     if (rest === 'operations') page = <OperationsPage target={target} actual={actual ?? target} />
+    else if (rest === 'configuration' && level === 'database')
+      page = <SettingsPage server={server} database={target} />
     else if (rest === 'privileges') page = <PrivilegesPage target={target} />
     else if (rest === 'normalize' && level === 'table') page = <NormalizePage table={actual ?? target} />
     else if (rest === 'export') page = <ExportPage target={target} />

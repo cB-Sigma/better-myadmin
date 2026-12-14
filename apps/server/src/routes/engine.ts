@@ -285,7 +285,7 @@ async function scopeOf(c: Ctx, ref: ObjectRef): Promise<EngineScope> {
     const has = ctx.caps.has.bind(ctx.caps)
     const sql = has('query.native')
     const definition = has('structure.definitions')
-    const exported = has('export.nativeDump') || has('export.bulk')
+    const exported = has('export.nativeDump') || has('export.bulk') || has('export.file')
     const imported = has('import.nativeDump') || has('import.bulk')
     const tabs: string[] = []
     if (namespace) {
@@ -505,13 +505,16 @@ function adminTabs(ctx: EngineCtx, level: 'server' | 'database' | 'schema' | 'co
   const compare = has('structure.compare') && port('compare') ? ['engine-compare'] : []
   // relations are what the Designer draws: an engine without them has no use for it
   const designer = has('objects.foreignKey') ? ['designer'] : []
+  // the settings of the server, or of each database (a SQLite file's PRAGMAs)
+  const settingsAt = (at: 'server' | 'database') =>
+    has('settings') && (ctx.engine.feature('settings')?.level ?? 'server') === at ? ['engine-settings'] : []
   switch (level) {
     case 'server':
       return [
         ...(has('status') && port('status') ? ['status'] : []),
         ...(has('activity') && port('activity') ? ['engine-activity'] : []),
         ...(has('accounts') && port('accounts') ? ['rights'] : []),
-        ...(has('settings') && port('settings') ? ['engine-settings'] : []),
+        ...settingsAt('server'),
         ...(has('replication') && port('replication') ? ['replication'] : []),
         ...(has('export.globals') && port('nativeDump') ? ['export'] : []),
         ...(has('jobs') && port('jobs') ? ['engine-jobs'] : []),
@@ -520,6 +523,7 @@ function adminTabs(ctx: EngineCtx, level: 'server' | 'database' | 'schema' | 'co
       return [
         ...designer,
         ...operations,
+        ...settingsAt('database'),
         ...privileges,
         ...(has('objects.extension') && port('ddl') ? ['engine-extensions'] : []),
         ...(has('jobs') && port('jobs') ? ['engine-jobs'] : []),
