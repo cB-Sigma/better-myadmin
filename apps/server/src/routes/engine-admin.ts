@@ -140,6 +140,7 @@ export function registerAdminRoutes(
           allChangeKinds: port.applyChange === undefined ? [] : [...(port.changeKinds ?? [])],
           current: account?.user ?? c.get('creds').user,
           ...(port.attributes === undefined ? {} : { attributes: [...port.attributes] }),
+          ...(port.grantees === undefined ? {} : { grantees: true }),
           // a target of the server itself: its page of server-level privileges
           ...(port.privileges !== undefined && port.targetOf?.({ server: 0, path: [] }) != null
             ? { serverPrivileges: true }

@@ -1052,6 +1052,8 @@ describe('accounts and privileges from a page of an object', () => {
     expect(all.status).toBe(200)
     expect(all.json.changeKinds).toEqual(all.json.allChangeKinds)
     expect(all.json.changeKinds).toContain('create-role')
+    // the roles are the grantees: no list of its own to ask for
+    expect(all.json.grantees).toBeUndefined()
     const some = await plain.get('/api/servers/1/accounts')
     expect(some.status).toBe(200)
     expect(some.json.allChangeKinds).toEqual(all.json.allChangeKinds)

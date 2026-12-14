@@ -163,6 +163,8 @@ describe('the administration pages of a SQL Server', () => {
   it('has a page of server-level privileges, with DENY, for a login that may see them', async () => {
     const accounts = await get(sa, `${S}/accounts`)
     expect(accounts.json.serverPrivileges).toBe(true)
+    // the grantees of a privilege are the users and roles of a database, not the logins
+    expect(accounts.json.grantees).toBe(true)
     const change = {
       kind: 'privilege',
       action: 'deny',

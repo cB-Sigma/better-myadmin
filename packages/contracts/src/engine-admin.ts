@@ -199,6 +199,11 @@ export interface EngineAccountsResponse {
    * The pages offer no field and no flag outside it.
    */
   attributes?: string[]
+  /**
+   * The engine says who a privilege can go to (`GET [db]accounts/grantees`; SQL Server: the users
+   * and roles of a database). Absent: the accounts are the grantees.
+   */
+  grantees?: boolean
 }
 /** Who a privilege can be granted to: the logins and roles of the server, or the database's users and roles. */
 export interface EngineGrantees {

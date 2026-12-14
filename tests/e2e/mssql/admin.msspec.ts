@@ -53,13 +53,20 @@ test.afterAll(async ({ browser }) => {
   await page.close()
 })
 
-test('a server page the engine does not have says so, and the ones it has show', async ({ page }) => {
+test('a server page the engine does not have says so, and the ones it has show, Export among them', async ({
+  page,
+}) => {
   await login(page)
-  for (const path of ['/s/1/export', '/s/1/replication']) {
-    await page.goto(path)
-    await expect(page.getByTestId('engine-not-available')).toBeVisible()
-    await expect(page.getByTestId('engine-status')).toHaveCount(0)
-  }
+  await page.goto('/s/1/replication')
+  await expect(page.getByTestId('engine-not-available')).toBeVisible()
+  await expect(page.getByTestId('engine-status')).toHaveCount(0)
+  // the Export of the server is the script of its logins, roles and permissions
+  await page.goto('/s/1/export')
+  const globals = page.getByTestId('engine-globals-export')
+  await expect(globals).toBeVisible()
+  await globals.getByTestId('globals-show').click()
+  await expect(page.getByTestId('globals-result')).toContainText('CREATE LOGIN')
+  await expect(page.getByTestId('engine-not-available')).toHaveCount(0)
   await page.goto('/s/1/status')
   await expect(page.getByTestId('status-tiles')).toBeVisible()
   await expect(page.getByTestId('engine-not-available')).toHaveCount(0)

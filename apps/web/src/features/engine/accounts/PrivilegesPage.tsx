@@ -62,6 +62,8 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
         () => null,
       ),
     retry: false,
+    // only an engine that says it has a list of its own is asked for it
+    enabled: accounts.data?.grantees === true,
   })
   const granteeNames = grantees.data ?? (accounts.data?.accounts ?? []).map((a) => a.name)
   const report = useQuery({
