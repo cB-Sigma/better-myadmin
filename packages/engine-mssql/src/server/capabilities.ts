@@ -71,6 +71,11 @@ export function deriveMssqlCapabilities(
     // the database, which the server checks per database
     if (facts.alterSettings) keys.add('settings.write')
   }
+  if (ports.has('status')) {
+    // without VIEW SERVER STATE the page shows the version and why there is nothing more
+    keys.add('status')
+    if (facts.viewServerState) keys.add('status.advisor').add('status.statements')
+  }
   return capabilitiesWithPorts(keys, (port) => ports.has(port))
 }
 

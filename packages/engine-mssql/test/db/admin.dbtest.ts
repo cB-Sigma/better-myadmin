@@ -8,6 +8,7 @@ import {
   type MssqlActivityPort,
   MssqlConn,
   type MssqlSettingsPort,
+  type MssqlStatusPort,
   createMssqlEngine,
 } from '../../src/server/index.ts'
 import {
@@ -273,5 +274,77 @@ describe('settings', () => {
     ).rejects.toMatchObject({
       kind: 'permission',
     })
+  })
+})
+
+describe('status', () => {
+  const port = h.engine.feature('status') as MssqlStatusPort
+
+  it('reads the counters, the waits and the start time', async () => {
+    const snap = await h.using((s) => port.snapshot(s))
+    expect(snap.startedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/)
+    const v = snap.values
+    expect(v['server.view_server_state']).toBe('1')
+    for (const key of [
+      'server.version',
+      'server.connections',
+      'server.cpu_count',
+      'perf.batch_requests',
+      'perf.page_life_expectancy',
+      'perf.deadlocks',
+      'perf.transactions',
+      'database.transactions',
+      'database.percent_log_used',
+      'waits.total_ms',
+    ])
+      expect(v[key], key).toMatch(/^[0-9.]+$/)
+    expect(Number(v['perf.buffer_cache_hit_ratio'])).toBeGreaterThan(0)
+    // every chart draws keys the snapshot has
+    for (const chart of port.charts(await h.using(async (s) => s)))
+      for (const series of chart.series) expect(v[series.key], `${chart.id}: ${series.key}`).toBeDefined()
+  })
+
+  it('lists the databases with their sizes and backups, and the costliest statements', async () => {
+    const t = await h.using((s) => port.databases(s))
+    const name = t.columns.findIndex((c) => c.name === 'database')
+    expect(t.columns.map((c) => c.name)).toContain('last_full_backup')
+    const row = t.rows.find((r) => r[name] === DB)
+    expect(Number(row?.[t.columns.findIndex((c) => c.name === 'data_bytes')])).toBeGreaterThan(0)
+    await h.using((s) => s.rows('SELECT COUNT(*) FROM dbo.t'))
+    const st = await h.using((s) => port.statements(s, { orderBy: 'execution_count', limit: 5 }))
+    expect(st?.rows.length).toBeGreaterThan(0)
+    expect(st?.rows.length).toBeLessThanOrEqual(5)
+    await expect(h.using((s) => port.statements(s, { orderBy: 'x; DROP TABLE t' }))).rejects.toMatchObject({
+      kind: 'invalid-value',
+    })
+  })
+
+  it('runs the advisor against the server as it is', async () => {
+    await admin('master', `ALTER DATABASE ${DB} SET AUTO_CLOSE ON`)
+    try {
+      const found = await h.using((s) => port.advise(s))
+      const close = found.find((f) => f.id === 'auto-close')
+      expect(close?.value).toContain(DB)
+      // a database never backed up
+      expect(found.find((f) => f.id === 'no-full-backup')?.value).toContain(DB)
+    } finally {
+      await admin('master', `ALTER DATABASE ${DB} SET AUTO_CLOSE OFF`)
+    }
+  })
+
+  it('gives a login without VIEW SERVER STATE the version and the reason, and no advisor', async () => {
+    const lowPort = low.engine.feature('status') as MssqlStatusPort
+    const snap = await low.using((s) => lowPort.snapshot(s))
+    expect(snap.values['server.view_server_state']).toBe('0')
+    expect(snap.values['server.version']).toMatch(/^\d+\./)
+    expect(snap.startedAt).not.toBeNull()
+    expect(await low.using((s) => lowPort.statements(s))).toBeNull()
+    await expect(low.using((s) => lowPort.advise(s))).rejects.toThrow(/VIEW SERVER STATE/)
+    const caps = await low.using((s) => low.engine.capabilities(s))
+    expect(caps.has('status')).toBe(true)
+    expect(caps.has('status.advisor')).toBe(false)
+    // the databases list works without it
+    const t = await low.using((s) => lowPort.databases(s))
+    expect(t.rows.length).toBeGreaterThan(0)
   })
 })

@@ -5,12 +5,14 @@
 import type { FeaturePorts } from '@bettermyadmin/engine-api/server'
 import { createMssqlActivityPort } from './activity.ts'
 import { createMssqlSettingsPort } from './settings.ts'
+import { createMssqlStatusPort } from './status.ts'
 
-export function createMssqlAdminPorts(): Pick<FeaturePorts, 'activity' | 'settings'> {
+export function createMssqlAdminPorts(): Pick<FeaturePorts, 'activity' | 'settings' | 'status'> {
   return {
     activity: createMssqlActivityPort(),
     settings: createMssqlSettingsPort(),
+    status: createMssqlStatusPort(),
   }
 }
 
-export const MSSQL_ADMIN_PORT_KEYS = ['activity', 'settings'] as const
+export const MSSQL_ADMIN_PORT_KEYS = ['activity', 'settings', 'status'] as const

@@ -57,6 +57,16 @@ export { createMssqlDefinitionsPort } from './definitions.ts'
 export * from './admin/activity.ts'
 export * from './admin/settings.ts'
 export {
+  createMssqlStatusPort,
+  STATEMENT_ORDERS as MSSQL_STATEMENT_ORDERS,
+  type MssqlStatusPort,
+} from './admin/status.ts'
+export {
+  RULES as MSSQL_ADVISOR_RULES,
+  type AdvisorFacts as MssqlAdvisorFacts,
+  evaluate as evaluateMssqlAdvisor,
+} from './admin/advisor.ts'
+export {
   EXACT_COUNT_LIMIT,
   compileMssqlChange,
   createMssqlDataPort,
