@@ -12,6 +12,7 @@ import type {
   SignonPipeline,
   SignonProvisioning,
 } from '@bettermyadmin/engine-api/server'
+import { MssqlConnector, createMssqlLoginProvisioner } from '@bettermyadmin/engine-mssql'
 import {
   MYSQL_SQL,
   MysqlSession,
@@ -137,6 +138,34 @@ export function postgresqlProvisioning(): EngineProvisioning {
   const connector = new PgConnector({ poolSize: 1 })
   return {
     provisioner: createLoginProvisioner(),
+    async open(server, index, admin) {
+      const loginKey = `provision:${randomUUID()}`
+      const session = await connector.open({
+        loginKey,
+        server: neutralServerConfig(server, index),
+        creds: { user: admin.user, password: admin.password },
+        scope: SERVER_SCOPE,
+        log: { record: () => {} },
+      })
+      return {
+        session,
+        async close() {
+          session.release()
+          await connector.dropLogin(loginKey).catch(() => {})
+        },
+      }
+    },
+  }
+}
+
+/**
+ * SQL Server, over connections of its own like PostgreSQL. The session is in the server's
+ * configured database, where a new login gets a user without roles.
+ */
+export function mssqlProvisioning(): EngineProvisioning {
+  const connector = new MssqlConnector({ poolSize: 1 })
+  return {
+    provisioner: createMssqlLoginProvisioner(),
     async open(server, index, admin) {
       const loginKey = `provision:${randomUUID()}`
       const session = await connector.open({
@@ -389,6 +418,7 @@ export function signonServers(
 const DEFAULT_ENGINES: Readonly<Record<string, EngineProvisioning>> = {
   mysql: mysqlProvisioning(),
   postgresql: postgresqlProvisioning(),
+  mssql: mssqlProvisioning(),
 }
 
 /**

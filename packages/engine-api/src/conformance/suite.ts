@@ -8,6 +8,7 @@ import { isEngineError } from '../errors.ts'
 import { FEATURE_KEYS, type FeatureKey } from '../features.ts'
 import type { Filter } from '../filter.ts'
 import {
+  ACCOUNT_ATTRIBUTES,
   type ApplyResult,
   type BrowsePage,
   type BrowseRequest,
@@ -479,6 +480,83 @@ export function engineConformance(
           expect(out.pieces.reduce((n, p) => n + p.byteLength, 0)).toBeGreaterThan(0)
           // the session is still usable: the copy leaves no transaction open
           expect(s.transaction === 'open').toBe(false)
+        })
+      })
+    })
+
+    // ── Accounts ───────────────────────────────────────────────────────────────────────────────
+
+    describe('accounts', () => {
+      check(
+        'names its account attributes and grantees as plain data, and masks passwords in previews',
+        async () => {
+          const accounts = engine().feature('accounts')
+          if (accounts === null || !caps.has('accounts')) return
+          // revision 6: the attributes are those of the pages' role model
+          for (const a of accounts.attributes ?? []) expect(ACCOUNT_ATTRIBUTES).toContain(a)
+          await using(async (s) => {
+            const list = await accounts.list(s)
+            plain(list)
+            for (const a of list) expect(typeof a.name).toBe('string')
+            if (accounts.grantees !== undefined) {
+              const grantees = await accounts.grantees(s)
+              plain(grantees)
+              expect(new Set(grantees).size).toBe(grantees.length)
+              for (const g of grantees) expect(typeof g).toBe('string')
+            }
+            const may = (await accounts.changeKindsFor?.(s)) ?? accounts.changeKinds ?? []
+            for (const k of may) expect(accounts.changeKinds ?? []).toContain(k)
+            const attributes = accounts.attributes ?? ACCOUNT_ATTRIBUTES
+            if (
+              accounts.previewChange !== undefined &&
+              may.includes('create-role') &&
+              attributes.includes('password')
+            ) {
+              const secret = 'Conformance-Secret-4711!'
+              const preview = await accounts.previewChange(s, {
+                kind: 'create-role',
+                role: { name: 'bma_conformance_masked', login: true, password: secret },
+              })
+              plain(preview)
+              expect(preview.length).toBeGreaterThan(0)
+              for (const q of preview) expect(q.text).not.toContain(secret)
+            }
+            const target = accounts.targetOf?.(loaded.namespace) ?? null
+            if (accounts.privileges !== undefined && target !== null) {
+              const report = await accounts.privileges(s, target)
+              plain(report)
+              expect(typeof (report.deny ?? false)).toBe('boolean')
+            }
+          })
+        },
+      )
+    })
+
+    // ── Jobs ───────────────────────────────────────────────────────────────────────────────────
+
+    describe('jobs', () => {
+      check('lists its jobs and their runs as plain data, with the model its pages edit', async () => {
+        const jobs = engine().feature('jobs')
+        if (jobs === null || !caps.has('jobs')) return
+        // revision 6: one command on one schedule (pg_cron) or steps and schedules (SQL Server Agent)
+        expect(['command', 'steps']).toContain(jobs.model ?? 'command')
+        if (jobs.model === 'steps') expect(jobs.detail).toBeDefined()
+        await using(async (s) => {
+          const list = await jobs.list(s)
+          plain(list)
+          const runs = await jobs.runs(s, { job: null, offset: 0, limit: 5 })
+          plain(runs)
+          expect(runs.runs.length).toBeLessThanOrEqual(5)
+          if (jobs.notice !== undefined) {
+            const notice = await jobs.notice(s)
+            expect(notice === null || typeof notice === 'string').toBe(true)
+          }
+          const first = list[0]
+          if (first !== undefined && jobs.detail !== undefined) {
+            const d = await jobs.detail(s, first.id)
+            plain(d)
+            expect(d.job.id).toBe(first.id)
+          }
         })
       })
     })

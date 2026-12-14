@@ -36,7 +36,11 @@ const KINDS: ReadonlyMap<number, EngineErrorKind> = new Map([
   // login failed; untrusted domain; account disabled, locked, password expired or to be changed
   ...numbers('auth', [18456, 18452, 18470, 18486, 18487, 18488]),
   // cannot open database; database, object, column, procedure, type, schema does not exist
-  ...numbers('not-found', [4060, 911, 208, 207, 2812, 3701, 2715, 2760, 15151, 4902, 1088, 15009, 3728]),
+  // 14262: a job, step or schedule of SQL Server Agent that does not exist (or this login may not see)
+  ...numbers(
+    'not-found',
+    [4060, 911, 208, 207, 2812, 3701, 2715, 2760, 15151, 4902, 1088, 15009, 3728, 14262],
+  ),
   // syntax; unclosed quote or comment; a batch-only statement not first; the limits of ORDER BY,
   // TOP and OFFSET (what a row limit added to a query can run into)
   ...numbers(
@@ -52,10 +56,12 @@ const KINDS: ReadonlyMap<number, EngineErrorKind> = new Map([
     [
       206, 220, 232, 235, 236, 241, 242, 244, 245, 248, 257, 271, 272, 273, 293, 295, 296, 517, 544, 8101,
       8102, 8114, 8115, 8152, 8169, 2628, 6522, 529, 8170,
+      // a password the login's policy refuses (too short, too long, not complex enough)
+      15115, 15116, 15117, 15118, 15119, 33062,
     ],
   ),
-  // no permission on the object, the database, the statement; not allowed to see the database
-  ...numbers('permission', [229, 230, 262, 297, 300, 916, 3704, 15247, 15406, 21089, 5011, 1834]),
+  // no permission on the object, the database, the statement (KILL: 6102); not allowed to see the database
+  ...numbers('permission', [229, 230, 262, 297, 300, 916, 3704, 15247, 15406, 21089, 5011, 1834, 6102]),
   // the object, database, column, index, login or user is already there; deadlock victim; snapshot conflict
   ...numbers('conflict', [2714, 1801, 2705, 1913, 15025, 15023, 2759, 1205, 3960, 1779, 1781]),
   // lock request time out period exceeded (SET LOCK_TIMEOUT)

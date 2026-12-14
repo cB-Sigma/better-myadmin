@@ -1,11 +1,15 @@
 /**
  * The server half of the SQL Server engine (`@bettermyadmin/engine-mssql`): the mandatory core of
  * docs/architecture/18-multi-engine.md over tedious, and the `sqlLanguage` port over
- * packages/mssql-sql. SQL logins only; the feature ports are the language, the object definitions
- * and export and import (`nativeDump`).
+ * packages/mssql-sql. SQL logins only; the feature ports are the language, the object definitions,
+ * the forms that change objects (`ddl`, `normalization`), export and import (`nativeDump`), the
+ * administration ports (admin/), Agent jobs and sign-on provisioning.
  */
 import { type Engine, type FeatureKey, defineEngine } from '@bettermyadmin/engine-api/server'
 import { mssqlDescriptor } from '../descriptor/index.ts'
+import { MSSQL_ADMIN_PORT_KEYS, createMssqlAdminPorts } from './admin/index.ts'
+import { createMssqlJobsPort } from './admin/jobs.ts'
+import { createMssqlLoginProvisioner } from './admin/provision.ts'
 import { createMssqlCapabilityProbe } from './capabilities.ts'
 import { createMssqlCatalog } from './catalog.ts'
 import { MssqlConnector, type MssqlConnectorOptions } from './connector.ts'
@@ -25,6 +29,9 @@ const PORTS: ReadonlySet<FeatureKey> = new Set([
   'ddl',
   'normalization',
   'nativeDump',
+  ...MSSQL_ADMIN_PORT_KEYS,
+  'provisioning',
+  'jobs',
 ])
 
 /** A SQL Server engine with its own connection pools. One per application. */
@@ -42,6 +49,9 @@ export function createMssqlEngine(opts: MssqlConnectorOptions = {}): Engine {
       nativeDump: createMssqlNativeDumpPort(),
       ddl: createMssqlDdlPort(),
       normalization: createMssqlNormalizationPort(),
+      ...createMssqlAdminPorts(),
+      provisioning: createMssqlLoginProvisioner(),
+      jobs: createMssqlJobsPort(),
     },
   })
 }
@@ -81,6 +91,24 @@ export {
   valueExpression,
 } from './dump.ts'
 export { type DelimitedFormat, delimitedDefaults, readRecords, writeRecord } from './delimited.ts'
+export * from './admin/activity.ts'
+export * from './admin/settings.ts'
+export * from './admin/accounts.ts'
+export * from './admin/provision.ts'
+export * from './admin/jobs.ts'
+export { createMssqlExplainPort, type MssqlExplainPort } from './admin/explain.ts'
+export { parseXml, planTree } from './admin/showplan.ts'
+export { createMssqlMaintenancePort, type MssqlMaintenancePort } from './admin/maintenance.ts'
+export {
+  createMssqlStatusPort,
+  STATEMENT_ORDERS as MSSQL_STATEMENT_ORDERS,
+  type MssqlStatusPort,
+} from './admin/status.ts'
+export {
+  RULES as MSSQL_ADVISOR_RULES,
+  type AdvisorFacts as MssqlAdvisorFacts,
+  evaluateMssql as evaluateMssqlAdvisor,
+} from './admin/advisor.ts'
 export {
   EXACT_COUNT_LIMIT,
   compileMssqlChange,

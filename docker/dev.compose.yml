@@ -33,6 +33,8 @@ x-mssql: &mssql
     MSSQL_SA_PASSWORD: "Bma-Dev-Pass-2026!"
     MSSQL_PID: Developer
     MSSQL_MEMORY_LIMIT_MB: "1536"
+    # SQL Server Agent, for the jobs pages (off by default in the image)
+    MSSQL_AGENT_ENABLED: "true"
   mem_limit: 2g
   healthcheck:
     test:

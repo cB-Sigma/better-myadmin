@@ -75,6 +75,8 @@ beforeAll(async () => {
     `CREATE USER [${LOGIN}] FOR LOGIN [${LOGIN}]`,
     `GRANT SELECT ON SCHEMA::shop TO [${LOGIN}]`,
     `GRANT INSERT, UPDATE ON shop.customers TO [${LOGIN}]`,
+    // a plan is shown to a login with SHOWPLAN in the database
+    `GRANT SHOWPLAN TO [${LOGIN}]`,
   )
 })
 afterAll(async () => {
@@ -112,7 +114,7 @@ describe('agent API on SQL Server: authentication', () => {
     expect((await a.call('/databases')).status).toBe(200)
   })
 
-  it('says what this server has: schemas, no read-only queries, no explain', async () => {
+  it('says what this server has: schemas, explain, no read-only queries', async () => {
     start()
     const r = await a.call('')
     expect(r.json).toMatchObject({
@@ -120,15 +122,36 @@ describe('agent API on SQL Server: authentication', () => {
       accounts: true,
       schemas: true,
       readOnly: false,
-      explain: false,
-      analyze: false,
+      explain: true,
+      analyze: true,
     })
     const ro = await a.call('/query', { body: { sql: 'SELECT 1', db: DB, readOnly: true } })
     expect(ro.status).toBe(404)
     expect(ro.json.error.code).toBe('UNSUPPORTED')
-    const explain = await a.call('/explain', { body: { sql: 'SELECT 1', db: DB } })
-    expect(explain.status).toBe(404)
-    expect(explain.json.error.code).toBe('UNSUPPORTED')
+  })
+})
+
+describe('agent API on SQL Server: explain', () => {
+  it('the estimated plan, and with analyze the actual one, with nothing kept of a change', async () => {
+    start()
+    const plan = await a.call('/explain', { body: { sql: 'SELECT * FROM shop.orders WHERE id = 2', db: DB } })
+    expect(plan.status).toBe(200)
+    expect(plan.json.format).toBe('tree')
+    expect(typeof plan.json.plan.type).toBe('string')
+    expect(JSON.stringify(plan.json.plan)).toContain('orders')
+
+    const ran = await a.call('/explain', {
+      body: { sql: "UPDATE shop.customers SET name = 'gone'", db: DB, analyze: true },
+    })
+    expect(ran.status).toBe(200)
+    expect(JSON.stringify(ran.json.plan)).toContain('customers')
+    expect(await count("shop.customers WHERE name = 'gone'")).toBe('0')
+
+    const bad = await a.call('/explain', { body: { sql: 'SELECT * FROM WHERE', db: DB } })
+    expect(bad.status).toBe(400)
+    expect(bad.json.error).toMatchObject({ code: 'ENGINE_ERROR', kind: 'syntax' })
+    const denied = await a.call('/explain', { body: { sql: 'SELECT * FROM audit.secret', db: DB } })
+    expect(denied.status).toBe(403)
   })
 })
 
@@ -235,6 +258,7 @@ describe('MCP endpoint on SQL Server', () => {
       'list_tables',
       'describe_table',
       'query',
+      'explain',
     ])
     const tool = (name: string) => tools.find((x) => x.name === name)
     expect(Object.keys(tool('query').inputSchema.properties)).toEqual([
@@ -269,6 +293,8 @@ describe('MCP endpoint on SQL Server', () => {
     expect((await a.tool('query', { sql: 'SELECT 1', database: DB, read_only: true })).rpcError?.code).toBe(
       -32602,
     )
-    expect((await a.tool('explain', { sql: 'SELECT 1', database: DB })).rpcError?.code).toBe(-32602)
+    const plan = await a.tool('explain', { sql: 'SELECT * FROM shop.orders', database: DB })
+    expect(plan.isError).toBe(false)
+    expect(plan.data.format).toBe('tree')
   })
 })

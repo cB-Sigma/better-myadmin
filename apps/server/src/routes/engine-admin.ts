@@ -9,8 +9,11 @@ import {
   type EngineExplainResponse,
   type EngineGrantableObjects,
   EngineGrantableQuery,
+  type EngineGrantees,
   EngineGrantsQuery,
   EngineJobChangeRequest,
+  type EngineJobDetail,
+  EngineJobQuery,
   EngineJobRunsQuery,
   type EngineJobRunsResponse,
   type EngineJobsResponse,
@@ -136,6 +139,11 @@ export function registerAdminRoutes(
               : [...((await port.changeKindsFor?.(ctx.session)) ?? port.changeKinds ?? [])],
           allChangeKinds: port.applyChange === undefined ? [] : [...(port.changeKinds ?? [])],
           current: account?.user ?? c.get('creds').user,
+          ...(port.attributes === undefined ? {} : { attributes: [...port.attributes] }),
+          // a target of the server itself: its page of server-level privileges
+          ...(port.privileges !== undefined && port.targetOf?.({ server: 0, path: [] }) != null
+            ? { serverPrivileges: true }
+            : {}),
         }
       }),
     ),
@@ -184,7 +192,9 @@ export function registerAdminRoutes(
           c,
           port.changeOwnPassword?.bind(port),
           'accounts.changeOwnPassword',
-        )(ctx.session, req.password)
+          // the password the connection signed in with: an engine that asks for the old one (SQL
+          // Server, without ALTER ANY LOGIN) has it without asking the person again
+        )(ctx.session, req.password, c.get('creds').password || undefined)
         // the login's connections were opened with the old password: they are not reused
         return OK
       })(c)
@@ -199,6 +209,16 @@ export function registerAdminRoutes(
           const q = parse(EngineGrantsQuery, query(c))
           const port = ctx.port('accounts')
           return member(c, port.grantsTo?.bind(port), 'accounts')(ctx.session, q.account ?? null)
+        }),
+      ),
+    )
+
+    routes.get(
+      `${ns}/accounts/grantees`,
+      neutral(
+        guarded('accounts', async (c, ctx): Promise<EngineGrantees> => {
+          const port = ctx.port('accounts')
+          return { grantees: [...(await member(c, port.grantees?.bind(port), 'accounts')(ctx.session))] }
         }),
       ),
     )
@@ -262,9 +282,29 @@ export function registerAdminRoutes(
       neutral(
         guarded('jobs', async (_c, ctx): Promise<EngineJobsResponse> => {
           const port = ctx.port('jobs')
+          const notice = (await port.notice?.(ctx.session)) ?? null
           return {
             jobs: (await port.list(ctx.session)).map((j) => ({ ...j })),
             changeKinds: [...port.changeKinds],
+            ...(port.model !== undefined ? { model: port.model } : {}),
+            ...(notice !== null ? { notice } : {}),
+          }
+        }),
+      ),
+    )
+
+    routes.get(
+      `${ns}/jobs/one`,
+      neutral(
+        guarded('jobs', async (c, ctx): Promise<EngineJobDetail> => {
+          const q = parse(EngineJobQuery, query(c))
+          const port = ctx.port('jobs')
+          const d = await member(c, port.detail?.bind(port), 'jobs')(ctx.session, q.id)
+          return {
+            ...d,
+            job: { ...d.job },
+            steps: d.steps.map((x) => ({ ...x })),
+            schedules: d.schedules.map((x) => ({ ...x, spec: x.spec === null ? null : { ...x.spec } })),
           }
         }),
       ),

@@ -179,9 +179,30 @@ function LevelTabBar({
   )
 }
 
+/**
+ * The server pages behind a tab of the server's tab bar, by the tab's key (apps/server/src/routes/
+ * engine.ts adminTabs). An address whose tab the server does not have is not available: its page
+ * is not shown first only to say so.
+ */
+export const SERVER_PAGE_TABS: Readonly<Record<string, string>> = {
+  status: 'status',
+  activity: 'engine-activity',
+  privileges: 'rights',
+  configuration: 'engine-settings',
+  replication: 'replication',
+  export: 'export',
+  jobs: 'engine-jobs',
+}
+
 /** `/s/:s/…`: the server's tab bar is the shell's (the scope sends its keys). */
 function ServerLevel({ server, rest }: { server: number; rest: string }) {
   const root: ObjectRef = useMemo(() => ({ server, path: [] }), [server])
+  const scope = useServerScope(server)
+  const tab = SERVER_PAGE_TABS[rest.split('/')[0] ?? '']
+  if (tab !== undefined) {
+    if (scope.data === undefined) return scope.isError ? <NotAvailable /> : <Loading />
+    if (!(scope.data.neutral?.adminTabs ?? []).includes(tab)) return <NotAvailable />
+  }
   if (rest === '') return <ServerHomePage server={server} />
   if (rest === 'databases')
     return (

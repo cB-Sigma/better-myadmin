@@ -27,6 +27,14 @@ export interface Role {
   validUntil: string | null
   comment: string | null
   predefined: boolean
+  /** Made and changed where its identity lives (a Windows or Entra login), or shipped with the server. */
+  readOnly: boolean
+  /** How it signs in, where the engine says (SQL Server: sql, windows, entra, role, ...). */
+  authentication: string | null
+  /** SQL Server: the login follows the password policy, and its password expires. */
+  checkPolicy: boolean
+  checkExpiration: boolean
+  defaultDatabase: string | null
   memberOf: Membership[]
   members: Membership[]
   settings: { database?: string | null; name: string; value: string }[]
@@ -55,6 +63,11 @@ export function roleOf(account: {
     validUntil: typeof n.validUntil === 'string' ? n.validUntil : null,
     comment: typeof n.comment === 'string' ? n.comment : null,
     predefined: bool(n.predefined),
+    readOnly: bool(n.readOnly) || bool(n.predefined),
+    authentication: typeof n.authentication === 'string' ? n.authentication : null,
+    checkPolicy: bool(n.checkPolicy),
+    checkExpiration: bool(n.checkExpiration),
+    defaultDatabase: typeof n.defaultDatabase === 'string' ? n.defaultDatabase : null,
     memberOf: list<Membership>(n.memberOf),
     members: list<Membership>(n.members),
     settings: list<Role['settings'][number]>(n.settings),
@@ -72,7 +85,17 @@ export const ROLE_FLAGS = [
 ] as const
 export type RoleFlag = (typeof ROLE_FLAGS)[number]
 
-export interface RoleForm extends Record<RoleFlag, boolean> {
+/** Flags of an engine whose logins follow a password policy (revision 6: `AccountsPort.attributes`). */
+export const POLICY_FLAGS = ['checkPolicy', 'checkExpiration'] as const
+export type PolicyFlag = (typeof POLICY_FLAGS)[number]
+/** What only an engine that names it has: an engine without `attributes` has the role model of PostgreSQL. */
+const NAMED_ONLY = new Set<string>([...POLICY_FLAGS, 'defaultDatabase'])
+
+/** Whether the engine's role model has an attribute; without a list, the pages' original role model. */
+export const hasAttribute = (attributes: readonly string[] | undefined, a: string): boolean =>
+  attributes === undefined ? !NAMED_ONLY.has(a) : attributes.includes(a)
+
+export interface RoleForm extends Record<RoleFlag | PolicyFlag, boolean> {
   name: string
   /** '' is no limit. */
   connectionLimit: string
@@ -81,6 +104,8 @@ export interface RoleForm extends Record<RoleFlag, boolean> {
   password: string
   comment: string
   memberOf: string[]
+  /** '' is the server's default. */
+  defaultDatabase: string
 }
 
 export function roleFormOf(role: Role | null): RoleForm {
@@ -93,6 +118,10 @@ export function roleFormOf(role: Role | null): RoleForm {
     inherit: role?.inherit ?? true,
     replication: role?.replication ?? false,
     bypassRls: role?.bypassRls ?? false,
+    // a new login follows the policy, as CREATE LOGIN does
+    checkPolicy: role?.checkPolicy ?? true,
+    checkExpiration: role?.checkExpiration ?? false,
+    defaultDatabase: role?.defaultDatabase ?? '',
     connectionLimit: role === null || role.connectionLimit < 0 ? '' : String(role.connectionLimit),
     validUntil: role?.validUntil ?? '',
     password: '',
@@ -107,25 +136,42 @@ const limitOf = (text: string): number => (text.trim() === '' ? -1 : Number(text
  * The change a role form asks for: the whole definition for a new role; for an existing one only
  * what differs from it (null when nothing does).
  */
-export function roleChange(before: Role | null, form: RoleForm): Record<string, unknown> | null {
+export function roleChange(
+  before: Role | null,
+  form: RoleForm,
+  /** The engine's attributes (`AccountsPort.attributes`): nothing outside them is sent. */
+  attributes?: readonly string[],
+): Record<string, unknown> | null {
+  const has = (a: string) => hasAttribute(attributes, a)
+  const flags = [...ROLE_FLAGS, ...POLICY_FLAGS].filter(has)
   if (before === null) {
     const role: Record<string, unknown> = { name: form.name }
-    for (const f of ROLE_FLAGS) role[f] = form[f]
-    if (form.connectionLimit.trim() !== '') role.connectionLimit = limitOf(form.connectionLimit)
-    if (form.validUntil.trim() !== '') role.validUntil = form.validUntil.trim()
+    for (const f of flags) role[f] = form[f]
+    if (has('connectionLimit') && form.connectionLimit.trim() !== '')
+      role.connectionLimit = limitOf(form.connectionLimit)
+    if (has('validUntil') && form.validUntil.trim() !== '') role.validUntil = form.validUntil.trim()
     if (form.password !== '') role.password = form.password
-    if (form.comment !== '') role.comment = form.comment
-    if (form.memberOf.length > 0) role.memberOf = form.memberOf
+    if (has('comment') && form.comment !== '') role.comment = form.comment
+    if (has('memberOf') && form.memberOf.length > 0) role.memberOf = form.memberOf
+    if (has('defaultDatabase') && form.defaultDatabase.trim() !== '')
+      role.defaultDatabase = form.defaultDatabase.trim()
     return { kind: 'create-role', role }
   }
   const change: Record<string, unknown> = {}
-  for (const f of ROLE_FLAGS) if (form[f] !== before[f]) change[f] = form[f]
-  if (limitOf(form.connectionLimit) !== before.connectionLimit)
+  for (const f of flags) if (form[f] !== before[f]) change[f] = form[f]
+  if (has('connectionLimit') && limitOf(form.connectionLimit) !== before.connectionLimit)
     change.connectionLimit = limitOf(form.connectionLimit)
-  if (form.validUntil.trim() !== (before.validUntil ?? ''))
+  if (has('validUntil') && form.validUntil.trim() !== (before.validUntil ?? ''))
     change.validUntil = form.validUntil.trim() === '' ? null : form.validUntil.trim()
   if (form.password !== '') change.password = form.password
-  if (form.comment !== (before.comment ?? '')) change.comment = form.comment === '' ? null : form.comment
+  if (has('comment') && form.comment !== (before.comment ?? ''))
+    change.comment = form.comment === '' ? null : form.comment
+  if (
+    has('defaultDatabase') &&
+    form.defaultDatabase.trim() !== (before.defaultDatabase ?? '') &&
+    form.defaultDatabase.trim() !== ''
+  )
+    change.defaultDatabase = form.defaultDatabase.trim()
   if (form.name !== before.name && form.name !== '') change.rename = form.name
   return Object.keys(change).length === 0 ? null : { kind: 'alter-role', name: before.name, change }
 }
@@ -136,7 +182,8 @@ export interface AclEntry {
   /** null is everyone (PUBLIC). */
   grantee: string | null
   grantor: string
-  privileges: { privilege: string; grantable: boolean }[]
+  /** `denied`: a DENY (SQL Server), which wins over any grant of the same privilege. */
+  privileges: { privilege: string; grantable: boolean; denied?: boolean }[]
 }
 
 /** What privileges are read and changed of, in the engine's own shape: the server makes it of the page's object. */
@@ -146,14 +193,20 @@ export interface GranteeRow {
   grantee: string | null
   /** privilege → who granted it and whether it may be granted on */
   held: Map<string, { grantable: boolean; grantors: string[] }>
+  /** Privileges denied to the grantee: not held, whatever else grants them. */
+  denied: Set<string>
 }
 
 /** The entries of a report as one row per grantee: everyone first, then by name. */
 export function granteeRows(entries: readonly AclEntry[]): GranteeRow[] {
   const rows = new Map<string | null, GranteeRow>()
   for (const e of entries) {
-    const row = rows.get(e.grantee) ?? { grantee: e.grantee, held: new Map() }
+    const row = rows.get(e.grantee) ?? { grantee: e.grantee, held: new Map(), denied: new Set<string>() }
     for (const p of e.privileges) {
+      if (p.denied === true) {
+        row.denied.add(p.privilege)
+        continue
+      }
       const h = row.held.get(p.privilege) ?? { grantable: false, grantors: [] }
       h.grantable = h.grantable || p.grantable
       if (!h.grantors.includes(e.grantor)) h.grantors.push(e.grantor)
@@ -175,22 +228,29 @@ export function privilegeChanges(
   target: PrivilegeTarget,
   grantee: string | null,
   held: GranteeRow['held'],
-  want: ReadonlyMap<string, { grantable: boolean }>,
+  want: ReadonlyMap<string, { grantable: boolean; denied?: boolean }>,
+  /** What is denied now (an engine with DENY): a GRANT or a REVOKE of it replaces the denial. */
+  denied: ReadonlySet<string> = new Set(),
 ): Record<string, unknown>[] {
   const grant: string[] = []
   const grantWith: string[] = []
   const revoke: string[] = []
   const revokeOption: string[] = []
+  const deny: string[] = []
   for (const [p, w] of want) {
     const h = held.get(p)
-    if (h === undefined) (w.grantable ? grantWith : grant).push(p)
+    if (w.denied === true) {
+      if (!denied.has(p)) deny.push(p)
+    } else if (h === undefined) (w.grantable ? grantWith : grant).push(p)
     else if (w.grantable && !h.grantable) grantWith.push(p)
     else if (!w.grantable && h.grantable) revokeOption.push(p)
   }
   for (const p of held.keys()) if (!want.has(p)) revoke.push(p)
+  for (const p of denied) if (!want.has(p)) revoke.push(p)
   const base = { kind: 'privilege', target, grantees: [grantee] }
   return [
     ...(revoke.length > 0 ? [{ ...base, action: 'revoke', privileges: revoke }] : []),
+    ...(deny.length > 0 ? [{ ...base, action: 'deny', privileges: deny }] : []),
     ...(revokeOption.length > 0
       ? [{ ...base, action: 'revoke', privileges: revokeOption, grantOption: true }]
       : []),

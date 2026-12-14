@@ -27,6 +27,8 @@ import { EngineNativeQuery, RefPath } from './engine.ts'
  *   POST accounts/own-password                           EngineOwnPasswordRequest → { ok: true }
  *   GET  [db]accounts/grants?account=                    EngineGrantsQuery    → ResultTable
  *   GET  [db]accounts/default-privileges                                      → EngineDefaultPrivileges
+ *   GET  [db]accounts/grantees                                                → EngineGrantees
+ *   GET  [db]jobs/one?id=                                EngineJobQuery       → EngineJobDetail
  *   POST [db]privileges                                  EnginePrivilegesRequest → PrivilegeReport
  *   GET  activity                                                             → EngineActivityResponse
  *   GET  activity/locks                                                       → ResultTable
@@ -175,7 +177,8 @@ export type EngineGrantsQuery = z.infer<typeof EngineGrantsQuery>
  * `ref` the report carries the `target` the engine made of it, for the changes that follow.
  */
 export const EnginePrivilegesRequest = z
-  .object({ target: tagged.optional(), ref: RefPath.min(1).optional() })
+  // an empty `ref` is the server: its privileges where the engine has server-level ones
+  .object({ target: tagged.optional(), ref: RefPath.optional() })
   .refine((v) => (v.target === undefined) !== (v.ref === undefined), {
     message: 'target or ref: one of them is needed',
   })
@@ -189,6 +192,17 @@ export interface EngineAccountsResponse {
   allChangeKinds?: string[]
   /** The account of the connection. */
   current: string
+  /** The engine has privileges on the server itself (SQL Server: GRANT ... TO a login; revision 6). */
+  serverPrivileges?: boolean
+  /**
+   * The attributes of the role model the engine has (revision 6); absent: those of PostgreSQL.
+   * The pages offer no field and no flag outside it.
+   */
+  attributes?: string[]
+}
+/** Who a privilege can be granted to: the logins and roles of the server, or the database's users and roles. */
+export interface EngineGrantees {
+  grantees: string[]
 }
 export interface EngineAccountResponse {
   account: { name: string; canLogin: boolean | null; native: Record<string, unknown> } | null
@@ -231,12 +245,49 @@ export interface EngineJobsResponse {
   }[]
   /** The kinds of change the engine takes. */
   changeKinds: string[]
+  /** `steps`: jobs of steps and schedules (SQL Server Agent); absent: one schedule and one command. */
+  model?: 'command' | 'steps'
+  /** Why jobs will not run as things are (the Agent is off), or absent. */
+  notice?: string
+}
+
+export const EngineJobQuery = z.object({ id: z.string().min(1).max(64) })
+export type EngineJobQuery = z.infer<typeof EngineJobQuery>
+
+/** One job of the `steps` model: `JobDetail` of the engine interface. */
+export interface EngineJobDetail {
+  job: EngineJobsResponse['jobs'][number]
+  description: string | null
+  category: string | null
+  steps: {
+    id: number
+    name: string
+    subsystem: string
+    database: string | null
+    command: string
+    onSuccess: string
+    onFailure: string
+    retries: number
+  }[]
+  schedules: {
+    id: string
+    name: string
+    enabled: boolean
+    description: string
+    spec: Record<string, unknown> | null
+    next: string | null
+  }[]
+  lastRun: { status: string; at: string | null } | null
+  running: boolean
 }
 
 export const EngineJobRunsQuery = z.object({
+  // a number (pg_cron) or a uniqueidentifier (SQL Server Agent)
   job: z
     .string()
-    .regex(/^[1-9][0-9]{0,18}$/)
+    .regex(
+      /^(?:[1-9][0-9]{0,18}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})$/,
+    )
     .optional(),
   offset: z.coerce.number().int().min(0).max(1_000_000_000).default(0),
   limit: z.coerce.number().int().min(1).max(500).default(50),

@@ -10,7 +10,9 @@ import type {
   EngineExplainResponse,
   EngineExportTicket,
   EngineGrantableObjects,
+  EngineGrantees,
   EngineImportEvent,
+  EngineJobDetail,
   EngineJobRunsResponse,
   EngineJobsResponse,
   EngineMaintenanceOperations,
@@ -101,6 +103,8 @@ export const adminApi = {
     call<EngineStatements>('POST', `${dbPrefix(scope)}/accounts/changes/preview`, { change }),
   applyAccountChange: (scope: ObjectRef, change: object) =>
     call<EngineStatements>('POST', `${dbPrefix(scope)}/accounts/changes`, { change }),
+  /** Who a privilege can be granted to, where the engine says so (revision 6). */
+  grantees: (scope: ObjectRef) => call<EngineGrantees>('GET', `${dbPrefix(scope)}/accounts/grantees`),
   ownPassword: (server: number, password: string) =>
     call<{ ok: true }>('POST', `/servers/${server}/accounts/own-password`, { password }),
   grantsTo: (scope: ObjectRef, account: string | null) =>
@@ -115,6 +119,9 @@ export const adminApi = {
       'GET',
       `${dbPrefix(scope)}/jobs/runs${qs({ job: q.job, offset: String(q.offset), limit: String(q.limit) })}`,
     ),
+  /** One job with its steps and schedules (jobs of the `steps` model). */
+  job: (scope: ObjectRef, id: string) =>
+    call<EngineJobDetail>('GET', `${dbPrefix(scope)}/jobs/one${qs({ id })}`),
   previewJobChange: (scope: ObjectRef, change: object) =>
     call<EngineStatements>('POST', `${dbPrefix(scope)}/jobs/changes/preview`, { change }),
   applyJobChange: (scope: ObjectRef, change: object) =>

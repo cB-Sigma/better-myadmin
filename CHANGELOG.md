@@ -42,6 +42,23 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   another schema or database, find and replace (regular expressions on SQL Server 2025), Zoom
   search, the normalization wizard, sequences in the tree and the search, and a notice above a
   table without a key that is browsed with no sort order.
+- **SQL Server administration.** Logins, server and database roles, database users and
+  GRANT/DENY/REVOKE at server, database, schema and object level, with the password policy
+  options; changing one's own password; sign-on creates SQL logins. The status page with a live
+  monitor and an advisor of twenty rules, sessions with blocking and Kill, the server
+  configuration and database options, index and statistics maintenance, DBCC checks and shrink,
+  and estimated and actual query plans (also in the agent API). A login without VIEW SERVER STATE
+  or the other permissions gets the pages it can use and a reason for the rest. A page of
+  server-level permissions, a Deny column in the grant form, and the default schema and roles of
+  a login's database users. SQL Server Agent jobs: steps, schedules, history, enable and
+  disable, run now and delete, as far as the login's msdb roles allow, and a clear message when
+  the Agent is not running (the development containers now start it). Replication and
+  availability groups stay out of scope. Tested on SQL Server 2017, 2019, 2022 and 2025.
+
+### Fixed
+
+- A server page that the server's engine does not have (Export or Replication on SQL
+  Server) shows "not available" at once instead of the page frame first.
 
 ## 1.4.0 (2026-12-13)
 

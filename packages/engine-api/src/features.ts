@@ -1,7 +1,13 @@
 import type { CapabilityKey } from './capabilities.ts'
 import type { Cell } from './cell.ts'
 import type { Filter } from './filter.ts'
-import type { ContainerDescription, DefinitionParts, PropertySpec, SpatialDisplayItem } from './model.ts'
+import type {
+  AccountAttribute,
+  ContainerDescription,
+  DefinitionParts,
+  PropertySpec,
+  SpatialDisplayItem,
+} from './model.ts'
 import type { Catalog, Session } from './ports.ts'
 import type { ColumnMeta, NativeQuery, ResultItem } from './query.ts'
 import type { ObjectRef } from './ref.ts'
@@ -572,6 +578,11 @@ export interface PrivilegeReport {
   owner: string | null
   /** False when the object has no grants of its own and `entries` are the engine's defaults. */
   explicit: boolean
+  /**
+   * The engine refuses a privilege explicitly (SQL Server's DENY, revision 6): a privilege of an
+   * entry may be `denied`, and a 'privilege' change takes the action 'deny'. Absent: false.
+   */
+  deny?: boolean
   /** One entry per grantee and grantor, in the engine's shape. */
   entries: readonly unknown[]
   /** The privileges this kind of object has on this server. */
@@ -592,8 +603,12 @@ export interface AccountsPort {
   previewChange?(s: Session, change: AccountChange): Promise<NativeQuery[]>
   /** Runs a change as one unit and returns what `previewChange` returns. */
   applyChange?(s: Session, change: AccountChange): Promise<NativeQuery[]>
-  /** The connected account's own password (capability `accounts.changeOwnPassword`). */
-  changeOwnPassword?(s: Session, password: string): Promise<void>
+  /**
+   * The connected account's own password (capability `accounts.changeOwnPassword`). `current` is
+   * the password the session signed in with, for an engine whose server asks for it (SQL Server,
+   * for a login that may not change other logins; revision 6).
+   */
+  changeOwnPassword?(s: Session, password: string, current?: string): Promise<void>
   /**
    * The kinds of change the account of this connection may ask for at all (a role that may not
    * create roles is not offered `create-role`). Without it: every one of `changeKinds`.
@@ -610,6 +625,17 @@ export interface AccountsPort {
   defaultPrivileges?(s: Session): Promise<readonly unknown[]>
   /** The objects of a namespace a grant on many objects can name. */
   grantable?(s: Session, namespace: string): Promise<GrantableObjects>
+  /**
+   * The attributes of an account this engine has, of `ACCOUNT_ATTRIBUTES` (revision 6). Without
+   * it: `ROLE_MODEL_ATTRIBUTES`. A create-role or alter-role change naming another is refused.
+   */
+  readonly attributes?: readonly AccountAttribute[]
+  /**
+   * Who privileges in the session's namespace can be granted to, when that is not the accounts
+   * of `list` (SQL Server: the users and roles of a database; revision 6). Without it: the names
+   * `list` returns. Everyone (PUBLIC) is not in it.
+   */
+  grantees?(s: Session): Promise<string[]>
 }
 
 // ── Scheduled jobs ─────────────────────────────────────────────────────────────────────────────
@@ -644,7 +670,84 @@ export interface JobRun {
 /** A change of scheduled jobs. `kind` is one of `JobsPort.changeKinds`; the engine checks the rest. */
 export type JobChange = { readonly kind: string } & Readonly<Record<string, unknown>>
 
+/**
+ * When a job of the `steps` model runs (revision 6): a neutral form of a calendar schedule, which
+ * the engine writes in its own terms (SQL Server Agent: `freq_type`, `freq_interval`, ...).
+ * `every`: once on `date` at `at`; every `interval` days; every `interval` weeks on `weekdays`;
+ * every `interval` months on `day`; when the engine's scheduler starts; when the server is idle.
+ * `repeat`: within a day from `at`, again every `every` units until `until`.
+ */
+export interface JobScheduleSpec {
+  every: 'once' | 'day' | 'week' | 'month' | 'start' | 'idle'
+  interval?: number
+  weekdays?: readonly ('sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat')[]
+  /** Day of the month, 1 to 31. */
+  day?: number
+  /** Time of day, HH:MM or HH:MM:SS. */
+  at?: string
+  /** YYYY-MM-DD: the day of a `once` schedule, else the first day the schedule applies. */
+  date?: string
+  repeat?: { unit: 'second' | 'minute' | 'hour'; every: number; until?: string }
+}
+
+/** A step of a job of the `steps` model. */
+export interface JobStep {
+  /** 1, 2, ...: the order the steps run in. */
+  id: number
+  name: string
+  /** What runs the command (SQL Server: TSQL, CmdExec, PowerShell, ...). */
+  subsystem: string
+  database: string | null
+  /** The command, with any password hidden. */
+  command: string
+  /** What follows success and failure, in the engine's words. */
+  onSuccess: string
+  onFailure: string
+  retries: number
+}
+
+/** A schedule of a job of the `steps` model. */
+export interface JobScheduleInfo {
+  id: string
+  name: string
+  enabled: boolean
+  /** The engine's own sentence for it. */
+  description: string
+  /** Null when the engine has a form the neutral one cannot hold. */
+  spec: JobScheduleSpec | null
+  /** When it runs next, where the engine knows (ISO text). */
+  next: string | null
+}
+
+/** One job of the `steps` model with everything a page shows of it. */
+export interface JobDetail {
+  job: ScheduledJob
+  description: string | null
+  category: string | null
+  steps: JobStep[]
+  schedules: JobScheduleInfo[]
+  /** How the last run ended, and when. */
+  lastRun: { status: string; at: string | null } | null
+  /** The job is running now. */
+  running: boolean
+}
+
 export interface JobsPort {
+  /**
+   * The engine's kind of job (revision 6). `command` (the default): one schedule and one command
+   * per job (pg_cron); changes `schedule`, `alter`, `unschedule`. `steps`: a job is named steps run
+   * in order, with any number of schedules (SQL Server Agent); changes `create-job`, `alter-job`,
+   * `delete-job`, `start-job`, `add-step`, `alter-step`, `delete-step`, `add-schedule`,
+   * `alter-schedule`, `delete-schedule`, of which the engine lists what it takes.
+   */
+  readonly model?: 'command' | 'steps'
+  /** One job with its steps and schedules (`steps` model). */
+  detail?(s: Session, id: string): Promise<JobDetail>
+  /**
+   * What the page says above the list when the server will not run jobs as things are (SQL
+   * Server: the Agent is not running), or null.
+   */
+  notice?(s: Session): Promise<string | null>
   readonly changeKinds: readonly string[]
   list(s: Session): Promise<ScheduledJob[]>
   /** The runs, newest first; of one job with `job`. */

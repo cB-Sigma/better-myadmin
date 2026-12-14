@@ -166,6 +166,39 @@ describe('privileges', () => {
       ),
     ).toEqual([])
   })
+  it('denies what is ticked to deny, and a grant or a revoke replaces a denial (SQL Server)', () => {
+    const target = { kind: 'table', schema: 's', name: 't' }
+    const held = new Map([['SELECT', { grantable: false, grantors: ['dbo'] }]])
+    const base = { kind: 'privilege', target, grantees: ['b'] }
+    // SELECT and DELETE become denied; UPDATE was denied and is now granted; INSERT was denied and is cleared
+    expect(
+      privilegeChanges(
+        target,
+        'b',
+        held,
+        new Map([
+          ['SELECT', { grantable: false, denied: true }],
+          ['DELETE', { grantable: false, denied: true }],
+          ['UPDATE', { grantable: false }],
+        ]),
+        new Set(['UPDATE', 'INSERT']),
+      ),
+    ).toEqual([
+      { ...base, action: 'revoke', privileges: ['INSERT'] },
+      { ...base, action: 'deny', privileges: ['SELECT', 'DELETE'] },
+      { ...base, action: 'grant', privileges: ['UPDATE'] },
+    ])
+    // what is denied and stays denied is no change
+    expect(
+      privilegeChanges(
+        target,
+        'b',
+        new Map(),
+        new Map([['DELETE', { grantable: false, denied: true }]]),
+        new Set(['DELETE']),
+      ),
+    ).toEqual([])
+  })
 })
 
 describe('grant on many objects', () => {
@@ -217,5 +250,91 @@ describe('grant on many objects', () => {
     expect(
       manyChange('grant', 's', kinds, objects, new Set([0, 1]), ['SELECT'], ['r'], false, false).objects,
     ).toHaveLength(2)
+  })
+})
+
+describe('an engine that names its attributes (revision 6)', () => {
+  const sql = roleOf({
+    name: 'ana',
+    canLogin: true,
+    native: {
+      login: true,
+      authentication: 'sql',
+      checkPolicy: true,
+      checkExpiration: false,
+      defaultDatabase: 'shop',
+    },
+  })
+  const ATTRS = [
+    'login',
+    'superuser',
+    'createDb',
+    'createRole',
+    'password',
+    'memberOf',
+    'checkPolicy',
+    'checkExpiration',
+    'defaultDatabase',
+  ]
+
+  it('reads how a login signs in, its policy and default database, and what it may not change', () => {
+    expect(sql).toMatchObject({
+      authentication: 'sql',
+      checkPolicy: true,
+      defaultDatabase: 'shop',
+      readOnly: false,
+    })
+    expect(roleOf({ name: 'D\\x', canLogin: true, native: { readOnly: true } }).readOnly).toBe(true)
+    expect(roleOf({ name: 'sysadmin', canLogin: false, native: { predefined: true } }).readOnly).toBe(true)
+  })
+
+  it('sends only what the engine has', () => {
+    const form = {
+      ...roleFormOf(null),
+      name: 'bo',
+      password: 'Pw-2026!x',
+      connectionLimit: '5',
+      comment: 'c',
+      replication: true,
+    }
+    expect(roleChange(null, form, ATTRS)).toEqual({
+      kind: 'create-role',
+      role: {
+        name: 'bo',
+        login: true,
+        superuser: false,
+        createDb: false,
+        createRole: false,
+        checkPolicy: true,
+        checkExpiration: false,
+        password: 'Pw-2026!x',
+      },
+    })
+    // without a list: the role model of PostgreSQL, no policy flags
+    const pg = roleChange(null, form) as { role: Record<string, unknown> }
+    expect(pg.role).toMatchObject({ replication: true, connectionLimit: 5, comment: 'c' })
+    expect(pg.role).not.toHaveProperty('checkPolicy')
+    expect(
+      roleChange(sql, { ...roleFormOf(sql), checkExpiration: true, defaultDatabase: 'master' }, ATTRS),
+    ).toEqual({
+      kind: 'alter-role',
+      name: 'ana',
+      change: { checkExpiration: true, defaultDatabase: 'master' },
+    })
+  })
+
+  it('keeps a denied privilege apart from what is held', () => {
+    const [row] = granteeRows([
+      {
+        grantee: 'ana',
+        grantor: 'dbo',
+        privileges: [
+          { privilege: 'SELECT', grantable: false },
+          { privilege: 'DELETE', grantable: false, denied: true },
+        ],
+      },
+    ])
+    expect([...(row?.held.keys() ?? [])]).toEqual(['SELECT'])
+    expect([...(row?.denied ?? [])]).toEqual(['DELETE'])
   })
 })

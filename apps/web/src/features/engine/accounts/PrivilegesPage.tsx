@@ -53,10 +53,22 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
     queryKey: adminKey(server, 'accounts'),
     queryFn: () => adminApi.accounts(server),
   })
+  // who a privilege can go to, where the engine says (SQL Server: the database's users and roles)
+  const grantees = useQuery({
+    queryKey: adminKey(server, 'grantees', db ?? target),
+    queryFn: () =>
+      adminApi.grantees(db ?? target).then(
+        (r) => r.grantees,
+        () => null,
+      ),
+    retry: false,
+  })
+  const granteeNames = grantees.data ?? (accounts.data?.accounts ?? []).map((a) => a.name)
   const report = useQuery({
     queryKey: adminKey(server, 'privileges', target),
     queryFn: () => adminApi.privileges(target),
-    enabled: target.path.length > 0,
+    // the server itself (an empty path) where the engine has server-level privileges
+    enabled: target.path.length > 0 || accounts.data?.serverPrivileges === true,
   })
   // the object as the engine names it in a grant: the server made it of the page's reference
   const what = report.data?.target ?? null
@@ -84,11 +96,13 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
       },
     })
 
-  if (target.path.length === 0) return null
+  if (target.path.length === 0 && accounts.data?.serverPrivileges !== true) return null
   return (
     <div className="space-y-5" data-testid="engine-privileges">
       <PageHeader>
-        <PmaIcon name="s_rights" /> {t('Privileges')}: {leaf?.name}
+        <PmaIcon name="s_rights" /> {t('Privileges')}:{' '}
+        {leaf?.name ??
+          /* i18n-new: the server itself, on the page of server-level privileges */ t('the server')}
       </PageHeader>
       {report.isPending ? (
         <Loading />
@@ -162,6 +176,15 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
                     </th>
                     {available.map((p) => {
                       const h = r.held.get(p)
+                      if (r.denied.has(p))
+                        return (
+                          <td key={p} className="text-center" data-privilege={p} data-denied="true">
+                            {/* i18n-new: tooltip of a privilege denied to a grantee (SQL Server DENY) */}
+                            <span className="font-medium text-error" title={t('Denied')}>
+                              ✗
+                            </span>
+                          </td>
+                        )
                       return (
                         <td
                           key={p}
@@ -235,6 +258,9 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
           <p className="text-xs text-fg-muted">
             {/* i18n-new: legend of the privileges matrix */}
             {t('✓ held · ★ may be granted on to others. The owner and superusers can always do everything.')}
+            {report.data?.deny === true &&
+              // i18n-new: legend of the privileges matrix of an engine with DENY
+              ` ${t('✗ denied: a denial wins over every grant; revoking it removes it.')}`}
           </p>
         </>
       )}
@@ -243,15 +269,16 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
           row={editing === 'new' ? null : editing}
           taken={rows.map((r) => r.grantee)}
           available={available}
-          accounts={(accounts.data?.accounts ?? []).map((a) => a.name)}
+          accounts={granteeNames}
           error={dialog.previewError}
           hidden={dialog.change !== null}
           onClose={() => {
             setEditing(null)
             dialog.clearError()
           }}
-          onSubmit={(grantee, held, want) => {
-            const changes = what === null ? [] : privilegeChanges(what, grantee, held, want)
+          deny={report.data?.deny === true}
+          onSubmit={(grantee, held, want, denied) => {
+            const changes = what === null ? [] : privilegeChanges(what, grantee, held, want, denied)
             if (changes.length === 0) return setEditing(null)
             void run(`${t('Privileges')}: ${grantee ?? 'PUBLIC'}`, changes, false, () => setEditing(null))
           }}
@@ -261,7 +288,7 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
         <ManyGrants
           db={db}
           schema={leaf.name}
-          accounts={(accounts.data?.accounts ?? []).map((a) => a.name)}
+          accounts={granteeNames}
           ask={dialog.ask}
           error={dialog.previewError}
         />
@@ -270,7 +297,7 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
         <DefaultPrivileges
           db={db}
           schema={refSchema(target)}
-          accounts={(accounts.data?.accounts ?? []).map((a) => a.name)}
+          accounts={granteeNames}
           current={accounts.data?.current ?? ''}
           run={run}
         />
@@ -297,10 +324,13 @@ function GranteeEditor({
   accounts,
   error,
   hidden,
+  deny,
   onClose,
   onSubmit,
 }: {
   row: GranteeRow | null
+  /** The engine has DENY: a privilege can be denied as well as granted. */
+  deny: boolean
   taken: (string | null)[]
   available: string[]
   accounts: string[]
@@ -310,16 +340,28 @@ function GranteeEditor({
   onSubmit: (
     grantee: string | null,
     held: GranteeRow['held'],
-    want: Map<string, { grantable: boolean }>,
+    want: Map<string, { grantable: boolean; denied?: boolean }>,
+    denied: ReadonlySet<string>,
   ) => void
 }) {
   const [grantee, setGrantee] = useState<string>(row === null ? '' : (row.grantee ?? '\u0000'))
   const [want, setWant] = useState(
-    () => new Map([...(row?.held ?? new Map())].map(([p, h]) => [p, { grantable: h.grantable as boolean }])),
+    () =>
+      new Map<string, { grantable: boolean; denied?: boolean }>([
+        ...[...(row?.held ?? new Map())].map(([p, h]) => [p, { grantable: h.grantable as boolean }] as const),
+        ...[...(row?.denied ?? [])].map((p) => [p, { grantable: false, denied: true }] as const),
+      ]),
   )
+  const granted = (p: string) => want.has(p) && want.get(p)?.denied !== true
   const toggle = (p: string, on: boolean) => {
     const next = new Map(want)
     if (on) next.set(p, { grantable: false })
+    else next.delete(p)
+    setWant(next)
+  }
+  const denyIt = (p: string, on: boolean) => {
+    const next = new Map(want)
+    if (on) next.set(p, { grantable: false, denied: true })
     else next.delete(p)
     setWant(next)
   }
@@ -347,7 +389,14 @@ function GranteeEditor({
             variant="primary"
             disabled={grantee === ''}
             data-testid="grantee-submit"
-            onClick={() => onSubmit(grantee === '\u0000' ? null : grantee, row?.held ?? new Map(), want)}
+            onClick={() =>
+              onSubmit(
+                grantee === '\u0000' ? null : grantee,
+                row?.held ?? new Map(),
+                want,
+                row?.denied ?? new Set(),
+              )
+            }
           >
             {t('Preview SQL')}
           </Button>
@@ -382,6 +431,15 @@ function GranteeEditor({
               <th className="text-center">
                 {/* i18n-new: the grantee may grant the privilege on to others */ t('With grant option')}
               </th>
+              {deny && (
+                <th className="text-center">
+                  {
+                    /* i18n-new: column of the grant form: the privilege is denied (SQL Server DENY) */ t(
+                      'Deny',
+                    )
+                  }
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -390,7 +448,7 @@ function GranteeEditor({
                 <td className="font-mono text-xs">{p}</td>
                 <td className="text-center">
                   <NativeCheckbox
-                    checked={want.has(p)}
+                    checked={granted(p)}
                     onChange={(e) => toggle(p, e.target.checked)}
                     data-grant
                   />
@@ -398,11 +456,21 @@ function GranteeEditor({
                 <td className="text-center">
                   <NativeCheckbox
                     checked={want.get(p)?.grantable === true}
-                    disabled={!want.has(p) || grantee === '\u0000'}
+                    disabled={!granted(p) || grantee === '\u0000'}
                     onChange={(e) => grantable(p, e.target.checked)}
                     data-grant-option
                   />
                 </td>
+                {deny && (
+                  <td className="text-center">
+                    <NativeCheckbox
+                      checked={want.get(p)?.denied === true}
+                      disabled={grantee === '\u0000'}
+                      onChange={(e) => denyIt(p, e.target.checked)}
+                      data-deny
+                    />
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
