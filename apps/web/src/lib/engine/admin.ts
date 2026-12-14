@@ -11,6 +11,7 @@ import type {
   EngineExportTicket,
   EngineGrantableObjects,
   EngineGrantees,
+  EngineJobDetail,
   EngineImportEvent,
   EngineJobRunsResponse,
   EngineJobsResponse,
@@ -118,6 +119,9 @@ export const adminApi = {
       'GET',
       `${dbPrefix(scope)}/jobs/runs${qs({ job: q.job, offset: String(q.offset), limit: String(q.limit) })}`,
     ),
+  /** One job with its steps and schedules (jobs of the `steps` model). */
+  job: (scope: ObjectRef, id: string) =>
+    call<EngineJobDetail>('GET', `${dbPrefix(scope)}/jobs/one${qs({ id })}`),
   previewJobChange: (scope: ObjectRef, change: object) =>
     call<EngineStatements>('POST', `${dbPrefix(scope)}/jobs/changes/preview`, { change }),
   applyJobChange: (scope: ObjectRef, change: object) =>

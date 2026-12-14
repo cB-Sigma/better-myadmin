@@ -18,6 +18,8 @@ export interface ConnectionFacts {
   alterAnyConnection: boolean
   /** ALTER ANY LOGIN: logins may be created and changed (sysadmin, securityadmin). */
   alterAnyLogin: boolean
+  /** May use SQL Server Agent's procedures in msdb (sysadmin, or a SQLAgent role there). */
+  agentJobs: boolean
 }
 
 /** What a connection that cannot write does not have. */
@@ -32,7 +34,8 @@ const WRITING: readonly CapabilityKey[] = [
 const FACTS = `SELECT CONVERT(nvarchar(60), DATABASEPROPERTYEX(DB_NAME(), 'Updateability')),
   ${['VIEW SERVER STATE', 'ALTER SETTINGS', 'ALTER ANY CONNECTION', 'ALTER ANY LOGIN']
     .map((p) => `CONVERT(int, ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, '${p}'), 0))`)
-    .join(',\n  ')}`
+    .join(',\n  ')},
+  CONVERT(int, ISNULL(HAS_PERMS_BY_NAME('msdb.dbo.sp_help_job', 'OBJECT', 'EXECUTE'), 0))`
 
 export async function mssqlConnectionFacts(session: Session): Promise<ConnectionFacts> {
   const s = ms(session)
@@ -46,6 +49,7 @@ export async function mssqlConnectionFacts(session: Session): Promise<Connection
     alterSettings: has(2),
     alterAnyConnection: has(3),
     alterAnyLogin: has(4),
+    agentJobs: has(5),
   }
 }
 
@@ -65,6 +69,8 @@ export function deriveMssqlCapabilities(
   }
   // sign-on makes SQL logins with the creator account's ALTER ANY LOGIN
   if (ports.has('provisioning') && facts.alterAnyLogin) keys.add('signon.provision')
+  // SQL Server Agent: msdb's procedures are offered to sysadmin and the SQLAgent roles
+  if (ports.has('jobs') && facts.agentJobs) keys.add('jobs')
   if (ports.has('activity')) {
     // a login without VIEW SERVER STATE sees its own sessions; KILL needs ALTER ANY CONNECTION.
     // SQL Server cannot cancel another session's statement, only end the session

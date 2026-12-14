@@ -36,7 +36,11 @@ const KINDS: ReadonlyMap<number, EngineErrorKind> = new Map([
   // login failed; untrusted domain; account disabled, locked, password expired or to be changed
   ...numbers('auth', [18456, 18452, 18470, 18486, 18487, 18488]),
   // cannot open database; database, object, column, procedure, type, schema does not exist
-  ...numbers('not-found', [4060, 911, 208, 207, 2812, 3701, 2715, 2760, 15151, 4902, 1088, 15009, 3728]),
+  // 14262: a job, step or schedule of SQL Server Agent that does not exist (or this login may not see)
+  ...numbers(
+    'not-found',
+    [4060, 911, 208, 207, 2812, 3701, 2715, 2760, 15151, 4902, 1088, 15009, 3728, 14262],
+  ),
   // syntax; unclosed quote or comment; a batch-only statement not first; the limits of ORDER BY,
   // TOP and OFFSET (what a row limit added to a query can run into)
   ...numbers(

@@ -649,7 +649,84 @@ export interface JobRun {
 /** A change of scheduled jobs. `kind` is one of `JobsPort.changeKinds`; the engine checks the rest. */
 export type JobChange = { readonly kind: string } & Readonly<Record<string, unknown>>
 
+/**
+ * When a job of the `steps` model runs (revision 6): a neutral form of a calendar schedule, which
+ * the engine writes in its own terms (SQL Server Agent: `freq_type`, `freq_interval`, ...).
+ * `every`: once on `date` at `at`; every `interval` days; every `interval` weeks on `weekdays`;
+ * every `interval` months on `day`; when the engine's scheduler starts; when the server is idle.
+ * `repeat`: within a day from `at`, again every `every` units until `until`.
+ */
+export interface JobScheduleSpec {
+  every: 'once' | 'day' | 'week' | 'month' | 'start' | 'idle'
+  interval?: number
+  weekdays?: readonly ('sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat')[]
+  /** Day of the month, 1 to 31. */
+  day?: number
+  /** Time of day, HH:MM or HH:MM:SS. */
+  at?: string
+  /** YYYY-MM-DD: the day of a `once` schedule, else the first day the schedule applies. */
+  date?: string
+  repeat?: { unit: 'second' | 'minute' | 'hour'; every: number; until?: string }
+}
+
+/** A step of a job of the `steps` model. */
+export interface JobStep {
+  /** 1, 2, ...: the order the steps run in. */
+  id: number
+  name: string
+  /** What runs the command (SQL Server: TSQL, CmdExec, PowerShell, ...). */
+  subsystem: string
+  database: string | null
+  /** The command, with any password hidden. */
+  command: string
+  /** What follows success and failure, in the engine's words. */
+  onSuccess: string
+  onFailure: string
+  retries: number
+}
+
+/** A schedule of a job of the `steps` model. */
+export interface JobScheduleInfo {
+  id: string
+  name: string
+  enabled: boolean
+  /** The engine's own sentence for it. */
+  description: string
+  /** Null when the engine has a form the neutral one cannot hold. */
+  spec: JobScheduleSpec | null
+  /** When it runs next, where the engine knows (ISO text). */
+  next: string | null
+}
+
+/** One job of the `steps` model with everything a page shows of it. */
+export interface JobDetail {
+  job: ScheduledJob
+  description: string | null
+  category: string | null
+  steps: JobStep[]
+  schedules: JobScheduleInfo[]
+  /** How the last run ended, and when. */
+  lastRun: { status: string; at: string | null } | null
+  /** The job is running now. */
+  running: boolean
+}
+
 export interface JobsPort {
+  /**
+   * The engine's kind of job (revision 6). `command` (the default): one schedule and one command
+   * per job (pg_cron); changes `schedule`, `alter`, `unschedule`. `steps`: a job is named steps run
+   * in order, with any number of schedules (SQL Server Agent); changes `create-job`, `alter-job`,
+   * `delete-job`, `start-job`, `add-step`, `alter-step`, `delete-step`, `add-schedule`,
+   * `alter-schedule`, `delete-schedule`, of which the engine lists what it takes.
+   */
+  readonly model?: 'command' | 'steps'
+  /** One job with its steps and schedules (`steps` model). */
+  detail?(s: Session, id: string): Promise<JobDetail>
+  /**
+   * What the page says above the list when the server will not run jobs as things are (SQL
+   * Server: the Agent is not running), or null.
+   */
+  notice?(s: Session): Promise<string | null>
   readonly changeKinds: readonly string[]
   list(s: Session): Promise<ScheduledJob[]>
   /** The runs, newest first; of one job with `job`. */

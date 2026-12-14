@@ -12,6 +12,8 @@ import {
   type EngineGrantees,
   EngineGrantsQuery,
   EngineJobChangeRequest,
+  type EngineJobDetail,
+  EngineJobQuery,
   EngineJobRunsQuery,
   type EngineJobRunsResponse,
   type EngineJobsResponse,
@@ -275,9 +277,29 @@ export function registerAdminRoutes(
       neutral(
         guarded('jobs', async (_c, ctx): Promise<EngineJobsResponse> => {
           const port = ctx.port('jobs')
+          const notice = (await port.notice?.(ctx.session)) ?? null
           return {
             jobs: (await port.list(ctx.session)).map((j) => ({ ...j })),
             changeKinds: [...port.changeKinds],
+            ...(port.model !== undefined ? { model: port.model } : {}),
+            ...(notice !== null ? { notice } : {}),
+          }
+        }),
+      ),
+    )
+
+    routes.get(
+      `${ns}/jobs/one`,
+      neutral(
+        guarded('jobs', async (c, ctx): Promise<EngineJobDetail> => {
+          const q = parse(EngineJobQuery, query(c))
+          const port = ctx.port('jobs')
+          const d = await member(c, port.detail?.bind(port), 'jobs')(ctx.session, q.id)
+          return {
+            ...d,
+            job: { ...d.job },
+            steps: d.steps.map((x) => ({ ...x })),
+            schedules: d.schedules.map((x) => ({ ...x, spec: x.spec === null ? null : { ...x.spec } })),
           }
         }),
       ),

@@ -7,6 +7,7 @@
 import { type Engine, type FeatureKey, defineEngine } from '@bettermyadmin/engine-api/server'
 import { mssqlDescriptor } from '../descriptor/index.ts'
 import { MSSQL_ADMIN_PORT_KEYS, createMssqlAdminPorts } from './admin/index.ts'
+import { createMssqlJobsPort } from './admin/jobs.ts'
 import { createMssqlLoginProvisioner } from './admin/provision.ts'
 import { createMssqlCapabilityProbe } from './capabilities.ts'
 import { createMssqlCatalog } from './catalog.ts'
@@ -23,6 +24,7 @@ const PORTS: ReadonlySet<FeatureKey> = new Set([
   'definitions',
   ...MSSQL_ADMIN_PORT_KEYS,
   'provisioning',
+  'jobs',
 ])
 
 /** A SQL Server engine with its own connection pools. One per application. */
@@ -39,6 +41,7 @@ export function createMssqlEngine(opts: MssqlConnectorOptions = {}): Engine {
       definitions: createMssqlDefinitionsPort(),
       ...createMssqlAdminPorts(),
       provisioning: createMssqlLoginProvisioner(),
+      jobs: createMssqlJobsPort(),
     },
   })
 }
@@ -62,6 +65,7 @@ export * from './admin/activity.ts'
 export * from './admin/settings.ts'
 export * from './admin/accounts.ts'
 export * from './admin/provision.ts'
+export * from './admin/jobs.ts'
 export { createMssqlExplainPort, type MssqlExplainPort } from './admin/explain.ts'
 export { parseXml, planTree } from './admin/showplan.ts'
 export { createMssqlMaintenancePort, type MssqlMaintenancePort } from './admin/maintenance.ts'
