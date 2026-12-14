@@ -4,10 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
-import { capsOf } from '../../../lib/engine/caps.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
-import { useServerScope } from '../../shell/scope.ts'
+import { useDatabaseCaps } from '../admin/tabs.ts'
 import { DropDialog, ObjectEditor, useObjectKinds } from '../objects/ObjectActions.tsx'
 import { formRef, hasRecords, parentOf } from '../objects/model.ts'
 
@@ -26,8 +25,7 @@ export default function SelfActions({
   /** Where the object's form is a page of its own: Change goes there when the form has records. */
   editHref?: string
 }) {
-  const scope = useServerScope(object.server)
-  const caps = capsOf(scope.data)
+  const caps = useDatabaseCaps(object)
   const kinds = useObjectKinds(object)
   // the engine finds a routine under either way its arguments are printed
   const target = formRef(kinds.data ?? [], object)

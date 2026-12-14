@@ -289,6 +289,12 @@ export const adminApi = {
     })
   },
 
+  /** Every record of a record container, removed (structure.empty); without `apply` the statements only. */
+  empty: (apply: boolean, container: ObjectRef) =>
+    call<EngineStatements>('POST', `${dbPrefix(container)}/objects/empty${apply ? '' : '/preview'}`, {
+      ref: container.path,
+    }),
+
   // the normalization wizard (structure.normalize); `table` is the record container
   normalizeFacts: (table: ObjectRef) =>
     call<EngineNormalizeFacts>('POST', `${dbPrefix(table)}/objects/normalize/facts`, { ref: table.path }),

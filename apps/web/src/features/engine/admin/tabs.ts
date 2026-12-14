@@ -1,8 +1,10 @@
 import type { EngineScope } from '@bettermyadmin/contracts'
-import type { ObjectRef } from '@bettermyadmin/engine-api'
+import { type CapabilitySet, NO_CAPABILITIES, type ObjectRef } from '@bettermyadmin/engine-api'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { engineApi } from '../../../lib/engine/api.ts'
+import { capsOf } from '../../../lib/engine/caps.ts'
 import { qk } from '../../../lib/queryKeys.ts'
+import { useServerScope } from '../../shell/scope.ts'
 import { type TabLevel, registerTab } from '../../shell/tabs.ts'
 
 /**
@@ -73,4 +75,19 @@ export function useEngineScope(ref: ObjectRef, enabled = true) {
     retry: false,
     placeholderData: keepPreviousData,
   })
+}
+
+/**
+ * The capabilities of the connection that serves the database of `ref` (`EngineScope.caps`): what
+ * a page below a database decides on. They are the server's, without what this database is not
+ * open for (a SQLite file the person may read and not change has no form that writes). None until
+ * the database has answered, so that nothing is offered and then taken away.
+ */
+export function useDatabaseCaps(ref: ObjectRef): CapabilitySet {
+  const server = capsOf(useServerScope(ref.server).data)
+  const first = ref.path[0]
+  const own = useEngineScope({ server: ref.server, path: first === undefined ? [] : [first] })
+  if (first === undefined || own.isError) return server
+  if (own.data === undefined || own.isPlaceholderData) return NO_CAPABILITIES
+  return capsOf(own.data)
 }

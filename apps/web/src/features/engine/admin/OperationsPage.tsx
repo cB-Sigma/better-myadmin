@@ -10,12 +10,12 @@ import {
   PmaIcon,
   Table,
   showMessage,
+  useConfirm,
 } from '@bettermyadmin/ui'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { type EngineMaintenanceRun, adminApi, adminKey, statementsText } from '../../../lib/engine/admin.ts'
-import { capsOf } from '../../../lib/engine/caps.ts'
 import { editorLanguageOf } from '../../../lib/engine/language.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
@@ -32,6 +32,7 @@ import {
   defaultValues,
 } from '../objects/forms.tsx'
 import { creatableBelow, humanize, parentOf } from '../objects/model.ts'
+import { useDatabaseCaps } from './tabs.ts'
 
 /**
  * Operations on the object of the page: its own properties (owner, name, comment) and its drop
@@ -41,7 +42,7 @@ import { creatableBelow, humanize, parentOf } from '../objects/model.ts'
 export default function OperationsPage({ target, actual }: { target: ObjectRef; actual: ObjectRef }) {
   const server = target.server
   const scope = useServerScope(server)
-  const caps = capsOf(scope.data)
+  const caps = useDatabaseCaps(target)
   const ports = scope.data?.neutral?.ports ?? []
   const leaf = refLeaf(target)
   const kinds = useObjectKinds(target)
@@ -149,6 +150,7 @@ export default function OperationsPage({ target, actual }: { target: ObjectRef; 
           </Link>
         </Section>
       )}
+      {caps.has('structure.empty') && refLeaf(actual)?.kind === 'table' && <EmptySection table={actual} />}
       {maintenance && <Maintenance target={actual} />}
       {dialog === 'edit' && spec !== undefined && (
         <ObjectEditor
@@ -321,6 +323,67 @@ const CONTENT_LABELS: Record<CopyContent, () => string> = {
   structure: () => t('Structure only'),
   structure_and_data: () => t('Structure and data'),
   data: () => t('Data only'),
+}
+
+/**
+ * Empties a table: the statement is shown, and runs once the person has agreed to it.
+ * pma: resources/templates/table/operations/index.twig ("Delete data or table")
+ */
+function EmptySection({ table }: { table: ObjectRef }) {
+  const server = table.server
+  const scope = useServerScope(server)
+  const confirm = useConfirm()
+  const queryClient = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const preview = useQuery({
+    queryKey: adminKey(server, 'empty-preview', table),
+    queryFn: () => adminApi.empty(false, table),
+    retry: false,
+  })
+  const run = async () => {
+    if (!preview.isSuccess) return
+    const ok = await confirm({
+      question: t('Do you really want to execute "%s"?').replace('%s', statementsText(preview.data)),
+      destructive: true,
+    })
+    if (!ok) return
+    setBusy(true)
+    setError(null)
+    try {
+      await adminApi.empty(true, table)
+      showMessage(t('Table %s has been emptied.').replace('%s', refLeaf(table)?.name ?? ''), null, 'success')
+      // the records, their count and what the tree says of the table are no longer true
+      void queryClient.invalidateQueries()
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Section title={t('Delete data or table')} testId="operations-empty">
+      <div className="max-w-3xl space-y-2 text-[13px]">
+        {preview.isSuccess && (
+          <EngineCode
+            text={statementsText(preview.data)}
+            editor={editorLanguageOf(scope.data)}
+            className="rounded-(--radius) border border-border bg-bg-subtle p-2"
+          />
+        )}
+        {preview.isError && <EngineErrorBox error={preview.error} />}
+        <Button
+          variant="destructive"
+          disabled={busy || !preview.isSuccess}
+          onClick={() => void run()}
+          data-testid="empty-run"
+        >
+          {t('Empty')}
+        </Button>
+        {error !== null && <EngineErrorBox error={error} />}
+      </div>
+    </Section>
+  )
 }
 
 /**

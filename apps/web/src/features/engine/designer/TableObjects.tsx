@@ -5,10 +5,9 @@ import { type UseQueryResult, useQueries } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
-import { capsOf } from '../../../lib/engine/caps.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
-import { useServerScope } from '../../shell/scope.ts'
+import { useDatabaseCaps } from '../admin/tabs.ts'
 import { EngineErrorBox } from '../common.tsx'
 import { DropDialog, ObjectEditor, useObjectKinds } from '../objects/ObjectActions.tsx'
 import { CellText, Section, isOn } from '../objects/forms.tsx'
@@ -35,8 +34,7 @@ export default function TableObjects({
   designHref?: string
 }) {
   const server = container.server
-  const scope = useServerScope(server)
-  const caps = capsOf(scope.data)
+  const caps = useDatabaseCaps(container)
   const kinds = useObjectKinds(container)
   const navigate = useNavigate()
   const [pending, setPending] = useState<Pending | null>(null)

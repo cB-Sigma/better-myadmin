@@ -3,7 +3,6 @@ import { Button, PageHeader, PmaIcon, Table, showMessage } from '@bettermyadmin/
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
 import { Suspense, lazy, useState } from 'react'
-import { capsOf } from '../../lib/engine/caps.ts'
 import { kindSingular } from '../../lib/engine/kinds.ts'
 import { queryLanguagesOf } from '../../lib/engine/language.ts'
 import { UnaddressableRefError, objectHref, refHref } from '../../lib/engine/ref.ts'
@@ -11,6 +10,7 @@ import { t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { useServerScope } from '../shell/scope.ts'
 import { CodeBlock, sqlPageHref } from './ObjectPage.tsx'
+import { useDatabaseCaps } from './admin/tabs.ts'
 import { EngineErrorBox } from './common.tsx'
 import { designHref, designRequest } from './designer/design-address.ts'
 import { relationExtras, useObjectStatement } from './objectFacts.ts'
@@ -56,7 +56,7 @@ export function ContainerStructure({ d }: { d: ContainerDescription }) {
 
 function StructureView({ d }: { d: ContainerDescription }) {
   const scope = useServerScope(d.ref.server)
-  const caps = capsOf(scope.data)
+  const caps = useDatabaseCaps(d.ref)
   // what the engine has forms for: the container itself (its columns), and what hangs on it
   const kinds = useObjectKinds(d.ref)
   const self = formKindOf(kinds.data ?? [], d.kind)
