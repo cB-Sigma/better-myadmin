@@ -31,9 +31,9 @@ import {
   paren,
   q,
   refuse,
-  serverOf,
+  mssqlServerOf as serverOf,
   str,
-  unsupported,
+  mssqlUnsupported as unsupported,
 } from './common.ts'
 import { type TableState, foreignDefinition, indexStatement, keyDefinition, readTable } from './table.ts'
 

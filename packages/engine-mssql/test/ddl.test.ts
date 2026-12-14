@@ -4,9 +4,19 @@ import { describe, expect, it } from 'vitest'
 import { planned } from '../src/server/ddl/common.ts'
 import { copyBatches, nameOnCopy } from '../src/server/ddl/copy.ts'
 import { factsInternals } from '../src/server/ddl/facts.ts'
-import { composeConstraint, parseConstraint, putTogether, takeApart } from '../src/server/ddl/parts.ts'
-import { type ColumnState, type TableState, alterTable, createTable } from '../src/server/ddl/table.ts'
-import { keyParts, stepBatches } from '../src/server/normalization.ts'
+import {
+  mssqlComposeConstraint as composeConstraint,
+  mssqlParseConstraint as parseConstraint,
+  mssqlPutTogether as putTogether,
+  mssqlTakeApart as takeApart,
+} from '../src/server/ddl/parts.ts'
+import {
+  type ColumnState,
+  type TableState,
+  mssqlAlterTable as alterTable,
+  mssqlCreateTable as createTable,
+} from '../src/server/ddl/table.ts'
+import { mssqlKeyParts as keyParts, stepBatches } from '../src/server/normalization.ts'
 
 const col = (name: string, type: string, more: Partial<ColumnState> = {}): ColumnState => ({
   id: name,

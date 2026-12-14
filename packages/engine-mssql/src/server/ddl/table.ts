@@ -18,7 +18,7 @@ import {
   type Values,
   bit,
   commentStatements,
-  flag,
+  mssqlFlag as flag,
   items,
   listOf,
   missing,
@@ -26,11 +26,11 @@ import {
   orNull,
   paren,
   q,
-  qn,
+  mssqlQn as qn,
   refuse,
   rename,
   str,
-  text,
+  mssqlText as text,
   transfer,
   whole,
   yes,
@@ -431,7 +431,7 @@ const tableLevels = (schema: string, table: string, code = 'U'): PropertyLevels 
   [code === 'V' ? 'VIEW' : 'TABLE', table],
 ]
 
-export function createTable(a: Address, v: Values): string[] {
+function createTable(a: Address, v: Values): string[] {
   const schema = a.schema as string
   const columns = wantedColumns(v)
   const lines = columns.map((c) => columnLine(c))
@@ -456,7 +456,7 @@ function widens(from: string, to: string): boolean {
   return a !== null && b !== null && a[1] === b[1] && Number(b[2]) >= Number(a[2])
 }
 
-export function alterTable(cur: TableState, v: Values): string[] {
+function alterTable(cur: TableState, v: Values): string[] {
   const schema = cur.schema
   const table = qn(schema, cur.name)
   const wanted = wantedColumns(v)
@@ -677,3 +677,7 @@ export function alterTable(cur: TableState, v: Values): string[] {
   if (toSchema !== schema) out.push(transfer(toSchema, schema, name))
   return out
 }
+
+// Under names of this engine: another engine exports helpers of the same name for its own SQL.
+export const mssqlCreateTable = createTable
+export const mssqlAlterTable = alterTable

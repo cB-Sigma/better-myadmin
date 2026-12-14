@@ -11,7 +11,15 @@
  */
 import type { NativeQuery, ObjectRef } from '@bettermyadmin/engine-api'
 import type { FieldDependency, NormalizationPort, NormalizationStep } from '@bettermyadmin/engine-api/server'
-import { inDatabase, q, qn, queries, refuse, runBatches, serverOf } from './ddl/common.ts'
+import {
+  inDatabase,
+  q,
+  mssqlQn as qn,
+  queries,
+  refuse,
+  runBatches,
+  mssqlServerOf as serverOf,
+} from './ddl/common.ts'
 import { type ColumnState, type TableState, readTable } from './ddl/table.ts'
 import { MssqlEngineError } from './errors.ts'
 import { type MssqlSession, ms } from './session.ts'
@@ -29,7 +37,7 @@ const primaryKeyOf = (t: TableState): string[] =>
   t.indexes.find((i) => i.primary)?.keys.map((k) => k.column) ?? []
 
 /** The non-empty proper subsets of a key, smallest first, each in key order. */
-export function keyParts(key: readonly string[]): string[][] {
+function keyParts(key: readonly string[]): string[][] {
   const out: string[][] = []
   for (let mask = 1; mask < (1 << key.length) - 1; mask++) out.push(key.filter((_k, i) => (mask >> i) & 1))
   return out.sort((a, b) => a.length - b.length)
@@ -153,3 +161,6 @@ export function createMssqlNormalizationPort(): NormalizationPort {
     },
   }
 }
+
+// Under names of this engine: another engine exports helpers of the same name for its own SQL.
+export const mssqlKeyParts = keyParts

@@ -144,10 +144,14 @@ export function routineFacts(v: Values): RoutineFacts {
     returnsSet: bool(v.returnsSet),
     language: str(v.language),
     // a fact the engine does not give is not shown, instead of being shown as its weakest value
-    volatility: v.volatility == null ? null : oneOf(v.volatility, ['immutable', 'stable', 'volatile'] as const, 'volatile'),
+    volatility:
+      v.volatility == null
+        ? null
+        : oneOf(v.volatility, ['immutable', 'stable', 'volatile'] as const, 'volatile'),
     strict: v.strict == null ? null : bool(v.strict),
     securityDefiner: v.securityDefiner == null ? null : bool(v.securityDefiner),
-    parallel: v.parallel == null ? null : oneOf(v.parallel, ['safe', 'restricted', 'unsafe'] as const, 'unsafe'),
+    parallel:
+      v.parallel == null ? null : oneOf(v.parallel, ['safe', 'restricted', 'unsafe'] as const, 'unsafe'),
     owner: str(v.owner),
     comment: text(v.comment),
     source: str(v.source),

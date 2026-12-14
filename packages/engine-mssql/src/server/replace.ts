@@ -70,7 +70,7 @@ async function planOf(s: Session, req: TextReplace): Promise<Plan> {
   }
 }
 
-export async function replacePreview(s: Session, req: TextReplace): Promise<TextReplacement[]> {
+async function replacePreview(s: Session, req: TextReplace): Promise<TextReplacement[]> {
   const p = await planOf(s, req)
   const rows = await ms(s).rows(
     `SELECT x.original, x.replaced, CONVERT(nvarchar(20), COUNT_BIG(*))
@@ -86,7 +86,7 @@ export async function replacePreview(s: Session, req: TextReplace): Promise<Text
   }))
 }
 
-export async function replaceText(s: Session, req: TextReplace): Promise<TextReplaceResult> {
+async function replaceText(s: Session, req: TextReplace): Promise<TextReplaceResult> {
   const p = await planOf(s, req)
   const q: NativeQuery = {
     language: MSSQL_TSQL,
@@ -100,3 +100,7 @@ export async function replaceText(s: Session, req: TextReplace): Promise<TextRep
   )
   return { affected: Number(row?.[0] ?? 0), executed: [q] }
 }
+
+// Under names of this engine: another engine exports helpers of the same name for its own SQL.
+export const mssqlReplacePreview = replacePreview
+export const mssqlReplaceText = replaceText

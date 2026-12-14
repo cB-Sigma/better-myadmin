@@ -22,7 +22,7 @@ import { type Column, type Plan, fieldOf, tablePlan } from './catalog.ts'
 import type { Param } from './conn.ts'
 import { MssqlEngineError, normaliseMssqlError } from './errors.ts'
 import { MssqlParams, bindAs, compileMssqlFilter, paramOf } from './filter.ts'
-import { replacePreview, replaceText } from './replace.ts'
+import { mssqlReplacePreview as replacePreview, mssqlReplaceText as replaceText } from './replace.ts'
 import { ms } from './session.ts'
 import { UNARY_FUNCTIONS, VALUE_FUNCTIONS, baseName, specOf } from './types.ts'
 

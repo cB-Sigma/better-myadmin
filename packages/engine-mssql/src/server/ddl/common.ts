@@ -11,7 +11,7 @@ import type { MssqlSession } from '../session.ts'
 
 export const q = quoteName
 export const lit = quoteConstant
-export const qn = (schema: string, name: string): string => `${q(schema)}.${q(name)}`
+const qn = (schema: string, name: string): string => `${q(schema)}.${q(name)}`
 
 export const refuse = (message: string, sqlState?: string): never => {
   throw new MssqlEngineError('other', message, sqlState !== undefined ? { sqlState } : {})
@@ -20,20 +20,20 @@ export const missing = (what: string): never => {
   throw new MssqlEngineError('not-found', `There is no ${what}`)
 }
 /** No statement of this sort is written for the object: the route answers "not available". */
-export const unsupported = (message: string): never => refuse(message, '0A000')
+const unsupported = (message: string): never => refuse(message, '0A000')
 
 // ── cells ──────────────────────────────────────────────────────────────────────────────────────
 
 export const str = (c: Cell | undefined): string => (typeof c === 'string' ? c : '')
 export const orNull = (c: Cell | undefined): string | null => (typeof c === 'string' ? c : null)
 export const bit = (c: Cell | undefined): boolean => c === '1'
-export const flag = (b: boolean): Cell => (b ? 'true' : 'false')
+const flag = (b: boolean): Cell => (b ? 'true' : 'false')
 
 // ── form values ────────────────────────────────────────────────────────────────────────────────
 
 export type Values = Readonly<Record<string, Cell>>
 
-export const text = (v: Values, name: string): string | null => {
+const text = (v: Values, name: string): string | null => {
   const c = v[name]
   return typeof c === 'string' && c.trim() !== '' ? c : null
 }
@@ -63,7 +63,7 @@ export const same = (a: Cell | undefined, b: Cell | undefined): boolean => {
   return norm(a) === norm(b)
 }
 /** One word of a fixed set, as the statement takes it. */
-export const oneOf = (value: string, allowed: readonly string[], what: string): string => {
+const oneOf = (value: string, allowed: readonly string[], what: string): string => {
   const w = value.trim().toUpperCase().replace(/\s+/g, ' ')
   return allowed.includes(w) ? w : refuse(`"${value}" is no ${what}`)
 }
@@ -227,7 +227,7 @@ export function inDatabase(s: MssqlSession, database: string): void {
     refuse(`This connection is to the database "${s.database}"; "${database}" needs a connection of its own`)
 }
 
-export function serverOf(s: MssqlSession, ref: ObjectRef): void {
+function serverOf(s: MssqlSession, ref: ObjectRef): void {
   if (ref.server !== s.server.index) refuse('The reference belongs to another server')
 }
 
@@ -297,3 +297,11 @@ export const rename = (
 
 export const transfer = (toSchema: string, schema: string, name: string, type?: 'TYPE') =>
   `ALTER SCHEMA ${q(toSchema)} TRANSFER ${type === 'TYPE' ? 'TYPE::' : ''}${qn(schema, name)}`
+
+// Under names of this engine: another engine exports helpers of the same name for its own SQL.
+export const mssqlUnsupported = unsupported
+export const mssqlServerOf = serverOf
+export const mssqlOneOf = oneOf
+export const mssqlQn = qn
+export const mssqlFlag = flag
+export const mssqlText = text

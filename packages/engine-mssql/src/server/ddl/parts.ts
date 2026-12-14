@@ -79,13 +79,13 @@ const SHAPES: Record<string, Record<string, Shape>> = {
   constraint: { definition: 'constraint' },
   index: { columns: 'index-key' },
 }
-export const shapeOf = (kind: string, property: string): Shape | undefined => SHAPES[kind]?.[property]
+const shapeOf = (kind: string, property: string): Shape | undefined => SHAPES[kind]?.[property]
 
 // ── writing ────────────────────────────────────────────────────────────────────────────────────
 
 const names = (columns: readonly string[]) => columns.map(q).join(', ')
 
-export function composeConstraint(p: ConstraintParts): string {
+function composeConstraint(p: ConstraintParts): string {
   switch (p.type) {
     case 'primary':
     case 'unique':
@@ -173,7 +173,7 @@ function action(r: Reader): Action | null {
   return null
 }
 
-export function parseConstraint(definition: string): ConstraintParts | null {
+function parseConstraint(definition: string): ConstraintParts | null {
   const r = new Reader(definition.trim().replace(/;$/, ''))
   const key = r.word('primary', 'key') ? 'primary' : r.word('unique') ? 'unique' : null
   if (key !== null) {
@@ -220,7 +220,7 @@ export function parseConstraint(definition: string): ConstraintParts | null {
 
 type IndexColumn = { expression: string; column?: string; descending: boolean; nulls: string }
 
-export function parseIndexColumns(textOf: string): IndexColumn[] | null {
+function parseIndexColumns(textOf: string): IndexColumn[] | null {
   const r = new Reader(textOf.trim())
   const out: IndexColumn[] = []
   if (r.done) return null
@@ -235,7 +235,7 @@ export function parseIndexColumns(textOf: string): IndexColumn[] | null {
   }
 }
 
-export const composeIndexColumns = (columns: readonly IndexColumn[]): string =>
+const composeIndexColumns = (columns: readonly IndexColumn[]): string =>
   columns
     .map((c) => {
       // the key of an index is columns: a name is written in brackets, unless it already is
@@ -284,14 +284,14 @@ function constraintOf(j: Json): ConstraintParts {
 }
 
 /** The parts of a definition; null when the same definition could not be written back from them. */
-export function takeApart(shape: Shape, textOf: string): DefinitionParts | null {
+function takeApart(shape: Shape, textOf: string): DefinitionParts | null {
   if (shape === 'constraint') return parseConstraint(textOf)
   const columns = parseIndexColumns(textOf)
   return columns === null ? null : { columns }
 }
 
 /** The definition the parts make. Parts that are not enough for one are refused. */
-export function putTogether(shape: Shape, parts: DefinitionParts): string {
+function putTogether(shape: Shape, parts: DefinitionParts): string {
   if (!isJson(parts)) return refuse('The parts of a definition are an object')
   if (shape === 'constraint') {
     const c = constraintOf(parts)
@@ -323,7 +323,17 @@ function plain(c: Cell): unknown {
 }
 
 /** The value of a field that has parts as text: a page sends the text, or the parts as a record. */
-export function definitionText(shape: Shape, value: Cell): Cell {
+function definitionText(shape: Shape, value: Cell): Cell {
   if (value === null || typeof value === 'string' || !('map' in value)) return value
   return putTogether(shape, plain(value) as DefinitionParts)
 }
+
+// Under names of this engine: another engine exports helpers of the same name for its own SQL.
+export const mssqlShapeOf = shapeOf
+export const mssqlComposeConstraint = composeConstraint
+export const mssqlParseConstraint = parseConstraint
+export const mssqlParseIndexColumns = parseIndexColumns
+export const mssqlComposeIndexColumns = composeIndexColumns
+export const mssqlTakeApart = takeApart
+export const mssqlPutTogether = putTogether
+export const mssqlDefinitionText = definitionText

@@ -25,21 +25,21 @@ import {
   bit,
   choices,
   commentStatements,
-  flag,
+  mssqlFlag as flag,
   lit,
   missing,
   need,
-  oneOf,
+  mssqlOneOf as oneOf,
   orNull,
   p,
   paren,
   q,
-  qn,
+  mssqlQn as qn,
   refuse,
   rename,
   same,
   str,
-  text,
+  mssqlText as text,
   transfer,
   whole,
   yes,
@@ -47,15 +47,15 @@ import {
 import {
   CONSTRAINT_PARTS,
   INDEX_KEY_PARTS,
-  composeIndexColumns,
-  definitionText,
-  parseIndexColumns,
+  mssqlComposeIndexColumns as composeIndexColumns,
+  mssqlDefinitionText as definitionText,
+  mssqlParseIndexColumns as parseIndexColumns,
 } from './parts.ts'
 import {
   type IndexState,
   type TableState,
-  alterTable,
-  createTable,
+  mssqlAlterTable as alterTable,
+  mssqlCreateTable as createTable,
   foreignDefinition,
   keyColumns,
   keyDefinition,
@@ -1271,6 +1271,9 @@ export const KINDS: readonly Kind[] = [
   type,
 ]
 
-export const kindOf = (kind: string): Kind | undefined => KINDS.find((k) => k.spec.kind === kind)
+const kindOf = (kind: string): Kind | undefined => KINDS.find((k) => k.spec.kind === kind)
 
 export { tableTypeColumns, lit }
+
+// Under names of this engine: another engine exports helpers of the same name for its own SQL.
+export const mssqlKindOf = kindOf

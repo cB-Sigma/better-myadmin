@@ -15,7 +15,7 @@ import { declaredType } from '../catalog.ts'
 import type { MssqlSession } from '../session.ts'
 import {
   bit,
-  flag,
+  mssqlFlag as flag,
   inDatabase,
   listOf,
   lit,
@@ -23,11 +23,11 @@ import {
   orNull,
   p,
   q,
-  qn,
+  mssqlQn as qn,
   refuse,
-  serverOf,
+  mssqlServerOf as serverOf,
   str,
-  unsupported,
+  mssqlUnsupported as unsupported,
 } from './common.ts'
 import { tableTypeColumns } from './kinds.ts'
 
@@ -240,7 +240,7 @@ const constant = (a: Parameter, value: string | null): string =>
 const variable = (name: string): string =>
   /^@[\p{L}_#@$][\p{L}\p{N}_#@$]*$/u.test(name) ? name : refuse(`"${name}" is no parameter name`)
 
-export function routineCallText(r: Routine, values: readonly ObjectStatementArgument[]): string {
+function routineCallText(r: Routine, values: readonly ObjectStatementArgument[]): string {
   if (values.length > r.parameters.length)
     refuse(`The routine takes ${r.parameters.length} values, not ${values.length}`)
   const target = qn(r.schema, r.name)
@@ -280,7 +280,7 @@ export function routineCallText(r: Routine, values: readonly ObjectStatementArgu
   ].join('\n')
 }
 
-export async function objectStatement(
+async function objectStatement(
   s: MssqlSession,
   ref: ObjectRef,
   action: string,
@@ -299,3 +299,7 @@ export async function objectStatement(
 }
 
 export const factsInternals = { routineCallText }
+
+// Under names of this engine: another engine exports helpers of the same name for its own SQL.
+export const mssqlRoutineCallText = routineCallText
+export const mssqlObjectStatement = objectStatement

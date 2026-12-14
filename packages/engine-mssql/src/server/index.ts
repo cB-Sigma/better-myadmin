@@ -56,7 +56,12 @@ export {
 } from './catalog.ts'
 export { type Param, type RunEvent, MssqlConn, tdsColumnMeta, realText, mssqlServerSettings } from './conn.ts'
 export { MssqlConnector, type MssqlConnectorOptions } from './connector.ts'
-export { MSSQL_OBJECT_KINDS, RELATION_RULES, createMssqlDdlPort, defaultRelationName } from './ddl/index.ts'
+export {
+  MSSQL_OBJECT_KINDS,
+  RELATION_RULES,
+  createMssqlDdlPort,
+  mssqlDefaultRelationName,
+} from './ddl/index.ts'
 export { createMssqlDefinitionsPort } from './definitions.ts'
 export { createMssqlNormalizationPort } from './normalization.ts'
 export {

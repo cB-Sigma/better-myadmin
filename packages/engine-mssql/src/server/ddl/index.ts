@@ -29,18 +29,22 @@ import {
   missing,
   planned,
   q,
-  qn,
+  mssqlQn as qn,
   queries,
   refuse,
   runBatches,
-  serverOf,
+  mssqlServerOf as serverOf,
   str,
-  unsupported,
+  mssqlUnsupported as unsupported,
 } from './common.ts'
 import { copyOptions, copyStatements } from './copy.ts'
-import { objectFacts, objectStatement } from './facts.ts'
-import { KINDS, kindOf } from './kinds.ts'
-import { putTogether, shapeOf, takeApart } from './parts.ts'
+import { objectFacts, mssqlObjectStatement as objectStatement } from './facts.ts'
+import { KINDS, mssqlKindOf as kindOf } from './kinds.ts'
+import {
+  mssqlPutTogether as putTogether,
+  mssqlShapeOf as shapeOf,
+  mssqlTakeApart as takeApart,
+} from './parts.ts'
 
 export const MSSQL_OBJECT_KINDS: readonly string[] = KINDS.map((k) => k.spec.kind)
 
@@ -242,7 +246,7 @@ const rule = (word: string | undefined, clause: string): string => {
 }
 
 /** A name in the manner of Management Studio's: `FK_orders_customers`, within the 128 characters of a name. */
-export const defaultRelationName = (table: string, target: string, fields: readonly string[]): string =>
+const defaultRelationName = (table: string, target: string, fields: readonly string[]): string =>
   `FK_${table}_${target}_${fields.join('_')}`.slice(0, 128)
 
 async function relationChange(port: DdlPort, s: Session, r: RelationChange): Promise<DdlChange> {
@@ -380,3 +384,6 @@ export function createMssqlDdlPort(): DdlPort {
     },
   }
 }
+
+// Under names of this engine: another engine exports helpers of the same name for its own SQL.
+export const mssqlDefaultRelationName = defaultRelationName
