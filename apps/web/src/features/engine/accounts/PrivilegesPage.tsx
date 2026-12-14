@@ -53,6 +53,17 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
     queryKey: adminKey(server, 'accounts'),
     queryFn: () => adminApi.accounts(server),
   })
+  // who a privilege can go to, where the engine says (SQL Server: the database's users and roles)
+  const grantees = useQuery({
+    queryKey: adminKey(server, 'grantees', db ?? target),
+    queryFn: () =>
+      adminApi.grantees(db ?? target).then(
+        (r) => r.grantees,
+        () => null,
+      ),
+    retry: false,
+  })
+  const granteeNames = grantees.data ?? (accounts.data?.accounts ?? []).map((a) => a.name)
   const report = useQuery({
     queryKey: adminKey(server, 'privileges', target),
     queryFn: () => adminApi.privileges(target),
@@ -162,6 +173,15 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
                     </th>
                     {available.map((p) => {
                       const h = r.held.get(p)
+                      if (r.denied.has(p))
+                        return (
+                          <td key={p} className="text-center" data-privilege={p} data-denied="true">
+                            {/* i18n-new: tooltip of a privilege denied to a grantee (SQL Server DENY) */}
+                            <span className="font-medium text-error" title={t('Denied')}>
+                              ✗
+                            </span>
+                          </td>
+                        )
                       return (
                         <td
                           key={p}
@@ -235,6 +255,9 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
           <p className="text-xs text-fg-muted">
             {/* i18n-new: legend of the privileges matrix */}
             {t('✓ held · ★ may be granted on to others. The owner and superusers can always do everything.')}
+            {report.data?.deny === true &&
+              // i18n-new: legend of the privileges matrix of an engine with DENY
+              ` ${t('✗ denied: a denial wins over every grant; revoking it removes it.')}`}
           </p>
         </>
       )}
@@ -243,7 +266,7 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
           row={editing === 'new' ? null : editing}
           taken={rows.map((r) => r.grantee)}
           available={available}
-          accounts={(accounts.data?.accounts ?? []).map((a) => a.name)}
+          accounts={granteeNames}
           error={dialog.previewError}
           hidden={dialog.change !== null}
           onClose={() => {
@@ -261,7 +284,7 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
         <ManyGrants
           db={db}
           schema={leaf.name}
-          accounts={(accounts.data?.accounts ?? []).map((a) => a.name)}
+          accounts={granteeNames}
           ask={dialog.ask}
           error={dialog.previewError}
         />
@@ -270,7 +293,7 @@ export default function PrivilegesPage({ target }: { target: ObjectRef }) {
         <DefaultPrivileges
           db={db}
           schema={refSchema(target)}
-          accounts={(accounts.data?.accounts ?? []).map((a) => a.name)}
+          accounts={granteeNames}
           current={accounts.data?.current ?? ''}
           run={run}
         />

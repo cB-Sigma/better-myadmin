@@ -23,10 +23,13 @@ import { useServerScope } from '../../shell/scope.ts'
 import { EngineErrorBox } from '../common.tsx'
 import { CellTable, ChangeDialog, Mark, Section, useChangeDialog } from '../objects/forms.tsx'
 import {
+  POLICY_FLAGS,
+  type PolicyFlag,
   ROLE_FLAGS,
   type Role,
   type RoleFlag,
   type RoleForm,
+  hasAttribute,
   roleChange,
   roleFormOf,
   roleOf,
@@ -49,7 +52,28 @@ const FLAG_LABEL: Record<RoleFlag, string> = {
   // i18n-new: role attribute: is not subject to row-level security policies
   bypassRls: 'Bypass row security',
 }
-const flagLabel = (f: RoleFlag): string => t(FLAG_LABEL[f])
+const POLICY_LABEL: Record<PolicyFlag, string> = {
+  // i18n-new: SQL Server login option: the password must follow the Windows password policy
+  checkPolicy: 'Enforce password policy',
+  // i18n-new: SQL Server login option: the password expires as the Windows policy says
+  checkExpiration: 'Enforce password expiration',
+}
+const flagLabel = (f: RoleFlag | PolicyFlag): string =>
+  t(f in FLAG_LABEL ? FLAG_LABEL[f as RoleFlag] : POLICY_LABEL[f as PolicyFlag])
+
+/** How a login signs in, where it is not a password of the server's own. */
+const AUTHENTICATION_LABEL: Record<string, string> = {
+  // i18n-new: label of a SQL Server login of a Windows account
+  windows: 'Windows login',
+  // i18n-new: label of a SQL Server login of a Windows group
+  'windows-group': 'Windows group',
+  // i18n-new: label of a SQL Server login of a Microsoft Entra ID account or group
+  entra: 'Microsoft Entra ID',
+  'entra-group': 'Microsoft Entra ID',
+  // i18n-new: label of a SQL Server login mapped to a certificate or an asymmetric key
+  certificate: 'Certificate',
+  key: 'Asymmetric key',
+}
 
 const accountHref = (server: number, name: string) =>
   `/s/${server}/privileges/account/${encodeURIComponent(name)}`
@@ -165,6 +189,9 @@ function RoleBadges({ role }: { role: Role }) {
         // i18n-new: label of a role that comes with the server
         <Mark tone="good">{t('Predefined')}</Mark>
       )}
+      {role.authentication !== null && AUTHENTICATION_LABEL[role.authentication] !== undefined && (
+        <Mark>{t(AUTHENTICATION_LABEL[role.authentication] as string)}</Mark>
+      )}
     </span>
   )
 }
@@ -270,12 +297,12 @@ function AccountList({
               <td className="text-[13px]">{r.memberOf.map((m) => m.role).join(', ')}</td>
               <td className="max-w-[24rem] text-[13px] break-words">{r.comment ?? ''}</td>
               <td className="whitespace-nowrap">
-                {kinds.has('alter-role') && !r.predefined && (
+                {kinds.has('alter-role') && !r.readOnly && (
                   <Button size="sm" variant="link" onClick={() => setEditing(r)} data-action="edit">
                     {t('Edit')}
                   </Button>
                 )}{' '}
-                {kinds.has('drop-roles') && !r.predefined && r.name !== current && (
+                {kinds.has('drop-roles') && !r.readOnly && r.name !== current && (
                   <Button
                     size="sm"
                     variant="link"
@@ -322,7 +349,13 @@ function RoleEditor({
   const [form, setForm] = useState<RoleForm>(roleFormOf(role))
   const [again, setAgain] = useState('')
   const { dialog, run } = useAccountChange(server)
-  const change = roleChange(role, form)
+  // the list's answer, already loaded: which attributes the engine's role model has
+  const attributes = useQuery({
+    queryKey: adminKey(server, 'accounts'),
+    queryFn: () => adminApi.accounts(server),
+  }).data?.attributes
+  const has = (a: string) => hasAttribute(attributes, a)
+  const change = roleChange(role, form, attributes)
   const mismatch = form.password !== again
   const groups = roles.filter((r) => r.name !== role?.name)
   const submit = () => {
@@ -404,7 +437,7 @@ function RoleEditor({
                 </th>
                 <td>
                   <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
-                    {ROLE_FLAGS.map((f) => (
+                    {[...ROLE_FLAGS, ...POLICY_FLAGS].filter(has).map((f) => (
                       // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
                       <label key={f} className="flex items-center gap-1">
                         <NativeCheckbox
@@ -418,39 +451,60 @@ function RoleEditor({
                   </div>
                 </td>
               </tr>
-              <tr>
-                <th scope="row" className="font-normal">
-                  {/* i18n-new: role attribute: how many sessions it may have at once */}
-                  {t('Connection limit')}
-                </th>
-                <td>
-                  <Input
-                    className="max-w-28"
-                    inputMode="numeric"
-                    // i18n-new: placeholder of a limit field left empty
-                    placeholder={t('No limit')}
-                    value={form.connectionLimit}
-                    onChange={(e) => setForm({ ...form, connectionLimit: e.target.value })}
-                    data-testid="role-limit"
-                  />
-                </td>
-              </tr>
-              <tr>
-                <th scope="row" className="font-normal">
-                  {/* i18n-new: role attribute: the time its password stops working */}
-                  {t('Password valid until')}
-                </th>
-                <td>
-                  <Input
-                    className="max-w-72"
-                    placeholder="2030-12-31 00:00:00+00"
-                    value={form.validUntil}
-                    onChange={(e) => setForm({ ...form, validUntil: e.target.value })}
-                    data-testid="role-valid-until"
-                  />
-                </td>
-              </tr>
-              {role === null && groups.length > 0 && (
+              {has('connectionLimit') && (
+                <tr>
+                  <th scope="row" className="font-normal">
+                    {/* i18n-new: role attribute: how many sessions it may have at once */}
+                    {t('Connection limit')}
+                  </th>
+                  <td>
+                    <Input
+                      className="max-w-28"
+                      inputMode="numeric"
+                      // i18n-new: placeholder of a limit field left empty
+                      placeholder={t('No limit')}
+                      value={form.connectionLimit}
+                      onChange={(e) => setForm({ ...form, connectionLimit: e.target.value })}
+                      data-testid="role-limit"
+                    />
+                  </td>
+                </tr>
+              )}
+              {has('validUntil') && (
+                <tr>
+                  <th scope="row" className="font-normal">
+                    {/* i18n-new: role attribute: the time its password stops working */}
+                    {t('Password valid until')}
+                  </th>
+                  <td>
+                    <Input
+                      className="max-w-72"
+                      placeholder="2030-12-31 00:00:00+00"
+                      value={form.validUntil}
+                      onChange={(e) => setForm({ ...form, validUntil: e.target.value })}
+                      data-testid="role-valid-until"
+                    />
+                  </td>
+                </tr>
+              )}
+              {has('defaultDatabase') && (
+                <tr>
+                  <th scope="row" className="font-normal">
+                    {/* i18n-new: SQL Server login option: the database a connection starts in */}
+                    {t('Default database')}
+                  </th>
+                  <td>
+                    <Input
+                      className="max-w-72"
+                      value={form.defaultDatabase}
+                      placeholder="master"
+                      onChange={(e) => setForm({ ...form, defaultDatabase: e.target.value })}
+                      data-testid="role-default-database"
+                    />
+                  </td>
+                </tr>
+              )}
+              {has('memberOf') && role === null && groups.length > 0 && (
                 <tr>
                   <th scope="row" className="align-top font-normal">
                     {/* i18n-new: label of the group roles an account belongs to */ t('Member of')}
@@ -475,20 +529,22 @@ function RoleEditor({
                   </td>
                 </tr>
               )}
-              <tr>
-                <th scope="row" className="align-top font-normal">
-                  {t('Comment')}
-                </th>
-                <td>
-                  <Textarea
-                    rows={2}
-                    className="max-w-md"
-                    value={form.comment}
-                    onChange={(e) => setForm({ ...form, comment: e.target.value })}
-                    data-testid="role-comment"
-                  />
-                </td>
-              </tr>
+              {has('comment') && (
+                <tr>
+                  <th scope="row" className="align-top font-normal">
+                    {t('Comment')}
+                  </th>
+                  <td>
+                    <Textarea
+                      rows={2}
+                      className="max-w-md"
+                      value={form.comment}
+                      onChange={(e) => setForm({ ...form, comment: e.target.value })}
+                      data-testid="role-comment"
+                    />
+                  </td>
+                </tr>
+              )}
             </tbody>
           </Table>
           {dialog.previewError !== null && <EngineErrorBox error={dialog.previewError} />}
@@ -623,7 +679,7 @@ function AccountDetail({
       <div className="flex flex-wrap items-center gap-3 text-[13px]">
         <Link to={`/s/${server}/privileges` as never}>{t('User accounts overview')}</Link>
         <RoleBadges role={role} />
-        {kinds.has('alter-role') && !role.predefined && (
+        {kinds.has('alter-role') && !role.readOnly && (
           <Button size="sm" className="ms-auto" onClick={() => setEditing(true)} data-testid="account-edit">
             {t('Edit')}
           </Button>
