@@ -391,6 +391,23 @@ export function engineConformance(
       })
     })
 
+    // ── Settings ───────────────────────────────────────────────────────────────────────────────
+
+    describe('settings', () => {
+      check('lists its settings in plain data on a connection to a database', async () => {
+        const settings = engine().feature('settings')
+        if (settings === null || !caps.has('settings')) return
+        // revision 6: settings of the server or of each database; both are read inside a database
+        expect([undefined, 'server', 'database']).toContain(settings.level)
+        await using(async (s) => {
+          const rows = await settings.list(s)
+          plain(rows)
+          expect(new Set(rows.map((r) => r.name)).size).toBe(rows.length)
+          for (const r of rows) expect(typeof r.editable).toBe('boolean')
+        })
+      })
+    })
+
     // ── Transfer ───────────────────────────────────────────────────────────────────────────────
 
     describe('transfer', () => {

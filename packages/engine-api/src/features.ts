@@ -674,6 +674,11 @@ export interface StoredSetting {
 }
 
 export interface SettingsPort {
+  /**
+   * Where the settings live (revision 6): of the server, read and written on a connection to it
+   * (the default), or of each database, on a connection to that database (a SQLite file's PRAGMAs).
+   */
+  readonly level?: 'server' | 'database'
   list(s: Session): Promise<SettingRow[]>
   /** The scopes `set` and `reset` take on this server, the default first. */
   readonly scopes?: readonly SettingScope['level'][]

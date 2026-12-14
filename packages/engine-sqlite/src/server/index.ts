@@ -13,10 +13,19 @@ import { createSqliteDataPort } from './data.ts'
 import { createSqliteDefinitionsPort } from './definitions.ts'
 import { createSqliteDumpPort } from './dump.ts'
 import { createSqliteLanguagePort } from './language.ts'
+import { createSqliteMaintenancePort } from './maintenance.ts'
+import { createSqliteSettingsPort } from './settings.ts'
 import { createSqliteTypeCatalog } from './types.ts'
 
 /** The feature ports this build has. Capabilities that need a port are off without it. */
-const PORTS: ReadonlySet<FeatureKey> = new Set(['queryLanguage', 'sqlLanguage', 'definitions', 'nativeDump'])
+const PORTS: ReadonlySet<FeatureKey> = new Set([
+  'queryLanguage',
+  'sqlLanguage',
+  'definitions',
+  'nativeDump',
+  'maintenance',
+  'settings',
+])
 
 /** A SQLite engine with its own connection processes. One per application. */
 export function createSqliteEngine(opts: SqliteConnectorOptions = {}): Engine {
@@ -31,6 +40,8 @@ export function createSqliteEngine(opts: SqliteConnectorOptions = {}): Engine {
       sqlLanguage: createSqliteLanguagePort(),
       definitions: createSqliteDefinitionsPort(),
       nativeDump: createSqliteDumpPort(),
+      maintenance: createSqliteMaintenancePort(),
+      settings: createSqliteSettingsPort(),
     },
   })
 }
@@ -91,6 +102,8 @@ export {
 } from './files.ts'
 export { type FilterColumn, SqliteParams, compileSqliteFilter } from './filter.ts'
 export { createSqliteLanguagePort } from './language.ts'
+export { createSqliteMaintenancePort } from './maintenance.ts'
+export { createSqliteSettingsPort } from './settings.ts'
 export type { ColumnInfo, SqlValue } from './protocol.ts'
 export { type ResultColumn, SqliteSession, resultColumns, sq } from './session.ts'
 export {

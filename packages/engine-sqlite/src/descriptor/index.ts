@@ -62,6 +62,9 @@ export const SQLITE_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'export.file',
   'import.nativeDump',
   'import.bulk',
+  'maintenance',
+  'settings',
+  'settings.write',
 ]
 
 export const sqliteDescriptor: EngineDescriptor = {

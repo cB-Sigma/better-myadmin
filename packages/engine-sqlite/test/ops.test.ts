@@ -42,12 +42,23 @@ describe('capabilities of a connection', () => {
     expect(keys).not.toContain('import.nativeDump')
     expect(keys).not.toContain('import.bulk')
     expect(keys).not.toContain('edit.rows')
+    expect(keys).toEqual(expect.arrayContaining(['maintenance', 'settings']))
+    expect(keys).not.toContain('settings.write')
   })
 
   it('the session of the server itself has no file to transfer', () => {
     const keys = deriveSqliteCapabilities({ readOnly: false, file: false }, PORTS)
-    for (const k of ['export.nativeDump', 'export.bulk', 'export.file', 'import.nativeDump', 'import.bulk'])
+    for (const k of [
+      'export.nativeDump',
+      'export.bulk',
+      'export.file',
+      'import.nativeDump',
+      'import.bulk',
+      'settings',
+    ])
       expect(keys).not.toContain(k)
+    // the maintenance section of a database's page follows the server's capabilities
+    expect(keys).toContain('maintenance')
   })
 
   it('without the port, none of them', () => {

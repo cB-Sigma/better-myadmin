@@ -19,6 +19,7 @@ const WRITING: readonly CapabilityKey[] = [
   'edit.returning',
   'import.nativeDump',
   'import.bulk',
+  'settings.write',
 ]
 
 /** What only a connection to a database file has: the server's own session is a database in memory. */
@@ -28,6 +29,8 @@ const OF_A_FILE: readonly CapabilityKey[] = [
   'export.file',
   'import.nativeDump',
   'import.bulk',
+  'settings',
+  'settings.write',
 ]
 
 /**
