@@ -78,7 +78,9 @@ const stored = async (
   )
   if (row === undefined) return refuse(`There is no ${type} "${name}"`, 'not-found')
   if (typeof row[2] !== 'string')
-    return refuse(`SQLite made the ${type} "${name}" itself, for a constraint: it has no definition of its own`)
+    return refuse(
+      `SQLite made the ${type} "${name}" itself, for a constraint: it has no definition of its own`,
+    )
   return { name: String(row[0]), table: String(row[1]), sql: row[2] }
 }
 
@@ -126,7 +128,9 @@ function triggerValues(o: { name: string; sql: string }): Record<string, Cell> {
         ? null
         : o.sql.slice(when.token.end, beginToken.start).trim(),
     definition:
-      beginToken === undefined || end === undefined ? o.sql : o.sql.slice(beginToken.end, end.token.start).trim(),
+      beginToken === undefined || end === undefined
+        ? o.sql
+        : o.sql.slice(beginToken.end, end.token.start).trim(),
   }
 }
 
@@ -165,7 +169,11 @@ function createView(schema: string, v: Values): string {
   const query = need(v, 'definition', 'The query').replace(/;\s*$/, '')
   return single(
     `CREATE VIEW ${q(schema)}.${q(need(v, 'name', 'The name'))}${
-      columns === null ? '' : ` (${splitTerms(piece(columns, 'The column names', true)).map((c) => q(unquoteSqliteName(c))).join(', ')})`
+      columns === null
+        ? ''
+        : ` (${splitTerms(piece(columns, 'The column names', true))
+            .map((c) => q(unquoteSqliteName(c)))
+            .join(', ')})`
     } AS\n${query}`,
   )
 }
@@ -186,7 +194,9 @@ function createTrigger(schema: string, table: string, v: Values): string {
       `CREATE TRIGGER ${q(schema)}.${q(need(v, 'name', 'The name'))} ${timing} ${event}${
         of === null || event !== 'UPDATE'
           ? ''
-          : ` OF ${splitTerms(piece(of, 'The columns', true)).map((c) => q(unquoteSqliteName(c))).join(', ')}`
+          : ` OF ${splitTerms(piece(of, 'The columns', true))
+              .map((c) => q(unquoteSqliteName(c)))
+              .join(', ')}`
       } ON ${q(table)}`,
       ...(when === null ? [] : [`WHEN ${piece(when, 'The condition', true)}`]),
       'BEGIN',
@@ -206,7 +216,9 @@ async function constraintScript(
   const entry = was === null ? null : (entries.find((e) => same(e.name, was)) ?? null)
   if (was !== null && entry === null) refuse(`There is no constraint "${was}"`, 'not-found')
   const columns = t.def.columns.map((c, i) =>
-    entry !== null && 'column' in entry.at && entry.at.column === i ? columnWithout(c, entry.at.clause) : c.text,
+    entry !== null && 'column' in entry.at && entry.at.column === i
+      ? columnWithout(c, entry.at.clause)
+      : c.text,
   )
   const constraints: (string | null)[] = t.def.constraints.map((c) => c.text)
   let made: string | null = null
@@ -229,7 +241,10 @@ async function constraintScript(
   )
 }
 
-async function scriptOf(s: SqliteSession, change: DdlChange): Promise<{ schema: string; statements: string[] }> {
+async function scriptOf(
+  s: SqliteSession,
+  change: DdlChange,
+): Promise<{ schema: string; statements: string[] }> {
   const creating = change.before === null
   const leaf = change.ref.path[change.ref.path.length - 1]
   const kind = change.after?.kind ?? change.before?.kind ?? leaf?.kind ?? ''
@@ -339,7 +354,7 @@ async function relationChange(port: DdlPort, session: Session, r: RelationChange
 async function emptyStatement(s: SqliteSession, container: ObjectRef): Promise<string> {
   const at = await placeOf(s, container)
   if (at.on?.kind !== 'table' || at.part !== null) return refuse('Only a table is emptied')
-  return `DELETE FROM ${(await readTableName(s, at.schema, at.on.name))}`
+  return `DELETE FROM ${await readTableName(s, at.schema, at.on.name)}`
 }
 
 async function readTableName(s: SqliteSession, schema: string, name: string): Promise<string> {
@@ -411,12 +426,16 @@ export function createSqliteDdlPort(): DdlPort {
 
     async takeApart(_session, kind, property, value) {
       const shape = shapeOf(kind, property)
-      return shape === undefined ? refuse(`The ${property} of a ${kind} has no parts`) : takeApart(shape, value)
+      return shape === undefined
+        ? refuse(`The ${property} of a ${kind} has no parts`)
+        : takeApart(shape, value)
     },
 
     async putTogether(_session, kind, property, parts) {
       const shape = shapeOf(kind, property)
-      return shape === undefined ? refuse(`The ${property} of a ${kind} has no parts`) : putTogether(shape, parts)
+      return shape === undefined
+        ? refuse(`The ${property} of a ${kind} has no parts`)
+        : putTogether(shape, parts)
     },
 
     async definition(session, ref) {

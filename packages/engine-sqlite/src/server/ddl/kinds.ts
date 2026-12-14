@@ -105,7 +105,9 @@ export const KINDS: readonly ObjectKindSpec[] = [
         parts: partsSpec('index-key'),
         help: 'Columns or expressions, separated by commas: name, lower(email), created DESC.',
       }),
-      p('expression', 'where', 'Where', { help: 'A partial index holds only the records that meet the condition.' }),
+      p('expression', 'where', 'Where', {
+        help: 'A partial index holds only the records that meet the condition.',
+      }),
     ],
   },
   {
@@ -116,7 +118,9 @@ export const KINDS: readonly ObjectKindSpec[] = [
     actions: ['create', 'alter', 'rename', 'drop'],
     properties: [
       NAME,
-      p('text', 'columns', 'Column names', { help: 'Names for the columns of the query, separated by commas; its own when empty.' }),
+      p('text', 'columns', 'Column names', {
+        help: 'Names for the columns of the query, separated by commas; its own when empty.',
+      }),
       p('textarea', 'definition', 'Query', { required: true }),
     ],
   },
@@ -136,8 +140,12 @@ export const KINDS: readonly ObjectKindSpec[] = [
         options: choices(['INSERT', 'INSERT'], ['UPDATE', 'UPDATE'], ['DELETE', 'DELETE']),
         default: 'INSERT',
       }),
-      p('text', 'of', 'Of columns', { help: 'For UPDATE: only when one of these columns is set, separated by commas.' }),
-      p('expression', 'when', 'When', { help: 'The trigger runs only for the records that meet the condition.' }),
+      p('text', 'of', 'Of columns', {
+        help: 'For UPDATE: only when one of these columns is set, separated by commas.',
+      }),
+      p('expression', 'when', 'When', {
+        help: 'The trigger runs only for the records that meet the condition.',
+      }),
       p('textarea', 'definition', 'Statements', {
         required: true,
         help: 'The statements between BEGIN and END, each ended by a semicolon.',

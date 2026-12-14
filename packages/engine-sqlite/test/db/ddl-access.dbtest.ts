@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { type CapabilityKey, type ObjectRef, ref } from '@bettermyadmin/engine-api'
-import type { DdlPort, NormalizationPort, Person, ServerConfig, Session } from '@bettermyadmin/engine-api/server'
+import type {
+  DdlPort,
+  NormalizationPort,
+  Person,
+  ServerConfig,
+  Session,
+} from '@bettermyadmin/engine-api/server'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createSqliteEngine } from '../../src/server/index.ts'
 import { inDatabase, request, run, script, workspace } from './support.ts'
@@ -24,12 +30,27 @@ const SERVER: ServerConfig = {
   engine: 'sqlite',
   sqlite_files: [
     // ann may change it, bob may open it
-    { path: ws.path('mine.db'), name: 'mine', read_only: false, allow: { open: ['ann', 'bob'], write: ['ann'] } },
+    {
+      path: ws.path('mine.db'),
+      name: 'mine',
+      read_only: false,
+      allow: { open: ['ann', 'bob'], write: ['ann'] },
+    },
     { path: ws.path('shared.db'), name: 'shared', read_only: false, allow: { open: '*', write: '*' } },
     // ann may open it and not change it
-    { path: ws.path('locked.db'), name: 'locked', read_only: false, allow: { open: ['ann', 'carol'], write: ['carol'] } },
+    {
+      path: ws.path('locked.db'),
+      name: 'locked',
+      read_only: false,
+      allow: { open: ['ann', 'carol'], write: ['carol'] },
+    },
     // ann does not see it
-    { path: ws.path('hidden.db'), name: 'hidden', read_only: false, allow: { open: ['carol'], write: ['carol'] } },
+    {
+      path: ws.path('hidden.db'),
+      name: 'hidden',
+      read_only: false,
+      allow: { open: ['carol'], write: ['carol'] },
+    },
     // read-only for everyone, whatever its allow block says
     { path: ws.path('fixed.db'), name: 'fixed', allow: { open: '*', write: '*' } },
   ],
@@ -81,9 +102,9 @@ function load(): void {
       'DROP TABLE IF EXISTS phones',
       'DROP TABLE IF EXISTS cities',
       'DROP TABLE IF EXISTS people_copy',
-      `CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT, zip TEXT, phone1 TEXT, phone2 TEXT, shout TEXT AS (upper(name)))`,
+      'CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT, zip TEXT, phone1 TEXT, phone2 TEXT, shout TEXT AS (upper(name)))',
       'CREATE INDEX people_city ON people (city)',
-      "CREATE TRIGGER people_named AFTER UPDATE OF name ON people BEGIN SELECT 1; END",
+      'CREATE TRIGGER people_named AFTER UPDATE OF name ON people BEGIN SELECT 1; END',
       "INSERT INTO people VALUES (1, 'ann', 'Ulm', '89073', '111', NULL), (2, 'bob', 'Ulm', '89073', '222', '333'), (5, 'cy', 'Bonn', '53111', NULL, NULL)",
     )
   }
@@ -129,20 +150,109 @@ describe('a person who may open a database and not change it', () => {
       expect(await engine.data.replacePreview?.(s, find)).toHaveLength(1)
       const column = { map: { name: 'a', type: 'TEXT' } }
       const attempts: [string, () => Promise<unknown>][] = [
-        ['create a table', () => ddl.apply(s, { ref: at(db, 'made'), before: null, after: { kind: 'table', values: { name: 'made', columns: { list: [column] } } } })],
-        ['preview a table', () => ddl.script(s, { ref: at(db, 'made'), before: null, after: { kind: 'table', values: { name: 'made', columns: { list: [column] } } } })],
-        ['alter', () => ddl.apply(s, { ref: people, before: properties, after: { kind: 'table', values: { ...properties.values, name: 'renamed' } } })],
+        [
+          'create a table',
+          () =>
+            ddl.apply(s, {
+              ref: at(db, 'made'),
+              before: null,
+              after: { kind: 'table', values: { name: 'made', columns: { list: [column] } } },
+            }),
+        ],
+        [
+          'preview a table',
+          () =>
+            ddl.script(s, {
+              ref: at(db, 'made'),
+              before: null,
+              after: { kind: 'table', values: { name: 'made', columns: { list: [column] } } },
+            }),
+        ],
+        [
+          'alter',
+          () =>
+            ddl.apply(s, {
+              ref: people,
+              before: properties,
+              after: { kind: 'table', values: { ...properties.values, name: 'renamed' } },
+            }),
+        ],
         ['drop', () => ddl.apply(s, { ref: people, before: properties, after: null })],
-        ['create an index', () => ddl.apply(s, { ref: at(db, 'people', ['index', 'i']), before: null, after: { kind: 'index', values: { name: 'i', columns: 'name' } } })],
-        ['add a reference', async () => ddl.apply(s, await (ddl.relationChange as NonNullable<DdlPort['relationChange']>)(s, { action: 'add', source: people, fields: ['id'], target: people, targetFields: ['id'] }))],
+        [
+          'create an index',
+          () =>
+            ddl.apply(s, {
+              ref: at(db, 'people', ['index', 'i']),
+              before: null,
+              after: { kind: 'index', values: { name: 'i', columns: 'name' } },
+            }),
+        ],
+        [
+          'add a reference',
+          async () =>
+            ddl.apply(
+              s,
+              await (ddl.relationChange as NonNullable<DdlPort['relationChange']>)(s, {
+                action: 'add',
+                source: people,
+                fields: ['id'],
+                target: people,
+                targetFields: ['id'],
+              }),
+            ),
+        ],
         ['empty', () => ddl.empty?.(s, people) as Promise<unknown>],
         ['preview emptying', () => ddl.emptyScript?.(s, people) as Promise<unknown>],
-        ['copy', () => ddl.copy?.(s, { source: people, target: at(db, 'copied'), content: 'structure_and_data' }) as Promise<unknown>],
-        ['copy into a file they may change', () => ddl.copy?.(s, { source: people, target: at('shared', 'copied'), content: 'structure_and_data' }) as Promise<unknown>],
-        ['preview a copy', () => ddl.copyScript?.(s, { source: people, target: at(db, 'copied'), content: 'structure' }) as Promise<unknown>],
+        [
+          'copy',
+          () =>
+            ddl.copy?.(s, {
+              source: people,
+              target: at(db, 'copied'),
+              content: 'structure_and_data',
+            }) as Promise<unknown>,
+        ],
+        [
+          'copy into a file they may change',
+          () =>
+            ddl.copy?.(s, {
+              source: people,
+              target: at('shared', 'copied'),
+              content: 'structure_and_data',
+            }) as Promise<unknown>,
+        ],
+        [
+          'preview a copy',
+          () =>
+            ddl.copyScript?.(s, {
+              source: people,
+              target: at(db, 'copied'),
+              content: 'structure',
+            }) as Promise<unknown>,
+        ],
         ['replace', () => engine.data.replaceText?.(s, find) as Promise<unknown>],
-        ['normalize', () => norm.apply(s, { kind: 'split', container: people, key: ['city'], dependents: ['zip'], target: 'cities' })],
-        ['preview a normalization', () => norm.script(s, { kind: 'split', container: people, key: ['city'], dependents: ['zip'], target: 'cities' })],
+        [
+          'normalize',
+          () =>
+            norm.apply(s, {
+              kind: 'split',
+              container: people,
+              key: ['city'],
+              dependents: ['zip'],
+              target: 'cities',
+            }),
+        ],
+        [
+          'preview a normalization',
+          () =>
+            norm.script(s, {
+              kind: 'split',
+              container: people,
+              key: ['city'],
+              dependents: ['zip'],
+              target: 'cities',
+            }),
+        ],
       ]
       for (const [what, attempt] of attempts) expect(await kindOf(attempt), what).toBe('permission')
       expect(dump(`${db}.db`)).toEqual(before)
@@ -182,9 +292,21 @@ describe('a copy of a table', () => {
         ['5', 'CY'],
       ])
       // with its triggers when asked, and in place of a table that is there
-      const again = await ddl.copy?.(s, { ...copy, content: 'structure', options: { dropTarget: 'true', triggers: 'true', indexes: 'false' } })
-      expect(again?.map((q) => q.text.split(' ').slice(0, 2).join(' '))).toEqual(['BEGIN', 'DROP TABLE', 'CREATE TABLE', 'CREATE TRIGGER', 'COMMIT'])
-      expect(await rows(s, `SELECT name, tbl_name FROM sqlite_schema WHERE type = 'trigger' ORDER BY name`)).toEqual([
+      const again = await ddl.copy?.(s, {
+        ...copy,
+        content: 'structure',
+        options: { dropTarget: 'true', triggers: 'true', indexes: 'false' },
+      })
+      expect(again?.map((q) => q.text.split(' ').slice(0, 2).join(' '))).toEqual([
+        'BEGIN',
+        'DROP TABLE',
+        'CREATE TABLE',
+        'CREATE TRIGGER',
+        'COMMIT',
+      ])
+      expect(
+        await rows(s, `SELECT name, tbl_name FROM sqlite_schema WHERE type = 'trigger' ORDER BY name`),
+      ).toEqual([
         ['people_named', 'people'],
         ['we "ird_named', 'we "ird'],
       ])
@@ -196,8 +318,17 @@ describe('a copy of a table', () => {
         ['2', 'bob', null],
         ['5', 'cy', null],
       ])
-      expect(await kindOf(() => ddl.copy?.(s, { source, target: source, content: 'structure' }) as Promise<unknown>)).toBe('other')
-      expect(await kindOf(() => ddl.copy?.(s, { source, target: at('mine', 'copied'), content: 'structure' }) as Promise<unknown>)).toBe('conflict')
+      expect(
+        await kindOf(
+          () => ddl.copy?.(s, { source, target: source, content: 'structure' }) as Promise<unknown>,
+        ),
+      ).toBe('other')
+      expect(
+        await kindOf(
+          () =>
+            ddl.copy?.(s, { source, target: at('mine', 'copied'), content: 'structure' }) as Promise<unknown>,
+        ),
+      ).toBe('conflict')
     } finally {
       s.release()
     }
@@ -206,7 +337,11 @@ describe('a copy of a table', () => {
   it('goes into another file the person may change, attached by its name in the rules and detached again', async () => {
     const s = await open(ANN, 'mine')
     try {
-      const copy = { source: at('mine', 'people'), target: at('shared', 'people_copy'), content: 'structure_and_data' as const }
+      const copy = {
+        source: at('mine', 'people'),
+        target: at('shared', 'people_copy'),
+        content: 'structure_and_data' as const,
+      }
       const shown = (await ddl.copyScript?.(s, copy))?.map((q) => q.text) ?? []
       expect(shown[0]).toBe(`ATTACH 'shared' AS "bma_copy_target"`)
       expect(shown[shown.length - 1]).toBe('DETACH "bma_copy_target"')
@@ -218,7 +353,13 @@ describe('a copy of a table', () => {
       expect(await attached(s)).toEqual(['main'])
       const there = dump('shared.db') as { schema: { name: string }[]; data: unknown[][] }
       // the index has a name of its own there, where the source's name is taken
-      expect(there.schema.map((r) => r.name)).toEqual(['people', 'people_city', 'people_copy', 'people_copy_city', 'people_named'])
+      expect(there.schema.map((r) => r.name)).toEqual([
+        'people',
+        'people_city',
+        'people_copy',
+        'people_copy_city',
+        'people_named',
+      ])
       expect(there.data[1]).toEqual(there.data[0])
       // a name that is taken there: nothing stays attached after the failure either
       expect(await kindOf(() => ddl.copy?.(s, copy) as Promise<unknown>)).toBe('conflict')
@@ -242,7 +383,11 @@ describe('a copy of a table', () => {
     try {
       const before = [...FILES.map((f) => dump(`${f}.db`)), readFileSync(OUTSIDE)]
       for (const content of ['structure_and_data', 'structure', 'data'] as const) {
-        const copy = { source: at('mine', 'people'), target: at(database, content === 'data' ? 'people' : 'stolen'), content }
+        const copy = {
+          source: at('mine', 'people'),
+          target: at(database, content === 'data' ? 'people' : 'stolen'),
+          content,
+        }
         expect(await kindOf(() => ddl.copy?.(s, copy) as Promise<unknown>), content).toBe(kind)
         expect(await kindOf(() => ddl.copyScript?.(s, copy) as Promise<unknown>), content).toBe(kind)
       }
@@ -257,7 +402,12 @@ describe('a copy of a table', () => {
     const s = await open(ANN, 'mine')
     try {
       const target = ref(1, ['database', 'shared'], ['schema', 'temp'], ['table', 'x'])
-      expect(await kindOf(() => ddl.copy?.(s, { source: at('mine', 'people'), target, content: 'structure' }) as Promise<unknown>)).toBe('other')
+      expect(
+        await kindOf(
+          () =>
+            ddl.copy?.(s, { source: at('mine', 'people'), target, content: 'structure' }) as Promise<unknown>,
+        ),
+      ).toBe('other')
       // the rules hold for the attached file itself: what is attached read-only cannot be written to
       await rows(s, `ATTACH 'locked' AS l`)
       expect((await run(s, 'CREATE TABLE l.made (a)')).error?.kind).toBe('permission')
@@ -276,7 +426,13 @@ describe('the normalization wizard', () => {
     try {
       const people = at('mine', 'people')
       expect(await norm.primaryKey(s, people)).toEqual(['id'])
-      const step = { kind: 'split' as const, container: people, key: ['city'], dependents: ['zip'], target: 'cities' }
+      const step = {
+        kind: 'split' as const,
+        container: people,
+        key: ['city'],
+        dependents: ['zip'],
+        target: 'cities',
+      }
       const shown = (await norm.script(s, step)).map((q) => q.text)
       expect(shown).toEqual([
         'BEGIN',
@@ -292,7 +448,9 @@ describe('the normalization wizard', () => {
       ])
       // a key that is not one: the new table is not made, the source keeps its column
       const before = dump('mine.db')
-      expect(await kindOf(() => norm.apply(s, { ...step, key: ['city'], dependents: ['name'], target: 'names' }))).toBe('constraint')
+      expect(
+        await kindOf(() => norm.apply(s, { ...step, key: ['city'], dependents: ['name'], target: 'names' })),
+      ).toBe('constraint')
       expect(dump('mine.db')).toEqual(before)
       expect(s.transaction).toBe('idle')
     } finally {
@@ -305,7 +463,14 @@ describe('the normalization wizard', () => {
     try {
       const people = at('mine', 'people')
       script(ws.path('mine.db'), 'CREATE INDEX people_phone ON people (phone1)')
-      const step = { kind: 'move-group' as const, container: people, key: ['id'], group: ['phone1', 'phone2'], target: 'phones', field: 'phone' }
+      const step = {
+        kind: 'move-group' as const,
+        container: people,
+        key: ['id'],
+        group: ['phone1', 'phone2'],
+        target: 'phones',
+        field: 'phone',
+      }
       const ran = (await norm.apply(s, step)).map((q) => q.text)
       expect(ran[0]).toBe('PRAGMA foreign_keys = OFF')
       expect(ran.slice(1, 4)).toEqual([
@@ -318,13 +483,20 @@ describe('the normalization wizard', () => {
         ['2', '222'],
         ['2', '333'],
       ])
-      expect((await rows(s, "SELECT name FROM pragma_table_info('people')")).map((r) => r[0])).toEqual(['id', 'name', 'city', 'zip'])
+      expect((await rows(s, "SELECT name FROM pragma_table_info('people')")).map((r) => r[0])).toEqual([
+        'id',
+        'name',
+        'city',
+        'zip',
+      ])
       expect(await rows(s, 'SELECT id, name, shout FROM people ORDER BY id')).toEqual([
         ['1', 'ann', 'ANN'],
         ['2', 'bob', 'BOB'],
         ['5', 'cy', 'CY'],
       ])
-      expect(await rows(s, "SELECT name FROM sqlite_schema WHERE type = 'index' ORDER BY 1")).toEqual([['people_city']])
+      expect(await rows(s, "SELECT name FROM sqlite_schema WHERE type = 'index' ORDER BY 1")).toEqual([
+        ['people_city'],
+      ])
     } finally {
       s.release()
     }
@@ -339,7 +511,9 @@ describe('the normalization wizard', () => {
         'CREATE TABLE copied (a INT, b INT, of_a TEXT, of_both TEXT, PRIMARY KEY (a, b))',
         "INSERT INTO copied VALUES (1, 1, 'x', 'p'), (1, 2, 'x', 'q'), (2, 1, 'y', 'r')",
       )
-      expect(await norm.partialDependencies(s, at('mine', 'copied'))).toEqual([{ determinant: ['a'], dependents: ['of_a'] }])
+      expect(await norm.partialDependencies(s, at('mine', 'copied'))).toEqual([
+        { determinant: ['a'], dependents: ['of_a'] },
+      ])
     } finally {
       s.release()
     }
@@ -352,8 +526,17 @@ describe('find and replace', () => {
   it('replaces by a regular expression with groups, in values that are text', async () => {
     const s = await open(ANN, 'mine')
     try {
-      script(ws.path('mine.db'), "INSERT INTO people (id, name, zip) VALUES (7, 'x', 89073), (8, 'y', x'3839')")
-      const zip = { container: at('mine', 'people'), field: ['zip'], find: '^(\\d\\d)(\\d+)$', replaceWith: '$2-$1', regex: true }
+      script(
+        ws.path('mine.db'),
+        "INSERT INTO people (id, name, zip) VALUES (7, 'x', 89073), (8, 'y', x'3839')",
+      )
+      const zip = {
+        container: at('mine', 'people'),
+        field: ['zip'],
+        find: '^(\\d\\d)(\\d+)$',
+        replaceWith: '$2-$1',
+        regex: true,
+      }
       expect(await engine.data.replacePreview?.(s, zip)).toEqual([
         { original: '53111', replaced: '111-53', count: 1 },
         // a column of type TEXT stores a number as text: the 89073 given as a number is one of them
@@ -368,10 +551,18 @@ describe('find and replace', () => {
         ['7', 'text', "'073-89'"],
         ['8', 'blob', "X'3839'"],
       ])
-      expect(await kindOf(() => engine.data.replacePreview?.(s, { ...zip, find: '(' }) as Promise<unknown>)).not.toBeNull()
-      expect(await kindOf(() => engine.data.replaceText?.(s, { ...zip, field: ['shout'] }) as Promise<unknown>)).toBe('other')
-      expect(await kindOf(() => engine.data.replaceText?.(s, { ...zip, field: ['none'] }) as Promise<unknown>)).toBe('not-found')
-      expect(await kindOf(() => engine.data.replaceText?.(s, { ...zip, find: '' }) as Promise<unknown>)).toBe('other')
+      expect(
+        await kindOf(() => engine.data.replacePreview?.(s, { ...zip, find: '(' }) as Promise<unknown>),
+      ).not.toBeNull()
+      expect(
+        await kindOf(() => engine.data.replaceText?.(s, { ...zip, field: ['shout'] }) as Promise<unknown>),
+      ).toBe('other')
+      expect(
+        await kindOf(() => engine.data.replaceText?.(s, { ...zip, field: ['none'] }) as Promise<unknown>),
+      ).toBe('not-found')
+      expect(await kindOf(() => engine.data.replaceText?.(s, { ...zip, find: '' }) as Promise<unknown>)).toBe(
+        'other',
+      )
     } finally {
       s.release()
     }
@@ -385,18 +576,38 @@ describe('the table a statement would change', () => {
       const changes = engine.feature('queryLanguage')?.changes
       if (changes === undefined) throw new Error('no changes')
       const of = async (text: string) =>
-        (await changes(text, s)).map((c) => [c.container.path.map((p) => `${p.kind}:${p.name}`).join('/'), c.effect, c.operation])
+        (await changes(text, s)).map((c) => [
+          c.container.path.map((p) => `${p.kind}:${p.name}`).join('/'),
+          c.effect,
+          c.operation,
+        ])
       const people = 'database:mine/schema:main/table:people'
       expect(await of('insert or replace into PEOPLE (id) values (1)')).toEqual([[people, 'data', 'INSERT']])
       expect(await of('DROP INDEX people_city')).toEqual([[people, 'structure', 'DROP INDEX']])
-      expect(await of('DROP TRIGGER IF EXISTS main.people_named')).toEqual([[people, 'structure', 'DROP TRIGGER']])
-      expect(await of('CREATE TABLE fresh (a)')).toEqual([['database:mine/schema:main/table:fresh', 'structure', 'CREATE TABLE']])
-      expect(await of('CREATE TEMP VIEW v AS SELECT 1')).toEqual([['database:mine/schema:temp/view:v', 'structure', 'CREATE VIEW']])
+      expect(await of('DROP TRIGGER IF EXISTS main.people_named')).toEqual([
+        [people, 'structure', 'DROP TRIGGER'],
+      ])
+      expect(await of('CREATE TABLE fresh (a)')).toEqual([
+        ['database:mine/schema:main/table:fresh', 'structure', 'CREATE TABLE'],
+      ])
+      expect(await of('CREATE TEMP VIEW v AS SELECT 1')).toEqual([
+        ['database:mine/schema:temp/view:v', 'structure', 'CREATE VIEW'],
+      ])
       await rows(s, 'CREATE TEMP TABLE people (x)')
       // SQLite finds the temporary table first
-      expect(await of('DELETE FROM people')).toEqual([['database:mine/schema:temp/table:people', 'data', 'DELETE']])
+      expect(await of('DELETE FROM people')).toEqual([
+        ['database:mine/schema:temp/table:people', 'data', 'DELETE'],
+      ])
       expect(await of('DELETE FROM main.people')).toEqual([[people, 'data', 'DELETE']])
-      for (const nothing of ['SELECT 1', 'EXPLAIN DELETE FROM people', 'DELETE FROM nowhere', 'PRAGMA user_version = 1', 'VACUUM', 'WITH x AS (SELECT 1) SELECT * FROM x', 'DROP INDEX nope'])
+      for (const nothing of [
+        'SELECT 1',
+        'EXPLAIN DELETE FROM people',
+        'DELETE FROM nowhere',
+        'PRAGMA user_version = 1',
+        'VACUUM',
+        'WITH x AS (SELECT 1) SELECT * FROM x',
+        'DROP INDEX nope',
+      ])
         expect(await of(nothing), nothing).toEqual([])
     } finally {
       s.destroy()

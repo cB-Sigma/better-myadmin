@@ -79,7 +79,10 @@ async function partialDependencies(session: Session, container: ObjectRef): Prom
   return out
 }
 
-async function scriptOf(s: SqliteSession, step: NormalizationStep): Promise<{ schema: string; statements: string[] }> {
+async function scriptOf(
+  s: SqliteSession,
+  step: NormalizationStep,
+): Promise<{ schema: string; statements: string[] }> {
   const at = await placeOf(s, step.container)
   if (at.on?.kind !== 'table' || at.part !== null) throw refuse('Only a table can be normalized')
   const t = await readTable(s, at.schema, at.on.name)
@@ -117,7 +120,8 @@ async function scriptOf(s: SqliteSession, step: NormalizationStep): Promise<{ sc
   } else {
     fieldsOf(step.key, 'key fields')
     fieldsOf(step.dependents, 'dependent fields')
-    if (step.key.some((k) => step.dependents.includes(k))) throw refuse('A key field cannot depend on the key')
+    if (step.key.some((k) => step.dependents.includes(k)))
+      throw refuse('A key field cannot depend on the key')
     const all = [...step.key, ...step.dependents]
     make = [
       `CREATE TABLE ${target} (${[
@@ -133,9 +137,11 @@ async function scriptOf(s: SqliteSession, step: NormalizationStep): Promise<{ sc
   const kept = t.def.columns.filter((c) => !leave.includes(c.name))
   const without = {
     ...values,
-    columns: { list: (values.columns as { list: { map: Record<string, unknown> }[] }).list.filter((row) =>
-      kept.some((c) => c.name === row.map.name),
-    ) },
+    columns: {
+      list: (values.columns as { list: { map: Record<string, unknown> }[] }).list.filter((row) =>
+        kept.some((c) => c.name === row.map.name),
+      ),
+    },
   } as typeof values
   const drop = await alterTableScript(s, t, without)
   const begin = drop.indexOf('BEGIN')

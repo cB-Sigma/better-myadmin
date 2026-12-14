@@ -240,9 +240,13 @@ export function putTogether(shape: Shape, parts: DefinitionParts): string {
   if (!isJson(parts)) return refuse('The parts of a definition are an object')
   if (shape === 'constraint') {
     const p = constraintOf(parts)
-    if (p.type === 'check') return p.expression.trim() === '' ? refuse('A check needs its condition') : composeConstraint(p)
+    if (p.type === 'check')
+      return p.expression.trim() === '' ? refuse('A check needs its condition') : composeConstraint(p)
     if (p.columns.length === 0) return refuse('A key needs at least one column')
-    if (p.type === 'foreign' && (p.refTable.trim() === '' || (p.refColumns.length > 0 && p.refColumns.length !== p.columns.length)))
+    if (
+      p.type === 'foreign' &&
+      (p.refTable.trim() === '' || (p.refColumns.length > 0 && p.refColumns.length !== p.columns.length))
+    )
       return refuse('A foreign key needs its columns, the table it points at and as many columns there')
     return composeConstraint(p)
   }

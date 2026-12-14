@@ -652,6 +652,8 @@ export function createSqliteCatalog(): Catalog {
         features.push('insert')
         if (pl.identity.kind !== 'none') features.push('update', 'delete')
       }
+      // what the forms of the ddl port change: where the file is open for writing
+      if (!pl.virtual && !pl.readOnly) features.push('alter', 'rename', 'drop')
       const description: ContainerDescription = {
         ref: pl.ref,
         kind: pl.kind,

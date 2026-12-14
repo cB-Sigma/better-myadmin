@@ -176,7 +176,10 @@ function target(): ConformanceTarget {
         return [
           { text: `INSERT INTO ${name} (id) VALUES (999)`, effect: 'data' },
           { text: `REPLACE INTO main.${name} (id) VALUES (999)`, effect: 'data' },
-          { text: `WITH x(n) AS (SELECT 1) UPDATE OR IGNORE ${name} SET qty = 1 WHERE id IN (SELECT n FROM x)`, effect: 'data' },
+          {
+            text: `WITH x(n) AS (SELECT 1) UPDATE OR IGNORE ${name} SET qty = 1 WHERE id IN (SELECT n FROM x)`,
+            effect: 'data',
+          },
           { text: `DELETE FROM ${name}`, effect: 'data' },
           { text: `ALTER TABLE ${name} ADD COLUMN extra INT`, effect: 'structure' },
           { text: `CREATE UNIQUE INDEX IF NOT EXISTS items_qty ON ${name} (qty)`, effect: 'structure' },

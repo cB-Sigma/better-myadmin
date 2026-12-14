@@ -50,4 +50,3 @@ export async function placeOf(s: SqliteSession, ref: ObjectRef, leaf = true): Pr
     part: p === undefined ? null : { kind: p.kind as 'constraint' | 'index' | 'trigger', name: p.name },
   }
 }
-

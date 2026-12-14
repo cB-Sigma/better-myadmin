@@ -62,10 +62,16 @@ const withColumns = (p: ObjectProperties, columns: Row[], more: Row = {}): Objec
   values: { ...p.values, ...more, columns: { list: columns.map((map) => ({ map })) } },
 })
 /** Changes a table's form and applies it; the statements that ran. */
-async function alter(name: string, change: (columns: Row[]) => Row[] | void, more: Row = {}): Promise<string[]> {
+async function alter(
+  name: string,
+  /** Changes the columns in place, or answers the new ones. */
+  change: (columns: Row[]) => unknown,
+  more: Row = {},
+): Promise<string[]> {
   const before = await ddl.properties(s, table(name))
   const columns = columnsOf(before)
-  const after = withColumns(before, change(columns) ?? columns, more)
+  const changed = change(columns)
+  const after = withColumns(before, Array.isArray(changed) ? (changed as Row[]) : columns, more)
   const shown = await ddl.script(s, { ref: table(name), before, after })
   const ran = await ddl.apply(s, { ref: table(name), before, after })
   expect(ran).toEqual(shown)
@@ -165,7 +171,11 @@ describe('capabilities and kinds', () => {
 
 describe('creating a table', () => {
   it('writes every clause the form has, shows the statement first, and reads it back', async () => {
-    exec('DROP TABLE IF EXISTS made', 'DROP TABLE IF EXISTS customers', 'CREATE TABLE customers (id INTEGER PRIMARY KEY)')
+    exec(
+      'DROP TABLE IF EXISTS made',
+      'DROP TABLE IF EXISTS customers',
+      'CREATE TABLE customers (id INTEGER PRIMARY KEY)',
+    )
     const values: Row = {
       name: 'made',
       columns: {
@@ -177,7 +187,8 @@ describe('creating a table', () => {
           { map: col('customer', { type: 'INTEGER' }) },
         ],
       },
-      constraints: 'FOREIGN KEY (customer) REFERENCES customers (id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED\nCHECK (qty < 1000)',
+      constraints:
+        'FOREIGN KEY (customer) REFERENCES customers (id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED\nCHECK (qty < 1000)',
       strict: 'true',
     }
     const change = { ref: table('made'), before: null, after: { kind: 'table', values } }
@@ -197,7 +208,7 @@ describe('creating a table', () => {
     )
     expect(await one("SELECT count(*) FROM sqlite_schema WHERE name = 'made'")).toBe('0')
     await ddl.apply(s, change)
-    await rows("INSERT INTO made (customer) VALUES (NULL)")
+    await rows('INSERT INTO made (customer) VALUES (NULL)')
     expect(await rows('SELECT id, code, qty, double FROM made')).toEqual([['1', 'none', '2', '4']])
     const read = columnsOf(await ddl.properties(s, table('made')))
     expect(read.map((c) => c.name)).toEqual(['id', 'code', 'qty', 'double', 'customer'])
@@ -222,18 +233,22 @@ describe('creating a table', () => {
       withoutRowid: 'true',
     })
     expect((await engine.catalog.describe(s, table('pairs'))).native).toMatchObject({ withoutRowid: true })
-    expect(await failure(() => create('table', SCHEMA, { name: 'pairs', columns: { list: [{ map: col('a') }] } }))).toMatchObject({ kind: 'conflict' })
+    expect(
+      await failure(() => create('table', SCHEMA, { name: 'pairs', columns: { list: [{ map: col('a') }] } })),
+    ).toMatchObject({ kind: 'conflict' })
   })
 
   it('does not let a field end its clause and start another statement', async () => {
     for (const bad of [
-      col('a', { default: "1); DROP TABLE customers; --" }),
+      col('a', { default: '1); DROP TABLE customers; --' }),
       col('a', { default: "'open" }),
       col('a', { check: 'a > 0) , b CHECK (1' }),
       col('a', { type: 'TEXT); DROP TABLE customers' }),
       col('a', { default: '1 -- rest' }),
     ]) {
-      const got = await failure(() => create('table', SCHEMA, { name: 'bad', columns: { list: [{ map: bad }] } }))
+      const got = await failure(() =>
+        create('table', SCHEMA, { name: 'bad', columns: { list: [{ map: bad }] } }),
+      )
       expect(got?.message, JSON.stringify(bad)).toMatch(/not one complete piece|is not a type/)
     }
     expect(await one("SELECT count(*) FROM sqlite_schema WHERE name IN ('bad', 'customers')")).toBe('1')
@@ -262,8 +277,12 @@ describe('what SQLite changes in place', () => {
       'COMMIT',
     ])
     // SQLite itself rewrote what names the table and the column
-    expect(await one("SELECT sql FROM sqlite_schema WHERE name = 'lines_audit'")).toContain('UPDATE "purchases" SET "remark"')
-    expect(await one("SELECT sql FROM sqlite_schema WHERE name = 'order_lines'")).toContain('REFERENCES "purchases"')
+    expect(await one("SELECT sql FROM sqlite_schema WHERE name = 'lines_audit'")).toContain(
+      'UPDATE "purchases" SET "remark"',
+    )
+    expect(await one("SELECT sql FROM sqlite_schema WHERE name = 'order_lines'")).toContain(
+      'REFERENCES "purchases"',
+    )
     expect(await rows('SELECT id, remark, extra FROM purchases ORDER BY id')).toEqual([
       ['1', null, '5'],
       ['2', 'x', '5'],
@@ -280,8 +299,12 @@ describe('what SQLite changes in place', () => {
   })
 
   it('renames a table with the form of the table alone', async () => {
-    expect(await alter('audit', () => {}, { name: 'log' })).toEqual(['ALTER TABLE "main"."audit" RENAME TO "log"'])
-    expect(await one("SELECT sql FROM sqlite_schema WHERE name = 'orders_audit'")).toContain('INSERT INTO "log"')
+    expect(await alter('audit', () => {}, { name: 'log' })).toEqual([
+      'ALTER TABLE "main"."audit" RENAME TO "log"',
+    ])
+    expect(await one("SELECT sql FROM sqlite_schema WHERE name = 'orders_audit'")).toContain(
+      'INSERT INTO "log"',
+    )
   })
 
   it('changes nothing when the form is as the table is', async () => {
@@ -322,7 +345,7 @@ describe('writing a table again', () => {
     expect(sql).toContain("label TEXT AS (code || '/' || id) VIRTUAL")
     expect(sql).toContain('CONSTRAINT sane CHECK (tax <= net)')
     // the number AUTOINCREMENT gave last stays the last, though its record is gone
-    expect(await rows("SELECT name, seq FROM sqlite_sequence")).toEqual([['orders', '7']])
+    expect(await rows('SELECT name, seq FROM sqlite_sequence')).toEqual([['orders', '7']])
     await rows("INSERT INTO orders (customer_id, code) VALUES (2, 'new')")
     expect(await one("SELECT id FROM orders WHERE code = 'new'")).toBe('8')
     // the trigger of the table, the trigger of another table that names it, the view, the cascade
@@ -337,7 +360,9 @@ describe('writing a table again', () => {
     ])
     await rows('DELETE FROM customers WHERE id = 1')
     expect(await rows('SELECT id FROM order_lines ORDER BY id')).toEqual([['3']])
-    expect((await run(s, "INSERT INTO orders (customer_id, code) VALUES (2, 'NEW')")).error?.kind).toBe('constraint')
+    expect((await run(s, "INSERT INTO orders (customer_id, code) VALUES (2, 'NEW')")).error?.kind).toBe(
+      'constraint',
+    )
     await healthy()
   })
 
@@ -352,16 +377,9 @@ describe('writing a table again', () => {
     })
     rebuilt(ran)
     expect(ran).toContain('ALTER TABLE "main"."orders" RENAME COLUMN "note" TO "remark"')
-    expect((await rows("SELECT name FROM pragma_table_xinfo('orders') ORDER BY cid")).map((r) => r[0])).toEqual([
-      'remark',
-      'id',
-      'customer_id',
-      'code',
-      'net',
-      'tax',
-      'gross',
-      'label',
-    ])
+    expect(
+      (await rows("SELECT name FROM pragma_table_xinfo('orders') ORDER BY cid")).map((r) => r[0]),
+    ).toEqual(['remark', 'id', 'customer_id', 'code', 'net', 'tax', 'gross', 'label'])
     expect(await rows('SELECT id, remark, gross, label FROM orders ORDER BY id')).toEqual([
       ['1', null, '11.0', 'A-1/1'],
       ['2', 'x', '220.5', 'a-2/2'],
@@ -396,7 +414,10 @@ describe('writing a table again', () => {
     // `customer_id` is indexed, so the table is written again: what then no longer compiles is found before the end
     for (const [made, needs] of [
       ['CREATE VIEW codes AS SELECT customer_id FROM orders', 'view "codes"'],
-      ["CREATE TRIGGER audit_codes AFTER INSERT ON audit BEGIN UPDATE orders SET customer_id = 1 WHERE id = 0; END", 'a trigger on "audit" (INSERT)'],
+      [
+        'CREATE TRIGGER audit_codes AFTER INSERT ON audit BEGIN UPDATE orders SET customer_id = 1 WHERE id = 0; END',
+        'a trigger on "audit" (INSERT)',
+      ],
     ] as const) {
       shop()
       exec('DROP VIEW IF EXISTS codes', made)
@@ -415,7 +436,10 @@ describe('writing a table again', () => {
     // order 2 has a line; a reference to a customer nobody has cannot be added
     exec('PRAGMA foreign_keys = OFF', 'UPDATE order_lines SET qty = 99 WHERE id = 2')
     const got = await failure(() =>
-      create('constraint', table('order_lines'), { name: 'qty_is_customer', definition: 'FOREIGN KEY (qty) REFERENCES customers (id)' }),
+      create('constraint', table('order_lines'), {
+        name: 'qty_is_customer',
+        definition: 'FOREIGN KEY (qty) REFERENCES customers (id)',
+      }),
     )
     expect(got).toMatchObject({ kind: 'constraint' })
     expect(got?.message).toContain('a record of "order_lines" refers to "customers"')
@@ -488,7 +512,11 @@ describe('writing a table again', () => {
     expect((await engine.catalog.describe(s, table('wr'))).native).toMatchObject({ withoutRowid: true })
     expect((await engine.catalog.describe(s, table('st'))).native).toMatchObject({ strict: true })
     // STRICT is switched on only when every value is of its column's type
-    exec('DROP TABLE IF EXISTS loose', "CREATE TABLE loose (n INTEGER)", "INSERT INTO loose VALUES ('not a number')")
+    exec(
+      'DROP TABLE IF EXISTS loose',
+      'CREATE TABLE loose (n INTEGER)',
+      "INSERT INTO loose VALUES ('not a number')",
+    )
     const kept = await snapshot()
     expect(await failure(() => alter('loose', () => {}, { strict: 'true' }))).not.toBeNull()
     expect(await snapshot()).toEqual(kept)
@@ -536,7 +564,9 @@ describe('constraints, which SQLite keeps inside the table', () => {
       ['orders_customer_id_fkey', 'FOREIGN KEY ("customer_id") REFERENCES customers (id) ON DELETE CASCADE'],
       ['sane', 'CHECK (tax <= net)'],
     ])
-    expect((await engine.catalog.describe(s, table('orders'))).relations[0]?.name).toBe('orders_customer_id_fkey')
+    expect((await engine.catalog.describe(s, table('orders'))).relations[0]?.name).toBe(
+      'orders_customer_id_fkey',
+    )
   })
 
   it('adds and removes a reference the way a diagram asks for it', async () => {
@@ -565,8 +595,13 @@ describe('constraints, which SQLite keeps inside the table', () => {
     const name = (await engine.catalog.describe(s, table('orders'))).relations[0]?.name as string
     await ddl.apply(s, await relationChange(s, { action: 'drop', source: table('orders'), name }))
     expect(await rows("SELECT * FROM pragma_foreign_key_list('orders')")).toEqual([])
-    expect(String(await one("SELECT sql FROM sqlite_schema WHERE name = 'orders'"))).toContain('"customer_id" INTEGER NOT NULL,')
-    await ddl.apply(s, await relationChange(s, { action: 'drop', source: table('audit'), name: 'audit_customer_fkey' }))
+    expect(String(await one("SELECT sql FROM sqlite_schema WHERE name = 'orders'"))).toContain(
+      '"customer_id" INTEGER NOT NULL,',
+    )
+    await ddl.apply(
+      s,
+      await relationChange(s, { action: 'drop', source: table('audit'), name: 'audit_customer_fkey' }),
+    )
     expect((await snapshot()).data).toEqual(before.data)
     await healthy()
   })
@@ -576,11 +611,18 @@ describe('constraints, which SQLite keeps inside the table', () => {
     expect((await run(s, "INSERT INTO audit VALUES ('t', '')")).error?.kind).toBe('constraint')
     const r = table('audit', ['constraint', 'known'])
     const before = await ddl.properties(s, r)
-    await ddl.apply(s, { ref: r, before, after: { kind: 'constraint', values: { name: 'named', definition: 'UNIQUE (at, what)' } } })
-    expect((await ddl.list(s, table('audit'), 'constraint')).map((o) => [o.label, o.summary.definition])).toEqual([
-      ['named', 'UNIQUE (at, what)'],
-    ])
-    expect((await failure(() => create('constraint', table('audit'), { name: 'named', definition: 'CHECK (1)' })))?.kind).toBe('conflict')
+    await ddl.apply(s, {
+      ref: r,
+      before,
+      after: { kind: 'constraint', values: { name: 'named', definition: 'UNIQUE (at, what)' } },
+    })
+    expect(
+      (await ddl.list(s, table('audit'), 'constraint')).map((o) => [o.label, o.summary.definition]),
+    ).toEqual([['named', 'UNIQUE (at, what)']])
+    expect(
+      (await failure(() => create('constraint', table('audit'), { name: 'named', definition: 'CHECK (1)' })))
+        ?.kind,
+    ).toBe('conflict')
     await drop(table('audit', ['constraint', 'named']))
     expect(await ddl.list(s, table('audit'), 'constraint')).toEqual([])
     await healthy()
@@ -604,9 +646,14 @@ describe('constraints, which SQLite keeps inside the table', () => {
     expect(await together(s, 'constraint', 'definition', parts as never)).toBe(
       'FOREIGN KEY ("customer_id") REFERENCES "customers" ("id") ON DELETE CASCADE',
     )
-    expect(await apart(s, 'constraint', 'definition', 'CHECK (tax <= net)')).toEqual({ type: 'check', expression: 'tax <= net' })
+    expect(await apart(s, 'constraint', 'definition', 'CHECK (tax <= net)')).toEqual({
+      type: 'check',
+      expression: 'tax <= net',
+    })
     // what the fields cannot say stays text
-    expect(await apart(s, 'constraint', 'definition', 'UNIQUE (a COLLATE NOCASE) ON CONFLICT IGNORE')).toBeNull()
+    expect(
+      await apart(s, 'constraint', 'definition', 'UNIQUE (a COLLATE NOCASE) ON CONFLICT IGNORE'),
+    ).toBeNull()
     expect(await apart(s, 'index', 'columns', 'lower(code), net DESC')).toEqual({
       columns: [
         { expression: 'lower(code)', descending: false },
@@ -618,7 +665,9 @@ describe('constraints, which SQLite keeps inside the table', () => {
       name: 'by_parts',
       definition: { map: { type: 'unique', columns: { list: ['at', 'what'] } } },
     })
-    expect((await ddl.properties(s, table('audit', ['constraint', 'by_parts']))).values.definition).toBe('UNIQUE ("at", "what")')
+    expect((await ddl.properties(s, table('audit', ['constraint', 'by_parts']))).values.definition).toBe(
+      'UNIQUE ("at", "what")',
+    )
   })
 })
 
@@ -626,13 +675,23 @@ describe('indexes, views and triggers', () => {
   beforeEach(shop)
 
   it('creates, changes and drops an index: unique, partial, on an expression', async () => {
-    await create('index', table('orders'), { name: 'by_note', unique: 'true', columns: 'lower(note), id DESC', where: 'note IS NOT NULL' })
+    await create('index', table('orders'), {
+      name: 'by_note',
+      unique: 'true',
+      columns: 'lower(note), id DESC',
+      where: 'note IS NOT NULL',
+    })
     expect(await one("SELECT sql FROM sqlite_schema WHERE name = 'by_note'")).toBe(
       'CREATE UNIQUE INDEX "by_note" ON "orders" (lower(note), id DESC) WHERE note IS NOT NULL',
     )
     const r = table('orders', ['index', 'by_note'])
     const before = await ddl.properties(s, r)
-    expect(before.values).toEqual({ name: 'by_note', unique: 'true', columns: 'lower(note), id DESC', where: 'note IS NOT NULL' })
+    expect(before.values).toEqual({
+      name: 'by_note',
+      unique: 'true',
+      columns: 'lower(note), id DESC',
+      where: 'note IS NOT NULL',
+    })
     const after = { kind: 'index', values: { ...before.values, name: 'notes', unique: 'false', where: null } }
     expect((await ddl.apply(s, { ref: r, before, after })).map((q) => q.text)).toEqual([
       'BEGIN',
@@ -651,19 +710,40 @@ describe('indexes, views and triggers', () => {
   })
 
   it('creates a view, changes it keeping its triggers, and refuses a change that breaks another view', async () => {
-    await create('view', SCHEMA, { name: 'big', columns: 'order_id, amount', definition: 'SELECT id, gross FROM orders WHERE gross > 100;' })
+    await create('view', SCHEMA, {
+      name: 'big',
+      columns: 'order_id, amount',
+      definition: 'SELECT id, gross FROM orders WHERE gross > 100;',
+    })
     expect(await rows('SELECT * FROM big')).toEqual([['2', '220.5']])
-    exec("CREATE TRIGGER big_insert INSTEAD OF INSERT ON big BEGIN INSERT INTO audit VALUES ('v', new.order_id); END")
+    exec(
+      "CREATE TRIGGER big_insert INSTEAD OF INSERT ON big BEGIN INSERT INTO audit VALUES ('v', new.order_id); END",
+    )
     exec('CREATE VIEW bigger AS SELECT order_id FROM big')
     const before = await ddl.properties(s, view('big'))
-    expect(before.values).toEqual({ name: 'big', columns: '"order_id", "amount"', definition: 'SELECT id, gross FROM orders WHERE gross > 100' })
-    await ddl.apply(s, { ref: view('big'), before, after: { kind: 'view', values: { ...before.values, definition: 'SELECT id, gross FROM orders WHERE gross > 5' } } })
+    expect(before.values).toEqual({
+      name: 'big',
+      columns: '"order_id", "amount"',
+      definition: 'SELECT id, gross FROM orders WHERE gross > 100',
+    })
+    await ddl.apply(s, {
+      ref: view('big'),
+      before,
+      after: {
+        kind: 'view',
+        values: { ...before.values, definition: 'SELECT id, gross FROM orders WHERE gross > 5' },
+      },
+    })
     expect(await rows('SELECT order_id FROM big ORDER BY 1')).toEqual([['1'], ['2']])
     await rows('INSERT INTO big VALUES (77, 0)')
     expect(await rows('SELECT what FROM audit')).toEqual([['77']])
     const now = await ddl.properties(s, view('big'))
     const got = await failure(() =>
-      ddl.apply(s, { ref: view('big'), before: now, after: { kind: 'view', values: { ...now.values, columns: 'x, y' } } }),
+      ddl.apply(s, {
+        ref: view('big'),
+        before: now,
+        after: { kind: 'view', values: { ...now.values, columns: 'x, y' } },
+      }),
     )
     expect(got?.message).toContain('view "bigger"')
     expect((await ddl.properties(s, view('big'))).values.columns).toBe('"order_id", "amount"')
@@ -693,13 +773,29 @@ describe('indexes, views and triggers', () => {
       when: 'new.name <> old.name',
       definition: "INSERT INTO audit VALUES ('c', old.name);\nINSERT INTO audit VALUES ('c', new.name);",
     })
-    await ddl.apply(s, { ref: r, before, after: { kind: 'trigger', values: { ...before.values, event: 'DELETE', of: null, when: null, definition: "INSERT INTO audit VALUES ('gone', old.name)" } } })
-    expect(((await engine.catalog.describe(s, table('customers'))).triggers ?? []).map((t) => [t.name, t.events])).toEqual([
-      ['renamed', ['delete']],
-    ])
+    await ddl.apply(s, {
+      ref: r,
+      before,
+      after: {
+        kind: 'trigger',
+        values: {
+          ...before.values,
+          event: 'DELETE',
+          of: null,
+          when: null,
+          definition: "INSERT INTO audit VALUES ('gone', old.name)",
+        },
+      },
+    })
+    expect(
+      ((await engine.catalog.describe(s, table('customers'))).triggers ?? []).map((t) => [t.name, t.events]),
+    ).toEqual([['renamed', ['delete']]])
     // a body that ends the trigger and starts another statement is not one statement
     const bad = await failure(() =>
-      create('trigger', table('customers'), { name: 'bad', definition: 'SELECT 1; END; DROP TABLE audit; CREATE TRIGGER x AFTER INSERT ON audit BEGIN SELECT 1' }),
+      create('trigger', table('customers'), {
+        name: 'bad',
+        definition: 'SELECT 1; END; DROP TABLE audit; CREATE TRIGGER x AFTER INSERT ON audit BEGIN SELECT 1',
+      }),
     )
     expect(bad?.message).toContain('do not make one statement')
     await drop(r)
@@ -711,7 +807,9 @@ describe('emptying a table', () => {
   beforeEach(shop)
 
   it('shows the statement, removes every record and keeps the table', async () => {
-    expect((await ddl.emptyScript?.(s, table('order_lines')))?.map((q) => q.text)).toEqual(['DELETE FROM "main"."order_lines"'])
+    expect((await ddl.emptyScript?.(s, table('order_lines')))?.map((q) => q.text)).toEqual([
+      'DELETE FROM "main"."order_lines"',
+    ])
     expect(await one('SELECT count(*) FROM order_lines')).toBe('2')
     await ddl.empty?.(s, table('order_lines'))
     expect(await one('SELECT count(*) FROM order_lines')).toBe('0')
@@ -786,14 +884,21 @@ describe('records survive a table written again', () => {
     const count = Math.floor(rnd() * 40)
     const inserts: string[] = []
     for (let i = 0; i < count; i++) {
-      const k = shape === 'heap' ? [] : shape === 'key' || shape === 'without rowid' ? [`'k${i % 7}'`, String(i)] : [String(i * 3 + 1)]
+      const k =
+        shape === 'heap'
+          ? []
+          : shape === 'key' || shape === 'without rowid'
+            ? [`'k${i % 7}'`, String(i)]
+            : [String(i * 3 + 1)]
       inserts.push(`INSERT INTO "${name}" VALUES (${[...k, ...cols.map(() => pick(VALUES))].join(', ')})`)
     }
     exec(
       `DROP TABLE IF EXISTS "${name}"`,
       `CREATE TABLE "${name}" (${[...key, ...defs].join(', ')}${tail.join('')})${shape === 'without rowid' ? ' WITHOUT ROWID' : ''}`,
       ...inserts,
-      ...(count > 3 ? [`DELETE FROM "${name}" WHERE rowid % 5 = 2`].filter(() => shape !== 'without rowid') : []),
+      ...(count > 3
+        ? [`DELETE FROM "${name}" WHERE rowid % 5 = 2`].filter(() => shape !== 'without rowid')
+        : []),
       `CREATE INDEX "${name}_i" ON "${name}" ("${cols[0]?.name.replace(/"/g, '""')}")`,
     )
     const quoted = (c: string) => `"${c.replace(/"/g, '""')}"`
@@ -821,9 +926,13 @@ describe('records survive a table written again', () => {
       } else if (what === 'add') {
         // a unique column takes the same value in every record only when that value is NULL
         const unique = pick(['true', 'false'])
-        columns.push({ name: `n${step}`, type: 'TEXT', default: unique === 'true' ? null : pick(["'new'", null, '(2 * 2)']), unique })
-      }
-      else if (what === 'rename') {
+        columns.push({
+          name: `n${step}`,
+          type: 'TEXT',
+          default: unique === 'true' ? null : pick(["'new'", null, '(2 * 2)']),
+          unique,
+        })
+      } else if (what === 'rename') {
         renames.set(String(target.name), `${String(target.name)}_r${step}`)
         target.name = `${String(target.name)}_r${step}`
         // with something that is not done in place, so both happen in one change

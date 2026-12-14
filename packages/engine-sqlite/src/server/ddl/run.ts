@@ -71,7 +71,11 @@ const violations = async (s: SqliteSession, pragma: string): Promise<Map<string,
 const isCheck = (sql: string) => /^PRAGMA .*foreign_key_check$/.test(sql)
 
 /** Runs the statements; `schema` is the schema they change. */
-export async function runScript(s: SqliteSession, statements: readonly string[], schema: string): Promise<void> {
+export async function runScript(
+  s: SqliteSession,
+  statements: readonly string[],
+  schema: string,
+): Promise<void> {
   const begin = statements.indexOf('BEGIN')
   const commit = statements.lastIndexOf('COMMIT')
   if (begin === -1 || commit === -1) {

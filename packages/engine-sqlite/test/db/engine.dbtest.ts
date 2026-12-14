@@ -218,7 +218,8 @@ describe('catalogue', () => {
     )
     expect(view.kind).toBe('view')
     expect(view.fields.map((f) => f.path[0])).toEqual(['title', 'name'])
-    expect(view.features).toEqual(['browse'])
+    // its records are read only; its definition has a form
+    expect(view.features).toEqual(['browse', 'alter', 'rename', 'drop'])
     const virtual = await engine.catalog.describe(s, t('notes'))
     expect(virtual.native).toMatchObject({ virtual: true, identity: 'none' })
     // browsed only: no row can be added, changed or removed through the pages

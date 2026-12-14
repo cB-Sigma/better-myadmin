@@ -54,7 +54,11 @@ export async function sqliteReplacePreview(session: Session, req: TextReplace): 
     [req.find, req.replaceWith],
     'find and replace preview',
   )
-  return rows.map((r) => ({ original: String(r[0] ?? ''), replaced: String(r[1] ?? ''), count: Number(r[2]) }))
+  return rows.map((r) => ({
+    original: String(r[0] ?? ''),
+    replaced: String(r[1] ?? ''),
+    count: Number(r[2]),
+  }))
 }
 
 export async function sqliteReplaceText(session: Session, req: TextReplace): Promise<TextReplaceResult> {

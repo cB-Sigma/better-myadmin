@@ -39,7 +39,10 @@ import type { SqliteSession } from '../session.ts'
 
 export type Values = Readonly<Record<string, Cell>>
 
-export const refuse = (message: string, kind: 'other' | 'permission' | 'not-found' | 'conflict' = 'other'): never => {
+export const refuse = (
+  message: string,
+  kind: 'other' | 'permission' | 'not-found' | 'conflict' = 'other',
+): never => {
   throw new SqliteEngineError(kind, message)
 }
 
@@ -219,9 +222,15 @@ function defaultText(value: string): string {
   const constant = (i: number) =>
     ['number', 'string', 'blob', 'word'].includes(sig[i]?.token.kind ?? '') && sig.length === i + 1
   const signed =
-    sig.length === 2 && (sig[0]?.token.text === '+' || sig[0]?.token.text === '-') && sig[1]?.token.kind === 'number'
+    sig.length === 2 &&
+    (sig[0]?.token.text === '+' || sig[0]?.token.text === '-') &&
+    sig[1]?.token.kind === 'number'
   if (constant(0) || signed) return value
-  if (sig[0]?.token.text === '(' && sig[sig.length - 1]?.token.text === ')' && sig[sig.length - 1]?.depth === 0) {
+  if (
+    sig[0]?.token.text === '(' &&
+    sig[sig.length - 1]?.token.text === ')' &&
+    sig[sig.length - 1]?.depth === 0
+  ) {
     // one pair around everything, not `(a) + (b)`
     if (!sig.slice(1, -1).some((s) => s.depth === 0)) return value
   }
@@ -291,7 +300,9 @@ export function composeColumn(wanted: ColumnForm, base: TableColumn | null, name
   if (changed('check')) {
     const at = clauses.findIndex((c) => c.kind === 'check')
     const made =
-      wanted.check === '' ? [] : [{ kind: 'check', text: `CHECK (${piece(wanted.check, 'The check', true)})` }]
+      wanted.check === ''
+        ? []
+        : [{ kind: 'check', text: `CHECK (${piece(wanted.check, 'The check', true)})` }]
     if (at === -1) clauses.push(...made)
     else clauses.splice(at, 1, ...made)
   }
@@ -301,17 +312,23 @@ export function composeColumn(wanted: ColumnForm, base: TableColumn | null, name
       if (wanted.generated !== 'stored' && wanted.generated !== 'virtual')
         refuse(`"${wanted.generated}" is no kind of generated column`)
       if (wanted.default === '')
-        refuse(`A generated column needs the expression it is computed from, as its default: column "${name}"`)
+        refuse(
+          `A generated column needs the expression it is computed from, as its default: column "${name}"`,
+        )
       clauses.push({
         kind: 'generated',
         text: `GENERATED ALWAYS AS (${piece(wanted.default, 'The expression', true)}) ${wanted.generated.toUpperCase()}`,
       })
     } else if (wanted.default !== '')
-      clauses.push({ kind: 'default', text: `DEFAULT ${defaultText(piece(wanted.default, 'The default', true))}` })
+      clauses.push({
+        kind: 'default',
+        text: `DEFAULT ${defaultText(piece(wanted.default, 'The default', true))}`,
+      })
   }
   if (changed('collation')) {
     drop('collate')
-    if (wanted.collation !== '') clauses.push({ kind: 'collate', text: `COLLATE ${collationText(wanted.collation)}` })
+    if (wanted.collation !== '')
+      clauses.push({ kind: 'collate', text: `COLLATE ${collationText(wanted.collation)}` })
   }
   const type = changed('type') ? typeText(wanted.type) : cur.type
   return [q(name), type, ...clauses.map((c) => c.text)].filter((w) => w !== '').join(' ')
@@ -339,7 +356,9 @@ export function createTableScript(schema: string, v: Values): string[] {
   const name = need(v, 'name', 'The name')
   const columns = items(v, 'columns')
   if (columns.length === 0) refuse('A table needs at least one column')
-  const pieces = columns.map((c) => composeColumn(wantedForm(c), null, need(c, 'name', 'The name of a column')))
+  const pieces = columns.map((c) =>
+    composeColumn(wantedForm(c), null, need(c, 'name', 'The name of a column')),
+  )
   for (const line of (text(v, 'constraints') ?? '').split('\n')) {
     const constraint = line.trim().replace(/,$/, '')
     if (constraint !== '') pieces.push(piece(constraint, 'A table constraint'))
@@ -364,7 +383,7 @@ export interface Rebuild {
   /** Columns that are no more: an index on one of them goes with it. */
   dropped: string[]
   /** Statements on the table once it is written again: columns and the table renamed. */
-  then: string[]
+  afterwards: string[]
 }
 
 /** The statements that write a table again as `next` says, with everything that belongs to it. */
@@ -423,7 +442,7 @@ export async function rebuildScript(s: SqliteSession, t: TableState, next: Rebui
     if (again === null) return refuse(`The definition of the ${String(row[0])} "${name}" cannot be read`)
     out.push(again)
   }
-  out.push(...next.then)
+  out.push(...next.afterwards)
   if (fk) out.push(`PRAGMA ${sch}.foreign_key_check`)
   out.push('COMMIT')
   if (fk) out.push('PRAGMA foreign_keys = ON')
@@ -482,11 +501,13 @@ export async function alterTableScript(s: SqliteSession, t: TableState, v: Value
   const dropped = t.def.columns.filter((c) => !used.has(c))
   const added = wanted.filter((w) => w.base === null)
   const renamed = wanted.filter((w) => w.base !== null && w.base.name !== w.name)
-  const places = wanted.filter((w) => w.base !== null).map((w) => t.def.columns.indexOf(w.base as TableColumn))
+  const places = wanted
+    .filter((w) => w.base !== null)
+    .map((w) => t.def.columns.indexOf(w.base as TableColumn))
   const moved =
     places.some((at, i) => i > 0 && at < (places[i - 1] as number)) ||
-    wanted.findIndex((w) => w.base === null) !== -1 &&
-      wanted.slice(wanted.findIndex((w) => w.base === null)).some((w) => w.base !== null)
+    (wanted.findIndex((w) => w.base === null) !== -1 &&
+      wanted.slice(wanted.findIndex((w) => w.base === null)).some((w) => w.base !== null))
 
   const rename = renamed.map(
     (w) => `ALTER TABLE ${t.qualified} RENAME COLUMN ${q((w.base as TableColumn).name)} TO ${q(w.name)}`,
@@ -508,7 +529,9 @@ export async function alterTableScript(s: SqliteSession, t: TableState, v: Value
     !c.clauses.some((cl) => cl.kind === 'primary' || cl.kind === 'unique') &&
     !t.def.constraints.some((k) => mentions(k.text, c.name)) &&
     !t.def.columns.some(
-      (o) => o !== c && o.clauses.some((cl) => (cl.kind === 'check' || cl.kind === 'generated') && mentions(cl.text, c.name)),
+      (o) =>
+        o !== c &&
+        o.clauses.some((cl) => (cl.kind === 'check' || cl.kind === 'generated') && mentions(cl.text, c.name)),
     )
 
   const rebuild =
@@ -547,9 +570,11 @@ export async function alterTableScript(s: SqliteSession, t: TableState, v: Value
     ],
     withoutRowid,
     strict,
-    copy: wanted.filter((w) => w.base !== null && w.form.generated === '').map((w) => (w.base as TableColumn).name),
+    copy: wanted
+      .filter((w) => w.base !== null && w.form.generated === '')
+      .map((w) => (w.base as TableColumn).name),
     dropped: dropped.map((c) => c.name),
-    then: [...rename, ...renameTable],
+    afterwards: [...rename, ...renameTable],
   })
 }
 
@@ -566,6 +591,6 @@ export function rebuildWithPieces(
     strict: t.def.strict,
     copy: t.def.columns.filter((c) => !c.clauses.some((cl) => cl.kind === 'generated')).map((c) => c.name),
     dropped: [],
-    then: [],
+    afterwards: [],
   })
 }

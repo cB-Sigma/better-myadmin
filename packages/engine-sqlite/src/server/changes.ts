@@ -6,7 +6,12 @@
  * nothing that has a name, answers with nothing.
  */
 import type { StatementChange } from '@bettermyadmin/engine-api/server'
-import { type Significant, quoteSqliteName, statementTokens, unquoteSqliteName } from '@bettermyadmin/sqlite-sql'
+import {
+  type Significant,
+  quoteSqliteName,
+  statementTokens,
+  unquoteSqliteName,
+} from '@bettermyadmin/sqlite-sql'
 import { schemasOf } from './catalog.ts'
 import type { SqliteSession } from './session.ts'
 
@@ -47,7 +52,12 @@ export function changedObject(statement: string): Found | null {
   if (word() === 'explain') return null
   if (word() === 'with') {
     // the statement after the common table expressions: its verb stands outside every parenthesis
-    i = sig.findIndex((s, k) => k > 0 && s.depth === 0 && ['insert', 'replace', 'update', 'delete', 'select', 'values'].includes(s.word))
+    i = sig.findIndex(
+      (s, k) =>
+        k > 0 &&
+        s.depth === 0 &&
+        ['insert', 'replace', 'update', 'delete', 'select', 'values'].includes(s.word),
+    )
     if (i === -1) return null
   }
   const found = (effect: Found['effect'], operation: string, more: Partial<Found> = {}): Found | null => {
@@ -70,7 +80,11 @@ export function changedObject(statement: string): Found | null {
     if (!['table', 'view', 'index', 'trigger'].includes(what)) return null
     i++
     skip('if', 'exists')
-    return found('structure', `DROP ${what.toUpperCase()}`, what === 'index' || what === 'trigger' ? { via: what } : {})
+    return found(
+      'structure',
+      `DROP ${what.toUpperCase()}`,
+      what === 'index' || what === 'trigger' ? { via: what } : {},
+    )
   }
   if (skip('create')) {
     const temporary = skip('temp') || skip('temporary')
@@ -90,7 +104,10 @@ export function changedObject(statement: string): Found | null {
     return {
       effect: 'structure',
       operation: `CREATE ${what.toUpperCase()}`,
-      name: schema === undefined ? [table[table.length - 1] as string] : [schema, table[table.length - 1] as string],
+      name:
+        schema === undefined
+          ? [table[table.length - 1] as string]
+          : [schema, table[table.length - 1] as string],
     }
   }
   return null

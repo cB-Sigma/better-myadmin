@@ -42,7 +42,12 @@ const flag = (name: string, label: string, on: boolean, help?: string): Property
 const OPTIONS: readonly PropertySpec[] = [
   flag('dropTarget', 'Drop the target table first if it exists', false),
   flag('indexes', 'Indexes', true),
-  flag('triggers', 'Triggers', false, 'Their statements are copied as written: what they name is not changed.'),
+  flag(
+    'triggers',
+    'Triggers',
+    false,
+    'Their statements are copied as written: what they name is not changed.',
+  ),
 ]
 
 interface CopyPlan {
@@ -91,13 +96,18 @@ async function plan(s: SqliteSession, copy: ObjectCopy, to: Target): Promise<Cop
   const { attach, schema } = to
   const o = { name: to.name }
   const t = await readTable(s, source.schema, source.on.name)
-  if (attach === null && same(schema, t.schema) && same(o.name, t.name)) refuse('A table is copied under another name')
+  if (attach === null && same(schema, t.schema) && same(o.name, t.name))
+    refuse('A table is copied under another name')
   const target = `${q(schema)}.${q(o.name)}`
   const option = (name: string) => {
     const v = copy.options?.[name]
-    return v === undefined || v === null ? OPTIONS.find((x) => x.name === name)?.default === 'true' : v === 'true'
+    return v === undefined || v === null
+      ? OPTIONS.find((x) => x.name === name)?.default === 'true'
+      : v === 'true'
   }
-  const plain = t.def.columns.filter((c) => !c.clauses.some((cl) => cl.kind === 'generated')).map((c) => c.name)
+  const plain = t.def.columns
+    .filter((c) => !c.clauses.some((cl) => cl.kind === 'generated'))
+    .map((c) => c.name)
 
   if (copy.content === 'data') {
     let columns = plain
@@ -112,7 +122,11 @@ async function plan(s: SqliteSession, copy: ObjectCopy, to: Target): Promise<Cop
       if (columns.length === 0) refuse('The two tables have no column in common')
     }
     const list = columns.map(q).join(', ')
-    return { attach, schema, statements: [`INSERT INTO ${target} (${list}) SELECT ${list} FROM ${t.qualified}`] }
+    return {
+      attach,
+      schema,
+      statements: [`INSERT INTO ${target} (${list}) SELECT ${list} FROM ${t.qualified}`],
+    }
   }
 
   const src = q(t.schema)
@@ -174,7 +188,11 @@ async function asUser(s: SqliteSession, sql: string): Promise<void> {
 }
 
 /** Makes the plan of a copy, and runs `then` with it, while a target in another file is attached. */
-async function planned<T>(session: Session, copy: ObjectCopy, then: (s: SqliteSession, p: CopyPlan) => Promise<T>): Promise<T> {
+async function planned<T>(
+  session: Session,
+  copy: ObjectCopy,
+  then: (s: SqliteSession, p: CopyPlan) => Promise<T>,
+): Promise<T> {
   const s = writable(session)
   // the source first: a copy of what is not there needs no other file
   const source = await placeOf(s, copy.source)
