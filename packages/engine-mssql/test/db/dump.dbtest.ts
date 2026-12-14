@@ -7,7 +7,7 @@
  */
 import { type Cell, type ObjectRef, type ResultItem, ref } from '@bettermyadmin/engine-api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { MssqlSession } from '../../src/server/index.ts'
+import { type MssqlSession, mssqlCopyByDump } from '../../src/server/index.ts'
 import { admin, adminRows, dropDatabase, freshDatabase, harness, inDatabase } from './support.ts'
 
 const DB = `bmas_dump_${process.pid}`
@@ -78,8 +78,8 @@ const FIXTURE: (string | string[])[] = [
   'CREATE TABLE [odd ]]name].[a table] ([the key] int NOT NULL PRIMARY KEY, [va]]lue] nvarchar(10) NULL)',
   'CREATE VIEW app.family WITH SCHEMABINDING AS SELECT p.id, p.name, c.n FROM app.parent p JOIN app.child c ON c.parent_id = p.id',
   'CREATE VIEW app.family_names AS SELECT name FROM app.family',
-  `CREATE FUNCTION app.children_of (@id int) RETURNS TABLE AS RETURN (SELECT n, note FROM app.child WHERE parent_id = @id)`,
-  `CREATE FUNCTION app.counted () RETURNS @t TABLE (n int) AS BEGIN INSERT @t SELECT COUNT(*) FROM app.parent; RETURN END`,
+  'CREATE FUNCTION app.children_of (@id int) RETURNS TABLE AS RETURN (SELECT n, note FROM app.child WHERE parent_id = @id)',
+  'CREATE FUNCTION app.counted () RETURNS @t TABLE (n int) AS BEGIN INSERT @t SELECT COUNT(*) FROM app.parent; RETURN END',
   'CREATE PROCEDURE app.add_parent @id int, @name nvarchar(50) AS INSERT app.parent (id, name) VALUES (@id, @name)',
   'CREATE PROCEDURE app.take_lines @lines app.lines READONLY AS SELECT COUNT(*) FROM @lines',
   // batches of one connection
@@ -355,6 +355,29 @@ describe('a database, exported and loaded into an empty one', () => {
   })
 })
 
+describe('a copy by dump (DdlPort.copyByDump)', () => {
+  it('copies the structure alone into an empty database, and the rows of a table into another', async () => {
+    const target = `bmas_dump_shape_${process.pid}`
+    await freshDatabase(target)
+    try {
+      const shape = await exportText(DB, [], mssqlCopyByDump('structure') as Record<string, Cell>)
+      expect(errorsOf(await importText(target, shape))).toEqual([])
+      expect(await adminRows(target, 'SELECT COUNT(*) FROM app.kinds')).toEqual([['0']])
+      expect((await inventory(target)).foreignKeys).toEqual((await inventory(DB)).foreignKeys)
+      // the rows of one table into the table of the same name there
+      const rowsOnly = await exportText(
+        DB,
+        [obj(DB, 'table', 'parent')],
+        mssqlCopyByDump('data') as Record<string, Cell>,
+      )
+      expect(errorsOf(await importText(target, rowsOnly))).toEqual([])
+      expect(await differences(DB, target, 'app.parent')).toEqual([])
+    } finally {
+      await dropDatabase(target)
+    }
+  })
+})
+
 describe('exports of part of a database', () => {
   it('writes the tables named, their triggers, and no other object', async () => {
     const text = await exportText(DB, [obj(DB, 'table', 'parent'), obj(DB, 'table', 'child')])
@@ -531,7 +554,11 @@ describe('CSV and text', () => {
       await bulkExport(
         s,
         { source, format, options },
-        { write: async (c) => void (out += typeof c === 'string' ? c : decoder.decode(c)) },
+        {
+          write: async (c) => {
+            out += typeof c === 'string' ? c : decoder.decode(c)
+          },
+        },
       )
       return out
     })

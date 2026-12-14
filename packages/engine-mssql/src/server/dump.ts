@@ -306,7 +306,10 @@ export function dependencyOrder<T extends { id: string }>(
   for (const [from, to] of edges) {
     if (from === to || !byId.has(from) || !byId.has(to)) continue
     let set = needs.get(from)
-    if (set === undefined) needs.set(from, (set = new Set()))
+    if (set === undefined) {
+      set = new Set()
+      needs.set(from, set)
+    }
     if (set.has(to)) continue
     set.add(to)
     neededBy.set(to, [...(neededBy.get(to) ?? []), from])
