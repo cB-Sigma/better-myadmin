@@ -4,6 +4,7 @@ import {
   Button,
   Input,
   Loading,
+  MessageBox,
   Modal,
   NativeCheckbox,
   NativeSelect,
@@ -18,6 +19,7 @@ import { t } from '../../../lib/i18n'
 import { EngineErrorBox } from '../common.tsx'
 import { parsePlan } from '../designer/plan.ts'
 import { ChangeDialog, Mark, Section, useChangeDialog } from '../objects/forms.tsx'
+import { JobDetailPanel, NewJob, StepJobActions } from './StepJobs.tsx'
 
 type Job = EngineJobsResponse['jobs'][number]
 
@@ -42,6 +44,7 @@ export default function JobsPage({ scope }: { scope: ObjectRef }) {
   const qc = useQueryClient()
   const dialog = useChangeDialog()
   const [editing, setEditing] = useState<Job | 'new' | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
   const [job, setJob] = useState('')
   const [offset, setOffset] = useState(0)
   const jobs = useQuery({ queryKey: adminKey(server, 'jobs', scope), queryFn: () => adminApi.jobs(scope) })
@@ -51,6 +54,8 @@ export default function JobsPage({ scope }: { scope: ObjectRef }) {
     placeholderData: keepPreviousData,
   })
   const kinds = new Set(jobs.data?.changeKinds ?? [])
+  // jobs of steps and schedules (SQL Server Agent), or one schedule and one command (pg_cron)
+  const steps = jobs.data?.model === 'steps'
 
   const run = (title: string, change: object, destructive = false, done?: () => void) =>
     dialog.ask({
@@ -85,7 +90,18 @@ export default function JobsPage({ scope }: { scope: ObjectRef }) {
               {/* i18n-new: explanation under the heading of the jobs page */}
               {t('Commands the server runs on a schedule. A password in a command is never shown.')}
             </p>
-            {kinds.has('schedule') && (
+            {steps && kinds.has('create-job') && (
+              <Button
+                size="sm"
+                variant="primary"
+                className="ms-auto"
+                onClick={() => setEditing('new')}
+                data-testid="jobs-create"
+              >
+                {/* i18n-new: opens the form that makes a job of steps (SQL Server Agent) */ t('New job')}
+              </Button>
+            )}
+            {!steps && kinds.has('schedule') && (
               <Button
                 size="sm"
                 variant="primary"
@@ -97,6 +113,11 @@ export default function JobsPage({ scope }: { scope: ObjectRef }) {
               </Button>
             )}
           </div>
+          {jobs.data.notice !== undefined && (
+            <MessageBox type="notice">
+              <span data-testid="jobs-notice">{jobs.data.notice}</span>
+            </MessageBox>
+          )}
           {dialog.previewError !== null && editing === null && <EngineErrorBox error={dialog.previewError} />}
           <div className="max-w-full overflow-x-auto">
             <Table zebra data-testid="jobs-table">
@@ -140,12 +161,15 @@ export default function JobsPage({ scope }: { scope: ObjectRef }) {
                       >
                         {/* i18n-new: shows the run history of one job */ t('Runs')}
                       </Button>
-                      {kinds.has('alter') && (
+                      {steps && (
+                        <StepJobActions job={j} kinds={kinds} run={run} onOpen={() => setOpen(j.id)} />
+                      )}
+                      {!steps && kinds.has('alter') && (
                         <Button size="sm" variant="link" onClick={() => setEditing(j)} data-action="edit">
                           {t('Edit')}
                         </Button>
                       )}
-                      {kinds.has('unschedule') && (
+                      {!steps && kinds.has('unschedule') && (
                         <Button
                           size="sm"
                           variant="link"
@@ -177,6 +201,17 @@ export default function JobsPage({ scope }: { scope: ObjectRef }) {
             </Table>
           </div>
         </>
+      )}
+
+      {steps && open !== null && (
+        <JobDetailPanel
+          key={open}
+          scope={scope}
+          id={open}
+          kinds={kinds}
+          run={run}
+          onClose={() => setOpen(null)}
+        />
       )}
 
       <Section
@@ -281,7 +316,18 @@ export default function JobsPage({ scope }: { scope: ObjectRef }) {
         )}
       </Section>
 
-      {editing !== null && (
+      {editing !== null && steps && (
+        <NewJob
+          error={dialog.previewError}
+          hidden={dialog.change !== null}
+          onClose={() => {
+            setEditing(null)
+            dialog.clearError()
+          }}
+          onSubmit={(title, change) => void run(title, change, false, () => setEditing(null))}
+        />
+      )}
+      {editing !== null && !steps && (
         <JobEditor
           job={editing === 'new' ? null : editing}
           error={dialog.previewError}
