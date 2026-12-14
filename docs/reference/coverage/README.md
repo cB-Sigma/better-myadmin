@@ -413,7 +413,6 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `New query tab`
 - `New tab`
 - `Newer`
-- `Next`
 - `No column depends on a part of the primary key.`
 - `No data was received to import. Either no file name was submitted, or the file size exceeded the maximum upload size (MaxUploadSize).`
 - `No difference was found.`
@@ -502,7 +501,6 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Preview`
 - `Preview and columns`
 - `Preview of %s`
-- `Previous`
 - `Primary key`
 - `Privilege`
 - `Privileges granted to this account`
@@ -645,6 +643,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Stop ends this statement, and what it changed so far is rolled back.`
 - `Stop ends this statement. If it cannot be interrupted, the session of this page is ended with it: an open transaction is rolled back, and temporary tables, attached databases and session settings are gone.`
 - `Stopping this statement can end the session of this page. Its open transaction would be rolled back, and its temporary tables, attached databases and session settings would be gone. Stop it?`
+- `Storage`
 - `Store as`
 - `Stored as %s, which is not what the type of the column says.`
 - `Stored for a database or an account`
@@ -669,7 +668,6 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `The address of the request is not valid.`
 - `The advisor found nothing to recommend.`
 - `The browser did not allow copying to the clipboard.`
-- `The central list of columns for the current database is empty.`
 - `The change was made.`
 - `The connection of this page was lost. Temporary tables and session settings are gone. The next run starts a new session.`
 - `The connection of this page was lost. The open transaction was rolled back; temporary tables and session settings are gone. The next run starts a new session.`
@@ -747,6 +745,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `This server, or your account on it, does not support this operation.`
 - `This statement cannot be sorted.`
 - `This table has no column that holds text.`
+- `This table has no key and no sort order is chosen: the server may return its rows in a different order each time, so a row can show on two pages or on none. Sort by a column for a steady order.`
 - `This table has no unique key. A row is addressed by where it is stored and by its content: an edit is refused when the row has changed in the meantime.`
 - `This table is not tracked.`
 - `This transformation is not available on this server.`
@@ -928,4 +927,4 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 316 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3578 tests.
+Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 316 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3604 tests.
