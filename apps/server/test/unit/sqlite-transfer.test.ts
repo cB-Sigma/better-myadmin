@@ -28,6 +28,10 @@ const CFO: Person = { user: 'carl', email: 'cfo@example.com' }
 
 let apps: ReturnType<typeof testApp>[] = []
 
+// biome-ignore lint/suspicious/noExplicitAny: the tests assert on what they read
+type Json = Record<string, any>
+const asJson = <R extends { json: unknown }>(r: R) => r as R & { json: Json }
+
 async function as(person: Person) {
   const t = testApp(
     resolveConfig({
@@ -72,8 +76,8 @@ async function as(person: Person) {
   const db = (name: string) => `/databases/${encodeURIComponent(name)}`
   return {
     t,
-    get: (path: string) => t.req('GET', api(path)),
-    post: (path: string, body?: unknown) => t.req('POST', api(path), body),
+    get: async (path: string) => asJson(await t.req('GET', api(path))),
+    post: async (path: string, body?: unknown) => asJson(await t.req('POST', api(path), body)),
     /** The ticket of an export, then the file: status and bytes of each. */
     async download(name: string, job: Record<string, unknown>) {
       const ticket = await t.req('POST', api(`${db(name)}/export`), job)
@@ -148,7 +152,7 @@ describe('the transfer options follow the person and the file', () => {
     expect(ro).toEqual(expect.arrayContaining(['export', 'operation', 'engine-settings']))
     expect(ro).not.toContain('import')
     // the settings of a SQLite server are of its files: none at the server
-    const server = (await eve.t.req('GET', '/api/servers/1/server-scope')).json
+    const server = asJson(await eve.t.req('GET', '/api/servers/1/server-scope')).json
     expect(server.neutral?.adminTabs ?? []).not.toContain('engine-settings')
   })
 })

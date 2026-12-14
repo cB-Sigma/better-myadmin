@@ -14,6 +14,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Cell, EngineError, ObjectRef, PropertySpec, ResultItem } from '@bettermyadmin/engine-api'
+import { optionFlag as flag } from '@bettermyadmin/engine-api'
 import type {
   BulkExportRequest,
   BulkFormat,
@@ -36,9 +37,9 @@ import {
 } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL } from '../descriptor/index.ts'
 import { inDatabase, sqliteRefParts, sqliteTablePlan } from './catalog.ts'
-import { type CsvDialect, CsvError, csvRecord, oneCharacter, readCsv, utf8Pieces } from './csv.ts'
+import { type CsvDialect, CsvError, csvRecord, isOneCharacter, readCsv, utf8Pieces } from './csv.ts'
 import { SqliteEngineError, normaliseSqliteError } from './errors.ts'
-import { flag, readOptions } from './options.ts'
+import { options } from './options.ts'
 import type { SqlValue } from './protocol.ts'
 import { type SqliteSession, sq } from './session.ts'
 import { sqliteRealText } from './values.ts'
@@ -102,7 +103,7 @@ const CSV_FORMAT: BulkFormat = {
 }
 
 function csvOptions(given: Readonly<Record<string, Cell>> | undefined) {
-  const o = readOptions(CSV_FORMAT.options, given)
+  const o = options.readOptions(CSV_FORMAT.options, given)
   const dialect: CsvDialect = {
     delimiter: typeof o.delimiter === 'string' ? o.delimiter : ',',
     quote: typeof o.quote === 'string' ? o.quote : '"',
@@ -110,7 +111,7 @@ function csvOptions(given: Readonly<Record<string, Cell>> | undefined) {
     nullString: typeof o.nullString === 'string' ? o.nullString : '',
   }
   for (const name of ['delimiter', 'quote', 'escape'] as const)
-    if (!oneCharacter(dialect[name])) refuse('invalid-value', `The option "${name}" is one character`)
+    if (!isOneCharacter(dialect[name])) refuse('invalid-value', `The option "${name}" is one character`)
   if (dialect.delimiter === dialect.quote)
     refuse('invalid-value', 'The delimiter and the quote character are two characters')
   if (/[\r\n]/.test(dialect.delimiter + dialect.quote + dialect.nullString))
@@ -272,7 +273,7 @@ const CONTENTLESS = /\bcontent\s*=\s*(''|"")/i
 
 async function dumpTo(s: SqliteSession, req: DumpRequest, out: OutputHandler): Promise<void> {
   const sel = selectionOf(s, req.objects)
-  const o = readOptions(EXPORT_OPTIONS, req.options)
+  const o = options.readOptions(EXPORT_OPTIONS, req.options)
   const content = typeof o.content === 'string' ? o.content : 'all'
   const structure = content !== 'data'
   const data = content !== 'schema'
@@ -452,7 +453,7 @@ async function* importScript(
     refuse('not-found', 'A session of the server itself has no database to import into')
   if (s.readOnly)
     refuse('permission', `"${s.database}" is read-only for you: nothing can be imported into it`)
-  const o = readOptions(IMPORT_OPTIONS, opts.options)
+  const o = options.readOptions(IMPORT_OPTIONS, opts.options)
   const single = o.singleTransaction !== false
   const started = performance.now()
   let bytes = 0

@@ -15,7 +15,7 @@ export interface CsvDialect {
 export const DEFAULT_DIALECT: CsvDialect = { delimiter: ',', quote: '"', escape: '"', nullString: '' }
 
 /** One character, or the option is refused by the caller. */
-export const oneCharacter = (s: string): boolean => [...s].length === 1
+export const isOneCharacter = (s: string): boolean => [...s].length === 1
 
 /**
  * Records of the text as it arrives in pieces. A record ends at a line break outside quotes (LF,

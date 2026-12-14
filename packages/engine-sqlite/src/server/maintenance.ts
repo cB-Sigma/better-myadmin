@@ -16,7 +16,7 @@ import { quoteSqliteName } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL } from '../descriptor/index.ts'
 import { inDatabase, sqliteRefParts } from './catalog.ts'
 import { SqliteEngineError } from './errors.ts'
-import { readOptions } from './options.ts'
+import { options as optionCells } from './options.ts'
 import { type SqliteSession, sq } from './session.ts'
 
 interface Target {
@@ -146,7 +146,7 @@ function chosen(s: Session, ref: ObjectRef, id: string, options?: Readonly<Recor
         : `There is no maintenance operation "${id}"`,
     )
   }
-  const values = readOptions(op.options ?? [], options)
+  const values = optionCells.readOptions(op.options ?? [], options)
   return { t, op, query: { language: SQLITE_SQL, text: op.sql(t, values) } satisfies NativeQuery }
 }
 
