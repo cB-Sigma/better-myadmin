@@ -2024,18 +2024,15 @@ Server connection settings
     .. seealso:: :ref:`postgresql`
 
     ``'mssql'`` makes it a SQL Server (2017 to 2025 are tested; 2012 to 2016
-    are allowed and untested). Experimental: the server is logged in to with
-    a SQL login, browsed, its rows edited and inserted, its objects'
-    structure and definitions read, and T-SQL scripts run on the SQL page
-    (batches cut at ``GO``, every result and message of a batch); export and
-    import, administration and the forms that create and alter objects come
-    later. The port defaults to 1433; the directives below marked "SQL Server
-    servers" apply.
+    are allowed and untested). SQL Server support is stable (see
+    :ref:`sqlserver`; what it does not have is under :ref:`sqlserver-pages`).
+    The server is logged in to with a SQL login. The port defaults to 1433;
+    the directives below marked "SQL Server servers" apply.
 
     .. seealso:: :ref:`sqlserver`
 
     ``'sqlite'`` makes it a set of SQLite database files on the machine
-    BetterMyAdmin runs on (experimental). ``host``, ``port``, ``user`` and
+    BetterMyAdmin runs on (stable; see :ref:`sqlite`). ``host``, ``port``, ``user`` and
     ``password`` are not used: the server is the files that
     :config:option:`$cfg['Servers'][$i]['sqlite_files']` and
     :config:option:`$cfg['Servers'][$i]['sqlite_directories']` list, and it

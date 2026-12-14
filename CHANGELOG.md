@@ -2,7 +2,10 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.5.0 (2026-12-14)
+
+SQL Server and SQLite are stable: both have the pages phpMyAdmin has for a server of theirs,
+tested on SQL Server 2017, 2019, 2022 and 2025 and on SQLite files with per-person access rules.
 
 ### New
 
@@ -11,8 +14,6 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   `.sql` import as one transaction, the Operations page (integrity and foreign key checks,
   `ANALYZE`, `optimize`, `REINDEX`, `VACUUM`) and a Configuration tab of each database's PRAGMAs.
   Every path follows the per-person access rules.
-- **The query page asks first** before a `DROP`, a `TRUNCATE`, or a `DELETE` or `UPDATE` with no
-  `WHERE`, on every engine, as phpMyAdmin does on MySQL (`$cfg['Confirm']`).
 - The home page of a PostgreSQL, SQL Server or SQLite server links to the server's pages; the list
   of capabilities is folded away.
 - **SQLite: forms for tables and the other objects.** Create, alter, rename, drop and empty
@@ -54,11 +55,45 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   disable, run now and delete, as far as the login's msdb roles allow, and a clear message when
   the Agent is not running (the development containers now start it). Replication and
   availability groups stay out of scope. Tested on SQL Server 2017, 2019, 2022 and 2025.
+- **Emptying a table** from its Operations page on PostgreSQL and SQL Server (`TRUNCATE TABLE`,
+  shown first), as on SQLite.
+- **SQL Server: copying a whole database**, by creating it and loading the export of the source.
+- **SQL Server: logins, server roles and server permissions as one script** (Export of the
+  server), password hashes and SIDs kept; without CONTROL SERVER a login is made disabled with a
+  random password, and the script says so.
 
-### Fixed
+### Changes
+
+- **The query page asks first** before a `DROP`, a `TRUNCATE`, or a `DELETE` or `UPDATE` with no
+  `WHERE`, on every engine, as phpMyAdmin does on MySQL (`$cfg['Confirm']`).
+- Engine interface revision 6 (docs/architecture/18-multi-engine.md): every member is optional;
+  the capabilities `export.file`, `structure.empty` and `edit.findReplaceRegex`, settings of one
+  database (`SettingsPort.level`), copies between databases (`DdlPort.copiesBetweenDatabases`),
+  account attributes, grantees and DENY in privilege reports, the step model of jobs, and the
+  form readers engines share (`formReader`, `listOf`). The conformance kit gained the transfer,
+  settings, accounts, emptying and copy checks, and a bulk export read back into a copy.
+- The script of the server's accounts is saved as `<server>-globals.sql` on every engine (was
+  `-roles-and-tablespaces.sql` on PostgreSQL), and its page is titled for any engine.
+- The development containers of SQL Server start the Agent (`MSSQL_AGENT_ENABLED`); CI's SQL Server
+  jobs do too.
+
+### Fixes
 
 - A server page that the server's engine does not have (Export or Replication on SQL
   Server) shows "not available" at once instead of the page frame first.
+- SQL Server: a query that draws from a sequence (`NEXT VALUE FOR`) failed on the SQL page, which
+  put a row limit around it; it now runs as written.
+- The preview of a copy of a whole database showed an error where the copy itself goes through
+  the dump.
+- SQLite offered no regular expressions in Find and replace, which it has.
+- The privileges page asked a PostgreSQL server for a list of grantees it does not have (a 404 on
+  every visit); it now asks only an engine that says it has one.
+
+### Docs
+
+- The SQL Server, SQLite and PostgreSQL pages describe what is built and mark SQL Server and SQLite
+  stable; README's table of databases, the FAQ, requirements, setup and configuration say so too.
+- SQLite's page notes that Node's `node:sqlite` module is itself still marked experimental by Node.
 
 ## 1.4.0 (2026-12-13)
 

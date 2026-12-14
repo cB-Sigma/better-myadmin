@@ -1,15 +1,18 @@
 .. _sqlserver:
 
-SQL Server (experimental)
-=========================
+SQL Server
+==========
 
 A BetterMyAdmin server can be a Microsoft SQL Server, next to MySQL, MariaDB,
-PostgreSQL and SQLite servers in the same installation. This support is
-**experimental**: you can browse a SQL Server, edit its rows, run T-SQL, search
-it, draw its tables, manage logins, users and permissions, and use the
-administration pages (status, sessions, configuration, maintenance, query
-plans), while export and import are not built yet (see :ref:`sqlserver-pages`). Nothing changes for an installation that configures
-no SQL Server.
+PostgreSQL and SQLite servers in the same installation. You can browse a SQL
+Server and edit its rows, run T-SQL with ``GO`` batches and query plans,
+create and alter its objects through forms and the Designer, manage logins,
+users, roles and permissions, export and import, run SQL Server Agent jobs,
+and use the administration pages (status, monitor and advisor, sessions,
+configuration, maintenance), with the same shell as on a MySQL server. SQL
+Server support is **stable** since 1.5.0; what a MySQL server has and a SQL
+Server does not is listed under :ref:`sqlserver-pages`. Nothing changes for an
+installation that configures no SQL Server.
 
 .. _sqlserver-versions:
 

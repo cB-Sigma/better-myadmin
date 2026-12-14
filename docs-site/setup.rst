@@ -179,7 +179,7 @@ Each also has a BetterMyAdmin name, which is the one to use in new setups (the
      - the port BetterMyAdmin listens on in the container (default 80)
    * - ``BMA_ENGINE``, ``BMA_ENGINES``
      - (none)
-     - the database engine of the server of ``BMA_HOST``, or of each server of ``BMA_HOSTS``, comma-separated: ``mysql`` (the default), ``postgresql`` (see :ref:`postgresql`) or ``mssql`` (SQL Server, experimental; its other settings, such as ``trust_server_certificate``, go in ``BMA__Servers__<n>__…`` variables or a configuration file). A SQLite server has no host: use ``BMA_SQLITE_DIRECTORY``
+     - the database engine of the server of ``BMA_HOST``, or of each server of ``BMA_HOSTS``, comma-separated: ``mysql`` (the default), ``postgresql`` (see :ref:`postgresql`) or ``mssql`` (SQL Server; its other settings, such as ``trust_server_certificate``, go in ``BMA__Servers__<n>__…`` variables or a configuration file). A SQLite server has no host: use ``BMA_SQLITE_DIRECTORY``
    * - ``BMA_SQLITE_DIRECTORY``
      - (none)
      - a directory mounted into the container whose SQLite files become one more server, after those of ``BMA_HOST(S)`` (without them, no ``db`` server is assumed); see :ref:`sqlite-docker`

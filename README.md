@@ -26,14 +26,12 @@ No PHP, no Apache: one Node.js process or one Docker image. Ready for AI agents,
 | **MySQL** | 8.0, 8.4 | ✅ Stable | Everything phpMyAdmin does, [measured](docs/parity.md) against 707 checklist items |
 | **MariaDB** | 10.11, 11.4 | ✅ Stable | Everything phpMyAdmin does |
 | **PostgreSQL** | 15 – 19 | ✅ Stable | phpMyAdmin's pages for PostgreSQL: browse and edit with foreign-key links, SQL with transactions and query plans, forms to create and alter objects, roles and privileges, export and import (SQL, CSV and the other formats), status, monitor and advisor, activity, configuration, maintenance, extensions, bookmarks, tracking, ER diagram, Compare, replication, PostGIS, pg_cron jobs ([docs](https://cb-sigma.github.io/better-myadmin/postgresql.html)) |
-| **SQL Server** | 2017 – 2025 (2012+ expected) | 🧪 Experimental | SQL logins, tree, structure and definitions, browse and edit rows (identity, `rowversion`), SQL with `GO` batches and messages, search, ER diagram (read only), results as CSV/JSON ([docs](https://cb-sigma.github.io/better-myadmin/sqlserver.html)) |
-| **SQLite** | files on the server (Node 22.16+) | 🧪 Experimental | Configured files and folders with per-person access rules, structure, browse and edit rows, SQL, search, ER diagram (read only), results as CSV/JSON ([docs](https://cb-sigma.github.io/better-myadmin/sqlite.html)) |
+| **SQL Server** | 2017 – 2025 (2012+ expected) | ✅ Stable | phpMyAdmin's pages for SQL Server: browse and edit with foreign-key links, T-SQL with `GO` batches and query plans, forms to create and alter objects, the Designer, logins, users, roles and GRANT/DENY, export and import (T-SQL, CSV), status, monitor and advisor, activity, configuration, maintenance, SQL Server Agent jobs ([docs](https://cb-sigma.github.io/better-myadmin/sqlserver.html)) |
+| **SQLite** | files on the server (Node 22.16+) | ✅ Stable | Configured files and folders with per-person access rules, browse and edit with foreign-key links, SQL, forms to create and alter tables (with SQLite's table rebuild), the Designer, export and import (SQL dump, CSV, the database file), maintenance and PRAGMA settings ([docs](https://cb-sigma.github.io/better-myadmin/sqlite.html)) |
 
-PostgreSQL is stable since 1.4.0; what it does not have is listed in its docs. SQL Server and SQLite
-share the same shell, grid, foreign-key links, bookmarks and agent API; their export and import,
-the forms that create and alter objects, and the administration pages (and, on SQL Server,
-accounts) are still to come. All engines can share one installation, each
-server set with its `engine`.
+PostgreSQL is stable since 1.4.0, SQL Server and SQLite since 1.5.0; what each does not have is
+listed in its docs. All engines share the same shell, grid, foreign-key links, bookmarks and agent
+API, and can share one installation, each server set with its `engine`.
 
 ## Quick start
 

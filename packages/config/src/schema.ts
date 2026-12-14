@@ -271,7 +271,7 @@ export const serverNode = group({
   // BetterMyAdmin: mysql2 pool connectionLimit per (session, server)
   max_connections: int(4, { min: 1, bma: true }),
   // BetterMyAdmin: the database engine behind this server (docs/architecture/18-multi-engine.md). MySQL and
-  // MariaDB are one engine; PostgreSQL is stable (1.4.0); SQL Server ('mssql') and SQLite are experimental.
+  // MariaDB are one engine; PostgreSQL is stable since 1.4.0, SQL Server ('mssql') and SQLite since 1.5.0.
   engine: oneOf(['mysql', 'postgresql', 'mssql', 'sqlite'], 'mysql', { bma: true }),
   // BetterMyAdmin, MySQL and MariaDB servers only: the engine-neutral API (and with it the pages built
   // on that API) also answers for this server, on the login's own connections, next to the MySQL

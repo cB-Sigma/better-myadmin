@@ -1968,9 +1968,8 @@ Yes. Give each server its :config:option:`$cfg['Servers'][$i]['engine']`
 (``BMA_ENGINES`` in the container image; a SQLite server has its own
 ``BMA_SQLITE_*`` variables) and choose between them in the server selector. A
 server is one kind or the other; their databases are not listed together.
-PostgreSQL support is stable; SQL Server and SQLite support is
-experimental: see :ref:`postgresql`, :ref:`sqlserver`, :ref:`sqlite` and
-:ref:`postgresql-together`.
+PostgreSQL, SQL Server and SQLite support is stable: see :ref:`postgresql`,
+:ref:`sqlserver`, :ref:`sqlite` and :ref:`postgresql-together`.
 
 .. _faq7_5:
 

@@ -1,12 +1,13 @@
 .. _sqlite:
 
-SQLite (experimental)
-=====================
+SQLite
+======
 
 A BetterMyAdmin server can be a set of SQLite database files on the machine
 BetterMyAdmin runs on, next to MySQL, MariaDB, PostgreSQL and SQL Server
-servers in the same installation. This support is **experimental**. What
-works:
+servers in the same installation. SQLite support is **stable** since 1.5.0.
+It runs on Node's own ``node:sqlite`` module, which Node itself still marks
+experimental (:ref:`sqlite-limits`). What works:
 
 * the files the configuration names, each a database, with its ``main``
   schema and what it attaches; who sees and changes which file is set per
@@ -413,6 +414,9 @@ Known limits
   ``sqlite_stat*``; run ``ANALYZE`` after loading it. Rows of a contentless
   FTS table cannot be read back and are left out, with a comment.
 * Windows paths are untested.
+* The engine uses Node's ``node:sqlite`` module (Node 22.16 or later), which
+  Node still marks experimental: its interface may change in a later Node
+  release. BetterMyAdmin is tested on the Node of its container image.
 
 Bookmarks, preferences and tracking
 -----------------------------------
