@@ -72,7 +72,7 @@ export {
 } from './data.ts'
 export { createSqliteDefinitionsPort } from './definitions.ts'
 export { createSqliteDdlPort } from './ddl/index.ts'
-export { createSqliteNormalizationPort, keyParts as sqliteKeyParts } from './normalization.ts'
+export { createSqliteNormalizationPort, sqliteKeyParts } from './normalization.ts'
 export {
   SqliteEngineError,
   errorOfFileRule,

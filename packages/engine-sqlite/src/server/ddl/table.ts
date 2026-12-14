@@ -49,14 +49,14 @@ export const refuse = (
 const q = quoteSqliteName
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
-export const text = (v: Values, name: string): string | null => {
+export const textValue = (v: Values, name: string): string | null => {
   const c = v[name]
   return typeof c === 'string' && c.trim() !== '' ? c.trim() : null
 }
 export const need = (v: Values, name: string, label: string): string =>
-  text(v, name) ?? refuse(`${label} is required`)
+  textValue(v, name) ?? refuse(`${label} is required`)
 export const yes = (v: Values, name: string): boolean => v[name] === 'true'
-export const flag = (b: boolean): Cell => (b ? 'true' : 'false')
+export const flagCell = (b: boolean): Cell => (b ? 'true' : 'false')
 export const items = (v: Values, name: string): Values[] => {
   const c = v[name]
   if (c === null || c === undefined) return []
@@ -183,22 +183,22 @@ function columnForm(c: TableColumn): ColumnForm {
 
 /** What a form says about a column, every field as text ('' for none, 'false' for a switch that is off). */
 function wantedForm(v: Values): ColumnForm {
-  const t = (name: string) => text(v, name) ?? ''
+  const field = (name: string) => textValue(v, name) ?? ''
   const b = (name: string) => String(yes(v, name))
   return {
-    type: t('type'),
+    type: field('type'),
     notNull: b('notNull'),
-    default: t('default'),
+    default: field('default'),
     primaryKey: b('primaryKey'),
     autoincrement: b('autoincrement'),
     unique: b('unique'),
-    collation: t('collation'),
-    generated: t('generated'),
-    check: t('check'),
+    collation: field('collation'),
+    generated: field('generated'),
+    check: field('check'),
   }
 }
 
-export const columnValues = (c: TableColumn): Record<string, Cell> => {
+const columnValues = (c: TableColumn): Record<string, Cell> => {
   const f = columnForm(c)
   const orNull = (s: string) => (s === '' ? null : s)
   return {
@@ -345,8 +345,8 @@ export function tableValues(t: TableState): Record<string, Cell> {
     name: t.name,
     columns: listOf(t.def.columns.map(columnValues)),
     constraints: null,
-    strict: flag(t.def.strict),
-    withoutRowid: flag(t.def.withoutRowid),
+    strict: flagCell(t.def.strict),
+    withoutRowid: flagCell(t.def.withoutRowid),
   }
 }
 
@@ -359,7 +359,7 @@ export function createTableScript(schema: string, v: Values): string[] {
   const pieces = columns.map((c) =>
     composeColumn(wantedForm(c), null, need(c, 'name', 'The name of a column')),
   )
-  for (const line of (text(v, 'constraints') ?? '').split('\n')) {
+  for (const line of (textValue(v, 'constraints') ?? '').split('\n')) {
     const constraint = line.trim().replace(/,$/, '')
     if (constraint !== '') pieces.push(piece(constraint, 'A table constraint'))
   }
@@ -481,7 +481,7 @@ export async function alterTableScript(s: SqliteSession, t: TableState, v: Value
   const withoutRowid = yes(v, 'withoutRowid')
   const used = new Set<TableColumn>()
   const wanted = items(v, 'columns').map((row) => {
-    const was = text(row, 'was')
+    const was = textValue(row, 'was')
     const base = was === null ? undefined : t.def.columns.find((c) => same(c.name, was) && !used.has(c))
     if (base !== undefined) used.add(base)
     const form = wantedForm(row)

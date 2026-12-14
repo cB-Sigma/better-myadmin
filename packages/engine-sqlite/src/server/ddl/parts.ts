@@ -102,12 +102,12 @@ const SHAPES: Record<string, Record<string, Shape>> = {
   constraint: { definition: 'constraint' },
   index: { columns: 'index-key' },
 }
-export const shapeOf = (kind: string, property: string): Shape | undefined => SHAPES[kind]?.[property]
-export const partsSpec = (shape: Shape): DefinitionPartsSpec => SPECS[shape]
+export const sqliteShapeOf = (kind: string, property: string): Shape | undefined => SHAPES[kind]?.[property]
+export const sqlitePartsSpec = (shape: Shape): DefinitionPartsSpec => SPECS[shape]
 
 const names = (columns: readonly string[]) => columns.map(quoteSqliteName).join(', ')
 
-export function composeConstraint(p: ConstraintParts): string {
+function composeConstraint(p: ConstraintParts): string {
   switch (p.type) {
     case 'primary':
       return `PRIMARY KEY (${names(p.columns)})`
@@ -163,7 +163,7 @@ function readConstraint(text: string): ConstraintParts | null {
 }
 
 /** The parts of a constraint, or null when the form could not write the same constraint back. */
-export function parseConstraint(text: string): ConstraintParts | null {
+function parseConstraint(text: string): ConstraintParts | null {
   const parts = readConstraint(text)
   if (parts === null) return null
   // a check is its expression as written; everything else must read the same token for token
@@ -231,12 +231,12 @@ function constraintOf(j: Json): ConstraintParts {
   }
 }
 
-export function takeApart(shape: Shape, text: string): DefinitionParts | null {
+export function partsOfText(shape: Shape, text: string): DefinitionParts | null {
   if (shape === 'constraint') return parseConstraint(text)
   return { columns: text.trim() === '' ? [] : parseIndexColumns(text) }
 }
 
-export function putTogether(shape: Shape, parts: DefinitionParts): string {
+export function textOfParts(shape: Shape, parts: DefinitionParts): string {
   if (!isJson(parts)) return refuse('The parts of a definition are an object')
   if (shape === 'constraint') {
     const p = constraintOf(parts)
@@ -269,9 +269,9 @@ function plain(c: Cell): unknown {
 }
 
 /** The value of a field that has parts, as text: a page sends the text itself, or the parts as a record. */
-export function definitionText(shape: Shape, value: Cell | undefined): string | null {
+export function definitionOfCell(shape: Shape, value: Cell | undefined): string | null {
   if (value === null || value === undefined) return null
   if (typeof value === 'string') return value === '' ? null : value
   if (!('map' in value)) return null
-  return putTogether(shape, plain(value) as DefinitionParts)
+  return textOfParts(shape, plain(value) as DefinitionParts)
 }

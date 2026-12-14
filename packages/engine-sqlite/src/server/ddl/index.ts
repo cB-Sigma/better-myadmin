@@ -38,7 +38,7 @@ import { SqliteEngineError } from '../errors.ts'
 import { type SqliteSession, sq } from '../session.ts'
 import { copyMembers } from './copy.ts'
 import { KINDS, kindSpec } from './kinds.ts'
-import { definitionText, putTogether, shapeOf, splitTerms, takeApart } from './parts.ts'
+import { definitionOfCell, partsOfText, splitTerms, sqliteShapeOf, textOfParts } from './parts.ts'
 import { type Place, placeOf, queries, writable } from './place.ts'
 import { runScript } from './run.ts'
 import {
@@ -47,14 +47,14 @@ import {
   alterTableScript,
   columnWithout,
   createTableScript,
-  flag,
+  flagCell,
   need,
   piece,
   readTable,
   rebuildWithPieces,
   refuse,
   tableValues,
-  text,
+  textValue,
   unit,
   yes,
 } from './table.ts'
@@ -89,7 +89,7 @@ const stored = async (
 function indexValues(o: { name: string; sql: string }): Record<string, Cell> {
   return {
     name: o.name,
-    unique: flag(significant(lexSqlite(o.sql))[1]?.word === 'unique'),
+    unique: flagCell(significant(lexSqlite(o.sql))[1]?.word === 'unique'),
     columns: (indexTerms(o.sql) ?? []).join(', '),
     where: indexCondition(o.sql),
   }
@@ -155,8 +155,8 @@ async function read(s: SqliteSession, at: Place): Promise<ObjectProperties> {
 // ── Writing: the statements of a change ─────────────────────────────────────────────────────────
 
 function createIndex(schema: string, table: string, v: Values): string {
-  const columns = definitionText('index-key', v.columns) ?? refuse('An index needs at least one column')
-  const where = text(v, 'where')
+  const columns = definitionOfCell('index-key', v.columns) ?? refuse('An index needs at least one column')
+  const where = textValue(v, 'where')
   return single(
     `CREATE ${yes(v, 'unique') ? 'UNIQUE ' : ''}INDEX ${q(schema)}.${q(need(v, 'name', 'The name'))} ON ${q(table)} (${piece(columns, 'The key', true)})${
       where === null ? '' : ` WHERE ${piece(where, 'The condition', true)}`
@@ -165,7 +165,7 @@ function createIndex(schema: string, table: string, v: Values): string {
 }
 
 function createView(schema: string, v: Values): string {
-  const columns = text(v, 'columns')
+  const columns = textValue(v, 'columns')
   const query = need(v, 'definition', 'The query').replace(/;\s*$/, '')
   return single(
     `CREATE VIEW ${q(schema)}.${q(need(v, 'name', 'The name'))}${
@@ -182,12 +182,12 @@ const TIMINGS = ['BEFORE', 'AFTER', 'INSTEAD OF']
 const EVENTS = ['INSERT', 'UPDATE', 'DELETE']
 
 function createTrigger(schema: string, table: string, v: Values): string {
-  const timing = (text(v, 'timing') ?? 'AFTER').toUpperCase()
-  const event = (text(v, 'event') ?? 'INSERT').toUpperCase()
+  const timing = (textValue(v, 'timing') ?? 'AFTER').toUpperCase()
+  const event = (textValue(v, 'event') ?? 'INSERT').toUpperCase()
   if (!TIMINGS.includes(timing)) refuse(`"${timing}" is no time of a trigger`)
   if (!EVENTS.includes(event)) refuse(`"${event}" is no event of a trigger`)
-  const of = text(v, 'of')
-  const when = text(v, 'when')
+  const of = textValue(v, 'of')
+  const when = textValue(v, 'when')
   const body = need(v, 'definition', 'The statements').replace(/;\s*$/, '')
   return single(
     [
@@ -223,8 +223,8 @@ async function constraintScript(
   const constraints: (string | null)[] = t.def.constraints.map((c) => c.text)
   let made: string | null = null
   if (v !== null) {
-    const definition = definitionText('constraint', v.definition) ?? refuse('The definition is required')
-    const name = text(v, 'name')
+    const definition = definitionOfCell('constraint', v.definition) ?? refuse('The definition is required')
+    const name = textValue(v, 'name')
     // a constraint SQLite has no name for keeps none, unless the form gives it one
     const named = name !== null && (entry === null || entry.given || !same(name, entry.name))
     if (named && entries.some((e) => e !== entry && e.given && same(e.name, name as string)))
@@ -425,17 +425,17 @@ export function createSqliteDdlPort(): DdlPort {
     },
 
     async takeApart(_session, kind, property, value) {
-      const shape = shapeOf(kind, property)
+      const shape = sqliteShapeOf(kind, property)
       return shape === undefined
         ? refuse(`The ${property} of a ${kind} has no parts`)
-        : takeApart(shape, value)
+        : partsOfText(shape, value)
     },
 
     async putTogether(_session, kind, property, parts) {
-      const shape = shapeOf(kind, property)
+      const shape = sqliteShapeOf(kind, property)
       return shape === undefined
         ? refuse(`The ${property} of a ${kind} has no parts`)
-        : putTogether(shape, parts)
+        : textOfParts(shape, parts)
     },
 
     async definition(session, ref) {

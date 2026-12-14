@@ -4,7 +4,7 @@
  */
 import type { PropertySpec } from '@bettermyadmin/engine-api'
 import type { ObjectKindSpec } from '@bettermyadmin/engine-api/server'
-import { partsSpec } from './parts.ts'
+import { sqlitePartsSpec } from './parts.ts'
 
 type Extra = Partial<Omit<PropertySpec, 'name' | 'label' | 'type'>>
 const p = (type: PropertySpec['type'], name: string, label: string, extra: Extra = {}): PropertySpec => ({
@@ -86,7 +86,7 @@ export const KINDS: readonly ObjectKindSpec[] = [
       p('text', 'name', 'Name', { help: 'A constraint needs no name in SQLite.' }),
       p('textarea', 'definition', 'Definition', {
         required: true,
-        parts: partsSpec('constraint'),
+        parts: sqlitePartsSpec('constraint'),
         help: 'PRIMARY KEY (…), UNIQUE (…), CHECK (…) or FOREIGN KEY (…) REFERENCES …. SQLite cannot change the constraints of a table in place: the table is written again.',
       }),
     ],
@@ -102,7 +102,7 @@ export const KINDS: readonly ObjectKindSpec[] = [
       p('boolean', 'unique', 'Unique', { default: 'false' }),
       p('text', 'columns', 'Columns', {
         required: true,
-        parts: partsSpec('index-key'),
+        parts: sqlitePartsSpec('index-key'),
         help: 'Columns or expressions, separated by commas: name, lower(email), created DESC.',
       }),
       p('expression', 'where', 'Where', {

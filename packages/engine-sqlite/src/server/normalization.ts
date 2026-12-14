@@ -36,7 +36,7 @@ async function primaryKeyOf(session: Session, container: ObjectRef): Promise<str
 }
 
 /** The non-empty proper subsets of a key, smallest first, each in key order. */
-export function keyParts(key: readonly string[]): string[][] {
+export function sqliteKeyParts(key: readonly string[]): string[][] {
   const out: string[][] = []
   for (let mask = 1; mask < (1 << key.length) - 1; mask++) out.push(key.filter((_k, i) => (mask >> i) & 1))
   return out.sort((a, b) => a.length - b.length)
@@ -47,7 +47,7 @@ async function partialDependencies(session: Session, container: ObjectRef): Prom
   const key = await primaryKeyOf(session, container)
   if (key.length < 2 || key.length > 8) return []
   const others = p.columns.map((c) => c.name).filter((n) => !key.includes(n))
-  const parts = keyParts(key)
+  const parts = sqliteKeyParts(key)
   const distinct = (names: readonly string[]) =>
     `(SELECT count(*) FROM (SELECT DISTINCT ${list(names)} FROM ${p.qualified}))`
   const counts = [`(SELECT count(*) FROM ${p.qualified})`]
