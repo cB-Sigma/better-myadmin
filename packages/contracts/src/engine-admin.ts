@@ -27,6 +27,7 @@ import { EngineNativeQuery, RefPath } from './engine.ts'
  *   POST accounts/own-password                           EngineOwnPasswordRequest → { ok: true }
  *   GET  [db]accounts/grants?account=                    EngineGrantsQuery    → ResultTable
  *   GET  [db]accounts/default-privileges                                      → EngineDefaultPrivileges
+ *   GET  [db]accounts/grantees                                                → EngineGrantees
  *   POST [db]privileges                                  EnginePrivilegesRequest → PrivilegeReport
  *   GET  activity                                                             → EngineActivityResponse
  *   GET  activity/locks                                                       → ResultTable
@@ -187,6 +188,15 @@ export interface EngineAccountsResponse {
   allChangeKinds?: string[]
   /** The account of the connection. */
   current: string
+  /**
+   * The attributes of the role model the engine has (revision 6); absent: those of PostgreSQL.
+   * The pages offer no field and no flag outside it.
+   */
+  attributes?: string[]
+}
+/** Who a privilege can be granted to: the logins and roles of the server, or the database's users and roles. */
+export interface EngineGrantees {
+  grantees: string[]
 }
 export interface EngineAccountResponse {
   account: { name: string; canLogin: boolean | null; native: Record<string, unknown> } | null

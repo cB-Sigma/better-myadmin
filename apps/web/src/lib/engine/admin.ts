@@ -10,6 +10,7 @@ import type {
   EngineExplainResponse,
   EngineExportTicket,
   EngineGrantableObjects,
+  EngineGrantees,
   EngineImportEvent,
   EngineJobRunsResponse,
   EngineJobsResponse,
@@ -101,6 +102,8 @@ export const adminApi = {
     call<EngineStatements>('POST', `${dbPrefix(scope)}/accounts/changes/preview`, { change }),
   applyAccountChange: (scope: ObjectRef, change: object) =>
     call<EngineStatements>('POST', `${dbPrefix(scope)}/accounts/changes`, { change }),
+  /** Who a privilege can be granted to, where the engine says so (revision 6). */
+  grantees: (scope: ObjectRef) => call<EngineGrantees>('GET', `${dbPrefix(scope)}/accounts/grantees`),
   ownPassword: (server: number, password: string) =>
     call<{ ok: true }>('POST', `/servers/${server}/accounts/own-password`, { password }),
   grantsTo: (scope: ObjectRef, account: string | null) =>

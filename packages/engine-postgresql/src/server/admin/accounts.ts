@@ -146,7 +146,8 @@ const GRANTABLE = `
   ORDER BY rank, name COLLATE "C", args COLLATE "C"
   LIMIT $2`
 
-export interface PgAccountsPort extends Required<Omit<AccountsPort, 'privileges' | 'defaultPrivileges'>> {
+export interface PgAccountsPort
+  extends Required<Omit<AccountsPort, 'privileges' | 'defaultPrivileges' | 'attributes' | 'grantees'>> {
   roles(s: Session): Promise<PgRole[]>
   role(s: Session, name: string): Promise<PgRole | null>
   /** The statements of a change, passwords hidden. */

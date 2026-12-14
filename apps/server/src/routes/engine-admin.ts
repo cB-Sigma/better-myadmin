@@ -9,6 +9,7 @@ import {
   type EngineExplainResponse,
   type EngineGrantableObjects,
   EngineGrantableQuery,
+  type EngineGrantees,
   EngineGrantsQuery,
   EngineJobChangeRequest,
   EngineJobRunsQuery,
@@ -135,6 +136,7 @@ export function registerAdminRoutes(
               : [...((await port.changeKindsFor?.(ctx.session)) ?? port.changeKinds ?? [])],
           allChangeKinds: port.applyChange === undefined ? [] : [...(port.changeKinds ?? [])],
           current: account?.user ?? c.get('creds').user,
+          ...(port.attributes === undefined ? {} : { attributes: [...port.attributes] }),
         }
       }),
     ),
@@ -183,7 +185,9 @@ export function registerAdminRoutes(
           c,
           port.changeOwnPassword?.bind(port),
           'accounts.changeOwnPassword',
-        )(ctx.session, req.password)
+          // the password the connection signed in with: an engine that asks for the old one (SQL
+          // Server, without ALTER ANY LOGIN) has it without asking the person again
+        )(ctx.session, req.password, c.get('creds').password || undefined)
         // the login's connections were opened with the old password: they are not reused
         return OK
       })(c)
@@ -198,6 +202,16 @@ export function registerAdminRoutes(
           const q = parse(EngineGrantsQuery, query(c))
           const port = ctx.port('accounts')
           return member(c, port.grantsTo?.bind(port), 'accounts')(ctx.session, q.account ?? null)
+        }),
+      ),
+    )
+
+    routes.get(
+      `${ns}/accounts/grantees`,
+      neutral(
+        guarded('accounts', async (c, ctx): Promise<EngineGrantees> => {
+          const port = ctx.port('accounts')
+          return { grantees: [...(await member(c, port.grantees?.bind(port), 'accounts')(ctx.session))] }
         }),
       ),
     )
