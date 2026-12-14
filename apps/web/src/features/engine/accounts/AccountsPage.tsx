@@ -1189,15 +1189,18 @@ function DatabaseUsers({
                       size="sm"
                       disabled={schema.trim() === '' || schema === (u.defaultSchema ?? '')}
                       onClick={() =>
-                        void run(`${t('Default schema')}: ${u.user}`, [
-                          {
-                            kind: 'database-user',
-                            action: 'alter',
-                            database: u.database,
-                            name: u.user,
-                            defaultSchema: schema.trim(),
-                          },
-                        ])
+                        void run(
+                          `${/* i18n-new: the schema a database user's unqualified names resolve in */ t('Default schema')}: ${u.user}`,
+                          [
+                            {
+                              kind: 'database-user',
+                              action: 'alter',
+                              database: u.database,
+                              name: u.user,
+                              defaultSchema: schema.trim(),
+                            },
+                          ],
+                        )
                       }
                       data-testid="database-user-schema-set"
                     >

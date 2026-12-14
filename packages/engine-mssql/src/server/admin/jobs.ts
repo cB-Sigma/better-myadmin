@@ -278,7 +278,7 @@ type Change =
   | { kind: 'alter-schedule'; id: string; scheduleId: number; active: boolean }
   | { kind: 'delete-schedule'; id: string; scheduleId: number }
 
-export function readJobChange(given: unknown): Change {
+function readJobChange(given: unknown): Change {
   if (given === null || typeof given !== 'object' || Array.isArray(given)) return bad('A change is needed')
   const c = given as Record<string, unknown>
   const kind = c.kind as Kind
@@ -375,7 +375,7 @@ function stepArgs(step: Partial<StepSpec>): string[] {
 const flow = (last: boolean) => [`@on_success_action = ${last ? 1 : 3}`, '@on_fail_action = 2']
 
 /** The statements of a change. `steps` is the number of steps the job has now (add-step). */
-export function jobSql(c: Change, steps = 0): string[] {
+function jobSql(c: Change, steps = 0): string[] {
   switch (c.kind) {
     case 'create-job': {
       const name = `@job_name = ${q(c.name)}`

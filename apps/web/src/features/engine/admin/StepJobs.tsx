@@ -123,7 +123,11 @@ function ScheduleFields({ form, set }: { form: ScheduleForm; set: (f: ScheduleFo
             onChange={(e) => set({ ...form, interval: e.target.value })}
             data-testid="job-schedule-interval"
           />
-          {form.every === 'day' ? t('days') : form.every === 'week' ? t('weeks') : t('months')}
+          {form.every === 'day'
+            ? /* i18n-new: unit of a schedule that repeats every N days */ t('days')
+            : form.every === 'week'
+              ? /* i18n-new: unit of a schedule that repeats every N weeks */ t('weeks')
+              : /* i18n-new: unit of a schedule that repeats every N months */ t('months')}
         </label>
       )}
       {form.every === 'week' && (
@@ -215,9 +219,15 @@ function ScheduleFields({ form, set }: { form: ScheduleForm; set: (f: ScheduleFo
             value={form.unit}
             onChange={(e) => set({ ...form, unit: e.target.value as ScheduleForm['unit'] })}
           >
-            <option value="second">{t('seconds')}</option>
-            <option value="minute">{t('minutes')}</option>
-            <option value="hour">{t('hours')}</option>
+            <option value="second">
+              {/* i18n-new: unit of a schedule that repeats within a day every N seconds */ t('seconds')}
+            </option>
+            <option value="minute">
+              {/* i18n-new: unit of a schedule that repeats within a day every N minutes */ t('minutes')}
+            </option>
+            <option value="hour">
+              {/* i18n-new: unit of a schedule that repeats within a day every N hours */ t('hours')}
+            </option>
           </NativeSelect>
           {/* i18n-new: the time of day a repeating schedule stops at */ t('until')}
           <Input
@@ -363,7 +373,7 @@ export function NewJob({
           <StepFields form={step} set={setStep} />
         </fieldset>
         <fieldset className="space-y-2 rounded-(--radius) border border-border p-2">
-          <legend>{t('Schedule')}</legend>
+          <legend>{/* i18n-new: when a job runs (SQL Server Agent schedule) */ t('Schedule')}</legend>
           <ScheduleFields form={schedule} set={setSchedule} />
         </fieldset>
         {error !== null && <EngineErrorBox error={error} />}
@@ -399,7 +409,7 @@ export function JobDetailPanel({
   const scheduleSpecOf = schedule === null ? null : scheduleSpec(schedule)
   return (
     <Section
-      title={`${t('Job')}: ${name}`}
+      title={`${/* i18n-new: a scheduled job (SQL Server Agent) */ t('Job')}: ${name}`}
       testId="job-detail"
       actions={
         <Button size="sm" variant="link" onClick={onClose}>
@@ -520,7 +530,7 @@ export function JobDetailPanel({
             <thead>
               <tr>
                 <th>{t('Name')}</th>
-                <th>{t('Schedule')}</th>
+                <th>{/* i18n-new: when a job runs (SQL Server Agent schedule) */ t('Schedule')}</th>
                 {/* i18n-new: column: whether a schedule of a job is in use */}
                 <th>{t('Active')}</th>
                 {/* i18n-new: column: when a schedule runs its job next */}
@@ -544,12 +554,15 @@ export function JobDetailPanel({
                         variant="link"
                         data-action="toggle-schedule"
                         onClick={() =>
-                          void run(`${t('Schedule')}: ${s.name}`, {
-                            kind: 'alter-schedule',
-                            id: d.job.id,
-                            scheduleId: Number(s.id),
-                            active: !s.enabled,
-                          })
+                          void run(
+                            `${/* i18n-new: when a job runs (SQL Server Agent schedule) */ t('Schedule')}: ${s.name}`,
+                            {
+                              kind: 'alter-schedule',
+                              id: d.job.id,
+                              scheduleId: Number(s.id),
+                              active: !s.enabled,
+                            },
+                          )
                         }
                       >
                         {s.enabled ? t('Disable') : t('Enable')}
@@ -605,7 +618,11 @@ export function JobDetailPanel({
         <Modal
           open
           onClose={() => setStep(null)}
-          title={step.id === null ? t('Add a step') : `${t('Edit')}: ${step.form.name}`}
+          title={
+            step.id === null
+              ? /* i18n-new: adds a step to a job */ t('Add a step')
+              : `${t('Edit')}: ${step.form.name}`
+          }
           closeLabel={t('Close')}
           footer={
             <>
@@ -620,7 +637,12 @@ export function JobDetailPanel({
                       ? { kind: 'add-step', id: d.job.id, step: stepChange(step.form) }
                       : { kind: 'alter-step', id: d.job.id, stepId: step.id, step: stepChange(step.form) }
                   setStep(null)
-                  void run(step.id === null ? t('Add a step') : `${t('Edit')}: ${step.form.name}`, change)
+                  void run(
+                    step.id === null
+                      ? /* i18n-new: adds a step to a job */ t('Add a step')
+                      : `${t('Edit')}: ${step.form.name}`,
+                    change,
+                  )
                 }}
               >
                 {t('Preview SQL')}
@@ -637,7 +659,7 @@ export function JobDetailPanel({
         <Modal
           open
           onClose={() => setSchedule(null)}
-          title={t('Add a schedule')}
+          title={/* i18n-new: adds a schedule to a job */ t('Add a schedule')}
           closeLabel={t('Close')}
           footer={
             <>
@@ -654,7 +676,7 @@ export function JobDetailPanel({
                     spec: scheduleSpecOf,
                   }
                   setSchedule(null)
-                  void run(t('Add a schedule'), change)
+                  void run(/* i18n-new: adds a schedule to a job */ t('Add a schedule'), change)
                 }}
               >
                 {t('Preview SQL')}
@@ -706,7 +728,11 @@ export function StepJobActions({
           variant="link"
           data-action="toggle"
           onClick={() =>
-            void run(`${t('Job')}: ${name}`, { kind: 'alter-job', id: job.id, active: !job.active })
+            void run(`${/* i18n-new: a scheduled job (SQL Server Agent) */ t('Job')}: ${name}`, {
+              kind: 'alter-job',
+              id: job.id,
+              active: !job.active,
+            })
           }
         >
           {job.active ? t('Disable') : t('Enable')}
