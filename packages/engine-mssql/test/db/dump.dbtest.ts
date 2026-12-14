@@ -415,6 +415,36 @@ describe('exports of part of a database', () => {
     expect(data.match(/INSERT INTO \[app\]\.\[parent\]/g)?.length).toBe(2)
   })
 
+  it('reads one snapshot where the database allows snapshot transactions', async () => {
+    await admin('master', `ALTER DATABASE [${DB}] SET ALLOW_SNAPSHOT_ISOLATION ON`)
+    try {
+      const s = await h.dedicated(inDatabase(DB))
+      try {
+        let text = ''
+        await port.export(
+          s,
+          { objects: [obj(DB, 'table', 'parent')], options: {} },
+          {
+            write: async (c) => {
+              text += typeof c === 'string' ? c : decoder.decode(c)
+            },
+          },
+        )
+        expect(text).toContain('INSERT INTO [app].[parent]')
+        // the transaction of the snapshot is over, and the session reads committed again
+        expect(
+          await s.rows(
+            'SELECT CONVERT(nvarchar(10), @@TRANCOUNT), CONVERT(nvarchar(10), transaction_isolation_level) FROM sys.dm_exec_sessions WHERE session_id = @@SPID',
+          ),
+        ).toEqual([['0', '2']])
+      } finally {
+        s.release()
+      }
+    } finally {
+      await admin('master', `ALTER DATABASE [${DB}] SET ALLOW_SNAPSHOT_ISOLATION OFF`)
+    }
+  })
+
   it('refuses another database, options it does not have and options that do not go together', async () => {
     await expect(exportText(DB, [dbRef(COPY)])).rejects.toThrow(/needs a connection of its own/)
     await expect(exportText(DB, [], { nonsense: 'true' })).rejects.toThrow(/no option/)
