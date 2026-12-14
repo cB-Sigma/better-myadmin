@@ -661,7 +661,8 @@ export function createMssqlJobsPort(): MssqlJobsPort {
         if (made && c.kind === 'create-job')
           await mssqlRunAll(s, [exec('sp_delete_job', [`@job_name = ${q(c.name)}`])], LABEL).catch(() => {})
         if (e instanceof MssqlEngineError && String(e.extra?.code) === '22022')
-          throw new MssqlEngineError('other', AGENT_NOT_RUNNING, e.extra)
+          // the server's own message ("SQLServerAgent is not currently running ...") gives way to ours
+          throw new MssqlEngineError('other', AGENT_NOT_RUNNING, { ...e.extra, message: AGENT_NOT_RUNNING })
         throw e
       }
       return texts.map(native)
