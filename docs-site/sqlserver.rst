@@ -131,15 +131,45 @@ What you can do
   disabled, and the fixed server roles ``sysadmin``, ``dbcreator`` and
   ``securityadmin`` as flags; user-defined server roles and memberships;
   for each login its users in the databases it can reach, with their
-  database roles. Windows and Microsoft Entra logins and the fixed roles are
+  default schema and database roles: a user is added to a database, its
+  default schema changed (``ALTER USER … WITH DEFAULT_SCHEMA``), a database
+  role given or taken, and the user dropped, from the page of the login. Windows and Microsoft Entra logins and the fixed roles are
   listed and not changed. Changing your own password asks the server with the
   password you signed in with, so a login without ``ALTER ANY LOGIN`` can
   change its own; a password the policy refuses is shown with the server's
   reason. Every change shows its statements first, passwords masked.
 * **Privileges** of a database, schema, table, view or routine:
   ``GRANT`` (with ``WITH GRANT OPTION``), ``DENY`` and ``REVOKE``
-  to the database's users and roles. A denied privilege is shown as ✗; a
-  revoke also removes a denial and cascades to what was granted on.
+  to the database's users and roles. A denied privilege is shown as ✗; the
+  grant form has a *Deny* column next to *Grant* and *Grant option*. A
+  grant or a revoke of a denied privilege replaces the denial; a revoke
+  cascades to what was granted on.
+* **Server privileges** (User accounts › *Server privileges*): the
+  server-level permissions of logins and server roles (``VIEW SERVER
+  STATE``, ``ALTER ANY LOGIN``, ``CONTROL SERVER``, …) with grant, grant
+  option, deny and revoke, in the same form as the privileges of a table.
+* **Jobs** (SQL Server Agent): the jobs with their schedule, steps, owner,
+  whether they are enabled and how their last run ended; a job is made with
+  its first step and schedule, and steps (T-SQL, CmdExec, PowerShell) and
+  schedules (once, every N days, weeks on chosen weekdays or months, at a
+  time, repeated every N seconds, minutes or hours, at the Agent's start or
+  when the server is idle) are added, changed and removed; a job is enabled,
+  disabled, run now and deleted, and its history read step by step. Every
+  change shows the ``msdb`` procedures it runs (``sp_add_job``,
+  ``sp_add_jobstep``, ``sp_add_jobschedule``, ``sp_update_job``,
+  ``sp_start_job``, …). A login sees the jobs ``msdb`` lets it see:
+  ``sysadmin`` all of them; a member of ``SQLAgentUserRole`` its own (and
+  ``SQLAgentReaderRole`` or ``SQLAgentOperatorRole`` more, as SQL Server
+  defines them); a login in none of these roles has no Jobs page.
+
+  **The Agent must be running** for jobs to run on their schedule or be
+  started. When it is not, the page says so and still lists and edits
+  the jobs. In the SQL Server container images the Agent is off by
+  default: set ``MSSQL_AGENT_ENABLED=true`` in the container's environment
+  (the repository's ``docker/dev.compose.yml`` does), or on a Linux
+  install run ``sudo /opt/mssql/bin/mssql-conf set sqlagent.enabled true``
+  and restart SQL Server. On Windows start the *SQL Server Agent* service.
+  SQL Server Express has no Agent; the page says so.
 * **Status**: version, edition, uptime, sessions and blocking, buffer cache,
   page life expectancy, waits, per-database log use and last backups, the
   most expensive statements (``sys.dm_exec_query_stats``), a live monitor of
@@ -169,14 +199,19 @@ What you can do
   plan runs the statement in a transaction that is rolled back. Showing a plan
   needs ``SHOWPLAN`` in the database.
 
-Not yet: export and import, editing a result of the SQL page, SQL Server
-Agent jobs, replication and availability groups, Windows and Entra logins
+Not yet: export and import, editing a result of the SQL page, Agent
+alerts, operators and proxies, Windows and Entra logins
 (listed, not created), the forms that create and alter objects (and with them
 changing relations in the Designer), executing a procedure from a form,
 searching the data of a whole database,
 sequences, the spatial types (``geometry`` and ``geography`` are shown as
 values, with no editor or map). BetterMyAdmin does not yet warn when a table
 without a key is paged without an order.
+
+Out of scope: replication (publications, subscriptions, the
+distributor) and availability groups. They are configured once per
+installation with SQL Server's own tools, and their pages are shown as
+not available for a SQL Server.
 
 The :ref:`agent API and MCP server <agents>` serve SQL Server: an agent signs
 in as a login, and that login's permissions decide. Query plans are offered
