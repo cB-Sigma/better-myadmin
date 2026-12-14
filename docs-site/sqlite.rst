@@ -25,13 +25,20 @@ works:
   with the transaction SQLite reports, and Stop at any time; a result is
   copied, or saved as CSV or JSON;
 * Search: objects by a part of their name, and a table by example;
-* the Designer: the tables of a database and their foreign keys as lines,
-  read only, with saved pages and the diagram as SVG or PNG;
+* forms that create, alter, rename, drop and empty tables, and create, change
+  and drop indexes (unique, partial, on expressions), table constraints, views
+  and triggers, each showing its statements before it runs
+  (:ref:`below <sqlite-forms>`);
+* copying a table, with or without its rows, within a file or into another
+  file you may change; the normalization wizard; Find and replace and Zoom
+  search on a table;
+* the Designer: the tables of a database and their foreign keys as lines, a
+  foreign key drawn from column to column or removed by its line, with saved
+  pages and the diagram as SVG or PNG;
 * Recent and Favorites above the tree, kept in the browser.
 
 Not yet: import and export (other than saving a result), uploading and
-downloading database files, editing a result of the SQL page, the forms that
-create, alter, drop, rename and empty tables and the other objects,
+downloading database files, editing a result of the SQL page,
 maintenance from the pages (``VACUUM``, ``ANALYZE`` and ``integrity_check``
 run when typed on the SQL page), ``PRAGMA`` settings, and searching the data
 of a whole database. The shell is the same as on the other servers (Settings,
@@ -43,6 +50,58 @@ changes for an installation that configures no SQLite server.
 The :ref:`agent API and MCP server <agents>` serve SQLite servers. An agent is
 a person like any other: the :ref:`rules <sqlite-allow>` decide which files it
 sees and which it may change, and a query can be run read-only.
+
+.. _sqlite-forms:
+
+Changing tables
+---------------
+
+The Structure page of a table has **Change**, which opens the table as a form:
+its name, its columns (declared type, ``NOT NULL``, default, collation,
+``CHECK``, primary key and ``AUTOINCREMENT``, unique, generated columns) and
+the ``STRICT`` and ``WITHOUT ROWID`` options. Constraints of the table (primary
+key, unique, check and foreign keys with their ``ON DELETE`` and ``ON UPDATE``
+actions and ``DEFERRABLE``), indexes and triggers are listed below the columns
+with their own forms. A database's page creates tables and views.
+
+Every change shows the statements it will run and waits for **Go**.
+
+SQLite's ``ALTER TABLE`` renames a table, renames a column, adds a column and
+drops a column that nothing else uses. BetterMyAdmin uses it for those. For
+everything else (a column's type, default or constraints, the order of the
+columns, a primary key, a foreign key added or removed, ``STRICT``) it writes
+the table again, the way `SQLite's documentation
+<https://www.sqlite.org/lang_altertable.html#otheralter>`_ describes: a new
+table is created, the rows are copied with their rowids, the old table is
+dropped, the new one takes its name, and its indexes and triggers are created
+again. This is one transaction. Before it is committed BetterMyAdmin checks
+that no foreign key is broken (``PRAGMA foreign_key_check``) and that every
+view and trigger of the database still compiles; if not, the transaction is
+rolled back, the message names what would have broken and ends with *Nothing
+was changed*. A large table takes as long to change this way as it takes to
+copy.
+
+A change that is a transaction of its own cannot run while the SQL page's tab
+has a transaction open: commit or roll back there first.
+
+**Empty** on a table's Operations page runs ``DELETE FROM`` after showing it;
+the table, its indexes and its triggers stay. SQLite has no ``TRUNCATE``.
+
+**Copy table** on the same page takes the name of another database of the
+server in its first field. The copy is made only into a file your
+:ref:`rules <sqlite-allow>` let you change; the file is attached for the copy
+and detached again. A table whose rows refer to other tables is copied into
+another file only if the rows there keep those references; untick *Foreign
+keys* to copy it without them. Triggers are copied only when ticked, as they
+are written.
+
+None of this is offered on a file you may read and not change: its pages have
+no Change, Create, Drop, Empty, Copy or Find and replace, and the server
+refuses the requests.
+
+Find and replace takes a text or, when ticked, a regular expression in
+JavaScript's syntax (``$1`` for the first group); only values stored as text
+are changed.
 
 SQLite types loosely: outside ``STRICT`` tables a column takes a value of any
 storage class. The grid marks a value whose class is not the one its column's

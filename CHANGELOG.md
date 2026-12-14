@@ -2,6 +2,19 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **SQLite: forms for tables and the other objects.** Create, alter, rename, drop and empty
+  tables; indexes (unique, partial, on expressions), table constraints, views and triggers; every
+  change shows its statements first. Where SQLite has no `ALTER TABLE` for a change, the table is
+  written again in one transaction as SQLite documents it, with its rows, rowids, indexes and
+  triggers, and rolled back if a foreign key, view or trigger would break.
+- **SQLite: the Designer edits foreign keys**, tables are copied (within a file or into another
+  file the person may change), and the normalization wizard, Find and replace and Zoom search
+  work on SQLite tables. The Tracking page records the statements of the SQL page.
+- A SQLite file a person may read and not change has none of these forms, and the server refuses
+  the requests.
+
 ## 1.4.0 (2026-12-13)
 
 ### New
