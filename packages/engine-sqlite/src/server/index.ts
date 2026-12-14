@@ -10,12 +10,20 @@ import { createSqliteCapabilityProbe } from './capabilities.ts'
 import { createSqliteCatalog } from './catalog.ts'
 import { SqliteConnector, type SqliteConnectorOptions } from './connector.ts'
 import { createSqliteDataPort } from './data.ts'
+import { createSqliteDdlPort } from './ddl/index.ts'
 import { createSqliteDefinitionsPort } from './definitions.ts'
 import { createSqliteLanguagePort } from './language.ts'
+import { createSqliteNormalizationPort } from './normalization.ts'
 import { createSqliteTypeCatalog } from './types.ts'
 
 /** The feature ports this build has. Capabilities that need a port are off without it. */
-const PORTS: ReadonlySet<FeatureKey> = new Set(['queryLanguage', 'sqlLanguage', 'definitions'])
+const PORTS: ReadonlySet<FeatureKey> = new Set([
+  'queryLanguage',
+  'sqlLanguage',
+  'definitions',
+  'ddl',
+  'normalization',
+])
 
 /** A SQLite engine with its own connection processes. One per application. */
 export function createSqliteEngine(opts: SqliteConnectorOptions = {}): Engine {
@@ -26,7 +34,12 @@ export function createSqliteEngine(opts: SqliteConnectorOptions = {}): Engine {
     data: createSqliteDataPort(),
     types: createSqliteTypeCatalog(),
     capabilities: createSqliteCapabilityProbe(PORTS),
-    features: { sqlLanguage: createSqliteLanguagePort(), definitions: createSqliteDefinitionsPort() },
+    features: {
+      sqlLanguage: createSqliteLanguagePort(),
+      definitions: createSqliteDefinitionsPort(),
+      ddl: createSqliteDdlPort(),
+      normalization: createSqliteNormalizationPort(),
+    },
   })
 }
 
@@ -58,6 +71,8 @@ export {
   sqliteInsertForm,
 } from './data.ts'
 export { createSqliteDefinitionsPort } from './definitions.ts'
+export { createSqliteDdlPort } from './ddl/index.ts'
+export { createSqliteNormalizationPort, keyParts as sqliteKeyParts } from './normalization.ts'
 export {
   SqliteEngineError,
   errorOfFileRule,

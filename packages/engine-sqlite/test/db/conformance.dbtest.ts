@@ -18,6 +18,7 @@ import { request, serverOf, workspace } from './support.ts'
  */
 const ws = workspace('conformance')
 const DB = 'conformance.db'
+const OTHER = 'other.db'
 const SERVER = serverOf(ws.root)
 const tableRef = (name: string): ObjectRef => ref(1, ['database', DB], ['schema', 'main'], ['table', name])
 
@@ -132,6 +133,8 @@ function target(): ConformanceTarget {
       return {
         namespace: ref(1, ['database', DB], ['schema', 'main']),
         containers: Object.fromEntries(fixture.containers.map((c) => [c.name, tableRef(c.name)])),
+        // a second file of the same directory, for a copy into another database
+        otherDatabase: ref(1, ['database', OTHER]),
       }
     },
     async loadTyped(listed) {
@@ -168,6 +171,19 @@ function target(): ConformanceTarget {
       rawFilter: '"qty" > 250',
       // SQLite names no place in an error
       echo: { text: 'SELECT ?', bytes: 'SELECT ?' },
+      changing: (items) => {
+        const name = quoteSqliteName(items.path[2]?.name ?? '')
+        return [
+          { text: `INSERT INTO ${name} (id) VALUES (999)`, effect: 'data' },
+          { text: `REPLACE INTO main.${name} (id) VALUES (999)`, effect: 'data' },
+          { text: `WITH x(n) AS (SELECT 1) UPDATE OR IGNORE ${name} SET qty = 1 WHERE id IN (SELECT n FROM x)`, effect: 'data' },
+          { text: `DELETE FROM ${name}`, effect: 'data' },
+          { text: `ALTER TABLE ${name} ADD COLUMN extra INT`, effect: 'structure' },
+          { text: `CREATE UNIQUE INDEX IF NOT EXISTS items_qty ON ${name} (qty)`, effect: 'structure' },
+          { text: `CREATE TRIGGER items_t AFTER INSERT ON ${name} BEGIN SELECT 1; END`, effect: 'structure' },
+          { text: `DROP TABLE IF EXISTS "main".${name}`, effect: 'structure' },
+        ]
+      },
       removeTags: 'DELETE FROM "tags"',
       readThenRemove: 'SELECT 1; DELETE FROM "tags"',
     },
@@ -181,6 +197,9 @@ engineConformance(
   'sqlite',
   async () => {
     exec('PRAGMA journal_mode = WAL')
+    const other = new DatabaseSync(ws.path(OTHER))
+    other.exec('PRAGMA user_version = 1')
+    other.close()
     return target()
   },
   { violations: VIOLATIONS },

@@ -48,6 +48,7 @@ export const SQLITE_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'edit.rows',
   'edit.keyless',
   'edit.returning',
+  'edit.findReplace',
   'filter.raw',
   'filter.text',
   'count.exact',
@@ -57,6 +58,13 @@ export const SQLITE_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'objects.index',
   'objects.foreignKey',
   'structure.definitions',
+  'structure.create',
+  'structure.alter',
+  'structure.rename',
+  'structure.duplicate',
+  'structure.empty',
+  'structure.normalize',
+  'ddl.preview',
 ]
 
 export const sqliteDescriptor: EngineDescriptor = {

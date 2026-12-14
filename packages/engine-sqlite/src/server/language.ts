@@ -14,8 +14,10 @@ import {
 } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL } from '../descriptor/index.ts'
 import { sqliteTablePlan } from './catalog.ts'
+import { sqliteChanges } from './changes.ts'
 import { SqliteParams, compileSqliteFilter } from './filter.ts'
 import type { SqlValue } from './protocol.ts'
+import { sq } from './session.ts'
 
 /** A bound value as a constant of the same storage class. */
 function constant(v: SqlValue): string {
@@ -97,6 +99,8 @@ export function createSqliteLanguagePort(): SqlLanguagePort {
     async editableSource(): Promise<ObjectRef | null> {
       return null
     },
+
+    changes: (statement, s) => sqliteChanges(statement, sq(s)),
 
     async compileFilter(filter, container, s): Promise<string> {
       const p = await sqliteTablePlan(s, container.ref)

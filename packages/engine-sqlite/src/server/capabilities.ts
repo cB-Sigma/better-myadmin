@@ -11,7 +11,19 @@ export interface ConnectionFacts {
 }
 
 /** What a connection that cannot write does not have. */
-const WRITING: readonly CapabilityKey[] = ['edit.rows', 'edit.keyless', 'edit.returning']
+const WRITING: readonly CapabilityKey[] = [
+  'edit.rows',
+  'edit.keyless',
+  'edit.returning',
+  'edit.findReplace',
+  'structure.create',
+  'structure.alter',
+  'structure.rename',
+  'structure.duplicate',
+  'structure.empty',
+  'structure.normalize',
+  'ddl.preview',
+]
 
 /**
  * The capability keys of a connection: what the descriptor promises, without what this connection
