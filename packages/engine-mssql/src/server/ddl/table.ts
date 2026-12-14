@@ -8,7 +8,7 @@
  * dropped column takes its default constraint with it. What a foreign key of another table needs
  * (a referenced key) is not dropped: the server refuses, and says which key.
  */
-import type { Cell } from '@bettermyadmin/engine-api'
+import { type Cell, listOf } from '@bettermyadmin/engine-api'
 import { lexTsql, unquoteName } from '@bettermyadmin/mssql-sql'
 import { declaredType } from '../catalog.ts'
 import type { MssqlSession } from '../session.ts'
@@ -20,7 +20,6 @@ import {
   commentStatements,
   mssqlFlag as flag,
   items,
-  listOf,
   missing,
   need,
   orNull,

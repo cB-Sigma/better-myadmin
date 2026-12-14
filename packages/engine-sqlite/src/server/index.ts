@@ -15,8 +15,8 @@ import { createSqliteDefinitionsPort } from './definitions.ts'
 import { createSqliteDumpPort } from './dump.ts'
 import { createSqliteLanguagePort } from './language.ts'
 import { createSqliteMaintenancePort } from './maintenance.ts'
-import { createSqliteSettingsPort } from './settings.ts'
 import { createSqliteNormalizationPort } from './normalization.ts'
+import { createSqliteSettingsPort } from './settings.ts'
 import { createSqliteTypeCatalog } from './types.ts'
 
 /** The feature ports this build has. Capabilities that need a port are off without it. */

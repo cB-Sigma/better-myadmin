@@ -88,3 +88,36 @@ export const optionFlag = (name: string, label: string, extra: Partial<PropertyS
   type: 'boolean',
   ...extra,
 })
+
+/** The values of a form of a port (`Record<string, Cell>` by field name). */
+export type FormValues = Readonly<Record<string, Cell>>
+
+/** A list of records as one cell, the form a port's `values` give a repeated group of fields. */
+export const listOf = (rows: readonly Record<string, Cell>[]): Cell => ({
+  list: rows.map((map) => ({ map })),
+})
+
+/**
+ * Fields of a form read with the engine's own refusal: `text` is a field that is not blank (as
+ * written, or trimmed with `trim`), `need` one that must be there, `yes` a tick box, `items` a
+ * repeated group of fields.
+ */
+export function formReader(refuse: (message: string) => never, opts: { trim?: boolean } = {}) {
+  const text = (v: FormValues, name: string): string | null => {
+    const c = v[name]
+    if (typeof c !== 'string' || c.trim() === '') return null
+    return opts.trim === true ? c.trim() : c
+  }
+  const need = (v: FormValues, name: string, label: string): string =>
+    text(v, name) ?? refuse(`${label} is required`)
+  const yes = (v: FormValues, name: string): boolean => v[name] === 'true'
+  const items = (v: FormValues, name: string): FormValues[] => {
+    const c = v[name]
+    if (c === null || c === undefined) return []
+    if (typeof c !== 'object' || !('list' in c)) return refuse(`"${name}" is a list`)
+    return c.list.map((i) =>
+      i !== null && typeof i === 'object' && 'map' in i ? i.map : refuse(`"${name}" is a list of records`),
+    )
+  }
+  return { text, need, yes, items }
+}

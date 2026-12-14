@@ -69,7 +69,7 @@ export function sqliteRefParts(r: ObjectRef): {
  * The session that can see a ref: a connection has one database open, so what is asked of another
  * database is asked of the wrong session.
  */
-export function inDatabase(s: Session, db: string): SqliteSession {
+export function sqliteInDatabase(s: Session, db: string): SqliteSession {
   const session = sq(s)
   if (session.database !== db)
     throw new SqliteEngineError(
@@ -153,7 +153,7 @@ export async function sqliteTablePlan(session: Session, r: ObjectRef): Promise<P
   const p = sqliteRefParts(r)
   if (p.schema === null || p.name === null || p.kind === null || p.part !== null)
     throw new SqliteEngineError('not-found', 'Not a table or view')
-  const s = inDatabase(session, p.db)
+  const s = sqliteInDatabase(session, p.db)
   const [found] = await s.rows(
     'SELECT schema, name, type, wr, strict FROM pragma_table_list(?1) WHERE lower(schema) = lower(?2)',
     [p.name, p.schema],
@@ -366,7 +366,7 @@ export function createSqliteCatalog(): Catalog {
       throw e
     }
     if (p.schema === null) return true
-    const s = inDatabase(session, p.db)
+    const s = sqliteInDatabase(session, p.db)
     const schema = await schemaNamed(s, p.schema)
     if (schema === null) return false
     if (p.name === null || p.kind === null) return true
@@ -396,7 +396,7 @@ export function createSqliteCatalog(): Catalog {
       }
       const p = sqliteRefParts(parent)
       if (p.name !== null) return []
-      const s = inDatabase(session, p.db)
+      const s = sqliteInDatabase(session, p.db)
       const dbRef: ObjectRef = { server: parent.server, path: parent.path.slice(0, 1) }
       if (p.schema === null) {
         if (!want('schema')) return []
@@ -440,7 +440,7 @@ export function createSqliteCatalog(): Catalog {
     async resolveContainer(session, namespace, name) {
       const p = sqliteRefParts(namespace)
       if (p.schema === null || p.name !== null) return null
-      const s = inDatabase(session, p.db)
+      const s = sqliteInDatabase(session, p.db)
       const [found] = await s.rows(
         'SELECT schema, name, type FROM pragma_table_list(?1) WHERE lower(schema) = lower(?2)',
         [name, p.schema],
@@ -685,7 +685,7 @@ export function createSqliteCatalog(): Catalog {
 
     async search(session, scope, req) {
       const p = sqliteRefParts({ server: scope.server, path: scope.path.slice(0, 2) })
-      const s = inDatabase(session, p.db)
+      const s = sqliteInDatabase(session, p.db)
       const dbRef: ObjectRef = { server: scope.server, path: scope.path.slice(0, 1) }
       const schema = p.schema === null ? null : await schemaNamed(s, p.schema)
       if (p.schema !== null && schema === null) return []
@@ -731,7 +731,7 @@ export function createSqliteCatalog(): Catalog {
     async completion(session, scope): Promise<CompletionSchema> {
       if (scope.path.length === 0) return { containers: [], words: [] }
       const p = sqliteRefParts({ server: scope.server, path: scope.path.slice(0, 2) })
-      const s = inDatabase(session, p.db)
+      const s = sqliteInDatabase(session, p.db)
       const dbRef: ObjectRef = { server: scope.server, path: scope.path.slice(0, 1) }
       const schema = p.schema === null ? null : await schemaNamed(s, p.schema)
       if (p.schema !== null && schema === null) return { containers: [], words: [] }
@@ -786,7 +786,7 @@ async function databaseSummary(session: Session, r: ObjectRef, db: string): Prom
     if (e instanceof FileRuleError) throw errorOfFileRule(e)
     throw e
   }
-  const s = inDatabase(session, db)
+  const s = sqliteInDatabase(session, db)
   const [h] = await s.rows(
     `SELECT (SELECT page_size FROM pragma_page_size), (SELECT page_count FROM pragma_page_count),
             (SELECT freelist_count FROM pragma_freelist_count), (SELECT journal_mode FROM pragma_journal_mode),

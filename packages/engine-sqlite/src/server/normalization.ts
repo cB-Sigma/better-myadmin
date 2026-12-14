@@ -17,9 +17,9 @@ import type {
 } from '@bettermyadmin/engine-api/server'
 import { quoteSqliteName } from '@bettermyadmin/sqlite-sql'
 import { sqliteTablePlan } from './catalog.ts'
-import { placeOf, queries, writable } from './ddl/place.ts'
+import { placeOf, sqliteQueries, writable } from './ddl/place.ts'
 import { runScript } from './ddl/run.ts'
-import { alterTableScript, readTable, tableValues } from './ddl/table.ts'
+import { alterTableScript, sqliteReadTable, sqliteTableValues } from './ddl/table.ts'
 import { SqliteEngineError } from './errors.ts'
 import { type SqliteSession, sq } from './session.ts'
 
@@ -85,7 +85,7 @@ async function scriptOf(
 ): Promise<{ schema: string; statements: string[] }> {
   const at = await placeOf(s, step.container)
   if (at.on?.kind !== 'table' || at.part !== null) throw refuse('Only a table can be normalized')
-  const t = await readTable(s, at.schema, at.on.name)
+  const t = await sqliteReadTable(s, at.schema, at.on.name)
   if (step.target.trim() === '') throw refuse('The new table needs a name')
   const target = `${q(t.schema)}.${q(step.target)}`
   const column = (name: string) => {
@@ -133,7 +133,7 @@ async function scriptOf(
     ]
     leave = step.dependents
   }
-  const values = tableValues(t)
+  const values = sqliteTableValues(t)
   const kept = t.def.columns.filter((c) => !leave.includes(c.name))
   const without = {
     ...values,
@@ -157,13 +157,13 @@ export function createSqliteNormalizationPort(): NormalizationPort {
     primaryKey: primaryKeyOf,
     partialDependencies,
     async script(session, step): Promise<NativeQuery[]> {
-      return queries((await scriptOf(writable(session), step)).statements)
+      return sqliteQueries((await scriptOf(writable(session), step)).statements)
     },
     async apply(session, step): Promise<NativeQuery[]> {
       const s = writable(session)
       const { schema, statements } = await scriptOf(s, step)
       await runScript(s, statements, schema)
-      return queries(statements)
+      return sqliteQueries(statements)
     },
   }
 }

@@ -14,7 +14,7 @@ import type {
 } from '@bettermyadmin/engine-api/server'
 import { quoteSqliteName } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL } from '../descriptor/index.ts'
-import { inDatabase, sqliteRefParts } from './catalog.ts'
+import { sqliteInDatabase, sqliteRefParts } from './catalog.ts'
 import { SqliteEngineError } from './errors.ts'
 import { options as optionCells } from './options.ts'
 import { type SqliteSession, sq } from './session.ts'
@@ -31,7 +31,7 @@ interface Target {
 function targetOf(s: Session, ref: ObjectRef): Target {
   const p = sqliteRefParts(ref)
   if (p.part !== null) throw new SqliteEngineError('not-found', 'Maintenance is of a database or a table')
-  const session = inDatabase(s, p.db)
+  const session = sqliteInDatabase(s, p.db)
   const schema = p.schema ?? 'main'
   return {
     session,

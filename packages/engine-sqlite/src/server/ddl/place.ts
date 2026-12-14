@@ -5,11 +5,11 @@ import { SQLITE_SQL } from '../../descriptor/index.ts'
 import { schemasOf } from '../catalog.ts'
 import { SqliteEngineError } from '../errors.ts'
 import { type SqliteSession, sq } from '../session.ts'
-import { refuse } from './table.ts'
+import { refuseChange } from './table.ts'
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
-export const queries = (texts: readonly string[]): NativeQuery[] =>
+export const sqliteQueries = (texts: readonly string[]): NativeQuery[] =>
   texts.map((sql) => ({ language: SQLITE_SQL, text: sql }))
 
 /** Refuses a change on a connection that cannot write: the file's rule, or the file itself, says so. */
@@ -30,20 +30,20 @@ export interface Place {
 }
 
 export async function placeOf(s: SqliteSession, ref: ObjectRef, leaf = true): Promise<Place> {
-  if (ref.server !== s.server.index) refuse('The reference belongs to another server', 'not-found')
+  if (ref.server !== s.server.index) refuseChange('The reference belongs to another server', 'not-found')
   const [d, sc, o, p, ...rest] = ref.path
   if (d?.kind !== 'database' || sc?.kind !== 'schema' || rest.length > 0)
-    return refuse('An object is addressed as database, schema, table', 'not-found')
+    return refuseChange('An object is addressed as database, schema, table', 'not-found')
   if (d.name !== s.database)
-    refuse(`The session is in "${s.database ?? ''}", not in "${d.name}"`, 'not-found')
+    refuseChange(`The session is in "${s.database ?? ''}", not in "${d.name}"`, 'not-found')
   const schema =
     (await schemasOf(s)).find((n) => same(n, sc.name)) ??
-    refuse(`There is no schema "${sc.name}"`, 'not-found')
+    refuseChange(`There is no schema "${sc.name}"`, 'not-found')
   if (o !== undefined && o.kind !== 'table' && o.kind !== 'view')
-    return refuse(`A ${o.kind} is no object of a schema`, 'not-found')
+    return refuseChange(`A ${o.kind} is no object of a schema`, 'not-found')
   if (p !== undefined && p.kind !== 'constraint' && p.kind !== 'index' && p.kind !== 'trigger')
-    return refuse(`A ${p.kind} is no part of a table`, 'not-found')
-  if (leaf && o === undefined) return refuse('Not an object', 'not-found')
+    return refuseChange(`A ${p.kind} is no part of a table`, 'not-found')
+  if (leaf && o === undefined) return refuseChange('Not an object', 'not-found')
   return {
     schema,
     on: o === undefined ? null : { kind: o.kind as 'table' | 'view', name: o.name },

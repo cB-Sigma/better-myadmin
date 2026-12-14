@@ -36,7 +36,7 @@ import {
   unquoteSqliteName,
 } from '@bettermyadmin/sqlite-sql'
 import { SQLITE_SQL } from '../descriptor/index.ts'
-import { inDatabase, sqliteRefParts, sqliteTablePlan } from './catalog.ts'
+import { sqliteInDatabase, sqliteRefParts, sqliteTablePlan } from './catalog.ts'
 import { type CsvDialect, CsvError, csvRecord, isOneCharacter, readCsv, utf8Pieces } from './csv.ts'
 import { SqliteEngineError, normaliseSqliteError } from './errors.ts'
 import { options } from './options.ts'
@@ -178,7 +178,7 @@ function selectionOf(s: SqliteSession, objects: readonly ObjectRef[]): Selection
     if (ref.server !== s.server.index) refuse('not-found', 'The reference belongs to another server')
     const p = sqliteRefParts(ref)
     if (p.part !== null) refuse('other', 'An export takes a database, a schema, tables or views')
-    inDatabase(s, p.db)
+    sqliteInDatabase(s, p.db)
     take(p.schema ?? 'main')
     if (p.name === null) names = null
     else names?.add(p.name.toLowerCase())

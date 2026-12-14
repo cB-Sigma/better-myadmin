@@ -2,7 +2,13 @@
  * What the object kinds of ./kinds.ts share: form values, addresses, quoting, extended properties
  * (comments) and the way a change runs.
  */
-import type { Cell, NativeQuery, ObjectRef, PropertySpec } from '@bettermyadmin/engine-api'
+import {
+  type Cell,
+  type NativeQuery,
+  type ObjectRef,
+  type PropertySpec,
+  formReader,
+} from '@bettermyadmin/engine-api'
 import type { ObjectKindSpec } from '@bettermyadmin/engine-api/server'
 import { quoteConstant, quoteName } from '@bettermyadmin/mssql-sql'
 import { MSSQL_TSQL } from '../../descriptor/index.ts'
@@ -33,30 +39,14 @@ const flag = (b: boolean): Cell => (b ? 'true' : 'false')
 
 export type Values = Readonly<Record<string, Cell>>
 
-const text = (v: Values, name: string): string | null => {
-  const c = v[name]
-  return typeof c === 'string' && c.trim() !== '' ? c : null
-}
-export const need = (v: Values, name: string, label: string): string =>
-  text(v, name) ?? refuse(`${label} is required`)
-export const yes = (v: Values, name: string): boolean => v[name] === 'true'
+const { text, need, yes, items } = formReader(refuse)
+export { need, yes, items }
 export const whole = (v: Values, name: string, label: string): string | null => {
   const t = text(v, name)
   if (t === null) return null
   if (!/^-?\d{1,38}$/.test(t.trim())) refuse(`${label} is a whole number`)
   return t.trim()
 }
-export const items = (v: Values, name: string): Values[] => {
-  const c = v[name]
-  if (c === null || c === undefined) return []
-  if (typeof c !== 'object' || !('list' in c)) return refuse(`"${name}" is a list`)
-  return c.list.map((i) =>
-    i !== null && typeof i === 'object' && 'map' in i ? i.map : refuse(`"${name}" is a list of records`),
-  )
-}
-export const listOf = (rows: readonly Record<string, Cell>[]): Cell => ({
-  list: rows.map((map) => ({ map })),
-})
 /** Null and the empty text are the same value of a form. */
 export const same = (a: Cell | undefined, b: Cell | undefined): boolean => {
   const norm = (c: Cell | undefined) => (c === undefined || c === null || c === '' ? null : JSON.stringify(c))

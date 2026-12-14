@@ -95,6 +95,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `<br><br>`
 - `@SERVER@, @DATABASE@ and @TABLE@ are replaced by the names; %Y-%m-%d and the like by the date.`
 - `A column of the table can take only one column of the file.`
+- `A copy of the whole database file as it is at one moment, which opens as it is (.%s). It is made on the server and removed once it has been sent.`
 - `A database is copied to a database, a table to a table.`
 - `A database is copied with its structure.`
 - `A table is copied into another database under the same schema and name.`
@@ -119,6 +120,9 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Add CREATE VIEW`
 - `Add DROP TABLE / VIEW / PROCEDURE / FUNCTION / EVENT / TRIGGER`
 - `Add a column…`
+- `Add a schedule`
+- `Add a step`
+- `Add a user in %s`
 - `Add another row`
 - `Add condition`
 - `Add row`
@@ -140,6 +144,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Arguments without names can only be left out at the end.`
 - `Arrange tables`
 - `As many as the columns above, in the same order.`
+- `At`
 - `At character %d of the statement`
 - `At most %s.`
 - `At the end of the transaction`
@@ -220,14 +225,23 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `DB2`
 - `DESC`
 - `DROP statements`
+- `Daily`
 - `Dashboard`
 - `Data or objects are lost and cannot be brought back.`
 - `Database (empty: all)`
+- `Database file`
+- `Database roles`
+- `Database users`
+- `Day of the month`
 - `Days`
 - `Dead rows`
+- `Default database`
 - `Default privileges`
+- `Default schema`
 - `Delete it anyway`
 - `Delete version %s and what it recorded?`
+- `Denied`
+- `Deny`
 - `Dependencies`
 - `Dependencies of %s`
 - `Destroys data`
@@ -260,6 +274,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Entity-relationship diagram of the database %s`
 - `Errors / warnings`
 - `Estimated rows`
+- `Every`
 - `Every job`
 - `Every kind`
 - `Every name in the file starts with it. It must end with a slash.`
@@ -286,6 +301,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Filter columns:`
 - `First`
 - `First seen`
+- `First step`
 - `Foreign key`
 - `Foreign table`
 - `Foreign tables`
@@ -355,6 +371,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Last position received`
 - `Last position replayed`
 - `Last replayed at`
+- `Last run`
 - `Last seen`
 - `Last update: %s`
 - `Last vacuum`
@@ -397,6 +414,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Minutes`
 - `Missing here`
 - `Missing username.`
+- `Monthly`
 - `Months`
 - `More objects`
 - `More…`
@@ -410,9 +428,11 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `NULLs are equal (NULLS NOT DISTINCT)`
 - `Name contains:`
 - `New`
+- `New job`
 - `New query tab`
 - `New tab`
 - `Newer`
+- `Next run`
 - `No column depends on a part of the primary key.`
 - `No data was received to import. Either no file name was submitted, or the file size exceeded the maximum upload size (MaxUploadSize).`
 - `No difference was found.`
@@ -435,6 +455,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `None of the values shown can be drawn.`
 - `None yet.`
 - `None.`
+- `None: the job runs only when it is started.`
 - `Normalized statement`
 - `Not a relation`
 - `Not analysed yet`
@@ -464,6 +485,9 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Off`
 - `Older`
 - `On`
+- `On failure`
+- `On success`
+- `Once`
 - `One value per line, or separated by commas`
 - `Only %1$s tables were read: at most %2$s of each schema. The others are not on the canvas.`
 - `Only a single SELECT, INSERT, UPDATE, DELETE, REPLACE or TABLE statement can be explained.`
@@ -475,6 +499,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Only the first objects are listed; select a whole kind to cover the rest.`
 - `Only the privileges that every selected kind of object has are offered:`
 - `Only what is selected`
+- `Only when started`
 - `Open in the SQL tab`
 - `Open in the query page`
 - `OpenDocument`
@@ -539,6 +564,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Remove this new row`
 - `Remove this row`
 - `Renames %s`
+- `Repeat every`
 - `Replay paused`
 - `Replication lag`
 - `Reset %s`
@@ -567,7 +593,9 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Rows sent`
 - `Run`
 - `Run history`
+- `Run now`
 - `Run the statement and measure it (ANALYZE)`
+- `Running`
 - `Running…`
 - `Runs`
 - `Runs as its owner (SECURITY DEFINER)`
@@ -585,6 +613,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Saved. Run the query again to see the stored rows.`
 - `Schedule`
 - `Schedule a job`
+- `Schedule name`
+- `Schedules`
 - `Schema`
 - `Schema and data (knowledge graph)`
 - `Schema only (ontology)`
@@ -603,6 +633,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Sequence`
 - `Sequences`
 - `Serialization`
+- `Server privileges`
 - `Sessions`
 - `Set %s`
 - `Set an explicit value`
@@ -633,11 +664,15 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Specification version`
 - `Stable`
 - `Start`
+- `Start %s now`
 - `Started`
+- `Starting`
 - `Statement`
 - `Statement details`
 - `Statement digests (performance_schema)`
 - `Statements that failed`
+- `Step name`
+- `Steps`
 - `Stop`
 - `Stop at the first error`
 - `Stop ends this statement, and what it changed so far is rolled back.`
@@ -673,6 +708,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `The connection of this page was lost. The open transaction was rolled back; temporary tables and session settings are gone. The next run starts a new session.`
 - `The copy %s has been made.`
 - `The copy failed while loading the dump:`
+- `The database`
 - `The database is busy (locked by another connection); try again.`
 - `The database server rejected the connection. You should check the host, username and password in your configuration and make sure that they correspond to the information given by the administrator of the database server.`
 - `The diagram is too large for a PNG on this device. Use Export as SVG instead.`
@@ -795,12 +831,15 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Volatility`
 - `WAL level`
 - `Waiting for a restart`
+- `Weekly`
 - `What a role grants automatically on the objects it creates from now on. Objects that exist already are not changed.`
 - `What belongs to the server and to no database, as one script. A database is exported from its own Export page.`
 - `What this connection offers`
 - `When a change takes effect`
 - `When its key changes`
 - `When the row is deleted`
+- `When the scheduler starts`
+- `When the server is idle`
 - `Where the value comes from`
 - `Windows`
 - `With grant option`
@@ -844,6 +883,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `cookie`
 - `count`
 - `csv`
+- `days`
 - `default`
 - `deny,allow`
 - `desc`
@@ -859,6 +899,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `failed`
 - `first %1$d row`
 - `gzip`
+- `hours`
 - `htmlword`
 - `http`
 - `iconv`
@@ -876,6 +917,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `made by database functions, not typed`
 - `main`
 - `mb`
+- `minutes`
+- `months`
 - `more rows exist; narrow the query or add a LIMIT to see others`
 - `new`
 - `new objects`
@@ -896,6 +939,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `read-only`
 - `restart pending`
 - `run %1$d of %2$d`
+- `seconds`
 - `show`
 - `signed and unsigned`
 - `signon`
@@ -905,10 +949,13 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `textarea`
 - `texytext`
 - `the name matches`
+- `the server`
 - `the values were not checked`
 - `this database`
 - `time`
+- `until`
 - `view`
+- `weeks`
 - `xml`
 - `yaml`
 - `you`
@@ -916,6 +963,7 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `~%s rows`
 - `“%s” has changes that were not run. Close the tab anyway?`
 - `✓ held · ★ may be granted on to others. The owner and superusers can always do everything.`
+- `✗ denied: a denial wins over every grant; revoking it removes it.`
 
 ## Inventories
 
@@ -927,4 +975,4 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 316 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3604 tests.
+Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 316 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3677 tests.

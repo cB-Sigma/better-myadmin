@@ -31,9 +31,9 @@ import { schemasOf } from '../catalog.ts'
 import { errorOfFileRule } from '../errors.ts'
 import { FileRuleError, resolveDatabase } from '../files.ts'
 import type { SqliteSession } from '../session.ts'
-import { placeOf, queries, writable } from './place.ts'
+import { placeOf, sqliteQueries, writable } from './place.ts'
 import { runScript } from './run.ts'
-import { type TableState, readTable, refuse, unit } from './table.ts'
+import { type TableState, refuseChange, sqliteReadTable, unit } from './table.ts'
 
 const q = quoteSqliteName
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
@@ -82,26 +82,29 @@ interface Target {
 
 /** Where a copy goes; refused here, before anything is attached, when the person may not change that database. */
 async function targetOf(s: SqliteSession, copy: ObjectCopy): Promise<Target> {
-  if (copy.target.server !== copy.source.server) refuse('A table is copied on its own server')
+  if (copy.target.server !== copy.source.server) refuseChange('A table is copied on its own server')
   const [d, sc, o, ...rest] = copy.target.path
   if (d?.kind !== 'database' || sc?.kind !== 'schema' || o?.kind !== 'table' || rest.length > 0)
-    return refuse('A table is copied to a table')
+    return refuseChange('A table is copied to a table')
   if (d.name === s.database) {
     const schema =
       (await schemasOf(s)).find((n) => same(n, sc.name)) ??
-      refuse(`There is no schema "${sc.name}"`, 'not-found')
+      refuseChange(`There is no schema "${sc.name}"`, 'not-found')
     return { attach: null, schema, name: o.name }
   }
   try {
     // the rules as the person of this session has them: a database they do not name is none
     if (resolveDatabase(s.files, d.name).readOnly)
-      refuse(`The database "${d.name}" is read-only for you: nothing can be copied into it`, 'permission')
+      refuseChange(
+        `The database "${d.name}" is read-only for you: nothing can be copied into it`,
+        'permission',
+      )
   } catch (e) {
     if (e instanceof FileRuleError) throw errorOfFileRule(e)
     throw e
   }
   if (!same(sc.name, 'main'))
-    refuse(`A table is copied into the schema "main" of another database, not into "${sc.name}"`)
+    refuseChange(`A table is copied into the schema "main" of another database, not into "${sc.name}"`)
   return { attach: d.name, schema: ALIAS, name: o.name }
 }
 
@@ -112,7 +115,7 @@ const refers = (t: TableState): boolean =>
 /** The table's CREATE statement under the name of the copy: as it is written, or without its references. */
 function created(t: TableState, sql: string, target: string, foreignKeys: boolean): string {
   if (foreignKeys || !refers(t))
-    return withCreatedName(sql, target) ?? refuse(`The definition of "${t.name}" cannot be read`)
+    return withCreatedName(sql, target) ?? refuseChange(`The definition of "${t.name}" cannot be read`)
   const columns = t.def.columns.map((c) =>
     c.clauses.some((cl) => cl.kind === 'references')
       ? [q(c.name), c.type, ...c.clauses.filter((cl) => cl.kind !== 'references').map((cl) => cl.text)]
@@ -130,12 +133,12 @@ function created(t: TableState, sql: string, target: string, foreignKeys: boolea
 /** The statements of a copy. A target in another file is attached when this is called. */
 async function plan(s: SqliteSession, copy: ObjectCopy, to: Target): Promise<CopyPlan> {
   const source = await placeOf(s, copy.source)
-  if (source.on?.kind !== 'table' || source.part !== null) return refuse('Only a table is copied')
+  if (source.on?.kind !== 'table' || source.part !== null) return refuseChange('Only a table is copied')
   const { attach, schema } = to
   const o = { name: to.name }
-  const t = await readTable(s, source.schema, source.on.name)
+  const t = await sqliteReadTable(s, source.schema, source.on.name)
   if (attach === null && same(schema, t.schema) && same(o.name, t.name))
-    refuse('A table is copied under another name')
+    refuseChange('A table is copied under another name')
   const target = `${q(schema)}.${q(o.name)}`
   const option = (name: string) => {
     const v = copy.options?.[name]
@@ -155,9 +158,9 @@ async function plan(s: SqliteSession, copy: ObjectCopy, to: Target): Promise<Cop
         [o.name, schema],
         'ddl',
       )
-      if (there.length === 0) refuse(`There is no table "${o.name}" in "${schema}"`, 'not-found')
+      if (there.length === 0) refuseChange(`There is no table "${o.name}" in "${schema}"`, 'not-found')
       columns = plain.filter((c) => there.some((x) => same(String(x[0]), c)))
-      if (columns.length === 0) refuse('The two tables have no column in common')
+      if (columns.length === 0) refuseChange('The two tables have no column in common')
     }
     const list = columns.map(q).join(', ')
     return {
@@ -209,7 +212,7 @@ async function plan(s: SqliteSession, copy: ObjectCopy, to: Target): Promise<Cop
     const named = withCreatedName(sql, `${q(schema)}.${q(name)}`)
     out.push(
       (named === null ? null : withOnTable(named, q(o.name))) ??
-        refuse(`The definition of the ${type} "${String(row[1])}" cannot be read`),
+        refuseChange(`The definition of the ${type} "${String(row[1])}" cannot be read`),
     )
   }
   // records that go into another file with references: checked as a whole, before COMMIT
@@ -253,11 +256,11 @@ async function planned<T>(
   const s = writable(session)
   // the source first: a copy of what is not there needs no other file
   const source = await placeOf(s, copy.source)
-  if (source.on?.kind !== 'table' || source.part !== null) return refuse('Only a table is copied')
-  await readTable(s, source.schema, source.on.name)
+  if (source.on?.kind !== 'table' || source.part !== null) return refuseChange('Only a table is copied')
+  await sqliteReadTable(s, source.schema, source.on.name)
   const to = await targetOf(s, copy)
   if (to.attach === null) return then(s, await plan(s, copy, to))
-  if (s.conn.inTransaction) refuse('Another database cannot be attached inside a transaction')
+  if (s.conn.inTransaction) refuseChange('Another database cannot be attached inside a transaction')
   await asUser(s, attachText(to.attach))
   try {
     return await then(s, await plan(s, copy, to))
@@ -267,7 +270,7 @@ async function planned<T>(
 }
 
 const shown = (p: CopyPlan) =>
-  queries(p.attach === null ? p.statements : [attachText(p.attach), ...p.statements, detachText])
+  sqliteQueries(p.attach === null ? p.statements : [attachText(p.attach), ...p.statements, detachText])
 
 export function copyMembers(): Required<
   Pick<DdlPort, 'copyOptions' | 'copyScript' | 'copy' | 'copiesBetweenDatabases'>
@@ -277,7 +280,7 @@ export function copyMembers(): Required<
 
     async copyOptions(session: Session, ref) {
       const at = await placeOf(writable(session), ref)
-      if (at.on?.kind !== 'table' || at.part !== null) return refuse('Only a table is copied')
+      if (at.on?.kind !== 'table' || at.part !== null) return refuseChange('Only a table is copied')
       return OPTIONS
     },
 

@@ -20,7 +20,7 @@
  * other tables are not touched; run.ts compiles each of them before the transaction and before
  * its end, and one the change broke rolls everything back.
  */
-import type { Cell } from '@bettermyadmin/engine-api'
+import { type Cell, formReader, listOf } from '@bettermyadmin/engine-api'
 import {
   type TableColumn,
   type TableDefinition,
@@ -39,7 +39,7 @@ import type { SqliteSession } from '../session.ts'
 
 export type Values = Readonly<Record<string, Cell>>
 
-export const refuse = (
+export const refuseChange = (
   message: string,
   kind: 'other' | 'permission' | 'not-found' | 'conflict' = 'other',
 ): never => {
@@ -49,23 +49,9 @@ export const refuse = (
 const q = quoteSqliteName
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
-export const textValue = (v: Values, name: string): string | null => {
-  const c = v[name]
-  return typeof c === 'string' && c.trim() !== '' ? c.trim() : null
-}
-export const need = (v: Values, name: string, label: string): string =>
-  textValue(v, name) ?? refuse(`${label} is required`)
-export const yes = (v: Values, name: string): boolean => v[name] === 'true'
+const fields = formReader(refuseChange, { trim: true })
+export const { text: textValue, need, yes, items } = fields
 export const flagCell = (b: boolean): Cell => (b ? 'true' : 'false')
-export const items = (v: Values, name: string): Values[] => {
-  const c = v[name]
-  if (c === null || c === undefined) return []
-  if (typeof c !== 'object' || !('list' in c)) return refuse(`"${name}" is a list`)
-  return c.list.map((i) =>
-    i !== null && typeof i === 'object' && 'map' in i ? i.map : refuse(`"${name}" is a list of records`),
-  )
-}
-export const listOf = (rows: Record<string, Cell>[]): Cell => ({ list: rows.map((map) => ({ map })) })
 
 /**
  * True when the text is one piece of SQL: its strings and comments end, its parentheses match, and
@@ -88,7 +74,7 @@ export function onePiece(sql: string, commas = false): boolean {
   return depth === 0
 }
 export const piece = (sql: string, what: string, commas = false): string =>
-  onePiece(sql, commas) ? sql : refuse(`${what} is not one complete piece of SQL: ${sql}`)
+  onePiece(sql, commas) ? sql : refuseChange(`${what} is not one complete piece of SQL: ${sql}`)
 
 // ── A table as it is ────────────────────────────────────────────────────────────────────────────
 
@@ -122,7 +108,7 @@ const autoincrements = (def: TableDefinition): boolean =>
 const freeRowid = (def: TableDefinition): string | null =>
   def.withoutRowid ? null : (ROWID_NAMES.find((n) => !def.columns.some((c) => same(c.name, n))) ?? null)
 
-export async function readTable(s: SqliteSession, schema: string, name: string): Promise<TableState> {
+export async function sqliteReadTable(s: SqliteSession, schema: string, name: string): Promise<TableState> {
   const plan = await sqliteTablePlan(s, {
     server: s.server.index,
     path: [
@@ -131,10 +117,10 @@ export async function readTable(s: SqliteSession, schema: string, name: string):
       { kind: 'table', name },
     ],
   })
-  if (plan.virtual) refuse(`"${plan.name}" is a virtual table: its module decides what it is made of`)
+  if (plan.virtual) refuseChange(`"${plan.name}" is a virtual table: its module decides what it is made of`)
   const def = plan.sql === null ? null : readTableDefinition(plan.sql)
   if (def === null)
-    return refuse(
+    return refuseChange(
       `The definition of "${plan.name}" cannot be read as columns and constraints: it is changed with statements in the console`,
     )
   return {
@@ -248,7 +234,7 @@ function typeText(type: string): string {
       t.kind === 'quoted' ||
       (t.kind === 'punctuation' && ['(', ')', ',', '+', '-'].includes(t.text)),
   )
-  return ok && onePiece(type, true) ? type : refuse(`"${type}" is not a type`)
+  return ok && onePiece(type, true) ? type : refuseChange(`"${type}" is not a type`)
 }
 
 const collationText = (name: string) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : q(name))
@@ -282,7 +268,7 @@ export function composeColumn(wanted: ColumnForm, base: TableColumn | null, name
   if (changed('primaryKey') || changed('autoincrement')) {
     drop('primary')
     if (wanted.autoincrement === 'true' && wanted.primaryKey !== 'true')
-      refuse(`AUTOINCREMENT goes with a primary key: column "${name}"`)
+      refuseChange(`AUTOINCREMENT goes with a primary key: column "${name}"`)
     if (wanted.primaryKey === 'true')
       clauses.unshift({
         kind: 'primary',
@@ -310,9 +296,9 @@ export function composeColumn(wanted: ColumnForm, base: TableColumn | null, name
     drop('default', 'generated')
     if (wanted.generated !== '') {
       if (wanted.generated !== 'stored' && wanted.generated !== 'virtual')
-        refuse(`"${wanted.generated}" is no kind of generated column`)
+        refuseChange(`"${wanted.generated}" is no kind of generated column`)
       if (wanted.default === '')
-        refuse(
+        refuseChange(
           `A generated column needs the expression it is computed from, as its default: column "${name}"`,
         )
       clauses.push({
@@ -340,7 +326,7 @@ export const columnWithout = (c: TableColumn, clause: number): string =>
     .filter((w) => w !== '')
     .join(' ')
 
-export function tableValues(t: TableState): Record<string, Cell> {
+export function sqliteTableValues(t: TableState): Record<string, Cell> {
   return {
     name: t.name,
     columns: listOf(t.def.columns.map(columnValues)),
@@ -355,7 +341,7 @@ export function tableValues(t: TableState): Record<string, Cell> {
 export function createTableScript(schema: string, v: Values): string[] {
   const name = need(v, 'name', 'The name')
   const columns = items(v, 'columns')
-  if (columns.length === 0) refuse('A table needs at least one column')
+  if (columns.length === 0) refuseChange('A table needs at least one column')
   const pieces = columns.map((c) =>
     composeColumn(wantedForm(c), null, need(c, 'name', 'The name of a column')),
   )
@@ -396,8 +382,8 @@ export async function rebuildScript(s: SqliteSession, t: TableState, next: Rebui
   for (let n = 2; taken.has(temp.toLowerCase()); n++) temp = `bma_new_${t.name}_${n}`
   const options = { withoutRowid: next.withoutRowid, strict: next.strict }
   const made = readTableDefinition(writeCreateTable(q(t.name), next.pieces, options))
-  if (made === null) return refuse('The table as it would be cannot be written')
-  if (next.copy.length === 0) refuse('No column of the table would be kept: drop the table instead')
+  if (made === null) return refuseChange('The table as it would be cannot be written')
+  if (next.copy.length === 0) refuseChange('No column of the table would be kept: drop the table instead')
   const rowid =
     t.rowid !== null && !hasRowidAlias(made) && freeRowid(made) !== null
       ? (ROWID_NAMES.find(
@@ -439,7 +425,8 @@ export async function rebuildScript(s: SqliteSession, t: TableState, next: Rebui
     // an index on a column that is no more (in its key, an expression or its condition) goes with the column
     if (row[0] === 'index' && next.dropped.some((d) => mentions(String(row[2]), d))) continue
     const again = withCreatedSchema(String(row[2]), sch)
-    if (again === null) return refuse(`The definition of the ${String(row[0])} "${name}" cannot be read`)
+    if (again === null)
+      return refuseChange(`The definition of the ${String(row[0])} "${name}" cannot be read`)
     out.push(again)
   }
   out.push(...next.afterwards)
@@ -492,10 +479,10 @@ export async function alterTableScript(s: SqliteSession, t: TableState, v: Value
       changed: base !== undefined && COLUMN_FIELDS.some((f) => columnForm(base)[f] !== form[f]),
     }
   })
-  if (wanted.length === 0) refuse('A table needs at least one column')
+  if (wanted.length === 0) refuseChange('A table needs at least one column')
   const names = new Set<string>()
   for (const w of wanted) {
-    if (names.has(w.name.toLowerCase())) refuse(`Two columns would be named "${w.name}"`)
+    if (names.has(w.name.toLowerCase())) refuseChange(`Two columns would be named "${w.name}"`)
     names.add(w.name.toLowerCase())
   }
   const dropped = t.def.columns.filter((c) => !used.has(c))
@@ -557,7 +544,7 @@ export async function alterTableScript(s: SqliteSession, t: TableState, v: Value
   for (const w of added) {
     const old = t.def.columns.find((c) => same(c.name, w.name) && used.has(c))
     if (old !== undefined)
-      refuse(
+      refuseChange(
         `A new column cannot take the name "${w.name}" in the same change that renames the column that has it: rename first, then add`,
       )
   }
