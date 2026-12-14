@@ -6,7 +6,7 @@
  */
 import type { ActivityPort, Session } from '@bettermyadmin/engine-api/server'
 import { MssqlEngineError } from '../errors.ts'
-import { type AdminTable, adminTable, exec, hasServerPermission } from './run.ts'
+import { type AdminTable, exec, hasServerPermission, mssqlAdminTable } from './run.ts'
 
 /** What a login without VIEW SERVER STATE is told instead of the server's refusal. */
 export const NEEDS_SERVER_STATE = 'This needs the VIEW SERVER STATE permission, which the login does not have'
@@ -80,7 +80,7 @@ export function createMssqlActivityPort(): MssqlActivityPort {
   return {
     async sessions(s) {
       const full = await hasServerPermission(s, 'VIEW SERVER STATE')
-      return { ...(await adminTable(s, sessionsSql(full), [], 'activity')), idColumn: 0 }
+      return { ...(await mssqlAdminTable(s, sessionsSql(full), [], 'activity')), idColumn: 0 }
     },
     async terminate(s, id) {
       await exec(s, `KILL ${sessionIdOf(id)}`, 'activity')
@@ -88,7 +88,7 @@ export function createMssqlActivityPort(): MssqlActivityPort {
     async locks(s) {
       if (!(await hasServerPermission(s, 'VIEW SERVER STATE')))
         throw new MssqlEngineError('permission', NEEDS_SERVER_STATE)
-      return adminTable(s, LOCKS, [], 'locks')
+      return mssqlAdminTable(s, LOCKS, [], 'locks')
     },
   }
 }

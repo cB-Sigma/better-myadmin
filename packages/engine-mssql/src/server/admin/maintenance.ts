@@ -17,7 +17,7 @@ import { MSSQL_TSQL } from '../../descriptor/index.ts'
 import { parts } from '../catalog.ts'
 import { MssqlEngineError } from '../errors.ts'
 import { type MssqlSession, ms } from '../session.ts'
-import { type AdminTable, adminTable, records } from './run.ts'
+import { type AdminTable, mssqlAdminTable, mssqlRecords } from './run.ts'
 
 export interface MssqlMaintenancePort extends Required<MaintenancePort> {
   statement(s: Session, ref: ObjectRef, id: string, options?: Readonly<Record<string, Cell>>): NativeQuery
@@ -54,7 +54,7 @@ const refuse = (what: string): never => {
 }
 
 /** The values of `specs` in `given`; an option not offered, or of the wrong form, is refused. */
-export function readOptions(
+function readOptions(
   specs: readonly PropertySpec[],
   given: Readonly<Record<string, Cell>> | undefined,
 ): Options {
@@ -238,7 +238,7 @@ async function operationsOf(session: Session, ref: ObjectRef): Promise<Operation
   const t = target(ref)
   if (t.schema === null) return databaseOperations(t.db)
   if (t.table === null) return []
-  const indexes = await records(
+  const indexes = await mssqlRecords(
     s,
     `SELECT i.name FROM ${quoteName(t.db)}.sys.indexes i
        JOIN ${quoteName(t.db)}.sys.tables o ON o.object_id = i.object_id
@@ -369,13 +369,13 @@ export function createMssqlMaintenancePort(): MssqlMaintenancePort {
     async overview(session, scope) {
       const s = ms(session)
       const t = target(scope)
-      const state = await records(
+      const state = await mssqlRecords(
         s,
         `SELECT CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(@p0, 'DATABASE', 'VIEW DATABASE STATE'), 0)) AS ok`,
         [t.db],
         'maintenance',
       )
-      return adminTable(s, overviewSql(t.db, state[0]?.ok === '1'), [t.schema], 'maintenance')
+      return mssqlAdminTable(s, overviewSql(t.db, state[0]?.ok === '1'), [t.schema], 'maintenance')
     },
   }
 }

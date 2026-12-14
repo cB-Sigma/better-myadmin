@@ -19,7 +19,7 @@ import type {
 import { quoteConstant, quoteName } from '@bettermyadmin/mssql-sql'
 import { MSSQL_TSQL } from '../../descriptor/index.ts'
 import { MssqlEngineError } from '../errors.ts'
-import { exec, records, runAll } from './run.ts'
+import { exec, mssqlRecords, mssqlRunAll } from './run.ts'
 
 const DOCS =
   'https://learn.microsoft.com/sql/database-engine/configure-windows/server-configuration-options-sql-server'
@@ -159,7 +159,7 @@ export interface MssqlSettingsPort extends SettingsPort {
 
 export function createMssqlSettingsPort(): MssqlSettingsPort {
   async function configuration(s: Session, name: string) {
-    const rows = await records(
+    const rows = await mssqlRecords(
       s,
       `${CONFIGURATIONS.replace('ORDER BY c.name', 'WHERE c.name = @p0')}`,
       [name],
@@ -214,7 +214,7 @@ export function createMssqlSettingsPort(): MssqlSettingsPort {
 
   return {
     async list(s) {
-      const rows = await records(s, CONFIGURATIONS, [], 'settings')
+      const rows = await mssqlRecords(s, CONFIGURATIONS, [], 'settings')
       return rows.map((r): SettingRow => {
         const pending = r.value !== r.value_in_use
         const advanced = r.is_advanced === '1'
@@ -240,16 +240,16 @@ export function createMssqlSettingsPort(): MssqlSettingsPort {
     },
     async set(s, name, value, scope) {
       // ALTER DATABASE and RECONFIGURE are not taken inside a user transaction
-      await runAll(s, await statements(s, name, value, scope), 'settings', { atomic: false })
+      await mssqlRunAll(s, await statements(s, name, value, scope), 'settings', { atomic: false })
     },
     async reset(s, name, scope) {
-      await runAll(s, await statements(s, name, null, scope), 'settings', { atomic: false })
+      await mssqlRunAll(s, await statements(s, name, null, scope), 'settings', { atomic: false })
     },
     async reload(s) {
       await exec(s, 'RECONFIGURE', 'settings')
     },
     async stored(s) {
-      const rows = await records(s, DATABASES, [], 'settings')
+      const rows = await mssqlRecords(s, DATABASES, [], 'settings')
       const out: StoredSetting[] = []
       for (const r of rows) {
         for (const o of DATABASE_OPTIONS) {

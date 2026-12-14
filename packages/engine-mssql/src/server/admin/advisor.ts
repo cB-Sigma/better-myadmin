@@ -7,9 +7,9 @@
  * documentation lists and the unit tests check one by one.
  */
 import type { AdvisorFinding, Session, StatusChart } from '@bettermyadmin/engine-api/server'
-import { records } from './run.ts'
+import { mssqlRecords } from './run.ts'
 
-export function statusCharts(_s: Session): StatusChart[] {
+export function mssqlStatusCharts(_s: Session): StatusChart[] {
   return [
     {
       id: 'connections',
@@ -417,7 +417,7 @@ export const RULES: readonly AdvisorRule[] = [
 
 const RANK = { critical: 0, warning: 1, info: 2 } as const
 
-export function evaluate(f: AdvisorFacts): AdvisorFinding[] {
+export function evaluateMssql(f: AdvisorFacts): AdvisorFinding[] {
   const out: AdvisorFinding[] = []
   for (const r of RULES) {
     const severity = r.severity(f)
@@ -444,9 +444,12 @@ const SETTINGS = [
 ]
 
 /** The facts of the server as it is, around a snapshot's values. Needs VIEW SERVER STATE. */
-export async function readFacts(s: Session, values: Readonly<Record<string, string>>): Promise<AdvisorFacts> {
+export async function readMssqlFacts(
+  s: Session,
+  values: Readonly<Record<string, string>>,
+): Promise<AdvisorFacts> {
   const settings: Record<string, string> = {}
-  for (const r of await records(
+  for (const r of await mssqlRecords(
     s,
     `SELECT c.name, CONVERT(nvarchar(40), c.value_in_use) AS value FROM sys.configurations c
       WHERE c.name IN (${SETTINGS.map((n) => `N'${n}'`).join(', ')})`,
@@ -457,14 +460,14 @@ export async function readFacts(s: Session, values: Readonly<Record<string, stri
   }
   const backups =
     (
-      await records(
+      await mssqlRecords(
         s,
         "SELECT CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME('msdb.dbo.backupset', 'OBJECT', 'SELECT'), 0)) AS b, CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME('msdb.dbo.suspect_pages', 'OBJECT', 'SELECT'), 0)) AS p",
         [],
         'advisor',
       )
     )[0] ?? {}
-  const dbs = await records(
+  const dbs = await mssqlRecords(
     s,
     `SELECT d.name, CONVERT(nvarchar(1), CASE WHEN d.database_id <= 4 THEN 1 ELSE 0 END) AS sys,
             d.state_desc AS state, d.recovery_model_desc AS recovery,
@@ -487,7 +490,7 @@ export async function readFacts(s: Session, values: Readonly<Record<string, stri
   )
   const requests =
     (
-      await records(
+      await mssqlRecords(
         s,
         `SELECT CONVERT(nvarchar(20), MAX(CASE WHEN r.session_id <> @@SPID THEN DATEDIFF(second, r.start_time, GETDATE()) END)) AS longest,
                 CONVERT(nvarchar(20), MAX(CASE WHEN r.blocking_session_id <> 0 THEN r.wait_time / 1000 END)) AS blocked,

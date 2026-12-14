@@ -386,42 +386,49 @@ export function engineConformance(
     // ── Accounts ───────────────────────────────────────────────────────────────────────────────
 
     describe('accounts', () => {
-      check('names its account attributes and grantees as plain data, and masks passwords in previews', async () => {
-        const accounts = engine().feature('accounts')
-        if (accounts === null || !caps.has('accounts')) return
-        // revision 6: the attributes are those of the pages' role model
-        for (const a of accounts.attributes ?? []) expect(ACCOUNT_ATTRIBUTES).toContain(a)
-        await using(async (s) => {
-          const list = await accounts.list(s)
-          plain(list)
-          for (const a of list) expect(typeof a.name).toBe('string')
-          if (accounts.grantees !== undefined) {
-            const grantees = await accounts.grantees(s)
-            plain(grantees)
-            expect(new Set(grantees).size).toBe(grantees.length)
-            for (const g of grantees) expect(typeof g).toBe('string')
-          }
-          const may = (await accounts.changeKindsFor?.(s)) ?? accounts.changeKinds ?? []
-          for (const k of may) expect(accounts.changeKinds ?? []).toContain(k)
-          const attributes = accounts.attributes ?? ACCOUNT_ATTRIBUTES
-          if (accounts.previewChange !== undefined && may.includes('create-role') && attributes.includes('password')) {
-            const secret = 'Conformance-Secret-4711!'
-            const preview = await accounts.previewChange(s, {
-              kind: 'create-role',
-              role: { name: 'bma_conformance_masked', login: true, password: secret },
-            })
-            plain(preview)
-            expect(preview.length).toBeGreaterThan(0)
-            for (const q of preview) expect(q.text).not.toContain(secret)
-          }
-          const target = accounts.targetOf?.(loaded.namespace) ?? null
-          if (accounts.privileges !== undefined && target !== null) {
-            const report = await accounts.privileges(s, target)
-            plain(report)
-            expect(typeof (report.deny ?? false)).toBe('boolean')
-          }
-        })
-      })
+      check(
+        'names its account attributes and grantees as plain data, and masks passwords in previews',
+        async () => {
+          const accounts = engine().feature('accounts')
+          if (accounts === null || !caps.has('accounts')) return
+          // revision 6: the attributes are those of the pages' role model
+          for (const a of accounts.attributes ?? []) expect(ACCOUNT_ATTRIBUTES).toContain(a)
+          await using(async (s) => {
+            const list = await accounts.list(s)
+            plain(list)
+            for (const a of list) expect(typeof a.name).toBe('string')
+            if (accounts.grantees !== undefined) {
+              const grantees = await accounts.grantees(s)
+              plain(grantees)
+              expect(new Set(grantees).size).toBe(grantees.length)
+              for (const g of grantees) expect(typeof g).toBe('string')
+            }
+            const may = (await accounts.changeKindsFor?.(s)) ?? accounts.changeKinds ?? []
+            for (const k of may) expect(accounts.changeKinds ?? []).toContain(k)
+            const attributes = accounts.attributes ?? ACCOUNT_ATTRIBUTES
+            if (
+              accounts.previewChange !== undefined &&
+              may.includes('create-role') &&
+              attributes.includes('password')
+            ) {
+              const secret = 'Conformance-Secret-4711!'
+              const preview = await accounts.previewChange(s, {
+                kind: 'create-role',
+                role: { name: 'bma_conformance_masked', login: true, password: secret },
+              })
+              plain(preview)
+              expect(preview.length).toBeGreaterThan(0)
+              for (const q of preview) expect(q.text).not.toContain(secret)
+            }
+            const target = accounts.targetOf?.(loaded.namespace) ?? null
+            if (accounts.privileges !== undefined && target !== null) {
+              const report = await accounts.privileges(s, target)
+              plain(report)
+              expect(typeof (report.deny ?? false)).toBe('boolean')
+            }
+          })
+        },
+      )
     })
 
     // ── Copies ─────────────────────────────────────────────────────────────────────────────────

@@ -20,7 +20,7 @@ import type {
 } from '@bettermyadmin/engine-api/server'
 import { quoteConstant, quoteName } from '@bettermyadmin/mssql-sql'
 import { MssqlEngineError } from '../errors.ts'
-import { records, runAll } from './run.ts'
+import { mssqlRecords, mssqlRunAll } from './run.ts'
 
 /** sysname: what a login name can hold, in characters. */
 export const MAX_LOGIN_NAME = 128
@@ -82,7 +82,7 @@ interface LoginFacts {
 
 async function loginFacts(s: Session, name: string, label: string): Promise<LoginFacts | null> {
   const r = (
-    await records(
+    await mssqlRecords(
       s,
       'SELECT type, CONVERT(nvarchar(1), is_disabled) AS disabled FROM sys.server_principals WHERE name = @p0',
       [name],
@@ -105,16 +105,16 @@ const LABEL = 'signon.provision'
 export function createMssqlLoginProvisioner(): LoginProvisioner {
   /** A user without roles in the database the session is in, when that is not a system database. */
   async function userInDatabase(s: Session, name: string): Promise<void> {
-    const db = (await records(s, 'SELECT DB_NAME() AS db', [], LABEL))[0]?.db ?? 'master'
+    const db = (await mssqlRecords(s, 'SELECT DB_NAME() AS db', [], LABEL))[0]?.db ?? 'master'
     if (SYSTEM_DATABASES.has(db)) return
-    const has = await records(
+    const has = await mssqlRecords(
       s,
       'SELECT 1 AS x FROM sys.database_principals WHERE sid = SUSER_SID(@p0)',
       [name],
       LABEL,
     )
     if (has.length > 0) return
-    await runAll(
+    await mssqlRunAll(
       s,
       [
         `CREATE USER ${quoteName(name)} FOR LOGIN ${quoteName(name)}`,
@@ -137,7 +137,7 @@ export function createMssqlLoginProvisioner(): LoginProvisioner {
         `The login ${quoteName(login.name)} is disabled (a locked login). It is left as it is.`,
       )
     // the hash is readable with CONTROL SERVER; without it the answer is NULL and the password is set
-    const same = await records(
+    const same = await mssqlRecords(
       s,
       'SELECT CONVERT(nvarchar(1), PWDCOMPARE(@p1, password_hash)) AS same FROM sys.sql_logins WHERE name = @p0',
       [login.name, login.password],
@@ -148,7 +148,7 @@ export function createMssqlLoginProvisioner(): LoginProvisioner {
       return { created: false, passwordChanged: false, outcome: 'unchanged' }
     }
     const text = `ALTER LOGIN ${quoteName(login.name)} WITH PASSWORD = ${passwordLiteral(login.password)}`
-    await runAll(s, [text], LABEL, {
+    await mssqlRunAll(s, [text], LABEL, {
       logAs: [`ALTER LOGIN ${quoteName(login.name)} WITH PASSWORD = N'********'`],
     })
     await userInDatabase(s, login.name)
@@ -165,7 +165,7 @@ export function createMssqlLoginProvisioner(): LoginProvisioner {
       if (facts !== null) return alterPassword(s, login, facts)
       const opts = 'CHECK_POLICY = OFF, CHECK_EXPIRATION = OFF'
       try {
-        await runAll(
+        await mssqlRunAll(
           s,
           [`CREATE LOGIN ${quoteName(login.name)} WITH PASSWORD = ${literal}, ${opts}`],
           LABEL,
@@ -190,9 +190,9 @@ export function createMssqlLoginProvisioner(): LoginProvisioner {
       if (facts === null)
         throw new MssqlLoginProvisionError('not-found', `There is no login ${quoteName(name)}`)
       sqlLoginOnly(name, facts)
-      if (!facts.disabled) await runAll(s, [`ALTER LOGIN ${quoteName(name)} DISABLE`], 'signon.lock')
+      if (!facts.disabled) await mssqlRunAll(s, [`ALTER LOGIN ${quoteName(name)} DISABLE`], 'signon.lock')
       // a disabled login keeps its sessions: they are ended when the creator account may end them
-      const may = await records(
+      const may = await mssqlRecords(
         s,
         `SELECT CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY CONNECTION'), 0)) AS may_kill,
                 CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE'), 0)) AS see`,
@@ -201,7 +201,7 @@ export function createMssqlLoginProvisioner(): LoginProvisioner {
       )
       let terminated: number | null = null
       if (may[0]?.may_kill === '1' && may[0]?.see === '1') {
-        const sessions = await records(
+        const sessions = await mssqlRecords(
           s,
           'SELECT CONVERT(nvarchar(10), session_id) AS id FROM sys.dm_exec_sessions WHERE login_name = @p0 AND session_id <> @@SPID',
           [name],
@@ -212,7 +212,7 @@ export function createMssqlLoginProvisioner(): LoginProvisioner {
           const id = Number(r.id)
           if (!Number.isInteger(id)) continue
           try {
-            await runAll(s, [`KILL ${id}`], 'signon.lock')
+            await mssqlRunAll(s, [`KILL ${id}`], 'signon.lock')
             terminated++
           } catch {
             // gone meanwhile
@@ -229,7 +229,7 @@ export function createMssqlLoginProvisioner(): LoginProvisioner {
         throw new MssqlLoginProvisionError('not-found', `There is no login ${quoteName(name)}`)
       sqlLoginOnly(name, facts)
       if (!facts.disabled) return { changed: false }
-      await runAll(s, [`ALTER LOGIN ${quoteName(name)} ENABLE`], 'signon.unlock')
+      await mssqlRunAll(s, [`ALTER LOGIN ${quoteName(name)} ENABLE`], 'signon.unlock')
       return { changed: true }
     },
   }

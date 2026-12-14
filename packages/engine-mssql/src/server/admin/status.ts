@@ -14,8 +14,14 @@
  */
 import type { Session, StatusPort, StatusSnapshot } from '@bettermyadmin/engine-api/server'
 import { MssqlEngineError } from '../errors.ts'
-import { evaluate, readFacts, statusCharts } from './advisor.ts'
-import { type AdminTable, type TextRecord, adminTable, hasServerPermission, records } from './run.ts'
+import { evaluateMssql, mssqlStatusCharts, readMssqlFacts } from './advisor.ts'
+import {
+  type AdminTable,
+  type TextRecord,
+  hasServerPermission,
+  mssqlAdminTable,
+  mssqlRecords,
+} from './run.ts'
 
 /** The orders of the statement statistics, by the columns of sys.dm_exec_query_stats. */
 export const STATEMENT_ORDERS = [
@@ -191,7 +197,7 @@ SELECT d.name AS [database], d.state_desc AS state, d.recovery_model_desc AS rec
  ORDER BY d.name`
 
 async function one(s: Session, text: string, label: string): Promise<TextRecord | undefined> {
-  return (await records(s, text, [], label))[0]
+  return (await mssqlRecords(s, text, [], label))[0]
 }
 
 function put(values: Record<string, string>, prefix: string, row: TextRecord | undefined) {
@@ -230,7 +236,7 @@ export function createMssqlStatusPort(): MssqlStatusPort {
       put(values, 'server', await one(s, SERVER, 'status'))
       let hit: number | null = null
       let hitBase: number | null = null
-      for (const r of await records(s, PERF, [], 'status')) {
+      for (const r of await mssqlRecords(s, PERF, [], 'status')) {
         const counter = r.counter ?? ''
         if (counter === 'Buffer cache hit ratio') hit = Number(r.value)
         else if (counter === 'Buffer cache hit ratio base') hitBase = Number(r.value)
@@ -250,17 +256,17 @@ export function createMssqlStatusPort(): MssqlStatusPort {
       return { values, startedAt }
     },
 
-    charts: statusCharts,
+    charts: mssqlStatusCharts,
 
     async advise(s) {
       const snapshot = await this.snapshot(s)
       if (snapshot.values['server.view_server_state'] !== '1')
         throw new MssqlEngineError('permission', 'The advisor needs the VIEW SERVER STATE permission')
-      return evaluate(await readFacts(s, snapshot.values))
+      return evaluateMssql(await readMssqlFacts(s, snapshot.values))
     },
 
     async databases(s) {
-      return adminTable(s, databasesSql(await canReadBackups(s)), [], 'status')
+      return mssqlAdminTable(s, databasesSql(await canReadBackups(s)), [], 'status')
     },
 
     async statements(s, opts = {}) {
@@ -275,7 +281,7 @@ export function createMssqlStatusPort(): MssqlStatusPort {
           ? 'q.total_elapsed_time / NULLIF(q.execution_count, 0)'
           : `q.${orderBy}`
       // times are in microseconds; shown in milliseconds like the other engines
-      return adminTable(
+      return mssqlAdminTable(
         s,
         `SELECT TOP (${limit}) DB_NAME(t.dbid) AS [database], q.execution_count,
                 CONVERT(decimal(19, 3), q.total_elapsed_time / 1000.0) AS total_elapsed_ms,

@@ -28,7 +28,7 @@ import { quoteConstant, quoteName } from '@bettermyadmin/mssql-sql'
 import { MSSQL_TSQL } from '../../descriptor/index.ts'
 import { MssqlEngineError } from '../errors.ts'
 import { type MssqlSession, ms } from '../session.ts'
-import { type AdminTable, adminTable, records, runAll } from './run.ts'
+import { type AdminTable, mssqlAdminTable, mssqlRecords, mssqlRunAll } from './run.ts'
 
 /** What a password is shown as in every statement a person or a log sees. */
 export const MASKED = "N'********'"
@@ -255,7 +255,7 @@ export const dropPrincipalSql = (p: Principal) =>
 
 // ── in a database ──────────────────────────────────────────────────────────────────────────────
 
-export function membershipSql(change: Record<string, unknown>): Built {
+function membershipSql(change: Record<string, unknown>): Built {
   const action =
     change.action === 'grant'
       ? 'ADD'
@@ -404,7 +404,7 @@ const onClause = (t: MssqlTarget): string => {
 /** A permission name as GRANT takes it: words of capital letters. */
 const PERMISSION = /^[A-Z]+( [A-Z]+)*$/
 
-export function privilegeSql(
+function privilegeSql(
   change: Record<string, unknown>,
   target: MssqlTarget,
   available: readonly string[],
@@ -483,8 +483,8 @@ interface Membership {
 }
 
 function summaries(
-  rows: Awaited<ReturnType<typeof records>>,
-  members: Awaited<ReturnType<typeof records>>,
+  rows: Awaited<ReturnType<typeof mssqlRecords>>,
+  members: Awaited<ReturnType<typeof mssqlRecords>>,
 ): AccountSummary[] {
   const memberships: Membership[] = members.map((m) => ({
     role: m.role ?? '',
@@ -536,7 +536,7 @@ function summaries(
 
 /** The users of a login in every database the session may enter, with their database roles. */
 async function databasesOf(s: MssqlSession, login: string): Promise<Record<string, unknown>[]> {
-  const dbs = await records(
+  const dbs = await mssqlRecords(
     s,
     `SELECT d.name FROM sys.databases d
       WHERE d.state = 0 AND HAS_DBACCESS(d.name) = 1 AND d.is_in_standby = 0 ORDER BY d.name`,
@@ -553,7 +553,7 @@ async function databasesOf(s: MssqlSession, login: string): Promise<Record<strin
          FROM ${db}.sys.database_principals u
         WHERE u.sid = SUSER_SID(@p0) AND u.type IN ('S', 'U', 'G', 'E', 'X')`
   })
-  const rows = await records(s, parts.join('\nUNION ALL\n'), [login], 'accounts')
+  const rows = await mssqlRecords(s, parts.join('\nUNION ALL\n'), [login], 'accounts')
   return rows.map((r) => ({
     database: r.database,
     user: r.user,
@@ -603,7 +603,7 @@ export interface MssqlAccountsPort
 
 export function createMssqlAccountsPort(): MssqlAccountsPort {
   async function principal(s: Session, name: string): Promise<Principal> {
-    const r = await records(
+    const r = await mssqlRecords(
       s,
       'SELECT p.name, p.type FROM sys.server_principals p WHERE p.name = @p0',
       [name],
@@ -618,7 +618,7 @@ export function createMssqlAccountsPort(): MssqlAccountsPort {
   async function available(s: MssqlSession, t: MssqlTarget): Promise<string[]> {
     if (t.kind === 'object') return OBJECT_PERMISSIONS[t.objectKind] ?? []
     if (t.kind === 'type') return TYPE_PERMISSIONS
-    const rows = await records(
+    const rows = await mssqlRecords(
       s,
       'SELECT DISTINCT b.permission_name FROM sys.fn_builtin_permissions(@p0) b ORDER BY b.permission_name',
       [BUILTIN_CLASS[t.kind]],
@@ -675,16 +675,16 @@ export function createMssqlAccountsPort(): MssqlAccountsPort {
 
     async list(s) {
       return summaries(
-        await records(s, PRINCIPALS, [], 'accounts'),
-        await records(s, MEMBERS, [], 'accounts'),
+        await mssqlRecords(s, PRINCIPALS, [], 'accounts'),
+        await mssqlRecords(s, MEMBERS, [], 'accounts'),
       )
     },
 
     async get(session, name) {
       const s = ms(session)
       const all = summaries(
-        await records(s, PRINCIPALS.replace('ORDER BY p.name', 'AND p.name = @p0'), [name], 'accounts'),
-        await records(s, MEMBERS, [], 'accounts'),
+        await mssqlRecords(s, PRINCIPALS.replace('ORDER BY p.name', 'AND p.name = @p0'), [name], 'accounts'),
+        await mssqlRecords(s, MEMBERS, [], 'accounts'),
       )
       const a = all[0]
       if (a === undefined) return null
@@ -702,7 +702,7 @@ export function createMssqlAccountsPort(): MssqlAccountsPort {
       const b = await build(s, change)
       const l = b.statements.map((x) => located(s, x))
       // CREATE LOGIN and the rest run one by one: a login is not made inside a user transaction
-      await runAll(
+      await mssqlRunAll(
         s,
         l.map((x) => x.text),
         'accounts',
@@ -713,9 +713,9 @@ export function createMssqlAccountsPort(): MssqlAccountsPort {
 
     async changeOwnPassword(session, newPassword, current) {
       const s = ms(session)
-      const me = (await records(s, 'SELECT SUSER_SNAME() AS me', [], 'accounts'))[0]?.me ?? ''
+      const me = (await mssqlRecords(s, 'SELECT SUSER_SNAME() AS me', [], 'accounts'))[0]?.me ?? ''
       // without ALTER ANY LOGIN the server asks for the password the login has now
-      const any = await records(
+      const any = await mssqlRecords(
         s,
         "SELECT CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY LOGIN'), 0)) AS ok",
         [],
@@ -725,14 +725,14 @@ export function createMssqlAccountsPort(): MssqlAccountsPort {
       if (any[0]?.ok !== '1' && current === undefined)
         throw new MssqlEngineError('permission', 'The current password is needed to change it')
       const o = loginOptions({ password: newPassword, oldPassword: old })
-      await runAll(s, [`ALTER LOGIN ${quoteName(me)} WITH ${o.text.join(', ')}`], 'accounts', {
+      await mssqlRunAll(s, [`ALTER LOGIN ${quoteName(me)} WITH ${o.text.join(', ')}`], 'accounts', {
         logAs: [`ALTER LOGIN ${quoteName(me)} WITH ${o.shown.join(', ')}`],
       })
     },
 
     async changeKindsFor(s) {
       const r = (
-        await records(
+        await mssqlRecords(
           s,
           `SELECT CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY LOGIN'), 0)) AS logins,
                   CONVERT(nvarchar(1), ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY SERVER ROLE'), 0)) AS roles,
@@ -756,15 +756,15 @@ export function createMssqlAccountsPort(): MssqlAccountsPort {
       const s = ms(session)
       const t = readTarget(given)
       const avail = await available(s, t)
-      let rows: Awaited<ReturnType<typeof records>> = []
+      let rows: Awaited<ReturnType<typeof mssqlRecords>> = []
       let owner: string | null = null
-      if (t.kind === 'server') rows = await records(s, ENTRIES('server'), [], 'accounts')
+      if (t.kind === 'server') rows = await mssqlRecords(s, ENTRIES('server'), [], 'accounts')
       else if (t.kind === 'database') {
         if (t.name !== s.database) refuse('The permissions of a database are read on a connection to it')
-        rows = await records(s, ENTRIES('database'), ['0', '0'], 'accounts')
+        rows = await mssqlRecords(s, ENTRIES('database'), ['0', '0'], 'accounts')
         owner =
           (
-            await records(
+            await mssqlRecords(
               s,
               'SELECT SUSER_SNAME(d.owner_sid) AS o FROM sys.databases d WHERE d.name = DB_NAME()',
               [],
@@ -774,20 +774,20 @@ export function createMssqlAccountsPort(): MssqlAccountsPort {
       } else {
         const id =
           t.kind === 'schema'
-            ? await records(
+            ? await mssqlRecords(
                 s,
                 'SELECT CONVERT(nvarchar(20), SCHEMA_ID(@p0)) AS id, USER_NAME(s.principal_id) AS o FROM sys.schemas s WHERE s.name = @p0',
                 [t.schema],
                 'accounts',
               )
             : t.kind === 'type'
-              ? await records(
+              ? await mssqlRecords(
                   s,
                   'SELECT CONVERT(nvarchar(20), t.user_type_id) AS id, USER_NAME(COALESCE(t.principal_id, s.principal_id)) AS o FROM sys.types t JOIN sys.schemas s ON s.schema_id = t.schema_id WHERE s.name = @p0 AND t.name = @p1',
                   [t.schema, t.name],
                   'accounts',
                 )
-              : await records(
+              : await mssqlRecords(
                   s,
                   'SELECT CONVERT(nvarchar(20), o.object_id) AS id, USER_NAME(COALESCE(o.principal_id, s.principal_id)) AS o FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id WHERE s.name = @p0 AND o.name = @p1',
                   [t.schema, t.name],
@@ -798,7 +798,7 @@ export function createMssqlAccountsPort(): MssqlAccountsPort {
           throw new MssqlEngineError('not-found', 'The object is not there, or the login may not see it')
         owner = found.o ?? null
         const cls = t.kind === 'schema' ? '3' : t.kind === 'type' ? '6' : '1'
-        rows = await records(s, ENTRIES('database'), [cls, found.id], 'accounts')
+        rows = await mssqlRecords(s, ENTRIES('database'), [cls, found.id], 'accounts')
       }
       const entries = aclEntries(rows)
       return { owner, explicit: entries.length > 0, entries, available: avail, deny: true }
@@ -829,7 +829,7 @@ export function createMssqlAccountsPort(): MssqlAccountsPort {
       const s = ms(session)
       const server = s.scope.level === 'server'
       if (server)
-        return adminTable(
+        return mssqlAdminTable(
           s,
           `SELECT p.class_desc AS class, p.permission_name AS permission, p.state_desc AS state, o.name AS grantor
              FROM sys.server_permissions p
@@ -841,7 +841,7 @@ export function createMssqlAccountsPort(): MssqlAccountsPort {
           'accounts',
         )
       // a login's grants in a database are its user's there
-      return adminTable(
+      return mssqlAdminTable(
         s,
         `SELECT p.class_desc AS class,
                 CASE p.class WHEN 1 THEN OBJECT_SCHEMA_NAME(p.major_id) + N'.' + OBJECT_NAME(p.major_id)
@@ -864,13 +864,13 @@ export function createMssqlAccountsPort(): MssqlAccountsPort {
       const s = ms(session)
       const rows =
         s.scope.level === 'server'
-          ? await records(
+          ? await mssqlRecords(
               s,
               "SELECT p.name FROM sys.server_principals p WHERE p.type IN ('S', 'U', 'G', 'E', 'X', 'R') AND p.name NOT LIKE N'##%' ORDER BY p.name",
               [],
               'accounts',
             )
-          : await records(
+          : await mssqlRecords(
               s,
               "SELECT p.name FROM sys.database_principals p WHERE p.type IN ('S', 'U', 'G', 'E', 'X', 'R', 'C', 'K') AND p.name NOT IN (N'sys', N'INFORMATION_SCHEMA') AND p.name NOT LIKE N'##%' ORDER BY p.name",
               [],

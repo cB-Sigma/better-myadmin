@@ -14,7 +14,7 @@ export interface AdminTable {
 export type TextRecord = Record<string, string | null>
 
 /** Throws what the server answered in neutral form, so a caller reads `engineError.kind`. */
-export function rethrowNeutral(e: unknown, statement: string): never {
+export function rethrowMssql(e: unknown, statement: string): never {
   if (e instanceof MssqlEngineError) throw e
   const n = normaliseMssqlError(e, statement)
   if (n === null) throw e
@@ -22,7 +22,7 @@ export function rethrowNeutral(e: unknown, statement: string): never {
 }
 
 /** One query's last result with its columns; a server error is thrown as a `MssqlEngineError`. */
-export async function adminTable(
+export async function mssqlAdminTable(
   session: Session | MssqlSession,
   text: string,
   params: readonly Param[] = [],
@@ -32,18 +32,18 @@ export async function adminTable(
   try {
     return await s.table(text, params.length > 0 ? params : undefined, label)
   } catch (e) {
-    rethrowNeutral(e, text)
+    rethrowMssql(e, text)
   }
 }
 
 /** The rows of one query by column name. */
-export async function records(
+export async function mssqlRecords(
   session: Session | MssqlSession,
   text: string,
   params: readonly Param[] = [],
   label = 'admin',
 ): Promise<TextRecord[]> {
-  const t = await adminTable(session, text, params, label)
+  const t = await mssqlAdminTable(session, text, params, label)
   return t.rows.map((row) => {
     const out: TextRecord = {}
     t.columns.forEach((c, i) => {
@@ -54,7 +54,7 @@ export async function records(
   })
 }
 
-/** One statement for its effect; `logAs` is what the statement log records in place of a secret. */
+/** One statement for its effect; `logAs` is what the statement log mssqlRecords in place of a secret. */
 export async function exec(
   session: Session | MssqlSession,
   text: string,
@@ -65,7 +65,7 @@ export async function exec(
   try {
     await s.exec(text, undefined, label, logAs)
   } catch (e) {
-    rethrowNeutral(e, logAs ?? text)
+    rethrowMssql(e, logAs ?? text)
   }
 }
 
@@ -74,7 +74,7 @@ export async function exec(
  * session is not in one already. Statements SQL Server refuses inside a transaction (`ALTER
  * DATABASE`, `RECONFIGURE` with some options) are sent with `atomic: false`.
  */
-export async function runAll(
+export async function mssqlRunAll(
   session: Session,
   statements: readonly string[],
   label: string,

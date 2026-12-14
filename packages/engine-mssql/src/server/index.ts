@@ -73,7 +73,7 @@ export {
 export {
   RULES as MSSQL_ADVISOR_RULES,
   type AdvisorFacts as MssqlAdvisorFacts,
-  evaluate as evaluateMssqlAdvisor,
+  evaluateMssql as evaluateMssqlAdvisor,
 } from './admin/advisor.ts'
 export {
   EXACT_COUNT_LIMIT,

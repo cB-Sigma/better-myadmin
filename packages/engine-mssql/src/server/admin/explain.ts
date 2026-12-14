@@ -11,7 +11,7 @@ import { classifyBatch, lexTsql, quoteConstantOrNull } from '@bettermyadmin/mssq
 import { MSSQL_TSQL } from '../../descriptor/index.ts'
 import { MssqlEngineError } from '../errors.ts'
 import { type MssqlSession, ms, paramOfCell } from '../session.ts'
-import { rethrowNeutral } from './run.ts'
+import { rethrowMssql } from './run.ts'
 import { planTree } from './showplan.ts'
 
 /** The column of the results SET STATISTICS XML adds, one per statement. */
@@ -120,7 +120,7 @@ export function createMssqlExplainPort(): MssqlExplainPort {
       try {
         xmls = opts.analyze ? await actual(s, q.text, q.params) : await estimated(s, q.text, q.params)
       } catch (e) {
-        rethrowNeutral(e, q.text)
+        rethrowMssql(e, q.text)
       }
       if (xmls.length === 0)
         throw new MssqlEngineError('other', 'The server returned no plan for this statement')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type AdvisorFacts, type DatabaseFacts, RULES, evaluate } from '../src/server/admin/advisor.ts'
+import { type AdvisorFacts, type DatabaseFacts, RULES, evaluateMssql } from '../src/server/admin/advisor.ts'
 
 const db = (name: string, more: Partial<DatabaseFacts> = {}): DatabaseFacts => ({
   name,
@@ -43,9 +43,9 @@ const healthy: AdvisorFacts = {
   tempdbDataFiles: 4,
   suspectPages: 0,
 }
-const ids = (f: Partial<AdvisorFacts>) => evaluate({ ...healthy, ...f }).map((x) => x.id)
+const ids = (f: Partial<AdvisorFacts>) => evaluateMssql({ ...healthy, ...f }).map((x) => x.id)
 const severity = (f: Partial<AdvisorFacts>, id: string) =>
-  evaluate({ ...healthy, ...f }).find((x) => x.id === id)?.severity
+  evaluateMssql({ ...healthy, ...f }).find((x) => x.id === id)?.severity
 const values = (v: Record<string, string>) => ({ values: { ...healthy.values, ...v } })
 const settings = (v: Record<string, string>) => ({ settings: { ...healthy.settings, ...v } })
 const shop = (more: Partial<DatabaseFacts>) => ({
@@ -54,7 +54,7 @@ const shop = (more: Partial<DatabaseFacts>) => ({
 
 describe('the SQL Server advisor', () => {
   it('finds nothing on a healthy server, and every rule has an id of its own and its texts', () => {
-    expect(evaluate(healthy)).toEqual([])
+    expect(evaluateMssql(healthy)).toEqual([])
     expect(new Set(RULES.map((r) => r.id)).size).toBe(RULES.length)
     for (const r of RULES) {
       expect(r.id).toMatch(/^[a-z0-9-]+$/)
@@ -69,7 +69,7 @@ describe('the SQL Server advisor', () => {
     expect(ids(shop({ percentLogUsed: 75 }))).toEqual([])
     expect(severity(shop({ percentLogUsed: 76 }), 'log-nearly-full')).toBe('warning')
     expect(severity(shop({ percentLogUsed: 91 }), 'log-nearly-full')).toBe('critical')
-    expect(evaluate({ ...healthy, ...shop({ percentLogUsed: 91 }) })[0]?.value).toBe('shop: 91.0%')
+    expect(evaluateMssql({ ...healthy, ...shop({ percentLogUsed: 91 }) })[0]?.value).toBe('shop: 91.0%')
     expect(ids(shop({ fullBackupAge: 7 * 86400 }))).toEqual([])
     expect(ids(shop({ fullBackupAge: 7 * 86400 + 1 }))).toEqual(['no-full-backup'])
     // never backed up: no full backup, and no log backups are asked for before the first one
@@ -125,7 +125,7 @@ describe('the SQL Server advisor', () => {
   })
 
   it('lists the most severe first, with what was measured', () => {
-    const found = evaluate({
+    const found = evaluateMssql({
       ...healthy,
       ...settings({ 'cost threshold for parallelism': '5' }),
       ...values({ 'perf.deadlocks': '3' }),
