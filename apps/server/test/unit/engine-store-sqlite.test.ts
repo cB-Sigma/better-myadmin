@@ -107,10 +107,10 @@ describe('the store on a SQLite server', () => {
     expect(JSON.stringify(rows.json.records)).toContain('2130706433')
   })
 
-  it('tracking records the changes of rows; the query page is not attributed on this engine', async () => {
+  it('tracking records the changes of rows and the statements of the query page', async () => {
     expect((await post(`${table}/tracking/versions`, {})).status).toBe(200)
     const page = await get(`${table}/tracking`)
-    expect(page.json).toMatchObject({ available: true, tracked: true, console: false })
+    expect(page.json).toMatchObject({ available: true, tracked: true, console: true })
     const changed = await post(`${table}/changes`, {
       changes: [
         {
@@ -128,9 +128,11 @@ describe('the store on a SQLite server', () => {
     })
     const report = await post(`${table}/tracking/report`, { version: 1 })
     const entries = report.json.entries as Json[]
-    expect(entries).toHaveLength(1)
+    expect(entries).toHaveLength(2)
     expect(entries[0]).toMatchObject({ kind: 'data', username: 'ada' })
     expect(entries[0]?.statement).toMatch(/^INSERT INTO/)
+    expect(entries[1]).toMatchObject({ kind: 'data', username: 'ada' })
+    expect(entries[1]?.statement).toBe("UPDATE items SET name = 'x' WHERE id = 3")
     expect(report.json.snapshot.columns.map((x: Json) => x.name)).toEqual(['id', 'name', 'ip'])
     expect((await get(`${db}/tracking`)).json.tables).toMatchObject([
       { names: ['main', 'items'], version: 1 },

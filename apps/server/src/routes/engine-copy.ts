@@ -26,7 +26,8 @@ import type { ServerEnv } from './server.ts'
  * on two connections of their own. That is a database's structure only, a database another
  * connection is using (the engine refuses it as `busy`), and a container into a namespace of
  * another database where an engine's connection reaches one database (PostgreSQL), under the
- * same schema and name. A database the server created for a dump that then failed is dropped.
+ * same schema and name; an engine whose port has `copiesBetweenDatabases` (SQLite, which attaches
+ * the other file) makes that copy itself, under any name. A database the server created for a dump that then failed is dropped.
  */
 
 type Ctx = Context<ServerEnv>
@@ -65,10 +66,15 @@ function planOf(c: Ctx, ctx: EngineCtx, ddl: DdlPort, copy: ObjectCopy): Plan {
     }
     return 'engine'
   }
-  // an engine whose connection reaches one database copies into another only through the dump
+  // an engine whose connection reaches one database copies into another only through the dump,
+  // unless its port says it copies between databases by itself (`copiesBetweenDatabases`)
   const oneDatabase =
     ctx.engine.descriptor.namespaces.length > 1 && ctx.engine.descriptor.namespaces[0] === 'database'
-  if (oneDatabase && copy.source.path[0]?.name !== copy.target.path[0]?.name) {
+  if (
+    oneDatabase &&
+    ddl.copiesBetweenDatabases !== true &&
+    copy.source.path[0]?.name !== copy.target.path[0]?.name
+  ) {
     if (!sameTail(copy.source, copy.target)) {
       throw new ValidationError(
         // i18n-new: copy over the engine-neutral API

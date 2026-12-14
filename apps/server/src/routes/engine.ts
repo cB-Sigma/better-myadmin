@@ -49,6 +49,7 @@ import {
   type EngineCtx,
   EngineHttpError,
   containerOf,
+  formKinds,
   namespaceOf,
   neutralEngine,
   openRequest,
@@ -69,6 +70,7 @@ import { registerAdminRoutes } from './engine-admin.ts'
 import { registerCompareRoutes } from './engine-compare.ts'
 import { registerCopyRoutes } from './engine-copy.ts'
 import { registerDesignerRoutes } from './engine-designer.ts'
+import { registerEmptyRoutes } from './engine-empty.ts'
 import { registerGlobalsRoutes } from './engine-globals.ts'
 import { registerMarkRoutes } from './engine-marks.ts'
 import { registerNormalizeRoutes } from './engine-normalize.ts'
@@ -184,9 +186,8 @@ engineRoutes.get(
 
 /** Each node with the actions the engine's object kinds have a form for (`TreeNode.actions`). */
 function withActions(ctx: EngineCtx, nodes: readonly TreeNode[]): TreeNode[] {
-  const ddl = ctx.engine.feature('ddl')
-  if (ddl === null) return [...nodes]
-  const byKind = new Map(ddl.kinds(ctx.session).map((k) => [k.kind, k.actions as readonly string[]]))
+  if (ctx.engine.feature('ddl') === null) return [...nodes]
+  const byKind = new Map(formKinds(ctx).map((k) => [k.kind, k.actions as readonly string[]]))
   return nodes.map((node) => {
     const heading = node.group !== undefined
     // what an extension brought is the extension's to change
@@ -326,6 +327,7 @@ async function scopeOf(c: Ctx, ref: ObjectRef): Promise<EngineScope> {
       tabs: tabs.map((key) => ({ key })),
       features: [...summary.features],
       facts: { ...summary.facts },
+      caps: ctx.caps.toJSON(),
     }
   })
 }
@@ -852,6 +854,7 @@ engineRoutes.post(
 
 registerAdminRoutes(engineRoutes, neutral, refOf)
 registerCopyRoutes(engineRoutes, neutral, refOf)
+registerEmptyRoutes(engineRoutes, neutral, refOf)
 registerNormalizeRoutes(engineRoutes, neutral, refOf)
 registerTransferRoutes(engineRoutes, neutral, refOf)
 registerCompareRoutes(engineRoutes, neutral)
