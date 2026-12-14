@@ -37,6 +37,7 @@ const WRITING: readonly CapabilityKey[] = [
   'edit.unset',
   'edit.returning',
   'edit.findReplace',
+  'edit.findReplaceRegex',
 ]
 
 const FACTS = `

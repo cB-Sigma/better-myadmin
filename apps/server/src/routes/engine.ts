@@ -751,6 +751,7 @@ for (const CONTAINER of CONTAINERS) {
         return c.json(
           await withEngine(c, scope, async (ctx): Promise<EngineReplacePreview | EngineReplaceResponse> => {
             ctx.need('edit.findReplace')
+            if (req.regex) ctx.need('edit.findReplaceRegex')
             const data = ctx.engine.data
             if (data.replacePreview === undefined || data.replaceText === undefined) {
               throw unsupported(c, 'edit.findReplace')

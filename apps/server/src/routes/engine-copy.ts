@@ -68,7 +68,7 @@ function planOf(c: Ctx, ctx: EngineCtx, ddl: DdlPort, copy: ObjectCopy): Plan {
   // an engine whose connection reaches one database copies into another only through the dump
   const oneDatabase =
     ctx.engine.descriptor.namespaces.length > 1 && ctx.engine.descriptor.namespaces[0] === 'database'
-  if (oneDatabase && copy.source.path[0]?.name !== copy.target.path[0]?.name) {
+  if (oneDatabase && ddl.copiesAcross !== true && copy.source.path[0]?.name !== copy.target.path[0]?.name) {
     if (!sameTail(copy.source, copy.target)) {
       throw new ValidationError(
         // i18n-new: copy over the engine-neutral API
@@ -227,8 +227,10 @@ export function registerCopyRoutes(
                   byDump: false,
                 }
               } catch (e) {
-                // a database another connection is using: through the dump, where the engine can
-                const busy = ctx.engine.connector.normaliseError(e)?.kind === 'busy'
+                // a database another connection is using, or one the server has no statement to
+                // copy: through the dump, where the engine can
+                const refused = ctx.engine.connector.normaliseError(e)
+                const busy = refused?.kind === 'busy' || refused?.sqlState === '0A000'
                 if (!busy || !isDatabase(copy.source) || dumpOf(ctx, ddl) === null) throw e
                 plan = 'database-dump'
               }

@@ -426,6 +426,7 @@ export function EngineFindReplace({
 }: { description: ContainerDescription; base: string }) {
   const types = useFieldTypes(d)
   const qc = useQueryClient()
+  const caps = capsOf(useServerScope(d.ref.server).data)
   const textual = types.fields.filter((f) => types.infoOf(f.name)?.rep === 'text')
   const [find, setFind] = useState('')
   const [replaceWith, setReplaceWith] = useState('')
@@ -530,15 +531,17 @@ export function EngineFindReplace({
               </NativeSelect>
             </label>
           </div>
-          <div className="flex items-center gap-1">
-            <NativeCheckbox
-              id="engine_replace_regex"
-              checked={regex}
-              onChange={(e) => setRegex(e.target.checked)}
-              data-testid="replace-regex"
-            />
-            <label htmlFor="engine_replace_regex">{t('Use regular expression')}</label>
-          </div>
+          {caps.has('edit.findReplaceRegex') && (
+            <div className="flex items-center gap-1">
+              <NativeCheckbox
+                id="engine_replace_regex"
+                checked={regex}
+                onChange={(e) => setRegex(e.target.checked)}
+                data-testid="replace-regex"
+              />
+              <label htmlFor="engine_replace_regex">{t('Use regular expression')}</label>
+            </div>
+          )}
           <Button type="submit" variant="primary" disabled={busy} data-testid="replace-go">
             {t('Go')}
           </Button>

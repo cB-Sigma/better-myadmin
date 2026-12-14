@@ -34,6 +34,7 @@ export const PG_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'edit.unset',
   'edit.returning',
   'edit.findReplace',
+  'edit.findReplaceRegex',
   'filter.raw',
   'filter.text',
   'count.exact',

@@ -293,6 +293,7 @@ export function engineConformance(
         const replaces = [data.replacePreview, data.replaceText].map((m) => typeof m === 'function')
         expect(replaces[0]).toBe(replaces[1])
         if (caps.has('edit.findReplace')) expect(replaces[0] && caps.has('edit.rows')).toBe(true)
+        if (caps.has('edit.findReplaceRegex')) expect(caps.has('edit.findReplace')).toBe(true)
       })
 
       check('describes a session in plain data', async () => {
@@ -516,11 +517,17 @@ export function engineConformance(
           // the text is matched as it is: a wildcard of the engine's pattern language is a character
           expect(await data.replacePreview!(s, req('_', 'x'))).toEqual([])
           expect(await data.replacePreview!(s, req('%', 'x'))).toEqual([])
-          const regex = await data.replacePreview!(s, req('item-0[12]$', 'x', true))
-          expect(regex.map((r) => [r.original, r.replaced])).toEqual([
-            ['item-01', 'x'],
-            ['item-02', 'x'],
-          ])
+          if (caps.has('edit.findReplaceRegex')) {
+            const regex = await data.replacePreview!(s, req('item-0[12]$', 'x', true))
+            expect(regex.map((r) => [r.original, r.replaced])).toEqual([
+              ['item-01', 'x'],
+              ['item-02', 'x'],
+            ])
+          } else {
+            // an engine without regular expressions says so instead of matching the pattern as text
+            expect(await failure(() => data.replacePreview!(s, req('item-0[12]$', 'x', true)))).not.toBeNull()
+            expect(await failure(() => data.replaceText!(s, req('item-0[12]$', 'x', true)))).not.toBeNull()
+          }
           try {
             const done = await data.replaceText!(s, req('item-05', 'changed'))
             plain(done)

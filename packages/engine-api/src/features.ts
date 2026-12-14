@@ -394,9 +394,16 @@ export interface DdlPort {
    * A database is copied on a server-scope session, by the server itself where it can (PostgreSQL's
    * `CREATE DATABASE … TEMPLATE`); a source another connection is using is refused with kind
    * `busy`. Then, and for a database copy of the structure only, the app copies through the dump
-   * (`copyByDump`).
+   * (`copyByDump`). An engine whose server has no statement that copies a database refuses one as
+   * not supported (SQLSTATE 0A000), and the app copies through the dump as well.
    */
   copy?(s: Session, copy: ObjectCopy): Promise<NativeQuery[]>
+  /**
+   * True when `copy` puts a container into a namespace of another database than the session's, on
+   * the same server (SQL Server's three-part names). Absent: an engine whose connection reaches one
+   * database copies into another only through the dump.
+   */
+  copiesAcross?: boolean
   /**
    * The values of `nativeDump.exportOptions` that dump `content` and nothing else, for a copy the
    * app makes by dumping the source and loading the dump into the target: a database (into a new
