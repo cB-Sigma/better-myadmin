@@ -431,6 +431,35 @@ export function engineConformance(
       )
     })
 
+    // ── Jobs ───────────────────────────────────────────────────────────────────────────────────
+
+    describe('jobs', () => {
+      check('lists its jobs and their runs as plain data, with the model its pages edit', async () => {
+        const jobs = engine().feature('jobs')
+        if (jobs === null || !caps.has('jobs')) return
+        // revision 6: one command on one schedule (pg_cron) or steps and schedules (SQL Server Agent)
+        expect(['command', 'steps']).toContain(jobs.model ?? 'command')
+        if (jobs.model === 'steps') expect(jobs.detail).toBeDefined()
+        await using(async (s) => {
+          const list = await jobs.list(s)
+          plain(list)
+          const runs = await jobs.runs(s, { job: null, offset: 0, limit: 5 })
+          plain(runs)
+          expect(runs.runs.length).toBeLessThanOrEqual(5)
+          if (jobs.notice !== undefined) {
+            const notice = await jobs.notice(s)
+            expect(notice === null || typeof notice === 'string').toBe(true)
+          }
+          const first = list[0]
+          if (first !== undefined && jobs.detail !== undefined) {
+            const d = await jobs.detail(s, first.id)
+            plain(d)
+            expect(d.job.id).toBe(first.id)
+          }
+        })
+      })
+    })
+
     // ── Copies ─────────────────────────────────────────────────────────────────────────────────
 
     describe('copies', () => {
