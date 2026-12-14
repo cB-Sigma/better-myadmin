@@ -19,3 +19,12 @@ export {
   quoteQualifiedName,
   unquoteName,
 } from './quote.ts'
+export {
+  type ModuleHeader,
+  type ModuleKind,
+  moduleHeader,
+  parametersWithDefault,
+  readName,
+  rewriteModule,
+} from './module.ts'
+export { type BatchChange, changedObjects } from './changes.ts'
