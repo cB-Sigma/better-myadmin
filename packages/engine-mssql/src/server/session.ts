@@ -135,6 +135,44 @@ export class MssqlSession implements Session {
    * The last result of one of the engine's own queries with its columns, logged: what the
    * administration pages show as a table.
    */
+  /** Every result of a batch with its columns, logged like `rows`. */
+  async tables(
+    text: string,
+    params?: readonly Param[],
+    label?: string,
+  ): Promise<{ columns: ColumnMeta[]; rows: Cell[][] }[]> {
+    const started = performance.now()
+    const entry = { query: { language: MSSQL_TSQL, text }, ...(label !== undefined ? { label } : {}) }
+    const out: { columns: ColumnMeta[]; rows: Cell[][] }[] = []
+    let columns: TdsColumn[] | undefined
+    try {
+      for await (const e of this.conn.run(text, params)) {
+        if (e.t === 'columns') {
+          columns = e.columns
+          out.push({ columns: columns.map(tdsColumnMeta), rows: [] })
+        } else if (e.t === 'rows') {
+          const last = out[out.length - 1]
+          if (last !== undefined) for (const r of e.rows) last.rows.push(cellsOf(columns, r))
+        }
+      }
+      this.#log.record({
+        ...entry,
+        ms: performance.now() - started,
+        rows: out.reduce((n, t) => n + t.rows.length, 0),
+      })
+      return out
+    } catch (e) {
+      const error = normaliseMssqlError(e, text)
+      this.#log.record({
+        ...entry,
+        ms: performance.now() - started,
+        rows: null,
+        ...(error !== null ? { error } : {}),
+      })
+      throw e
+    }
+  }
+
   async table(
     text: string,
     params?: readonly Param[],

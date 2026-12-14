@@ -78,6 +78,8 @@ export function deriveMssqlCapabilities(
   }
   // what each operation needs (ALTER on the table, db_owner for DBCC CHECKDB) the server checks
   if (ports.has('maintenance') && !facts.readOnly) keys.add('maintenance')
+  // SHOWPLAN permission is the database's to give; a login without it is told so by the server
+  if (ports.has('explain')) keys.add('query.explain').add('query.explain.visual')
   return capabilitiesWithPorts(keys, (port) => ports.has(port))
 }
 

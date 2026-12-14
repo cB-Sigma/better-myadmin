@@ -56,6 +56,8 @@ export { MssqlConnector, type MssqlConnectorOptions } from './connector.ts'
 export { createMssqlDefinitionsPort } from './definitions.ts'
 export * from './admin/activity.ts'
 export * from './admin/settings.ts'
+export { createMssqlExplainPort, type MssqlExplainPort } from './admin/explain.ts'
+export { parseXml, planTree } from './admin/showplan.ts'
 export { createMssqlMaintenancePort, type MssqlMaintenancePort } from './admin/maintenance.ts'
 export {
   createMssqlStatusPort,

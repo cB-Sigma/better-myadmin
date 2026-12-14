@@ -3,11 +3,12 @@
  * database options), as the administrator and as a login with no server permissions.
  */
 import { type ObjectRef, ref } from '@bettermyadmin/engine-api'
-import type { Credentials } from '@bettermyadmin/engine-api/server'
+import type { Credentials, PlanNode } from '@bettermyadmin/engine-api/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   type MssqlActivityPort,
   MssqlConn,
+  type MssqlExplainPort,
   type MssqlMaintenancePort,
   type MssqlSettingsPort,
   type MssqlStatusPort,
@@ -41,6 +42,7 @@ beforeAll(async () => {
     `CREATE USER ${LOW} FOR LOGIN ${LOW}`,
     'CREATE TABLE dbo.t (id int PRIMARY KEY, v int)',
     'INSERT dbo.t VALUES (1, 1)',
+    `GRANT SELECT ON dbo.t TO ${LOW}`,
   )
 })
 
@@ -429,5 +431,109 @@ describe('maintenance', () => {
       (low.engine.feature('maintenance') as MssqlMaintenancePort).overview(s, dbRef),
     )
     expect(lowT.rows.every((r) => r[col('fragmentation_percent')] === null)).toBe(true)
+  })
+})
+
+describe('explain', () => {
+  const port = h.engine.feature('explain') as MssqlExplainPort
+  const q = (text: string, params?: string[]) => ({
+    language: 'sql:mssql',
+    text,
+    ...(params ? { params } : {}),
+  })
+  const walk = (n: PlanNode): PlanNode[] => [n, ...n.children.flatMap(walk)]
+
+  beforeAll(async () => {
+    await admin(
+      DB,
+      'CREATE TABLE dbo.big (id int PRIMARY KEY, k int NOT NULL, v nvarchar(50))',
+      "INSERT dbo.big SELECT TOP (2000) ROW_NUMBER() OVER (ORDER BY (SELECT 1)), ROW_NUMBER() OVER (ORDER BY (SELECT 1)) % 50, N'x' FROM sys.all_columns",
+    )
+  })
+
+  it('reads the estimated plan into a tree with costs, objects and predicates', async () => {
+    const r = await h.using((s) =>
+      port.explain(s, q('SELECT b.v FROM dbo.big b WHERE b.id = 7 OR b.k = 3'), { analyze: false }),
+    )
+    expect(r.format).toBe('tree')
+    if (r.format !== 'tree') return
+    const plan = r.plan
+    expect(plan.root.type).toBe('SELECT')
+    expect(plan.root.cost?.total).toBeGreaterThan(0)
+    expect(plan.executionMs).toBeNull()
+    const scan = walk(plan.root).find((n) => n.relation === 'dbo.big')
+    expect(scan?.type).toMatch(/Scan|Seek/)
+    expect(scan?.alias).toBe('b')
+    expect(Object.values(scan?.conditions ?? {}).join(' ')).toContain('[k]')
+    expect(scan?.actual).toBeNull()
+    // nothing ran: the session is back to running statements
+    expect(await h.using((s) => s.rows('SELECT 1'))).toEqual([['1']])
+  })
+
+  it('takes the seek keys of an index seek, and a plan of a parameterised statement', async () => {
+    const r = await h.using((s) =>
+      port.explain(s, q('SELECT v FROM dbo.big WHERE id = @p0', ['7']), { analyze: false }),
+    )
+    if (r.format !== 'tree') throw new Error('not a tree')
+    const seek = walk(r.plan.root).find((n) => n.type === 'Clustered Index Seek')
+    expect(seek?.conditions['Seek Predicates']).toMatch(/^big\.id = /)
+  })
+
+  it('runs the statement for the actual plan and leaves the data as it was', async () => {
+    const r = await h.using((s) =>
+      port.explain(s, q("UPDATE dbo.big SET v = N'changed' WHERE k = 3"), { analyze: true }),
+    )
+    if (r.format !== 'tree') throw new Error('not a tree')
+    expect(r.plan.root.type).toBe('UPDATE')
+    const nodes = walk(r.plan.root)
+    const scan = nodes.find((n) => n.relation === 'dbo.big' && n.actual !== null && /Scan/.test(n.type))
+    expect(scan?.actual?.loops).toBeGreaterThan(0)
+    expect(nodes.some((n) => n.actual !== null && n.actual.rows * n.actual.loops === 40)).toBe(true)
+    const [[changed]] = (await adminRows(
+      DB,
+      "SELECT COUNT(*) FROM dbo.big WHERE v = N'changed'",
+    )) as unknown as [[number]]
+    expect(Number(changed)).toBe(0)
+  })
+
+  it('keeps an open transaction open, rolling back to a savepoint', async () => {
+    const s = await h.dedicated()
+    try {
+      await s.exec('BEGIN TRANSACTION')
+      await s.exec("UPDATE dbo.big SET v = N'mine' WHERE id = 1")
+      await port.explain(s, q('DELETE FROM dbo.big WHERE id = 2'), { analyze: true })
+      expect(s.conn.inTransaction).toBe(true)
+      expect(await s.rows('SELECT COUNT(*) FROM dbo.big WHERE id IN (1, 2)')).toEqual([['2']])
+      expect(await s.rows('SELECT v FROM dbo.big WHERE id = 1')).toEqual([['mine']])
+      await s.exec('ROLLBACK TRANSACTION')
+    } finally {
+      s.release()
+    }
+  })
+
+  it('plans each statement of a batch, and refuses one that ends transactions', async () => {
+    const r = await h.using((s) =>
+      port.explain(s, q('SELECT COUNT(*) FROM dbo.big; SELECT TOP 1 v FROM dbo.big ORDER BY k'), {
+        analyze: false,
+      }),
+    )
+    if (r.format !== 'tree') throw new Error('not a tree')
+    expect(r.plan.root.type).toBe('Batch')
+    expect(r.plan.root.children.map((c) => c.type)).toEqual(['SELECT', 'SELECT'])
+    await expect(h.using((s) => port.explain(s, q('COMMIT'), { analyze: true }))).rejects.toThrow(
+      /transaction/,
+    )
+  })
+
+  it('says a login without SHOWPLAN permission may not see plans', async () => {
+    await expect(
+      low.using((s) =>
+        (low.engine.feature('explain') as MssqlExplainPort).explain(s, q('SELECT COUNT(*) FROM dbo.t'), {
+          analyze: false,
+        }),
+      ),
+    ).rejects.toMatchObject({ kind: 'permission' })
+    const caps = await h.using((s) => h.engine.capabilities(s))
+    expect(caps.has('query.explain')).toBe(true)
   })
 })
