@@ -20,6 +20,11 @@ export const CAPABILITIES = [
   'structure.compare',
   /** A record container or a database can be copied: its structure, its records, or both (`DdlPort.copy`). */
   'structure.duplicate',
+  /**
+   * Every record of a record container can be removed at once, the container staying as it is
+   * (`DdlPort.empty`, revision 6): shown before it runs, like every other change of the port.
+   */
+  'structure.empty',
   /** The normalization wizard: a repeating group or the fields a key decides move to a container of their own. */
   'structure.normalize',
   // queries
