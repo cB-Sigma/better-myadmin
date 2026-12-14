@@ -48,6 +48,10 @@ export const MSSQL_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'objects.foreignKey',
   'objects.synonym',
   'structure.definitions',
+  'export.nativeDump',
+  'import.nativeDump',
+  'export.bulk',
+  'import.bulk',
 ]
 
 export const mssqlDescriptor: EngineDescriptor = {
