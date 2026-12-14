@@ -226,10 +226,17 @@ describe('what the server says of an object', () => {
       kind: 'procedure',
       returns: null,
       strict: true,
-      securityDefiner: false,
+      // a fact the engine does not give is not there, instead of being its weakest value
+      securityDefiner: null,
       volatility: 'stable',
       parallel: 'unsafe',
       definition: null,
+    })
+    expect(routineFacts({ name: 'p', routineKind: 'procedure', securityDefiner: 'false' })).toMatchObject({
+      securityDefiner: false,
+      strict: null,
+      volatility: null,
+      parallel: null,
     })
   })
   it('tells the empty string from nothing typed, NULL and a default', () => {
