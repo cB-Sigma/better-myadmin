@@ -273,6 +273,7 @@ describe('a copy of a table', () => {
       const source = at('mine', 'people')
       expect((await ddl.copyOptions?.(s, source))?.map((o) => [o.name, o.default])).toEqual([
         ['dropTarget', 'false'],
+        ['foreignKeys', 'true'],
         ['indexes', 'true'],
         ['triggers', 'false'],
       ])
@@ -331,6 +332,77 @@ describe('a copy of a table', () => {
       ).toBe('conflict')
     } finally {
       s.release()
+    }
+  })
+
+  it('takes its references into another file only when the records there keep them', async () => {
+    for (const name of ['mine', 'shared'])
+      script(
+        ws.path(`${name}.db`),
+        'DROP TABLE IF EXISTS pets',
+        'DROP TABLE IF EXISTS pets_copy',
+        'DROP TABLE IF EXISTS pets_free',
+      )
+    script(
+      ws.path('mine.db'),
+      'CREATE TABLE pets (id INTEGER PRIMARY KEY, owner INTEGER REFERENCES people (id), friend INT, FOREIGN KEY (friend) REFERENCES pets (id))',
+      'INSERT INTO pets VALUES (1, 1, NULL), (2, 5, 1)',
+    )
+    const s = await open(ANN, 'mine')
+    try {
+      expect(await rows(s, 'PRAGMA foreign_keys')).toEqual([['1']])
+      const copy = {
+        source: at('mine', 'pets'),
+        target: at('shared', 'pets'),
+        content: 'structure_and_data' as const,
+      }
+      // the people of the other file are the same: the copy refers to them
+      const shown = (await ddl.copyScript?.(s, copy))?.map((q) => q.text) ?? []
+      expect(shown.map((t) => t.split(' ').slice(0, 2).join(' '))).toEqual([
+        "ATTACH 'shared'",
+        'PRAGMA foreign_keys',
+        'BEGIN',
+        'CREATE TABLE',
+        'INSERT INTO',
+        'PRAGMA "bma_copy_target".foreign_key_check',
+        'COMMIT',
+        'PRAGMA foreign_keys',
+        'DETACH "bma_copy_target"',
+      ])
+      await ddl.copy?.(s, copy)
+      expect(await rows(s, 'PRAGMA foreign_keys')).toEqual([['1']])
+      const there = new DatabaseSync(ws.path('shared.db'))
+      expect(there.prepare('SELECT count(*) AS n FROM pets').get()?.n).toBe(2)
+      expect(there.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+      // without the person a pet belongs to, or without the table of the people
+      for (const gone of ['DELETE FROM people WHERE id = 5', 'DROP TABLE people']) {
+        there.exec(`PRAGMA foreign_keys = OFF; DROP TABLE IF EXISTS pets; ${gone}`)
+        const before = dump('shared.db')
+        const refused = await ddl.copy?.(s, copy).then(
+          () => null,
+          (e: unknown) => engine.connector.normaliseError(e),
+        )
+        expect(refused?.kind, gone).toBe('constraint')
+        expect(refused?.message).toContain('Nothing was changed')
+        expect(dump('shared.db')).toEqual(before)
+        expect(await attached(s)).toEqual(['main'])
+        expect(await rows(s, 'PRAGMA foreign_keys')).toEqual([['1']])
+        expect(s.transaction).toBe('idle')
+      }
+      there.close()
+      // without its references it goes anywhere
+      const free = { ...copy, target: at('shared', 'pets_free'), options: { foreignKeys: 'false' } }
+      const text = (await ddl.copy?.(s, free))?.map((q) => q.text).join('\n') ?? ''
+      expect(text).not.toContain('REFERENCES')
+      expect(text).not.toContain('foreign_key')
+      const made = dump('shared.db') as { schema: { name: string; sql: string }[] }
+      expect(made.schema.find((r) => r.name === 'pets_free')?.sql).toBe(
+        'CREATE TABLE "pets_free" (\n  id INTEGER PRIMARY KEY,\n  "owner" INTEGER,\n  friend INT\n)',
+      )
+    } finally {
+      s.release()
+      for (const name of ['mine', 'shared'])
+        script(ws.path(`${name}.db`), 'DROP TABLE IF EXISTS pets', 'DROP TABLE IF EXISTS pets_free')
     }
   })
 

@@ -5,9 +5,13 @@
  *
  * The structure is the table's own CREATE statement under the new name, so everything written in
  * it is copied: types, defaults, generated columns, keys, checks and references (a reference of
- * the table to itself still names the source). Its indexes are made again, under names of their
- * own where the copy stays in the schema; its triggers only when asked for, with their statements
- * as written. The records keep their rowids.
+ * the table to itself still names the source), or without its references when they are not wanted.
+ * Its indexes are made again, under names of their own where the copy stays in the schema; its
+ * triggers only when asked for, with their statements as written. The records keep their rowids.
+ *
+ * In another file the references of the copy name tables of that file, which may not be there or
+ * hold other records. The records are copied with `foreign_keys` off and checked before COMMIT
+ * (`foreign_key_check`): a copy whose records would refer to nothing is rolled back.
  *
  * Another database file is reached the one way the engine reaches any file: by its name in the
  * server's rules, as the person of the session has them. The connection process attaches the file
@@ -16,14 +20,20 @@
  */
 import type { PropertySpec } from '@bettermyadmin/engine-api'
 import type { DdlPort, ObjectCopy, Session } from '@bettermyadmin/engine-api/server'
-import { quoteSqliteName, quoteSqliteString, withCreatedName, withOnTable } from '@bettermyadmin/sqlite-sql'
+import {
+  quoteSqliteName,
+  quoteSqliteString,
+  withCreatedName,
+  withOnTable,
+  writeCreateTable,
+} from '@bettermyadmin/sqlite-sql'
 import { schemasOf } from '../catalog.ts'
 import { errorOfFileRule } from '../errors.ts'
 import { FileRuleError, resolveDatabase } from '../files.ts'
 import type { SqliteSession } from '../session.ts'
 import { placeOf, queries, writable } from './place.ts'
 import { runScript } from './run.ts'
-import { readTable, refuse, unit } from './table.ts'
+import { type TableState, readTable, refuse, unit } from './table.ts'
 
 const q = quoteSqliteName
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
@@ -41,6 +51,12 @@ const flag = (name: string, label: string, on: boolean, help?: string): Property
 
 const OPTIONS: readonly PropertySpec[] = [
   flag('dropTarget', 'Drop the target table first if it exists', false),
+  flag(
+    'foreignKeys',
+    'Foreign keys',
+    true,
+    'Without them the copy refers to no other table. In another database they name the tables of that database.',
+  ),
   flag('indexes', 'Indexes', true),
   flag(
     'triggers',
@@ -87,6 +103,28 @@ async function targetOf(s: SqliteSession, copy: ObjectCopy): Promise<Target> {
   if (!same(sc.name, 'main'))
     refuse(`A table is copied into the schema "main" of another database, not into "${sc.name}"`)
   return { attach: d.name, schema: ALIAS, name: o.name }
+}
+
+const refers = (t: TableState): boolean =>
+  t.def.constraints.some((c) => c.type === 'foreign') ||
+  t.def.columns.some((c) => c.clauses.some((cl) => cl.kind === 'references'))
+
+/** The table's CREATE statement under the name of the copy: as it is written, or without its references. */
+function created(t: TableState, sql: string, target: string, foreignKeys: boolean): string {
+  if (foreignKeys || !refers(t))
+    return withCreatedName(sql, target) ?? refuse(`The definition of "${t.name}" cannot be read`)
+  const columns = t.def.columns.map((c) =>
+    c.clauses.some((cl) => cl.kind === 'references')
+      ? [q(c.name), c.type, ...c.clauses.filter((cl) => cl.kind !== 'references').map((cl) => cl.text)]
+          .filter((w) => w !== '')
+          .join(' ')
+      : c.text,
+  )
+  const constraints = t.def.constraints.filter((c) => c.type !== 'foreign').map((c) => c.text)
+  return writeCreateTable(target, [...columns, ...constraints], {
+    withoutRowid: t.def.withoutRowid,
+    strict: t.def.strict,
+  })
 }
 
 /** The statements of a copy. A target in another file is attached when this is called. */
@@ -158,7 +196,7 @@ async function plan(s: SqliteSession, copy: ObjectCopy, to: Target): Promise<Cop
     const type = String(row[0])
     const sql = String(row[2])
     if (type === 'table') {
-      out.push(withCreatedName(sql, target) ?? refuse(`The definition of "${t.name}" cannot be read`))
+      out.push(created(t, sql, target, option('foreignKeys')))
       if (copy.content === 'structure_and_data') {
         const list = [...(t.rowid === null ? [] : [t.rowid]), ...plain.map(q)].join(', ')
         out.push(`INSERT INTO ${target} (${list}) SELECT ${list} FROM ${t.qualified}`)
@@ -174,7 +212,26 @@ async function plan(s: SqliteSession, copy: ObjectCopy, to: Target): Promise<Cop
         refuse(`The definition of the ${type} "${String(row[1])}" cannot be read`),
     )
   }
-  return { attach, schema, statements: unit(out) }
+  // records that go into another file with references: checked as a whole, before COMMIT
+  const checked =
+    attach !== null &&
+    copy.content === 'structure_and_data' &&
+    option('foreignKeys') &&
+    refers(t) &&
+    (await s.rows('PRAGMA foreign_keys', [], 'ddl'))[0]?.[0] === 1n
+  if (!checked) return { attach, schema, statements: unit(out) }
+  return {
+    attach,
+    schema,
+    statements: [
+      'PRAGMA foreign_keys = OFF',
+      'BEGIN',
+      ...out,
+      `PRAGMA ${q(schema)}.foreign_key_check`,
+      'COMMIT',
+      'PRAGMA foreign_keys = ON',
+    ],
+  }
 }
 
 const attachText = (database: string) => `ATTACH ${quoteSqliteString(database)} AS ${q(ALIAS)}`
