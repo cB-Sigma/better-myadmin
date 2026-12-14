@@ -137,6 +137,7 @@ const TYPE_FACTS: readonly PropertySpec[] = [
   p('text', 'typeKind', 'Kind'),
   p('text', 'base', 'Base type'),
   p('boolean', 'notNull', 'Not null'),
+  p('textarea', 'definition', 'Definition'),
   p('textarea', 'comment', 'Comment'),
 ]
 
@@ -208,16 +209,22 @@ export async function objectFacts(s: MssqlSession, ref: ObjectRef): Promise<Obje
     if (row === undefined) return missing(`type "${at.schema}.${at.name}"`)
     const table = bit(row[5])
     const columns = table ? await tableTypeColumns(s, str(row[6])) : []
+    const base =
+      typeof row[0] === 'string' ? declaredType(row[0], Number(row[1]), Number(row[2]), Number(row[3])) : null
+    const named = `${q(at.schema as string)}.${q(at.name)}`
+    const definition = table
+      ? `CREATE TYPE ${named} AS TABLE (\n${columns.map((c) => `    ${c.line}`).join(',\n')}\n);`
+      : base !== null
+        ? `CREATE TYPE ${named} FROM ${base}${bit(row[4]) ? ' NULL' : ' NOT NULL'};`
+        : null
     return {
       kind: 'type',
       properties: TYPE_FACTS,
       values: {
         name: at.name,
         typeKind: table ? 'table type' : bit(row[7]) ? 'CLR type' : 'alias',
-        base:
-          typeof row[0] === 'string'
-            ? declaredType(row[0], Number(row[1]), Number(row[2]), Number(row[3]))
-            : null,
+        base,
+        definition,
         notNull: flag(!table && !bit(row[4])),
         default: null,
         comment: orNull(row[8]),

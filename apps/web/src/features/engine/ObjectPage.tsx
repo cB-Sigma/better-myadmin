@@ -109,7 +109,7 @@ export function ObjectPage({ target }: { target: ObjectRef }) {
       {pg && (kind === 'function' || kind === 'procedure') && (
         <RoutineBody target={target} ns={ns} editor={editor} />
       )}
-      {pg && kind === 'type' && <TypeBody target={target} />}
+      {pg && kind === 'type' && <TypeBody target={target} editor={editor} />}
       {(!pg || !known) && <NeutralDefinition target={target} editor={editor} />}
     </div>
   )
@@ -455,7 +455,7 @@ function CallForm({
   )
 }
 
-function TypeBody({ target }: { target: ObjectRef }) {
+function TypeBody({ target, editor }: { target: ObjectRef; editor: string }) {
   const q = useFacts<TypeFacts>(target, readType)
   if (q.isPending) return <Loading />
   if (q.isError) return <EngineErrorBox error={q.error} />
@@ -560,6 +560,12 @@ function TypeBody({ target }: { target: ObjectRef }) {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      {f.definition !== null && f.definition !== '' && (
+        <section>
+          <PageHeader className="mb-2 text-base">{t('Definition')}</PageHeader>
+          <CodeBlock text={f.definition.trimEnd()} editor={editor} testId="engine-object-definition" />
         </section>
       )}
     </>

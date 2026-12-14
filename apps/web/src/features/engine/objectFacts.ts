@@ -291,6 +291,8 @@ export interface TypeFacts {
     collation: string | null
     opclass: string | null
   } | null
+  /** The statement that makes the type, where the engine gives it with the facts. */
+  definition: string | null
 }
 
 export function typeFacts(v: Values): TypeFacts {
@@ -300,6 +302,7 @@ export function typeFacts(v: Values): TypeFacts {
     kind,
     owner: str(v.owner),
     comment: text(v.comment),
+    definition: text(v.definition),
     labels: items(v.labels).flatMap((l) => (typeof l === 'string' ? [l] : [])),
     attributes: maps(v.attributes).map((a) => ({
       name: str(a.name),
