@@ -2,6 +2,20 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### New
+
+- **SQLite: export, import, maintenance and settings.** A SQL dump of a table or a database (as
+  `sqlite3 .dump` writes it), CSV export and import, a downloadable copy of a whole database file,
+  `.sql` import as one transaction, the Operations page (integrity and foreign key checks,
+  `ANALYZE`, `optimize`, `REINDEX`, `VACUUM`) and a Configuration tab of each database's PRAGMAs.
+  Every path follows the per-person access rules.
+- **The query page asks first** before a `DROP`, a `TRUNCATE`, or a `DELETE` or `UPDATE` with no
+  `WHERE`, on every engine, as phpMyAdmin does on MySQL (`$cfg['Confirm']`).
+- The home page of a PostgreSQL, SQL Server or SQLite server links to the server's pages; the list
+  of capabilities is folded away.
+
 ## 1.4.0 (2026-12-13)
 
 ### New

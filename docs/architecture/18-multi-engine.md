@@ -826,6 +826,16 @@ Turned down while building it: a per-container `recordIdentity`. A SQLite record
 
 Nothing was added for the links themselves: `ContainerDescription.relations`, `ColumnMeta.source` and `BrowseRequest.projection` already carry what the grid, the insert form and the search form need.
 
+**Revision 6** (the transfer, maintenance and settings of SQLite; other tracks add their rows here). Every member is optional, and no engine's existing answers changed.
+
+| Change | Reason | In the engines, server, web |
+|---|---|---|
+| Capability `export.file` (port `nativeDump`); `NativeDumpPort.exportFile?(session, out, signal?)`, `NativeDumpPort.fileType?: {extension, mimeType}`; contracts: `EngineExportRequest` kind `'file'`, `EngineTransferOptions.file` | An engine whose database is a file can hand over a consistent copy of that file, which opens as it is: a better backup than a dump. The copy is the engine's own (SQLite: `VACUUM main INTO` a file in a fresh temporary directory, streamed, the directory removed in every case), never a path read by the server. `exportFile` is present exactly when the capability is; the kit checks both, that bytes come back and that no transaction is left open. | SQLite. Server: `engine-transfer.ts` (`ctx.need('export.file')`, the file name extension and media type from `fileType`, compression as for a dump). Web: the export page's **Database file** at the level of a database. |
+| `SettingsPort.level?: 'server' \| 'database'` | Settings of SQLite are PRAGMAs of one database file, not of a server: absent or `'server'`, the Configuration tab is the server's as before; `'database'`, it is a tab of each database and the port is asked on that database's session (no scope pills, no reset). The kit checks the rows are plain, named once, and say whether they can be changed. | SQLite answers `'database'`. PostgreSQL's port type is `Required<Omit<SettingsPort, 'level'>>`. Server: `adminTabs` places the tab by the level. |
+| Conformance: `describe('transfer')`, `describe('settings')` | A dump names the kit's `items` container; a bulk export is not empty; a file copy is bytes with no transaction left. | Every engine with the port. |
+
+The SQLite `nativeDump` (script and CSV) and `maintenance` ports use the interface as it was: a script import is one transaction unless the person asks otherwise, and a maintenance operation that writes is not offered on a read-only file.
+
 **Requested for a later revision:**
 
 | Request | Why not in revision 2 |

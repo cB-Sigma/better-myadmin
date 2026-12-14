@@ -27,14 +27,32 @@ works:
 * Search: objects by a part of their name, and a table by example;
 * the Designer: the tables of a database and their foreign keys as lines,
   read only, with saved pages and the diagram as SVG or PNG;
-* Recent and Favorites above the tree, kept in the browser.
+* Recent and Favorites above the tree, kept in the browser;
+* export of a table or a database as a SQL dump (as the ``sqlite3`` shell's
+  ``.dump`` writes one: ``PRAGMA foreign_keys=OFF``, ``BEGIN TRANSACTION``,
+  the tables with their rows as ``INSERT``, then ``sqlite_sequence``, indexes,
+  views in the order they depend on each other, triggers and ``COMMIT``; a
+  blob as ``X'…'``, a ``REAL`` with the digits that give the same double back),
+  or of rows as CSV, compressed with gzip or zip if asked
+  (:ref:`sqlite-transfer`);
+* a copy of a whole database file, made at one moment and downloaded;
+* import of a ``.sql`` script, run as one transaction (all or nothing), and of
+  CSV into a table, on files the person may write;
+* the Operations page: ``integrity_check``, ``quick_check``,
+  ``foreign_key_check``, ``ANALYZE``, ``PRAGMA optimize``, ``REINDEX`` and
+  ``VACUUM``, with what they answer; the ones that change the file are offered
+  on files the person may write only;
+* a Configuration tab per database: its ``PRAGMA`` values, and changing
+  ``journal_mode``, ``auto_vacuum``, ``page_size``, ``user_version`` and
+  ``application_id`` where the file is writable for the person;
+* the SQL page asks before a ``DROP``, a ``TRUNCATE``, an ``ALTER TABLE … DROP``,
+  or a ``DELETE`` or ``UPDATE`` with no ``WHERE`` of its own, as phpMyAdmin
+  does on MySQL (the ``Confirm`` setting turns it off).
 
-Not yet: import and export (other than saving a result), uploading and
-downloading database files, editing a result of the SQL page, the forms that
-create, alter, drop, rename and empty tables and the other objects,
-maintenance from the pages (``VACUUM``, ``ANALYZE`` and ``integrity_check``
-run when typed on the SQL page), ``PRAGMA`` settings, and searching the data
-of a whole database. The shell is the same as on the other servers (Settings,
+Not yet: uploading or replacing a database file, editing a result of the SQL
+page, the forms that create, alter, drop, rename and empty tables and the
+other objects, a Status page, and searching the data of a whole database.
+The shell is the same as on the other servers (Settings,
 the console, the command palette, keyboard shortcuts), the grid links along
 foreign keys and has the browse tools, and bookmarks, preferences, central
 columns, transformations and tracking are kept as described below. Nothing
@@ -281,6 +299,38 @@ journal. ``BMA_SQLITE_RECURSIVE=1`` offers the directories below it too and
 configuration file (:ref:`docker-custom`) can list several files and
 directories with their own rules instead.
 
+.. _sqlite-transfer:
+
+Export, import and maintenance
+------------------------------
+
+**Export** (the Export tab of a database or a table): *SQL* writes a script
+that ``sqlite3 new.db < dump.sql`` loads into an empty file, with options for
+the structure, the data or both, ``DROP TABLE IF EXISTS`` before each table,
+rows per ``INSERT``, column names and keeping the rowid. Text that holds a NUL
+character is written whole, as ``CAST(X'…' AS TEXT)``. *CSV* writes the rows of
+a table or of a query; a query must be one statement that reads and is run
+read-only. *Database file* sends a copy of the whole file, made by
+``VACUUM INTO`` a temporary directory of the server's, which is removed once
+the copy has been sent: whoever may open the database may download it, and
+nothing else (a file the rules hide, or a link, is refused as on every page).
+
+**Import** (the Import tab): a ``.sql`` script runs as **one transaction**: a
+statement that fails rolls back everything before it and the page says on
+which line ("…rolled back: nothing was changed."). Its own ``BEGIN`` and
+``COMMIT`` are left out (and said); a leading ``PRAGMA foreign_keys=OFF`` is
+applied for the import and the earlier value put back; otherwise foreign keys
+are checked at the end (``defer_foreign_keys``). ``VACUUM`` cannot run inside
+that transaction: untick *Run everything in one transaction* to run a script statement by
+statement, keeping what ran before an error. The statements are user SQL: the
+same rules as on the SQL page apply (``ATTACH`` by the rules only, no
+``VACUUM INTO``). CSV goes into an existing table, in one transaction, and a
+record that breaks a constraint can be skipped. A file the person may not
+write takes no import.
+
+**Operations** of a database or a table run the checks and ``ANALYZE`` on any
+file, and ``VACUUM``, ``REINDEX`` and ``optimize`` on a writable one.
+
 .. _sqlite-limits:
 
 Known limits
@@ -292,10 +342,17 @@ Known limits
 * There are no row estimates (SQLite keeps none without ``ANALYZE``) and no
   comments on objects.
 * Text that contains a NUL character is shown up to the NUL.
-* ``REAL`` values are shown with every digit the double holds
-  (``22.049999999999997``).
-* The SQL page asks for no confirmation before ``DROP``, or before ``DELETE``
-  and ``UPDATE`` without ``WHERE``.
+* ``REAL`` values are shown with the fewest digits that give the same double
+  back, as MySQL 8 and PostgreSQL 12 or later print a double. A value such as
+  ``22.049999999999997`` is that double: ``3 * 7.35`` is not ``22.05`` in
+  binary floating point.
+* Settings that hold for one connection (``synchronous``, ``cache_size``,
+  ``foreign_keys``, ``busy_timeout``) are shown on the Configuration tab and
+  not changed there: the page's connections are pooled. Set them on the SQL
+  page, whose tab keeps its connection.
+* A dump of a table with virtual tables leaves out their shadow tables and
+  ``sqlite_stat*``; run ``ANALYZE`` after loading it. Rows of a contentless
+  FTS table cannot be read back and are left out, with a comment.
 * Windows paths are untested.
 
 Bookmarks, preferences and tracking
