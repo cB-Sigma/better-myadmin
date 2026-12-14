@@ -9,10 +9,10 @@ import {
   decodeText,
   delimitedDefaults,
   dependencyOrder,
-  dumpScope,
   dumpSettings,
   literalOf,
   mssqlCopyByDump,
+  mssqlDumpScope,
   readRecords,
   streamBatches,
   unicodeLiteral,
@@ -178,13 +178,13 @@ describe('what a dump writes', () => {
       server: 1,
       path: path.map(([kind, name]) => ({ kind, name })),
     })
-    expect(dumpScope(s, []).whole).toBe(true)
-    expect(dumpScope(s, [r(['database', 'shop'], ['schema', 'app'])]).schemas).toEqual(new Set(['app']))
-    expect(dumpScope(s, [r(['database', 'shop'], ['schema', 'app'], ['table', 't'])]).objects).toEqual([
+    expect(mssqlDumpScope(s, []).whole).toBe(true)
+    expect(mssqlDumpScope(s, [r(['database', 'shop'], ['schema', 'app'])]).schemas).toEqual(new Set(['app']))
+    expect(mssqlDumpScope(s, [r(['database', 'shop'], ['schema', 'app'], ['table', 't'])]).objects).toEqual([
       { schema: 'app', kind: 'table', name: 't' },
     ])
-    expect(() => dumpScope(s, [r(['database', 'other'])])).toThrow(/connection of its own/)
-    expect(() => dumpScope(s, [r(['database', 'shop'], ['schema', 'app'], ['index', 'i'])])).toThrow(
+    expect(() => mssqlDumpScope(s, [r(['database', 'other'])])).toThrow(/connection of its own/)
+    expect(() => mssqlDumpScope(s, [r(['database', 'shop'], ['schema', 'app'], ['index', 'i'])])).toThrow(
       /cannot be exported/,
     )
   })

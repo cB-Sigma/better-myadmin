@@ -20,12 +20,15 @@ async function rows(page: Page, text: string, database: string): Promise<string[
     headers: { 'X-BMA-Token': token },
     data: { query: { language: 'sql:mssql', text } },
   })
-  const body = (await res.json()) as { statements: { error: { message: string } | null; rows: unknown[][] }[] }
+  const body = (await res.json()) as {
+    statements: { error: { message: string } | null; rows: unknown[][] }[]
+  }
   const last = body.statements.at(-1)
   if (last === undefined || last.error !== null) throw new Error(`${last?.error?.message}: ${text}`)
   return last.rows.map((row) => row.map((c) => (c === null ? 'NULL' : String(c))))
 }
-const scalar = async (page: Page, text: string, database: string) => (await rows(page, text, database))[0]?.[0] ?? ''
+const scalar = async (page: Page, text: string, database: string) =>
+  (await rows(page, text, database))[0]?.[0] ?? ''
 
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage({ baseURL: `http://127.0.0.1:${E2E_PORT}` })
@@ -82,7 +85,7 @@ test('a database saved to a file is read into another database: the same tables 
   expect(await scalar(page, counts, DST)).toBe(await scalar(page, counts, SRC))
   expect(await scalar(page, counts, DST)).toMatch(/^60,130,\d+,5$/)
   const sample =
-    'SELECT TOP 5 c.name, c.email, CONVERT(nvarchar(10), c.joined, 23), o.total, o.doubled, CONVERT(nvarchar(64), HASHBYTES(\'SHA2_256\', o.note), 2) FROM shop.orders o JOIN shop.customers c ON c.id = o.customer_id ORDER BY o.id'
+    "SELECT TOP 5 c.name, c.email, CONVERT(nvarchar(10), c.joined, 23), o.total, o.doubled, CONVERT(nvarchar(64), HASHBYTES('SHA2_256', o.note), 2) FROM shop.orders o JOIN shop.customers c ON c.id = o.customer_id ORDER BY o.id"
   expect(await rows(page, sample, DST)).toEqual(await rows(page, sample, SRC))
 })
 
@@ -134,7 +137,11 @@ test('rows as CSV: out of a table, and into a table with its columns matched', a
   await page.getByTestId('import-go').click()
   await expect(page.getByTestId('import-done')).toHaveAttribute('data-records', '2')
   expect(
-    await rows(page, 'SELECT what, n, CONVERT(nvarchar(30), at, 120) FROM shop.events WHERE n >= 9 ORDER BY n', SRC),
+    await rows(
+      page,
+      'SELECT what, n, CONVERT(nvarchar(30), at, 120) FROM shop.events WHERE n >= 9 ORDER BY n',
+      SRC,
+    ),
   ).toEqual([
     ['resumed, late', '9', '2026-02-01 10:00:00'],
     ['ended', '10', 'NULL'],

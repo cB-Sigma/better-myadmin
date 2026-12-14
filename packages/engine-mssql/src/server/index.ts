@@ -54,7 +54,7 @@ export {
   createMssqlNativeDumpPort,
   decodeText,
   dependencyOrder,
-  dumpScope,
+  mssqlDumpScope,
   dumpSettings,
   literalOf,
   mssqlCopyByDump,

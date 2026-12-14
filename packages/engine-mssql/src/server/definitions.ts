@@ -29,7 +29,7 @@ const MODULE_CODES: Readonly<Record<string, readonly string[]>> = {
   trigger: ['TR'],
 }
 
-export const script = (batches: readonly string[], warnings: string[] = []): Definition => ({
+const script = (batches: readonly string[], warnings: string[] = []): Definition => ({
   query: {
     language: MSSQL_TSQL,
     text: `${batches.map((b) => `${b.replace(/\s+$/, '')}\nGO`).join('\n\n')}\n`,

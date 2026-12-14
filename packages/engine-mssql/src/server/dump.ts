@@ -133,7 +133,7 @@ const BULK_FORMATS: readonly BulkFormat[] = [
 ]
 
 /** The values of `specs` in `given`: booleans, numbers or text. A name not offered is refused. */
-export function readOptions(
+function readOptions(
   specs: readonly PropertySpec[],
   given: Readonly<Record<string, Cell>> | undefined,
 ): Record<string, boolean | number | string> {
@@ -208,7 +208,7 @@ const oneCharacter = (name: string, value: string): string => {
 }
 
 /** The format of a bulk export or import from the cells of a request. */
-export function bulkFormat(id: string, given: Readonly<Record<string, Cell>> | undefined): DelimitedFormat {
+function bulkFormat(id: string, given: Readonly<Record<string, Cell>> | undefined): DelimitedFormat {
   const spec = BULK_FORMATS.find((f) => f.id === id)
   if (spec === undefined) return refuse(`There is no format "${id}" here`)
   const o = readOptions(spec.options, given)
@@ -248,7 +248,7 @@ export interface DumpScope {
   objects: { schema: string; kind: string; name: string }[]
 }
 
-export function dumpScope(s: { database: string }, objects: readonly ObjectRef[]): DumpScope {
+export function mssqlDumpScope(s: { database: string }, objects: readonly ObjectRef[]): DumpScope {
   const scope: DumpScope = { whole: objects.length === 0, schemas: new Set(), objects: [] }
   for (const ref of objects) {
     const [db, schema, object, ...rest] = ref.path
@@ -518,7 +518,7 @@ const comment = (line: string) => `-- ${line.replace(/[\r\n]+/g, ' ')}\n`
 async function exportDump(session: Session, req: DumpRequest, out: OutputHandler): Promise<void> {
   const s = ms(session)
   const settings = dumpSettings(req.options)
-  const scope = dumpScope(s, req.objects)
+  const scope = mssqlDumpScope(s, req.objects)
   const structure = settings.content !== 'data'
   const data = settings.content !== 'schema'
   const w = new Writer(out, req.signal)
