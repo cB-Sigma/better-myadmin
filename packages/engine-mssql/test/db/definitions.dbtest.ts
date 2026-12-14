@@ -42,6 +42,8 @@ const FIXTURE = [
   'CREATE TRIGGER shop.customer_audit ON shop.customer AFTER INSERT AS BEGIN SET NOCOUNT ON END',
   'CREATE SYNONYM dbo.clients FOR shop.customer',
   'CREATE PROCEDURE shop.hidden WITH ENCRYPTION AS SELECT 1',
+  'CREATE SEQUENCE shop.ticket AS int START WITH 100 INCREMENT BY 5 MAXVALUE 900 CYCLE NO CACHE',
+  'CREATE SEQUENCE shop.big AS decimal(20,0) START WITH 1 CACHE 30',
 ]
 
 /** The objects in the order their statements must run. */
@@ -54,6 +56,8 @@ const OBJECTS: [string, string, string?][] = [
   ['function', 'add2'],
   ['trigger', 'customer_audit'],
   ['synonym', 'clients', 'dbo'],
+  ['sequence', 'ticket'],
+  ['sequence', 'big'],
 ]
 
 const definition = (r: ObjectRef) =>
@@ -157,6 +161,25 @@ describe('definitions', () => {
     expect((await definition(ref(1, ['database', DB]))).query.text).toMatch(
       new RegExp(`^CREATE DATABASE \\[${DB}\\] COLLATE \\w+;\\nGO\\n$`),
     )
+  })
+
+  it('writes a sequence with every word, so that it is the same wherever it is made', async () => {
+    expect((await definition(obj(DB, 'sequence', 'ticket'))).query.text).toBe(
+      [
+        'CREATE SEQUENCE [shop].[ticket] AS int',
+        '    START WITH 100',
+        '    INCREMENT BY 5',
+        '    MINVALUE -2147483648',
+        '    MAXVALUE 900',
+        '    CYCLE',
+        '    NO CACHE;',
+        'GO',
+        '',
+      ].join('\n'),
+    )
+    const big = (await definition(obj(DB, 'sequence', 'big'))).query.text
+    expect(big).toContain('CREATE SEQUENCE [shop].[big] AS decimal(20,0)')
+    expect(big).toContain('CACHE 30;')
   })
 
   it('answers not-found for what is not there', async () => {
