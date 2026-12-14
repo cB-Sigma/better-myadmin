@@ -1,7 +1,13 @@
 import type { CapabilityKey } from './capabilities.ts'
 import type { Cell } from './cell.ts'
 import type { Filter } from './filter.ts'
-import type { ContainerDescription, DefinitionParts, PropertySpec, SpatialDisplayItem } from './model.ts'
+import type {
+  AccountAttribute,
+  ContainerDescription,
+  DefinitionParts,
+  PropertySpec,
+  SpatialDisplayItem,
+} from './model.ts'
 import type { Catalog, Session } from './ports.ts'
 import type { ColumnMeta, NativeQuery, ResultItem } from './query.ts'
 import type { ObjectRef } from './ref.ts'
@@ -551,6 +557,11 @@ export interface PrivilegeReport {
   owner: string | null
   /** False when the object has no grants of its own and `entries` are the engine's defaults. */
   explicit: boolean
+  /**
+   * The engine refuses a privilege explicitly (SQL Server's DENY, revision 6): a privilege of an
+   * entry may be `denied`, and a 'privilege' change takes the action 'deny'. Absent: false.
+   */
+  deny?: boolean
   /** One entry per grantee and grantor, in the engine's shape. */
   entries: readonly unknown[]
   /** The privileges this kind of object has on this server. */
@@ -571,8 +582,12 @@ export interface AccountsPort {
   previewChange?(s: Session, change: AccountChange): Promise<NativeQuery[]>
   /** Runs a change as one unit and returns what `previewChange` returns. */
   applyChange?(s: Session, change: AccountChange): Promise<NativeQuery[]>
-  /** The connected account's own password (capability `accounts.changeOwnPassword`). */
-  changeOwnPassword?(s: Session, password: string): Promise<void>
+  /**
+   * The connected account's own password (capability `accounts.changeOwnPassword`). `current` is
+   * the password the session signed in with, for an engine whose server asks for it (SQL Server,
+   * for a login that may not change other logins; revision 6).
+   */
+  changeOwnPassword?(s: Session, password: string, current?: string): Promise<void>
   /**
    * The kinds of change the account of this connection may ask for at all (a role that may not
    * create roles is not offered `create-role`). Without it: every one of `changeKinds`.
@@ -589,6 +604,17 @@ export interface AccountsPort {
   defaultPrivileges?(s: Session): Promise<readonly unknown[]>
   /** The objects of a namespace a grant on many objects can name. */
   grantable?(s: Session, namespace: string): Promise<GrantableObjects>
+  /**
+   * The attributes of an account this engine has, of `ACCOUNT_ATTRIBUTES` (revision 6). Without
+   * it: `ROLE_MODEL_ATTRIBUTES`. A create-role or alter-role change naming another is refused.
+   */
+  readonly attributes?: readonly AccountAttribute[]
+  /**
+   * Who privileges in the session's namespace can be granted to, when that is not the accounts
+   * of `list` (SQL Server: the users and roles of a database; revision 6). Without it: the names
+   * `list` returns. Everyone (PUBLIC) is not in it.
+   */
+  grantees?(s: Session): Promise<string[]>
 }
 
 // ── Scheduled jobs ─────────────────────────────────────────────────────────────────────────────

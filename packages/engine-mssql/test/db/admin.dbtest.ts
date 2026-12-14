@@ -6,6 +6,8 @@ import { type ObjectRef, ref } from '@bettermyadmin/engine-api'
 import type { Credentials, PlanNode } from '@bettermyadmin/engine-api/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
+  type MssqlAccountsPort,
+  type MssqlAclEntry,
   type MssqlActivityPort,
   MssqlConn,
   type MssqlExplainPort,
@@ -535,5 +537,295 @@ describe('explain', () => {
     ).rejects.toMatchObject({ kind: 'permission' })
     const caps = await h.using((s) => h.engine.capabilities(s))
     expect(caps.has('query.explain')).toBe(true)
+  })
+})
+
+describe('accounts', () => {
+  const port = h.engine.feature('accounts') as MssqlAccountsPort
+  const NEW = named('acct')
+  const GROUP = named('grp')
+  const PASS = 'Acct-Pass-2026!x'
+  const preview = (c: Record<string, unknown>) =>
+    h.using(async (s) => (await port.previewChange(s, c as never)).map((q) => q.text))
+  const apply = (c: Record<string, unknown>) => h.using((s) => port.applyChange(s, c as never))
+
+  afterAll(async () => {
+    await admin(
+      'master',
+      `IF SUSER_ID(N'${NEW}') IS NOT NULL DROP LOGIN [${NEW}]`,
+      `IF SUSER_ID(N'${NEW}_r') IS NOT NULL DROP LOGIN [${NEW}_r]`,
+      `IF SUSER_ID(N'${GROUP}') IS NOT NULL DROP SERVER ROLE [${GROUP}]`,
+    )
+  })
+
+  it('lists logins and server roles with what they are, and masks passwords in every statement', async () => {
+    const list = await h.using((s) => port.list(s))
+    const sa = list.find((a) => a.name === 'sa')
+    expect(sa?.native).toMatchObject({ authentication: 'sql', superuser: true, predefined: false })
+    const sysadmin = list.find((a) => a.name === 'sysadmin')
+    expect(sysadmin).toMatchObject({
+      canLogin: false,
+      native: { authentication: 'role', predefined: true, readOnly: true },
+    })
+    expect(port.attributes).toContain('checkPolicy')
+    const texts = await preview({
+      kind: 'create-role',
+      role: {
+        name: NEW,
+        login: true,
+        password: PASS,
+        checkPolicy: true,
+        checkExpiration: false,
+        createDb: true,
+      },
+    })
+    expect(texts).toEqual([
+      `CREATE LOGIN [${NEW}] WITH PASSWORD = N'********', CHECK_POLICY = ON, CHECK_EXPIRATION = OFF`,
+      `ALTER SERVER ROLE [dbcreator] ADD MEMBER [${NEW}]`,
+    ])
+  })
+
+  it('creates a login, changes it and its memberships, and drops it', async () => {
+    const shown = await apply({
+      kind: 'create-role',
+      role: { name: NEW, login: true, password: PASS, checkPolicy: false, defaultDatabase: DB },
+    })
+    expect(shown.map((q) => q.text).join('\n')).not.toContain(PASS)
+    await apply({ kind: 'create-role', role: { name: GROUP, login: false } })
+    await apply({ kind: 'membership', action: 'grant', role: GROUP, member: NEW })
+    await apply({ kind: 'alter-role', name: NEW, change: { login: false, createRole: true } })
+    const one = await h.using((s) => port.get(s, NEW))
+    expect(one).toMatchObject({
+      canLogin: false,
+      native: { checkPolicy: false, defaultDatabase: DB, createRole: true, authentication: 'sql' },
+    })
+    expect((one?.native.memberOf as { role: string }[]).map((m) => m.role).sort()).toEqual(
+      [GROUP, 'securityadmin'].sort(),
+    )
+    // the new password works
+    await apply({ kind: 'alter-role', name: NEW, change: { login: true, password: 'Second-Pass-2026!y' } })
+    const conn = await MssqlConn.open(SERVER, { user: NEW, password: 'Second-Pass-2026!y' }, 'master')
+    conn.close()
+    await apply({ kind: 'alter-role', name: NEW, change: { rename: `${NEW}_r` } })
+    await apply({ kind: 'drop-roles', names: [`${NEW}_r`, GROUP] })
+    const after = (await h.using((s) => port.list(s))).map((a) => a.name)
+    expect(after).not.toContain(`${NEW}_r`)
+    expect(after).not.toContain(GROUP)
+  })
+
+  it('refuses what SQL Server has no place for, and a password the policy refuses as an invalid value', async () => {
+    await expect(
+      preview({ kind: 'create-role', role: { name: 'x', login: true, password: 'p', replication: true } }),
+    ).rejects.toThrow(/replication/)
+    await expect(preview({ kind: 'create-role', role: { name: 'x', login: true } })).rejects.toThrow(
+      /password/,
+    )
+    await expect(
+      preview({
+        kind: 'create-role',
+        role: { name: 'x', login: true, password: 'p', checkPolicy: false, checkExpiration: true },
+      }),
+    ).rejects.toThrow(/CHECK_POLICY/)
+    await expect(
+      apply({ kind: 'create-role', role: { name: NEW, login: true, password: 'a', checkPolicy: true } }),
+    ).rejects.toMatchObject({
+      kind: 'invalid-value',
+    })
+    await expect(preview({ kind: 'alter-role', name: 'sysadmin', change: { login: true } })).rejects.toThrow(
+      /cannot log in/,
+    )
+  })
+
+  it('maps a login to users of databases, with database roles', async () => {
+    await apply({ kind: 'create-role', role: { name: NEW, login: true, password: PASS, checkPolicy: false } })
+    try {
+      const texts = await preview({
+        kind: 'database-user',
+        action: 'create',
+        database: DB,
+        login: NEW,
+        roles: ['db_datareader'],
+      })
+      expect(texts).toEqual([
+        `CREATE USER [${NEW}] FOR LOGIN [${NEW}]`,
+        `ALTER ROLE [db_datareader] ADD MEMBER [${NEW}]`,
+      ])
+      await apply({
+        kind: 'database-user',
+        action: 'create',
+        database: DB,
+        login: NEW,
+        roles: ['db_datareader'],
+      })
+      const one = await h.using((s) => port.get(s, NEW))
+      expect(one?.native.databases).toEqual([
+        { database: DB, user: NEW, defaultSchema: 'dbo', roles: ['db_datareader'] },
+      ])
+      await apply({ kind: 'database-role', action: 'create', database: DB, name: 'auditors' })
+      await apply({ kind: 'membership', action: 'grant', role: 'auditors', member: NEW, database: DB })
+      expect(await h.using((s) => port.grantees(s))).toEqual(
+        expect.arrayContaining([NEW, 'auditors', 'db_owner', LOW]),
+      )
+      await apply({ kind: 'database-user', action: 'drop', database: DB, name: NEW })
+      await apply({ kind: 'database-role', action: 'drop', database: DB, name: 'auditors' })
+      expect((await h.using((s) => port.get(s, NEW)))?.native.databases).toEqual([])
+    } finally {
+      await apply({ kind: 'drop-roles', names: [NEW] })
+    }
+  })
+
+  it('grants, denies and revokes at the object, schema, database and server level, and reports each', async () => {
+    const table = port.targetOf(ref(1, ['database', DB], ['schema', 'dbo'], ['table', 't']))
+    expect(table).toEqual({ kind: 'object', schema: 'dbo', name: 't', objectKind: 'table' })
+    await apply({
+      kind: 'privilege',
+      action: 'grant',
+      target: table,
+      privileges: ['INSERT', 'update'],
+      grantees: [LOW],
+      grantOption: true,
+    })
+    await apply({ kind: 'privilege', action: 'deny', target: table, privileges: ['DELETE'], grantees: [LOW] })
+    let report = await h.using((s) => port.privileges(s, table as never))
+    expect(report.deny).toBe(true)
+    expect(report.owner).toBe('dbo')
+    const mine = (report.entries as MssqlAclEntry[]).find((e) => e.grantee === LOW)
+    expect(mine?.privileges).toEqual(
+      expect.arrayContaining([
+        { privilege: 'SELECT', grantable: false, denied: false },
+        { privilege: 'INSERT', grantable: true, denied: false },
+        { privilege: 'UPDATE', grantable: true, denied: false },
+        { privilege: 'DELETE', grantable: false, denied: true },
+      ]),
+    )
+    expect(
+      await preview({
+        kind: 'privilege',
+        action: 'revoke',
+        target: table,
+        privileges: ['INSERT'],
+        grantees: [LOW],
+        grantOption: true,
+      }),
+    ).toEqual([`REVOKE GRANT OPTION FOR INSERT ON OBJECT::[dbo].[t] FROM [${LOW}] CASCADE`])
+    await apply({ kind: 'privilege', action: 'revoke', target: table, privileges: 'ALL', grantees: [LOW] })
+    report = await h.using((s) => port.privileges(s, table as never))
+    expect((report.entries as MssqlAclEntry[]).some((e) => e.grantee === LOW)).toBe(false)
+    await apply({
+      kind: 'privilege',
+      action: 'grant',
+      target: table,
+      privileges: ['SELECT'],
+      grantees: [LOW],
+    })
+    await expect(
+      preview({
+        kind: 'privilege',
+        action: 'grant',
+        target: table,
+        privileges: ['EXECUTE'],
+        grantees: [LOW],
+      }),
+    ).rejects.toThrow(/not a permission/)
+    await expect(
+      preview({
+        kind: 'privilege',
+        action: 'grant',
+        target: table,
+        privileges: ['SELECT; DROP TABLE t'],
+        grantees: [LOW],
+      }),
+    ).rejects.toThrow(/not a permission/)
+
+    const schema = { kind: 'schema', schema: 'dbo' }
+    await apply({
+      kind: 'privilege',
+      action: 'grant',
+      target: schema,
+      privileges: ['EXECUTE'],
+      grantees: [null],
+    })
+    report = await h.using((s) => port.privileges(s, schema as never))
+    expect((report.entries as MssqlAclEntry[]).find((e) => e.grantee === null)?.privileges).toEqual([
+      { privilege: 'EXECUTE', grantable: false, denied: false },
+    ])
+    await apply({
+      kind: 'privilege',
+      action: 'revoke',
+      target: schema,
+      privileges: ['EXECUTE'],
+      grantees: [null],
+    })
+
+    const database = { kind: 'database', name: DB }
+    expect((await h.using((s) => port.privileges(s, database as never))).available).toContain('CREATE TABLE')
+    await apply({
+      kind: 'privilege',
+      action: 'grant',
+      target: database,
+      privileges: ['SHOWPLAN'],
+      grantees: [LOW],
+    })
+    const plan = await low.using((s) =>
+      (low.engine.feature('explain') as MssqlExplainPort).explain(
+        s,
+        { language: 'sql:mssql', text: 'SELECT * FROM dbo.t' },
+        { analyze: false },
+      ),
+    )
+    expect(plan.format).toBe('tree')
+    await apply({
+      kind: 'privilege',
+      action: 'revoke',
+      target: database,
+      privileges: ['SHOWPLAN'],
+      grantees: [LOW],
+    })
+
+    // server permissions are granted in master
+    const server = port.targetOf(ref(1))
+    expect(
+      await preview({
+        kind: 'privilege',
+        action: 'grant',
+        target: server,
+        privileges: ['VIEW SERVER STATE'],
+        grantees: [LOW],
+      }),
+    ).toEqual([`EXEC [master].sys.sp_executesql N'GRANT VIEW SERVER STATE TO [${LOW}]'`])
+    await apply({
+      kind: 'privilege',
+      action: 'grant',
+      target: server,
+      privileges: ['VIEW SERVER STATE'],
+      grantees: [LOW],
+    })
+    const lowCaps = await low.using((s) => low.engine.capabilities(s))
+    expect(lowCaps.has('status.advisor')).toBe(true)
+    const grants = await h.using((s) => port.grantsTo(s, LOW), { level: 'server' })
+    expect(grants.rows.some((r) => r.includes('VIEW SERVER STATE'))).toBe(true)
+    await apply({
+      kind: 'privilege',
+      action: 'revoke',
+      target: server,
+      privileges: ['VIEW SERVER STATE'],
+      grantees: [LOW],
+    })
+  })
+
+  it('offers a login only the changes it may make, and changes its own password with the one it has', async () => {
+    expect(await h.using((s) => port.changeKindsFor(s))).toEqual(
+      expect.arrayContaining(['create-role', 'drop-roles', 'privilege']),
+    )
+    const lowPort = low.engine.feature('accounts') as MssqlAccountsPort
+    expect(await low.using((s) => lowPort.changeKindsFor(s))).toEqual(['privilege'])
+    // without ALTER ANY LOGIN the server wants the current password
+    await expect(low.using((s) => lowPort.changeOwnPassword(s, 'Other-Pass-2026!z'))).rejects.toMatchObject({
+      kind: 'permission',
+    })
+    await low.using((s) => lowPort.changeOwnPassword(s, 'Other-Pass-2026!z', LOW_CREDS.password))
+    const conn = await MssqlConn.open(SERVER, { user: LOW, password: 'Other-Pass-2026!z' }, DB)
+    conn.close()
+    await admin('master', `ALTER LOGIN [${LOW}] WITH PASSWORD = N'${LOW_CREDS.password}'`)
   })
 })

@@ -549,3 +549,40 @@ export interface DefinitionPartsSpec {
 
 /** The parts of a definition: plain data, by field. */
 export type DefinitionParts = { readonly [field: string]: unknown }
+
+/**
+ * The attributes of an account the accounts pages know, in the role model they speak (revision 6).
+ * An engine names those it has (`AccountsPort.attributes`); the pages show and change only those.
+ *
+ *   login            may connect (a role that may not is a group)
+ *   superuser … bypassRls   PostgreSQL's role attributes; SQL Server's superuser, createDb and
+ *                    createRole are the memberships of sysadmin, dbcreator and securityadmin
+ *   connectionLimit, validUntil, password, comment, memberOf   what a role is created with
+ *   checkPolicy, checkExpiration   SQL Server: the login's password follows the system's policy,
+ *                    and expires under it
+ *   defaultDatabase  the database a connection starts in
+ */
+export const ACCOUNT_ATTRIBUTES = [
+  'login',
+  'superuser',
+  'createDb',
+  'createRole',
+  'inherit',
+  'replication',
+  'bypassRls',
+  'connectionLimit',
+  'validUntil',
+  'password',
+  'comment',
+  'memberOf',
+  'checkPolicy',
+  'checkExpiration',
+  'defaultDatabase',
+] as const
+export type AccountAttribute = (typeof ACCOUNT_ATTRIBUTES)[number]
+
+/** What an engine without `AccountsPort.attributes` has: PostgreSQL's role model. */
+export const ROLE_MODEL_ATTRIBUTES: readonly AccountAttribute[] = ACCOUNT_ATTRIBUTES.slice(0, 12)
+
+export const isAccountAttribute = (v: unknown): v is AccountAttribute =>
+  typeof v === 'string' && (ACCOUNT_ATTRIBUTES as readonly string[]).includes(v)

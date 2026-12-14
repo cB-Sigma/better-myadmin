@@ -59,6 +59,10 @@ export function deriveMssqlCapabilities(
 ): CapabilityKey[] {
   const keys = new Set<CapabilityKey>(MSSQL_STATIC_CAPABILITIES)
   if (facts.readOnly) for (const key of WRITING) keys.delete(key)
+  if (ports.has('accounts')) {
+    // what a login may change the server checks; the pages offer what changeKindsFor says
+    keys.add('accounts').add('accounts.roles').add('accounts.memberships').add('accounts.changeOwnPassword')
+  }
   if (ports.has('activity')) {
     // a login without VIEW SERVER STATE sees its own sessions; KILL needs ALTER ANY CONNECTION.
     // SQL Server cannot cancel another session's statement, only end the session

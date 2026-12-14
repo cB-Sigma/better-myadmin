@@ -52,6 +52,8 @@ const KINDS: ReadonlyMap<number, EngineErrorKind> = new Map([
     [
       206, 220, 232, 235, 236, 241, 242, 244, 245, 248, 257, 271, 272, 273, 293, 295, 296, 517, 544, 8101,
       8102, 8114, 8115, 8152, 8169, 2628, 6522, 529, 8170,
+      // a password the login's policy refuses (too short, too long, not complex enough)
+      15115, 15116, 15117, 15118, 15119, 33062,
     ],
   ),
   // no permission on the object, the database, the statement (KILL: 6102); not allowed to see the database
