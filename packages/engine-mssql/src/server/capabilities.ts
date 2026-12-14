@@ -19,6 +19,8 @@ const WRITING: readonly CapabilityKey[] = [
   'edit.returning',
   'edit.explicitIdentity',
   'edit.version',
+  'import.nativeDump',
+  'import.bulk',
 ]
 
 export async function mssqlConnectionFacts(session: Session): Promise<ConnectionFacts> {
