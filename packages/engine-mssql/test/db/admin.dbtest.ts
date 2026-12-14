@@ -663,6 +663,8 @@ describe('accounts', () => {
       expect(one?.native.databases).toEqual([
         { database: DB, user: NEW, defaultSchema: 'dbo', roles: ['db_datareader'] },
       ])
+      await apply({ kind: 'database-user', action: 'alter', database: DB, name: NEW, defaultSchema: 'guest' })
+      expect((await h.using((s) => port.get(s, NEW)))?.native.databases).toMatchObject([{ defaultSchema: 'guest' }])
       await apply({ kind: 'database-role', action: 'create', database: DB, name: 'auditors' })
       await apply({ kind: 'membership', action: 'grant', role: 'auditors', member: NEW, database: DB })
       expect(await h.using((s) => port.grantees(s))).toEqual(

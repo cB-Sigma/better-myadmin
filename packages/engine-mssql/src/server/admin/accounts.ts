@@ -284,7 +284,17 @@ export function databaseUserSql(change: Record<string, unknown>): Built {
   const action = change.action
   if (action === 'drop')
     return { statements: [stmt(`DROP USER ${quoteName(str(change.name, 'The user'))}`, undefined, database)] }
-  if (action !== 'create') refuse('A database user is created or dropped')
+  if (action === 'alter') {
+    // the schema its unqualified names are looked up in and created in
+    const user = quoteName(str(change.name, 'The user'))
+    const schema = str(change.defaultSchema, 'defaultSchema')
+    return {
+      statements: [
+        stmt(`ALTER USER ${user} WITH DEFAULT_SCHEMA = ${quoteName(schema)}`, undefined, database),
+      ],
+    }
+  }
+  if (action !== 'create') refuse('A database user is created, changed or dropped')
   const login = optStr(change.login, 'The login')
   const name = optStr(change.name, 'The user') ?? login ?? refuse('The user is missing')
   const schema = optStr(change.defaultSchema, 'defaultSchema')

@@ -54,7 +54,7 @@ export async function mssqlRecords(
   })
 }
 
-/** One statement for its effect; `logAs` is what the statement log mssqlRecords in place of a secret. */
+/** One statement for its effect; `logAs` is what the statement log records in place of a secret. */
 export async function exec(
   session: Session | MssqlSession,
   text: string,
