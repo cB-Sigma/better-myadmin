@@ -29,7 +29,7 @@ const MODULE_CODES: Readonly<Record<string, readonly string[]>> = {
   trigger: ['TR'],
 }
 
-const script = (batches: readonly string[], warnings: string[] = []): Definition => ({
+export const script = (batches: readonly string[], warnings: string[] = []): Definition => ({
   query: {
     language: MSSQL_TSQL,
     text: `${batches.map((b) => `${b.replace(/\s+$/, '')}\nGO`).join('\n\n')}\n`,
@@ -40,7 +40,7 @@ const script = (batches: readonly string[], warnings: string[] = []): Definition
 /** The engine writes no statements for this kind of object: the route answers "not available". */
 const unwritable = (message: string) => new MssqlEngineError('other', message, { sqlState: '0A000' })
 
-const qualified = (schema: string, name: string): string => `${quoteName(schema)}.${quoteName(name)}`
+export const qualified = (schema: string, name: string): string => `${quoteName(schema)}.${quoteName(name)}`
 
 export function createMssqlDefinitionsPort(): DefinitionsPort {
   return {
@@ -131,7 +131,7 @@ async function moduleDefinition(
 }
 
 /** The text of a view, routine or trigger, under the SET options it was created with. */
-async function moduleText(s: Session, db: string, id: string, label: string): Promise<Definition> {
+export async function moduleText(s: Session, db: string, id: string, label: string): Promise<Definition> {
   const r = await ms(s).row(
     `SELECT m.definition, CONVERT(nvarchar(1), m.uses_ansi_nulls), CONVERT(nvarchar(1), m.uses_quoted_identifier)
        FROM ${quoteName(db)}.sys.sql_modules m WHERE m.object_id = @p0`,
@@ -208,8 +208,57 @@ interface ColumnRow {
 }
 
 async function tableDefinition(s: Session, db: string, schema: string, name: string): Promise<Definition> {
-  const d = quoteName(db)
   const id = await objectId(s, db, schema, name, ['U'], 'table')
+  const t = await tableParts(s, db, id, schema, name)
+  const batches: string[] = [t.create]
+  for (const fk of t.foreignKeys) {
+    batches.push(`ALTER TABLE ${t.name} ADD ${fk.clause};`)
+    if (fk.disabled) batches.push(`ALTER TABLE ${t.name} NOCHECK CONSTRAINT ${quoteName(fk.name)};`)
+  }
+  batches.push(...t.checksOff, ...t.indexes)
+  return script(batches, t.warnings)
+}
+
+/** A reference of a table to another, as the clause of ALTER TABLE … ADD. */
+export interface ForeignKeyPart {
+  name: string
+  /** `CONSTRAINT [name] FOREIGN KEY (…) REFERENCES [s].[t] (…) [ON DELETE …] [ON UPDATE …]` */
+  clause: string
+  /** The schema and name of the referenced table. */
+  target: { schema: string; name: string }
+  disabled: boolean
+  /** The server has checked every row against it (is_not_trusted = 0). */
+  trusted: boolean
+}
+
+/** The statements of a table (or of a table type), apart, for the definition and the dump to order. */
+export interface TableParts {
+  /** `[schema].[name]` */
+  name: string
+  /** CREATE TABLE (or CREATE TYPE … AS TABLE) with the columns, keys, unique and check constraints. */
+  create: string
+  /** ALTER TABLE … NOCHECK of the disabled check constraints. */
+  checksOff: string[]
+  foreignKeys: ForeignKeyPart[]
+  /** CREATE INDEX of the indexes that are not key or unique constraints. */
+  indexes: string[]
+  warnings: string[]
+}
+
+/**
+ * The parts of the table `id` of `db`, written as `schema.name`. `type`: the columns of a table
+ * type (sys.table_types.type_table_object_id), written as CREATE TYPE … AS TABLE, whose
+ * constraints have no names and whose other indexes are left out.
+ */
+export async function tableParts(
+  s: Session,
+  db: string,
+  id: string,
+  schema: string,
+  name: string,
+  type = false,
+): Promise<TableParts> {
+  const d = quoteName(db)
   const session = ms(s)
   const warnings: string[] = []
 
@@ -282,7 +331,8 @@ async function tableDefinition(s: Session, db: string, schema: string, name: str
     if (c.collation !== null && c.collation !== databaseCollation) line += ` COLLATE ${c.collation}`
     if (c.identity !== null) line += ` IDENTITY(${c.identity.seed},${c.identity.increment})`
     line += c.nullable ? ' NULL' : ' NOT NULL'
-    if (c.default !== null) line += ` CONSTRAINT ${quoteName(c.default.name)} DEFAULT ${c.default.expression}`
+    if (c.default !== null)
+      line += `${type ? '' : ` CONSTRAINT ${quoteName(c.default.name)}`} DEFAULT ${c.default.expression}`
     return line
   })
 
@@ -299,7 +349,7 @@ async function tableDefinition(s: Session, db: string, schema: string, name: str
     [id],
     'table indexes',
   )
-  const indexes = new Map<
+  const indexes_ = new Map<
     string,
     {
       name: string
@@ -314,7 +364,7 @@ async function tableDefinition(s: Session, db: string, schema: string, name: str
   >()
   for (const x of indexRows) {
     const key = text(x[0])
-    let index = indexes.get(key)
+    let index = indexes_.get(key)
     if (index === undefined) {
       index = {
         name: text(x[1]),
@@ -326,7 +376,7 @@ async function tableDefinition(s: Session, db: string, schema: string, name: str
         keys: [],
         included: [],
       }
-      indexes.set(key, index)
+      indexes_.set(key, index)
     }
     const column = quoteName(byId.get(text(x[7])) ?? '')
     if (flag(x[9])) index.included.push(column)
@@ -340,10 +390,10 @@ async function tableDefinition(s: Session, db: string, schema: string, name: str
   if (Number(unsupportedIndexes?.[0] ?? 0) > 0)
     warnings.push('Columnstore, XML, spatial and full-text indexes of the table are not written.')
 
-  for (const index of indexes.values()) {
+  for (const index of indexes_.values()) {
     if (!index.primary && !index.constraint) continue
     lines.push(
-      `CONSTRAINT ${quoteName(index.name)} ${index.primary ? 'PRIMARY KEY' : 'UNIQUE'} ${
+      `${type ? '' : `CONSTRAINT ${quoteName(index.name)} `}${index.primary ? 'PRIMARY KEY' : 'UNIQUE'} ${
         index.clustered ? 'CLUSTERED' : 'NONCLUSTERED'
       } (${index.keys.join(', ')})`,
     )
@@ -355,11 +405,12 @@ async function tableDefinition(s: Session, db: string, schema: string, name: str
     [id],
     'table checks',
   )
-  for (const x of checks) lines.push(`CONSTRAINT ${quoteName(text(x[0]))} CHECK ${text(x[1])}`)
+  for (const x of checks) lines.push(`${type ? '' : `CONSTRAINT ${quoteName(text(x[0]))} `}CHECK ${text(x[1])}`)
 
   const foreignRows = await session.rows(
     `SELECT fk.name, rs.name, rt.name, pc.name, rc.name, fk.delete_referential_action_desc,
-            fk.update_referential_action_desc, CONVERT(nvarchar(1), fk.is_disabled)
+            fk.update_referential_action_desc, CONVERT(nvarchar(1), fk.is_disabled),
+            CONVERT(nvarchar(1), fk.is_not_trusted)
        FROM ${d}.sys.foreign_keys fk
        JOIN ${d}.sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
        JOIN ${d}.sys.tables rt ON rt.object_id = fk.referenced_object_id
@@ -373,19 +424,28 @@ async function tableDefinition(s: Session, db: string, schema: string, name: str
   )
   const foreign = new Map<
     string,
-    { target: string; from: string[]; to: string[]; onDelete: string; onUpdate: string; disabled: boolean }
+    {
+      target: { schema: string; name: string }
+      from: string[]
+      to: string[]
+      onDelete: string
+      onUpdate: string
+      disabled: boolean
+      trusted: boolean
+    }
   >()
   for (const x of foreignRows) {
     const key = text(x[0])
     let fk = foreign.get(key)
     if (fk === undefined) {
       fk = {
-        target: qualified(text(x[1]), text(x[2])),
+        target: { schema: text(x[1]), name: text(x[2]) },
         from: [],
         to: [],
         onDelete: text(x[5]).replace(/_/g, ' '),
         onUpdate: text(x[6]).replace(/_/g, ' '),
         disabled: flag(x[7]),
+        trusted: !flag(x[8]),
       }
       foreign.set(key, fk)
     }
@@ -393,30 +453,33 @@ async function tableDefinition(s: Session, db: string, schema: string, name: str
     fk.to.push(quoteName(text(x[4])))
   }
 
-  const batches: string[] = [
-    `CREATE TABLE ${qualified(schema, name)} (\n${lines.map((l) => `    ${l}`).join(',\n')}\n);`,
-  ]
-  for (const [fkName, fk] of foreign) {
-    let statement = `ALTER TABLE ${qualified(schema, name)} ADD CONSTRAINT ${quoteName(fkName)} FOREIGN KEY (${fk.from.join(
-      ', ',
-    )}) REFERENCES ${fk.target} (${fk.to.join(', ')})`
-    if (fk.onDelete !== 'NO ACTION') statement += ` ON DELETE ${fk.onDelete}`
-    if (fk.onUpdate !== 'NO ACTION') statement += ` ON UPDATE ${fk.onUpdate}`
-    batches.push(`${statement};`)
-    if (fk.disabled)
-      batches.push(`ALTER TABLE ${qualified(schema, name)} NOCHECK CONSTRAINT ${quoteName(fkName)};`)
-  }
-  for (const x of checks)
-    if (flag(x[2]))
-      batches.push(`ALTER TABLE ${qualified(schema, name)} NOCHECK CONSTRAINT ${quoteName(text(x[0]))};`)
-  for (const index of indexes.values()) {
+  const table = qualified(schema, name)
+  const create = type
+    ? `CREATE TYPE ${table} AS TABLE (\n${lines.map((l) => `    ${l}`).join(',\n')}\n);`
+    : `CREATE TABLE ${table} (\n${lines.map((l) => `    ${l}`).join(',\n')}\n);`
+  const foreignKeys: ForeignKeyPart[] = [...foreign].map(([fkName, fk]) => {
+    let clause = `CONSTRAINT ${quoteName(fkName)} FOREIGN KEY (${fk.from.join(', ')}) REFERENCES ${qualified(
+      fk.target.schema,
+      fk.target.name,
+    )} (${fk.to.join(', ')})`
+    if (fk.onDelete !== 'NO ACTION') clause += ` ON DELETE ${fk.onDelete}`
+    if (fk.onUpdate !== 'NO ACTION') clause += ` ON UPDATE ${fk.onUpdate}`
+    return { name: fkName, clause, target: fk.target, disabled: fk.disabled, trusted: fk.trusted }
+  })
+  const checksOff = checks
+    .filter((x) => flag(x[2]))
+    .map((x) => `ALTER TABLE ${table} NOCHECK CONSTRAINT ${quoteName(text(x[0]))};`)
+  const indexes: string[] = []
+  for (const index of indexes_.values()) {
     if (index.primary || index.constraint) continue
     let statement = `CREATE ${index.unique ? 'UNIQUE ' : ''}${index.clustered ? 'CLUSTERED' : 'NONCLUSTERED'} INDEX ${quoteName(
       index.name,
-    )} ON ${qualified(schema, name)} (${index.keys.join(', ')})`
+    )} ON ${table} (${index.keys.join(', ')})`
     if (index.included.length > 0) statement += ` INCLUDE (${index.included.join(', ')})`
     if (index.filter !== null) statement += ` WHERE ${index.filter}`
-    batches.push(`${statement};`)
+    indexes.push(`${statement};`)
   }
-  return script(batches, warnings)
+  // i18n-new: API warning of a table type whose indexes are not written
+  if (type && indexes.length > 0) warnings.push(`The indexes of the table type ${schema}.${name} are not written.`)
+  return { name: table, create, checksOff, foreignKeys, indexes: type ? [] : indexes, warnings }
 }
