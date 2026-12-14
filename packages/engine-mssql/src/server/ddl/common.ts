@@ -155,6 +155,72 @@ export interface Kind {
 export const queries = (texts: readonly string[]): NativeQuery[] =>
   texts.map((text) => ({ language: MSSQL_TSQL, text }))
 
+/**
+ * What a statement of a change costs, by what it is: SQL Server gives no plan of a change, so the
+ * classes are those the statement always has. The gravest first.
+ */
+const COSTS: readonly (readonly [RegExp, readonly string[], string])[] = [
+  [
+    /^\s*DROP\s+DATABASE\b/i,
+    ['destructive', 'non-transactional'],
+    'The database and everything in it are removed. This cannot be rolled back.',
+  ],
+  [
+    /^\s*(CREATE|ALTER)\s+DATABASE\b/i,
+    ['non-transactional'],
+    'A statement about a database runs alone and cannot be rolled back.',
+  ],
+  [/^\s*DROP\s+TABLE\b/i, ['destructive'], 'The table and its rows are removed.'],
+  [/^\s*TRUNCATE\s+TABLE\b/i, ['destructive'], 'Every row of the table is removed.'],
+  [
+    /^\s*ALTER\s+TABLE\b[\s\S]*?\bDROP\s+COLUMN\b/i,
+    ['destructive'],
+    'The column and its values are removed.',
+  ],
+  [
+    /^\s*DROP\s+(SCHEMA|VIEW|PROC|PROCEDURE|FUNCTION|TRIGGER|SEQUENCE|SYNONYM|TYPE)\b/i,
+    ['destructive'],
+    'The object is removed.',
+  ],
+  [
+    /^\s*ALTER\s+TABLE\b[\s\S]*?\bALTER\s+COLUMN\b/i,
+    ['rewrite', 'long-lock'],
+    'Every row is checked, and written again where the stored form changes; the table is locked meanwhile.',
+  ],
+  [
+    /^\s*CREATE\s+(UNIQUE\s+)?(CLUSTERED\s+|NONCLUSTERED\s+)?(COLUMNSTORE\s+)?INDEX\b/i,
+    ['scan', 'long-lock'],
+    'The index is built from the rows; writes to the table wait meanwhile.',
+  ],
+  [
+    /^\s*ALTER\s+TABLE\b[\s\S]*?\bADD\s+(CONSTRAINT\s+\S+\s+)?(PRIMARY\s+KEY|UNIQUE)\b/i,
+    ['scan', 'long-lock'],
+    'The index of the key is built from the rows; writes to the table wait meanwhile.',
+  ],
+  [
+    /^\s*ALTER\s+TABLE\b[\s\S]*?\bADD\s+(CONSTRAINT\s+\S+\s+)?(FOREIGN\s+KEY|CHECK)\b/i,
+    ['scan'],
+    'The rows there are are checked against the constraint.',
+  ],
+  [/^\s*SELECT\b[\s\S]*?\bINTO\b|^\s*INSERT\b/i, ['scan'], 'Rows are read and written.'],
+]
+
+/** The statements of a change, each with what it costs (`NativeQuery.step`). */
+export const planned = (texts: readonly string[]): NativeQuery[] =>
+  texts.map((text) => {
+    const cost = COSTS.find(([re]) => re.test(text))
+    return {
+      language: MSSQL_TSQL,
+      text,
+      step: {
+        classes: [...(cost?.[1] ?? ['metadata'])],
+        note: cost?.[2] ?? 'Only the catalogue changes.',
+        warnings: [],
+        statement: text,
+      },
+    }
+  })
+
 /** Everything below a database is changed on a connection to that database. */
 export function inDatabase(s: MssqlSession, database: string): void {
   if (s.database.toLowerCase() !== database.toLowerCase())

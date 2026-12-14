@@ -1,6 +1,7 @@
 /** The statement builders of the ddl port, the copy and the normalization that need no server. */
 import type { Cell } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
+import { planned } from '../src/server/ddl/common.ts'
 import { copyBatches, nameOnCopy } from '../src/server/ddl/copy.ts'
 import { factsInternals } from '../src/server/ddl/facts.ts'
 import { composeConstraint, parseConstraint, putTogether, takeApart } from '../src/server/ddl/parts.ts'
@@ -377,5 +378,31 @@ describe('the call of a routine', () => {
       factsInternals.routineCallText(routine('P', [{ name: '@a; DROP', type: 'int', output: true }]), []),
     ).toThrow(/no parameter name/)
     expect(() => factsInternals.routineCallText(routine('AF', []), [])).toThrow(/aggregate/)
+  })
+})
+
+describe('what a statement of a change costs', () => {
+  const classes = (text: string) => planned([text])[0]?.step?.classes
+  it('names what loses data, what cannot be rolled back and what reads every row', () => {
+    expect(classes('DROP TABLE [s].[t]')).toEqual(['destructive'])
+    expect(classes('ALTER TABLE [s].[t] DROP COLUMN [a], [b]')).toEqual(['destructive'])
+    expect(classes('DROP DATABASE [d]')).toEqual(['destructive', 'non-transactional'])
+    expect(classes('CREATE DATABASE [d] COLLATE Latin1_General_100_CS_AS')).toEqual(['non-transactional'])
+    expect(classes('ALTER TABLE [s].[t] ALTER COLUMN [a] bigint NOT NULL')).toEqual(['rewrite', 'long-lock'])
+    expect(classes('CREATE UNIQUE NONCLUSTERED INDEX [i] ON [s].[t] ([a])')).toEqual(['scan', 'long-lock'])
+    expect(classes('ALTER TABLE [s].[t] ADD CONSTRAINT [pk] PRIMARY KEY ([a])')).toEqual([
+      'scan',
+      'long-lock',
+    ])
+    expect(
+      classes('ALTER TABLE [s].[t] ADD CONSTRAINT [fk] FOREIGN KEY ([a]) REFERENCES [s].[u] ([a])'),
+    ).toEqual(['scan'])
+  })
+  it('takes the rest for a change of the catalogue, and keeps the statement as it is', () => {
+    const [q] = planned(['ALTER TABLE [s].[t] DROP CONSTRAINT [DF_t_a]'])
+    expect(q?.step?.classes).toEqual(['metadata'])
+    expect(q?.step?.statement).toBe(q?.text)
+    expect(classes("EXEC sys.sp_rename N'[s].[t].[a]', N'b', N'COLUMN'")).toEqual(['metadata'])
+    expect(classes('ALTER TABLE [s].[t] ADD [note] nvarchar(100) NULL')).toEqual(['metadata'])
   })
 })

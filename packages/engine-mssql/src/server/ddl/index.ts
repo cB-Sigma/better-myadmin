@@ -27,6 +27,7 @@ import {
   inDatabase,
   lit,
   missing,
+  planned,
   q,
   qn,
   queries,
@@ -346,14 +347,14 @@ export function createMssqlDdlPort(): DdlPort {
     },
 
     async script(session, change) {
-      return queries(await statements(ms(session), change))
+      return planned(await statements(ms(session), change))
     },
 
     async apply(session, change) {
       const s = ms(session)
       const batches = await statements(s, change)
       await run(s, change, batches)
-      return queries(batches)
+      return planned(batches)
     },
 
     async dependencies(session, ref) {
