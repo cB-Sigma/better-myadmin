@@ -50,6 +50,7 @@ import type {
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import {
   type EngineCtx,
+  formKinds,
   namespaceOf,
   neutralEngine,
   notOneOf,
@@ -652,8 +653,7 @@ export function registerAdminRoutes(
         guarded([], async (_c, ctx): Promise<EngineObjectKinds> => {
           // an engine without the port manages no kind of object through forms: none, not an error
           // (the pages ask for the kinds wherever they might offer an action)
-          const ddl = ctx.engine.feature('ddl')
-          return { kinds: ddl === null ? [] : ddl.kinds(ctx.session) }
+          return { kinds: formKinds(ctx) }
         }),
       ),
     )

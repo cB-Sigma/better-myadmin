@@ -404,6 +404,27 @@ export interface DdlPort {
    * the engine copies only what `copy` copies.
    */
   copyByDump?(content: ObjectCopy['content']): Readonly<Record<string, Cell>>
+  /**
+   * True when `copy` itself puts a record container into another database of the server, on the
+   * session of the source's database (revision 6): an engine whose connection reaches one database
+   * and can still reach into another (SQLite attaches the other file, by the name the server's
+   * rules give it). The app then asks the engine, and not the dump, for such a copy; the target
+   * may have another name than the source. Absent: a copy into another database goes through
+   * `copyByDump`. The engine checks by itself that the session's person may change the target.
+   */
+  copiesBetweenDatabases?: boolean
+  /**
+   * The statements that remove every record of a record container and leave the container as it
+   * is, without running them (capability `structure.empty`, revision 6). With `empty`: both or
+   * neither.
+   */
+  emptyScript?(s: Session, container: ObjectRef): Promise<NativeQuery[]>
+  /**
+   * Removes every record of a record container and returns what `emptyScript` returns. The
+   * container, its indexes and what else belongs to it stay. A container whose records other
+   * records refer to is refused by the engine's own rules, and then nothing is removed.
+   */
+  empty?(s: Session, container: ObjectRef): Promise<NativeQuery[]>
 }
 
 /**

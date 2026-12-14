@@ -20,6 +20,14 @@ const WRITING: readonly CapabilityKey[] = [
   'import.nativeDump',
   'import.bulk',
   'settings.write',
+  'edit.findReplace',
+  'structure.create',
+  'structure.alter',
+  'structure.rename',
+  'structure.duplicate',
+  'structure.empty',
+  'structure.normalize',
+  'ddl.preview',
 ]
 
 /** What only a connection to a database file has: the server's own session is a database in memory. */

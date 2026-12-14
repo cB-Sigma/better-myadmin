@@ -15,6 +15,7 @@ import type {
   Engine,
   FeatureKey,
   FeaturePorts,
+  ObjectKindSpec,
   OpenRequest,
   Scope,
   Session,
@@ -97,6 +98,28 @@ export interface EngineCtx {
   need(key: CapabilityKey): void
   /** The engine's optional port, or the UNSUPPORTED refusal. */
   port<K extends FeatureKey>(key: K): FeaturePorts[K]
+}
+
+/**
+ * The object kinds the engine has forms for, each with the actions this connection has the
+ * capability for: a form is offered where its change would be accepted (`structure.create` for a
+ * new object, `structure.alter` for a changed or dropped one, `structure.rename` for a new name).
+ * A connection that may not change its database (a SQLite file opened read-only) has the kinds,
+ * so that their objects are listed, and none of the actions.
+ */
+export function formKinds(ctx: EngineCtx): ObjectKindSpec[] {
+  const ddl = ctx.engine.feature('ddl')
+  if (ddl === null) return []
+  const needs: Record<string, CapabilityKey> = {
+    create: 'structure.create',
+    alter: 'structure.alter',
+    drop: 'structure.alter',
+    rename: 'structure.rename',
+  }
+  return ddl.kinds(ctx.session).map((k) => {
+    const actions = k.actions.filter((a) => needs[a] === undefined || ctx.caps.has(needs[a]))
+    return actions.length === k.actions.length ? k : { ...k, actions }
+  })
 }
 
 const notNeutral = (c: Ctx) =>

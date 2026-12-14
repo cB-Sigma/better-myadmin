@@ -14,12 +14,15 @@ import {
 } from '@bettermyadmin/engine-api'
 import type { Catalog, ChildrenRequest, Session } from '@bettermyadmin/engine-api/server'
 import {
+  type ConstraintEntry,
   type ParsedTable,
+  constraintEntries,
   indexCondition,
   indexTerms,
   parseCreateTable,
   parseTriggerHead,
   quoteSqliteName,
+  readTableDefinition,
 } from '@bettermyadmin/sqlite-sql'
 import { SqliteEngineError, errorOfFileRule } from './errors.ts'
 import { FileRuleError, listDatabaseFiles, resolveDatabase } from './files.ts'
@@ -528,6 +531,8 @@ export function createSqliteCatalog(): Catalog {
         const out = new Map<string, RelationDescription>()
         const targetKey = new Map<string, string[]>()
         const written = new Map<string, ParsedTable | null>()
+        // a reference without a name is listed under the one the `ddl` port addresses it by
+        const names = new Map<string, ConstraintEntry[]>()
         for (const x of rows) {
           const source = text(x[0])
           const target = text(x[3])
@@ -544,6 +549,8 @@ export function createSqliteCatalog(): Catalog {
                   )
               const sql = orNull(def?.[0])
               written.set(source, sql === null ? null : parseCreateTable(sql))
+              const read = sql === null ? null : readTableDefinition(sql)
+              names.set(source, read === null ? [] : constraintEntries(read))
             }
             rel = {
               name: null,
@@ -581,6 +588,16 @@ export function createSqliteCatalog(): Catalog {
             rel.name = fk.name
             if (fk.deferred) rel.deferrable = 'deferred'
           }
+          const entry = names
+            .get(source)
+            ?.find(
+              (e) =>
+                e.references !== null &&
+                same(e.references.table, rel.target.path[2]?.name ?? '') &&
+                e.columns.length === rel.fields.length &&
+                e.columns.every((c, i) => same(c, rel.fields[i]?.[0] ?? '')),
+            )
+          if (entry !== undefined) rel.name = entry.name
         }
         return [...out.values()]
       }
@@ -635,6 +652,8 @@ export function createSqliteCatalog(): Catalog {
         features.push('insert')
         if (pl.identity.kind !== 'none') features.push('update', 'delete')
       }
+      // what the forms of the ddl port change: where the file is open for writing
+      if (!pl.virtual && !pl.readOnly) features.push('alter', 'rename', 'drop')
       const description: ContainerDescription = {
         ref: pl.ref,
         kind: pl.kind,

@@ -288,7 +288,7 @@ function ContainerLevel({
   else if (page === 'search' && browsable)
     body = (
       <>
-        <EngineSearchPills base={refHref(pageRef)} active="search" server={pageRef.server} />
+        <EngineSearchPills base={refHref(pageRef)} active="search" container={pageRef} />
         <TableSearchPage description={q.data} base={refHref(pageRef)} />
       </>
     )

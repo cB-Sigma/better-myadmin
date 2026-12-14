@@ -24,6 +24,7 @@ import { capsOf } from '../../lib/engine/caps.ts'
 import { ngettext, t } from '../../lib/i18n'
 import { qk } from '../../lib/queryKeys.ts'
 import { useServerScope } from '../shell/scope.ts'
+import { useDatabaseCaps } from './admin/tabs.ts'
 import { EngineErrorBox, fill } from './common.tsx'
 import { buildFilter } from './records.ts'
 import { type ExampleEntry, emptyEntry, entryOperator, exampleRows } from './searchForm.ts'
@@ -44,9 +45,9 @@ type SearchPill = 'search' | 'zoom-search' | 'find-replace'
 export function EngineSearchPills({
   base,
   active,
-  server,
-}: { base: string; active: SearchPill; server: number }) {
-  const caps = capsOf(useServerScope(server).data)
+  container,
+}: { base: string; active: SearchPill; container: ObjectRef }) {
+  const caps = useDatabaseCaps(container)
   const pills: [SearchPill, PmaIconName, string][] = [
     ['search', 'b_search', t('Table search')],
     ['zoom-search', 'b_select', t('Zoom search')],
@@ -209,7 +210,7 @@ export function EngineZoomSearch({
 
   return (
     <div className="space-y-3">
-      <EngineSearchPills base={base} active="zoom-search" server={d.ref.server} />
+      <EngineSearchPills base={base} active="zoom-search" container={d.ref} />
       {types.failed !== undefined && <EngineErrorBox error={types.failed} />}
       {plottable.length < 2 ? (
         <MessageBox type="notice">
@@ -468,7 +469,7 @@ export function EngineFindReplace({
 
   return (
     <div className="space-y-3">
-      <EngineSearchPills base={base} active="find-replace" server={d.ref.server} />
+      <EngineSearchPills base={base} active="find-replace" container={d.ref} />
       {types.failed !== undefined && <EngineErrorBox error={types.failed} />}
       {done !== null && (
         <MessageBox type="success">

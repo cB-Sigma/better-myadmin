@@ -60,6 +60,8 @@ import { EngineNativeQuery, RefPath } from './engine.ts'
  *   POST [db]objects/copy/options                        EngineRefRequest → EngineCopyOptions
  *   POST [db]objects/copy/preview                        EngineObjectCopyRequest → EngineCopyResult
  *   POST [db]objects/copy                                EngineObjectCopyRequest → EngineCopyResult
+ *   POST [db]objects/empty/preview                       EngineRefRequest → EngineStatements
+ *   POST [db]objects/empty                               EngineRefRequest → EngineStatements
  *   POST [db]objects/normalize/facts                     EngineRefRequest → EngineNormalizeFacts
  *   POST [db]objects/normalize/dependencies              EngineRefRequest → EngineNormalizeDependencies
  *   POST [db]objects/normalize/preview                   EngineNormalizeRequest → EngineStatements

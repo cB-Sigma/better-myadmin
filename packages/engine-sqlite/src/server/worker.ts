@@ -84,6 +84,23 @@ function fingerprint(...values: SqlValue[]): string {
   return hash.digest('hex').slice(0, 32)
 }
 
+/**
+ * `bma_regexp(pattern, text)` and `bma_regexp_replace(text, pattern, replacement)`: SQLite has no
+ * regular expressions of its own. For the engine's find and replace (replace.ts); the expressions
+ * are JavaScript's. A pattern that is none fails the statement.
+ */
+let compiled: { pattern: string; test: RegExp; all: RegExp } | null = null
+function regexpOf(pattern: SqlValue): { test: RegExp; all: RegExp } {
+  const text = String(pattern ?? '')
+  if (compiled === null || compiled.pattern !== text)
+    compiled = { pattern: text, test: new RegExp(text, 'u'), all: new RegExp(text, 'gu') }
+  return compiled
+}
+const regexpMatch = (pattern: SqlValue, value: SqlValue): SqlValue =>
+  value === null ? null : regexpOf(pattern).test.test(String(value)) ? 1n : 0n
+const regexpReplace = (value: SqlValue, pattern: SqlValue, replacement: SqlValue): SqlValue =>
+  value === null ? null : String(value).replace(regexpOf(pattern).all, String(replacement ?? ''))
+
 let db: Database | null = null
 let options: OpenOptions | null = null
 /** The schemas the rules attached, by name, with the file each must be. */
@@ -136,6 +153,8 @@ function open(o: OpenOptions): Reply {
     { deterministic: true, varargs: true, useBigIntArguments: true },
     fingerprint,
   )
+  db.function('bma_regexp', { deterministic: true }, regexpMatch)
+  db.function('bma_regexp_replace', { deterministic: true }, regexpReplace)
   return { ok: true, readOnly, file }
 }
 

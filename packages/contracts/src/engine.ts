@@ -158,6 +158,13 @@ export interface EngineScope {
   tabs: { key: string }[]
   features: string[]
   facts: NodeFacts
+  /**
+   * The capability keys of the connection that serves this scope. They are the server's
+   * (`ServerScope.caps`) except where a database is opened with fewer rights than the server
+   * offers: a SQLite file the person may open and not change has none of the keys that write.
+   * Pages below a database decide on these.
+   */
+  caps: string[]
 }
 
 export interface EngineTypesResponse {

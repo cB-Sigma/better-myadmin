@@ -22,6 +22,7 @@ import { type Column, type Plan, sqliteTablePlan } from './catalog.ts'
 import { SqliteEngineError, normaliseSqliteError } from './errors.ts'
 import { SqliteParams, compileSqliteFilter } from './filter.ts'
 import type { SqlValue } from './protocol.ts'
+import { sqliteReplacePreview, sqliteReplaceText } from './replace.ts'
 import { sq } from './session.ts'
 import { UNARY_FUNCTIONS, VALUE_FUNCTIONS, sqliteBaseName } from './types.ts'
 import { bindOf, cellOf, sqliteRealText } from './values.ts'
@@ -501,5 +502,7 @@ export function createSqliteDataPort(): DataPort {
     },
 
     insertForm: sqliteInsertForm,
+    replacePreview: sqliteReplacePreview,
+    replaceText: sqliteReplaceText,
   }
 }

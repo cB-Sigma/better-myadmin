@@ -543,7 +543,12 @@ export interface DefinitionPartsSpec {
   shape: string
   /** The choices of the fields that have a fixed set, by field. */
   choices: Readonly<Record<string, readonly { value: string; label: string }[]>>
-  /** The parts a new definition starts from, by variant ('' where the shape has one). */
+  /**
+   * The parts a new definition starts from, by variant ('' where the shape has one). The blank of
+   * a variant also says which fields the engine has (revision 6): a field of the shape that a
+   * variant's blank does not carry is one the engine has no words for (SQLite has no INCLUDE, no
+   * NOT VALID and no place for the NULLs of an index), and a form does not offer it.
+   */
   blank: Readonly<Record<string, DefinitionParts>>
 }
 

@@ -4,21 +4,22 @@ import type { Cell, DefinitionParts, DefinitionPartsSpec } from '@bettermyadmin/
  * The parts of a definition as the forms of `DefinitionBuilder.tsx` hold them. The engine says what
  * the parts of a field are (`PropertySpec.parts`), takes a definition apart into them and puts them
  * together again; a page only shows them as fields and sends them back. The words in them are the
- * engine's, listed in `DefinitionPartsSpec.choices`.
+ * engine's, listed in `DefinitionPartsSpec.choices`. A part an engine has no word for is absent from
+ * what it gives (`DefinitionPartsSpec.blank`), and then the form has no field for it.
  */
 export type KeyParts = {
   type: 'primary' | 'unique'
   columns: string[]
-  include: string[]
+  include?: string[]
   nullsNotDistinct?: boolean
-  deferrable: string
+  deferrable?: string
   overlaps?: boolean
 }
 export type CheckParts = {
   type: 'check'
   expression: string
-  noInherit: boolean
-  notValid: boolean
+  noInherit?: boolean
+  notValid?: boolean
   notEnforced?: boolean
 }
 export type ForeignParts = {
@@ -27,17 +28,17 @@ export type ForeignParts = {
   refSchema: string
   refTable: string
   refColumns: string[]
-  matchFull: boolean
+  matchFull?: boolean
   onUpdate: string
   onDelete: string
   deferrable: string
-  notValid: boolean
+  notValid?: boolean
   period?: boolean
   notEnforced?: boolean
 }
 export type ConstraintParts = KeyParts | CheckParts | ForeignParts
 
-export type IndexColumn = { expression: string; descending: boolean; nulls: string }
+export type IndexColumn = { expression: string; descending: boolean; nulls?: string }
 export type IndexKeyParts = { columns: IndexColumn[] }
 
 export type RoutineArgument = { mode: string; name: string; type: string; default: string }

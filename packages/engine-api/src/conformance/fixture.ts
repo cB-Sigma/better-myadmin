@@ -199,6 +199,12 @@ export interface LoadedFixture {
    */
   outside?: ObjectRef
   /**
+   * For an engine whose `ddl` port says `copiesBetweenDatabases`: a second database of the server
+   * that the target's requests may change, with the namespaces `namespace` has below its database
+   * and nothing the suite's names could meet (it puts a copy of `items` there and removes it).
+   */
+  otherDatabase?: ObjectRef
+  /**
    * With the capability `edit.explicitIdentity`: an empty container the loader makes in the
    * engine's own terms, with an integer key `id` whose identity is 'on-request' and a text field
    * `name`.

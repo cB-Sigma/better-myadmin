@@ -480,7 +480,7 @@ function ConstraintBuilder({ spec, value, onChange, disabled, sql }: BuilderProp
               />
             </Row>
           )}
-          {(p.type === 'primary' || p.type === 'unique') && (
+          {(p.type === 'primary' || p.type === 'unique') && p.include !== undefined && (
             // i18n-new: columns stored in the index of a key without being part of the key (INCLUDE)
             <Row label={t('Also stored (INCLUDE)')}>
               <NamePicker
@@ -503,7 +503,7 @@ function ConstraintBuilder({ spec, value, onChange, disabled, sql }: BuilderProp
               {t('The last column must not overlap (WITHOUT OVERLAPS)')}
             </Check>
           )}
-          {(p.type === 'primary' || p.type === 'unique') && (
+          {(p.type === 'primary' || p.type === 'unique') && p.deferrable !== undefined && (
             // i18n-new: when a constraint is checked: at each statement, or at the end of the transaction
             <Row label={t('Checked')}>
               <Choice
@@ -515,7 +515,7 @@ function ConstraintBuilder({ spec, value, onChange, disabled, sql }: BuilderProp
               />
             </Row>
           )}
-          {p.type === 'unique' && (
+          {p.type === 'unique' && p.nullsNotDistinct !== undefined && (
             <Check
               field="nullsNotDistinct"
               checked={p.nullsNotDistinct === true}
@@ -539,15 +539,17 @@ function ConstraintBuilder({ spec, value, onChange, disabled, sql }: BuilderProp
                   data-field="expression"
                 />
               </Row>
-              <Check
-                field="noInherit"
-                checked={p.noInherit}
-                disabled={disabled}
-                onChange={(noInherit) => set({ ...p, noInherit })}
-              >
-                {/* i18n-new: option of a CHECK constraint: tables that inherit from this one do not get it */}
-                {t('Not for inheriting tables (NO INHERIT)')}
-              </Check>
+              {p.noInherit !== undefined && (
+                <Check
+                  field="noInherit"
+                  checked={p.noInherit}
+                  disabled={disabled}
+                  onChange={(noInherit) => set({ ...p, noInherit })}
+                >
+                  {/* i18n-new: option of a CHECK constraint: tables that inherit from this one do not get it */}
+                  {t('Not for inheriting tables (NO INHERIT)')}
+                </Check>
+              )}
             </>
           )}
           {p.type === 'foreign' && (
@@ -623,15 +625,17 @@ function ConstraintBuilder({ spec, value, onChange, disabled, sql }: BuilderProp
                   onChange={(d) => set({ ...p, deferrable: d })}
                 />
               </Row>
-              <Check
-                field="matchFull"
-                checked={p.matchFull}
-                disabled={disabled}
-                onChange={(matchFull) => set({ ...p, matchFull })}
-              >
-                {/* i18n-new: option of a foreign key over several columns: either all are NULL or none (MATCH FULL) */}
-                {t('All columns NULL or none (MATCH FULL)')}
-              </Check>
+              {p.matchFull !== undefined && (
+                <Check
+                  field="matchFull"
+                  checked={p.matchFull}
+                  disabled={disabled}
+                  onChange={(matchFull) => set({ ...p, matchFull })}
+                >
+                  {/* i18n-new: option of a foreign key over several columns: either all are NULL or none (MATCH FULL) */}
+                  {t('All columns NULL or none (MATCH FULL)')}
+                </Check>
+              )}
             </>
           )}
           {p.type === 'foreign' && p.period !== undefined && (
@@ -656,7 +660,7 @@ function ConstraintBuilder({ spec, value, onChange, disabled, sql }: BuilderProp
               {t('Recorded, not checked (NOT ENFORCED)')}
             </Check>
           )}
-          {(p.type === 'foreign' || p.type === 'check') && (
+          {(p.type === 'foreign' || p.type === 'check') && p.notValid !== undefined && (
             <Check
               field="notValid"
               checked={p.notValid}
@@ -702,6 +706,9 @@ function IndexColumnsBuilder({ spec, value, onChange, disabled, sql }: BuilderPr
     sent: (parts) => indexKeySent(parts, fields),
   })
   const listId = useId()
+  // an engine that has no word for where NULLs sort gives no choices for it: the column is not shown
+  const nullsChoices = choicesOf(spec.parts, 'nulls', nullsLabel)
+  const placesNulls = nullsChoices.length > 0
   const rows = form.parts === null ? null : form.parts.columns
   const set = (next: IndexColumn[]) => form.set({ columns: next })
   const patch = (i: number, change: Partial<IndexColumn>) =>
@@ -726,7 +733,7 @@ function IndexColumnsBuilder({ spec, value, onChange, disabled, sql }: BuilderPr
                 <th className="text-left">{t('Column or expression')}</th>
                 <th className="text-left">{t('Order')}</th>
                 {/* i18n-new: heading: where the NULLs of an index column sort */}
-                <th className="text-left">{t('NULLs')}</th>
+                {placesNulls && <th className="text-left">{t('NULLs')}</th>}
                 <th />
               </tr>
             </thead>
@@ -757,15 +764,17 @@ function IndexColumnsBuilder({ spec, value, onChange, disabled, sql }: BuilderPr
                       <option value="desc">{t('Descending')}</option>
                     </NativeSelect>
                   </td>
-                  <td>
-                    <Choice
-                      field="nulls"
-                      value={r.nulls}
-                      choices={choicesOf(spec.parts, 'nulls', nullsLabel)}
-                      disabled={disabled}
-                      onChange={(nulls) => patch(i, { nulls })}
-                    />
-                  </td>
+                  {placesNulls && (
+                    <td>
+                      <Choice
+                        field="nulls"
+                        value={r.nulls ?? ''}
+                        choices={nullsChoices}
+                        disabled={disabled}
+                        onChange={(nulls) => patch(i, { nulls })}
+                      />
+                    </td>
+                  )}
                   <td>
                     {rows.length > 1 && (
                       <Button

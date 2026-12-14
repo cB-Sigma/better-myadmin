@@ -42,3 +42,20 @@ export {
   parseCreateTable,
   parseTriggerHead,
 } from './table.ts'
+export {
+  type ColumnClause,
+  type ConstraintEntry,
+  REFERENCE_ACTIONS,
+  type ReferenceAction,
+  type ReferenceClause,
+  type TableColumn,
+  type TableConstraint,
+  type TableDefinition,
+  constraintEntries,
+  readTableDefinition,
+  withCreatedName,
+  withCreatedSchema,
+  withOnTable,
+  writeCreateTable,
+  writeReference,
+} from './tabledef.ts'
