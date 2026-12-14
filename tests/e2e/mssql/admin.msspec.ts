@@ -1,13 +1,24 @@
-import { expect, test } from '@playwright/test'
+import { type Page, expect, test } from '@playwright/test'
 import { DB, DROP, E2E_PORT, login, runSql } from './fixtures.ts'
 
 /**
  * The administration pages of a SQL Server: status, activity, settings, plans, logins and
- * privileges with DENY; and an address of a page the server does not have, which says so without
+ * privileges with DENY, server privileges, database users, Agent jobs; and an address of a page the server does not have, which says so without
  * showing that page first.
  */
 const ADB = `${DB}_adm`
 const LOGIN = `bmas_e2e_login_${E2E_PORT}_${process.pid}`
+const JOB = `bmas_e2e_job_${E2E_PORT}_${process.pid}`
+const DROP_JOB = `IF EXISTS (SELECT 1 FROM msdb.dbo.sysjobs WHERE name = N'${JOB}') EXEC msdb.dbo.sp_delete_job @job_name = N'${JOB}'`
+
+/** Asks for a change, checks the statements it shows and runs it. */
+async function confirmChange(page: Page, ...expected: (string | RegExp)[]): Promise<void> {
+  const dialog = page.getByTestId('change-dialog')
+  await expect(dialog).toBeVisible()
+  for (const e of expected) await expect(dialog).toContainText(e)
+  await page.getByTestId('change-go').click()
+  await expect(dialog).toHaveCount(0)
+}
 
 test.describe.configure({ mode: 'serial' })
 
@@ -16,6 +27,7 @@ test.beforeAll(async ({ browser }) => {
   await login(page)
   await runSql(page, [
     DROP(ADB),
+    DROP_JOB,
     `CREATE DATABASE [${ADB}]`,
     `IF SUSER_ID(N'${LOGIN}') IS NOT NULL DROP LOGIN [${LOGIN}]`,
     `CREATE LOGIN [${LOGIN}] WITH PASSWORD = N'E2e-Pass-2026!x', CHECK_POLICY = ON`,
@@ -37,13 +49,13 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage({ baseURL: `http://127.0.0.1:${E2E_PORT}` })
   await login(page)
-  await runSql(page, [DROP(ADB), `IF SUSER_ID(N'${LOGIN}') IS NOT NULL DROP LOGIN [${LOGIN}]`])
+  await runSql(page, [DROP_JOB, DROP(ADB), `IF SUSER_ID(N'${LOGIN}') IS NOT NULL DROP LOGIN [${LOGIN}]`])
   await page.close()
 })
 
 test('a server page the engine does not have says so, and the ones it has show', async ({ page }) => {
   await login(page)
-  for (const path of ['/s/1/export', '/s/1/replication', '/s/1/jobs']) {
+  for (const path of ['/s/1/export', '/s/1/replication']) {
     await page.goto(path)
     await expect(page.getByTestId('engine-not-available')).toBeVisible()
     await expect(page.getByTestId('engine-status')).toHaveCount(0)
@@ -92,4 +104,97 @@ test('logins with what SQL Server has, and a DENY in the privileges of a table',
   const row = page.locator(`tr[data-grantee="${LOGIN}"]`)
   await expect(row.locator('td[data-privilege="SELECT"]')).toHaveAttribute('data-held', 'true')
   await expect(row.locator('td[data-privilege="DELETE"]')).toHaveAttribute('data-denied', 'true')
+})
+
+test('server privileges with DENY, and the default schema of a database user', async ({ page }) => {
+  await login(page)
+  await page.goto('/s/1/privileges')
+  await page.getByTestId('accounts-server-privileges').click()
+  await expect(page).toHaveURL(/\/s\/1\/privileges\/server$/)
+  // every login holds CONNECT SQL: it has a row of its own already
+  const row = page.locator(`tr[data-grantee="${LOGIN}"]`)
+  await expect(row.locator('td[data-privilege="CONNECT SQL"]')).toHaveAttribute('data-held', 'true')
+  await row.locator('[data-action="edit"]').click()
+  const editor = page.getByTestId('grantee-editor')
+  await editor.locator('tr[data-privilege="VIEW SERVER STATE"] [data-grant]').check()
+  await editor.locator('tr[data-privilege="VIEW ANY DEFINITION"] [data-deny]').check()
+  await page.getByTestId('grantee-submit').click()
+  await confirmChange(page, `DENY VIEW ANY DEFINITION TO [${LOGIN}]`, `GRANT VIEW SERVER STATE TO [${LOGIN}]`)
+  await expect(row.locator('td[data-privilege="VIEW SERVER STATE"]')).toHaveAttribute('data-held', 'true')
+  await expect(row.locator('td[data-privilege="VIEW ANY DEFINITION"]')).toHaveAttribute('data-denied', 'true')
+
+  // the user of the login in a database: its default schema changes from the page of the login
+  await page.goto(`/s/1/privileges/account/${LOGIN}`)
+  const user = page.getByTestId('database-users').locator(`tr[data-database="${ADB}"]`)
+  await expect(user.getByTestId('database-user-schema')).toHaveValue('dbo')
+  await user.getByTestId('database-user-schema').fill('guest')
+  await user.getByTestId('database-user-schema-set').click()
+  await confirmChange(page, `ALTER USER [${LOGIN}] WITH DEFAULT_SCHEMA = [guest]`)
+  await expect(user.getByTestId('database-user-schema')).toHaveValue('guest')
+})
+
+test('a job of SQL Server Agent: made, given steps and a schedule, disabled, run, dropped', async ({
+  page,
+}) => {
+  await login(page)
+  await page.goto('/s/1/jobs')
+  await expect(page.getByTestId('engine-jobs')).toBeVisible()
+  const agentOff = (await page.getByTestId('jobs-notice').count()) > 0
+  await page.getByTestId('jobs-create').click()
+  const editor = page.getByTestId('job-editor')
+  await editor.getByTestId('job-name').fill(JOB)
+  await editor.getByTestId('job-description').fill('Counts orders')
+  await editor.getByTestId('job-step-name').fill('count')
+  await editor.getByTestId('job-step-database').fill(ADB)
+  await editor.getByTestId('job-step-command').fill('SELECT COUNT(*) FROM dbo.orders')
+  await editor.getByTestId('job-schedule-every').selectOption('day')
+  await editor.getByTestId('job-schedule-name').fill('nightly')
+  await editor.getByTestId('job-schedule-at').fill('03:15')
+  await page.getByTestId('job-submit').click()
+  await confirmChange(page, `sp_add_job @job_name = N'${JOB}'`, 'sp_add_jobstep', 'sp_add_jobschedule')
+  const row = page.getByTestId('jobs-table').locator(`tr[data-job="${JOB}"]`)
+  await expect(row).toContainText('Every day at 03:15')
+
+  await row.locator('[data-action="open"]').click()
+  const detail = page.getByTestId('job-detail')
+  await expect(detail.getByTestId('job-steps').locator('tr[data-step="count"]')).toBeVisible()
+  await detail.getByTestId('job-add-step').click()
+  const step = page.getByTestId('job-step-editor')
+  await step.getByTestId('job-step-name').fill('again')
+  await step.getByTestId('job-step-command').fill('SELECT 1')
+  await page.getByTestId('job-step-submit').click()
+  await confirmChange(page, 'sp_add_jobstep', 'sp_update_jobstep')
+  await expect(detail.getByTestId('job-steps').locator('tr[data-step="again"]')).toBeVisible()
+  await detail.getByTestId('job-add-schedule').click()
+  const schedule = page.getByTestId('job-schedule-editor')
+  await schedule.getByTestId('job-schedule-every').selectOption('week')
+  await schedule.getByTestId('job-schedule-name').fill('weekly')
+  await schedule.locator('[data-weekday="fri"]').check()
+  await page.getByTestId('job-schedule-submit').click()
+  await confirmChange(page, 'sp_add_jobschedule')
+  await expect(detail.getByTestId('job-schedules').locator('tr[data-schedule="weekly"]')).toContainText(
+    'Friday',
+  )
+
+  await row.locator('[data-action="toggle"]').click()
+  await confirmChange(page, '@enabled = 0')
+  await expect(row.locator('td[data-active]')).toHaveAttribute('data-active', 'false')
+
+  // run now: with the Agent off the page says why it cannot, with what turns it on
+  await row.locator('[data-action="start"]').click()
+  const dialog = page.getByTestId('change-dialog')
+  await expect(dialog).toContainText('sp_start_job')
+  if (agentOff) {
+    await expect(page.getByTestId('jobs-notice')).toContainText('SQL Server Agent')
+    await page.getByTestId('change-go').click()
+    await expect(dialog).toContainText('MSSQL_AGENT_ENABLED')
+    await page.getByTestId('change-cancel').click()
+  } else {
+    await page.getByTestId('change-go').click()
+    await expect(dialog).toHaveCount(0)
+  }
+
+  await row.locator('[data-action="delete"]').click()
+  await confirmChange(page, 'sp_delete_job')
+  await expect(row).toHaveCount(0)
 })

@@ -166,6 +166,39 @@ describe('privileges', () => {
       ),
     ).toEqual([])
   })
+  it('denies what is ticked to deny, and a grant or a revoke replaces a denial (SQL Server)', () => {
+    const target = { kind: 'table', schema: 's', name: 't' }
+    const held = new Map([['SELECT', { grantable: false, grantors: ['dbo'] }]])
+    const base = { kind: 'privilege', target, grantees: ['b'] }
+    // SELECT and DELETE become denied; UPDATE was denied and is now granted; INSERT was denied and is cleared
+    expect(
+      privilegeChanges(
+        target,
+        'b',
+        held,
+        new Map([
+          ['SELECT', { grantable: false, denied: true }],
+          ['DELETE', { grantable: false, denied: true }],
+          ['UPDATE', { grantable: false }],
+        ]),
+        new Set(['UPDATE', 'INSERT']),
+      ),
+    ).toEqual([
+      { ...base, action: 'revoke', privileges: ['INSERT'] },
+      { ...base, action: 'deny', privileges: ['SELECT', 'DELETE'] },
+      { ...base, action: 'grant', privileges: ['UPDATE'] },
+    ])
+    // what is denied and stays denied is no change
+    expect(
+      privilegeChanges(
+        target,
+        'b',
+        new Map(),
+        new Map([['DELETE', { grantable: false, denied: true }]]),
+        new Set(['DELETE']),
+      ),
+    ).toEqual([])
+  })
 })
 
 describe('grant on many objects', () => {

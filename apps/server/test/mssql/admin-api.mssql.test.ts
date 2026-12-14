@@ -160,6 +160,73 @@ describe('the administration pages of a SQL Server', () => {
     expect((refused.json.error as Record<string, unknown>).message).toMatch(/permission/)
   })
 
+  it('has a page of server-level privileges, with DENY, for a login that may see them', async () => {
+    const accounts = await get(sa, `${S}/accounts`)
+    expect(accounts.json.serverPrivileges).toBe(true)
+    const change = {
+      kind: 'privilege',
+      action: 'deny',
+      target: { kind: 'server' },
+      privileges: ['VIEW SERVER STATE'],
+      grantees: [LOW],
+    }
+    const preview = await post(sa, `${S}/accounts/changes/preview`, { change })
+    expect(preview.status, JSON.stringify(preview.json)).toBe(200)
+    expect((preview.json.statements as { text: string }[]).map((s) => s.text)).toEqual([
+      `DENY VIEW SERVER STATE TO [${LOW}]`,
+    ])
+    expect((await post(sa, `${S}/accounts/changes`, { change })).status).toBe(200)
+    const report = await post(sa, `${S}/privileges`, { ref: [] })
+    expect(report.status, JSON.stringify(report.json)).toBe(200)
+    expect(report.json.deny).toBe(true)
+    expect(JSON.stringify(report.json)).toContain('VIEW SERVER STATE')
+    const revoke = { ...change, action: 'revoke' }
+    expect((await post(sa, `${S}/accounts/changes`, { change: revoke })).status).toBe(200)
+  })
+
+  it('has the jobs of SQL Server Agent as jobs of steps, and says when the Agent is off', async () => {
+    const list = await get(sa, `${S}/jobs`)
+    expect(list.status, JSON.stringify(list.json)).toBe(200)
+    expect(list.json.model).toBe('steps')
+    expect(list.json.changeKinds).toEqual(expect.arrayContaining(['create-job', 'add-step', 'start-job']))
+    const name = named('apijob')
+    const change = {
+      kind: 'create-job',
+      name,
+      steps: [{ name: 'one', database: DB, command: 'SELECT 1' }],
+      schedules: [{ name: 'nightly', spec: { every: 'day', at: '02:00' } }],
+    }
+    const preview = await post(sa, `${S}/jobs/changes/preview`, { change })
+    expect(preview.status, JSON.stringify(preview.json)).toBe(200)
+    expect(JSON.stringify(preview.json)).toContain('sp_add_job')
+    const made = await post(sa, `${S}/jobs/changes`, { change })
+    expect(made.status, JSON.stringify(made.json)).toBe(200)
+    const after = await get(sa, `${S}/jobs`)
+    const job = (after.json.jobs as { id: string; name: string }[]).find((j) => j.name === name)
+    expect(job).toBeDefined()
+    try {
+      const one = await get(sa, `${S}/jobs/one?id=${job?.id}`)
+      expect(one.status, JSON.stringify(one.json)).toBe(200)
+      expect(JSON.stringify(one.json)).toContain('SELECT 1')
+      const runs = await get(sa, `${S}/jobs/runs?job=${job?.id}`)
+      expect(runs.status, JSON.stringify(runs.json)).toBe(200)
+      const start = await post(sa, `${S}/jobs/changes`, { change: { kind: 'start-job', id: job?.id } })
+      if (after.json.notice === undefined) expect(start.status).toBe(200)
+      else {
+        // the Agent is off: the start is refused with the reason, and the page says so
+        expect(start.status).not.toBe(200)
+        expect((start.json.error as Record<string, unknown>).message).toContain('MSSQL_AGENT_ENABLED')
+        expect(after.json.notice).toContain('SQL Server Agent is not running')
+      }
+      // a login without msdb rights has no jobs pages
+      expect((await get(low, `${S}/jobs`)).status).toBe(404)
+    } finally {
+      expect(
+        (await post(sa, `${S}/jobs/changes`, { change: { kind: 'delete-job', id: job?.id } })).status,
+      ).toBe(200)
+    }
+  })
+
   it('refuses to end a session to a login without ALTER ANY CONNECTION, and ends it for sa', async () => {
     const list = await get(low, `${S}/activity`)
     expect(list.status).toBe(200)
