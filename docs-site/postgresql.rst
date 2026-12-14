@@ -400,7 +400,9 @@ Administration
 * :guilabel:`Operations` (database, schema and table): ``VACUUM``,
   ``ANALYZE`` and ``REINDEX`` with their switches, the statement shown first
   and the server's answer after; the properties, sizes and last maintenance of
-  the object.
+  the object. A table is emptied there (``TRUNCATE TABLE``, shown first; the
+  identity and serial sequences go on where they were). A table that a foreign
+  key refers to is refused by the server, and nothing is removed.
 * **Query plans**: from the SQL page, a plan is shown as a tree, with the
   estimates against what happened (``EXPLAIN ANALYZE``) and the raw output.
 * :guilabel:`Extensions` (database): what the server offers and what is

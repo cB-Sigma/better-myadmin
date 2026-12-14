@@ -21,6 +21,7 @@ const WRITING: readonly CapabilityKey[] = [
   'import.bulk',
   'settings.write',
   'edit.findReplace',
+  'edit.findReplaceRegex',
   'structure.create',
   'structure.alter',
   'structure.rename',

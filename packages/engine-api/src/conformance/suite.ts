@@ -468,6 +468,42 @@ export function engineConformance(
         })
       })
 
+      check('reads back the records it writes in its bulk format, into a copy of the container', async () => {
+        const dump = engine().feature('nativeDump')
+        const ddl = engine().feature('ddl')
+        if (dump?.bulkExport === undefined || dump.bulkImport === undefined) return
+        if (!caps.has('export.bulk') || !caps.has('import.bulk') || !caps.has('structure.duplicate')) return
+        if (ddl?.copy === undefined) return
+        const source = ref('items')
+        const parent = refParent(source)
+        const kind = source.path.at(-1)?.kind ?? ''
+        if (parent === null) throw new Error('A container placed at the server')
+        const copy = refChild(parent, kind, `items_bulk_${Date.now() % 1_000_000}`)
+        await dedicated(async (s) => {
+          const format = (dump.bulkFormats?.(s) ?? []).find(
+            (f) => f.exportOnly !== true && f.needs === undefined,
+          )
+          if (format === undefined) return
+          const count = async (r: ObjectRef) =>
+            (await engine().data.count(s, { container: r, filter: null, mode: 'exact' })).value
+          try {
+            await ddl.copy!(s, { source, target: copy, content: 'structure' })
+            const out = sink()
+            await dump.bulkExport!(s, { source: { container: source }, format: format.id }, out.out)
+            const bytes = Buffer.concat(out.pieces)
+            const input = (async function* () {
+              yield new Uint8Array(bytes)
+            })()
+            const stored = await dump.bulkImport!(s, input, { container: copy, format: format.id })
+            expect(typeof stored === 'number' ? stored : stored.records).toBe(ITEM_COUNT)
+            expect(await count(copy)).toBe(ITEM_COUNT)
+          } finally {
+            const before = await ddl.properties(s, copy).catch(() => null)
+            if (before !== null) await ddl.apply(s, { ref: copy, before, after: null }).catch(() => {})
+          }
+        })
+      })
+
       check('copies the database as its own file, or has no such copy', async () => {
         const dump = engine().feature('nativeDump')
         if (!caps.has('export.file')) {
@@ -652,9 +688,19 @@ export function engineConformance(
               (await engine().data.count(s, { container: made, filter: null, mode: 'exact' })).value,
             ).toBe(ITEM_COUNT)
           })
-          // the session of the source is as it was: it reaches its own database and no other
+          // the session of the source is as it was: it reaches what a new session of its database
+          // reaches (SQLite's attached file is gone again; SQL Server names any database anyway)
+          const fresh = await engine()
+            .connector.openDedicated(target.request(scope))
+            .then(async (s) => {
+              try {
+                return await failure(() => engine().catalog.describe(s, made))
+              } finally {
+                s.release()
+              }
+            })
           await using(async (s) => {
-            expect(await failure(() => engine().catalog.describe(s, made))).not.toBeNull()
+            expect(await failure(() => engine().catalog.describe(s, made))).toBe(fresh)
             expect(
               (await engine().data.count(s, { container: source, filter: null, mode: 'exact' })).value,
             ).toBe(ITEM_COUNT)

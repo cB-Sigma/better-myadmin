@@ -51,6 +51,7 @@ export const MSSQL_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'objects.sequence',
   'structure.definitions',
   'export.nativeDump',
+  'export.globals',
   'import.nativeDump',
   'export.bulk',
   'import.bulk',
@@ -59,6 +60,7 @@ export const MSSQL_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'structure.rename',
   'structure.comments',
   'structure.duplicate',
+  'structure.empty',
   'structure.normalize',
   'ddl.preview',
 ]

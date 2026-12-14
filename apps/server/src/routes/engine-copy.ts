@@ -220,16 +220,10 @@ export function registerCopyRoutes(
             const language = ctx.engine.descriptor.languages[0]?.id ?? ''
             let plan = planOf(c, ctx, ddl, copy)
             if (plan === 'engine') {
-              if (!apply)
-                return {
-                  ...statements(
-                    await (ddl.copyScript as NonNullable<DdlPort['copyScript']>)(ctx.session, copy),
-                  ),
-                  byDump: false,
-                }
               try {
+                const run = apply ? ddl.copy : ddl.copyScript
                 return {
-                  ...statements(await (ddl.copy as NonNullable<DdlPort['copy']>)(ctx.session, copy)),
+                  ...statements(await (run as NonNullable<DdlPort['copy']>).call(ddl, ctx.session, copy)),
                   byDump: false,
                 }
               } catch (e) {

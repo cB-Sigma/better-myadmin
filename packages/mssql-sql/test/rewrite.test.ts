@@ -66,6 +66,23 @@ describe('withRowLimit', () => {
   })
 })
 
+describe('a query that draws from a sequence', () => {
+  it('is neither limited, ordered nor counted: NEXT VALUE FOR takes none of them', () => {
+    for (const text of [
+      'SELECT NEXT VALUE FOR shop.ticket',
+      'SELECT NEXT VALUE FOR [shop].[ticket] AS n;',
+      'SELECT a, NEXT VALUE FOR s OVER (ORDER BY a) FROM t',
+      'SELECT a FROM t WHERE a < (SELECT NEXT VALUE FOR s)',
+    ]) {
+      expect(withRowLimit(text, 10)).toBeNull()
+      expect(withOrder(text, [{ column: 'a', dir: 'asc' }])).toBeNull()
+      expect(countQuery(text)).toBeNull()
+    }
+    // a column or a table named next is not a sequence
+    expect(withRowLimit('SELECT next FROM t', 10)).not.toBeNull()
+  })
+})
+
 describe('withOrder', () => {
   it('adds an order, or replaces the one of the query', () => {
     expect(withOrder('SELECT a, b FROM t', [{ column: 'b', dir: 'desc' }])).toBe(

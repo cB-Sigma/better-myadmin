@@ -219,7 +219,7 @@ test('export of the server: roles and tablespaces as a script, shown and downloa
   const waiting = page.waitForEvent('download')
   await exporter.getByTestId('globals-go').click()
   const download = await waiting
-  expect(download.suggestedFilename()).toMatch(/roles-and-tablespaces\.sql$/)
+  expect(download.suggestedFilename()).toMatch(/globals\.sql$/)
   expect(readFileSync(await download.path(), 'utf8')).toContain(`CREATE ROLE ${PG.plainUser}`)
   expect(bad).toEqual([])
 })

@@ -46,7 +46,7 @@ export function registerGlobalsRoutes(routes: Hono<ServerEnv>, neutral: Neutral)
         return {
           script: got.script,
           warnings: [...got.warnings],
-          filename: `${stem === '' ? 'server' : stem}-roles-and-tablespaces.sql`,
+          filename: `${stem === '' ? 'server' : stem}-globals.sql`,
         }
       })
       return c.json(body)

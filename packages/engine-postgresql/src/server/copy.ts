@@ -14,6 +14,10 @@
  * The records are `INSERT … OVERRIDING SYSTEM VALUE SELECT` of the columns that are not generated,
  * then each sequence of the copy goes on from the largest value copied.
  *
+ * Emptying a table (capability `structure.empty`) is `TRUNCATE TABLE`: the identity and serial
+ * sequences go on where they were, and a table that a foreign key refers to is refused by the
+ * server (`0A000`), whether or not a record refers to it, so nothing is removed.
+ *
  * A database is copied by the server only while no other connection uses the source; then the
  * copy is refused with kind `busy`, and the app copies through the dump (`copyByDump`), as it
  * does a copy of a database's structure only and of a table into another database.
@@ -291,10 +295,31 @@ async function script(s: PgSession, copy: ObjectCopy): Promise<string[]> {
 
 const queries = (texts: readonly string[]): NativeQuery[] => texts.map((text) => ({ language: PG_SQL, text }))
 
-/** The ddl port with the copy members. */
+async function emptyStatement(s: PgSession, ref: ObjectRef): Promise<string> {
+  const place = placeOf(s, ref)
+  if (place.kind !== 'table') return refuse('Only a table is emptied')
+  if (place.database !== s.database) refuse(`This connection is to the database "${s.database}"`)
+  if ((await tableOid(s, place)) === null) {
+    throw new PgEngineError('not-found', `There is no table "${place.schema}"."${place.name}"`)
+  }
+  return `TRUNCATE TABLE ${qualified(place)}`
+}
+
+/** The ddl port with the copy members, and emptying a table. */
 export function withCopies(port: DdlPort): DdlPort {
   return {
     ...port,
+
+    async emptyScript(session: Session, ref: ObjectRef) {
+      return queries([await emptyStatement(pg(session), ref)])
+    },
+
+    async empty(session: Session, ref: ObjectRef) {
+      const s = pg(session)
+      const text = await emptyStatement(s, ref)
+      await run(s, text, [], 'ddl')
+      return queries([text])
+    },
 
     async copyOptions(session: Session, ref: ObjectRef) {
       const place = placeOf(pg(session), ref)

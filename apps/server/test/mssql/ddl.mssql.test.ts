@@ -23,6 +23,7 @@ type Json = Record<string, any>
 
 const DB = named('routes')
 const OTHER = named('routes_other')
+const COPY = named('routes_copy')
 const LOGIN = named('routes_reader')
 const PASSWORD = 'Reader-Pass-2026!'
 let t: ReturnType<typeof testApp>
@@ -95,6 +96,7 @@ afterAll(async () => {
   await reader.close()
   await dropDatabase(DB)
   await dropDatabase(OTHER)
+  await dropDatabase(COPY)
   await admin('master', `IF SUSER_ID(N'${LOGIN}') IS NOT NULL DROP LOGIN [${LOGIN}]`)
 })
 
@@ -299,6 +301,61 @@ describe('copies of a table on a SQL Server', () => {
         OTHER,
       ),
     ).toBe('1')
+  })
+})
+
+describe('a copy of a database, and emptying a table, on a SQL Server', () => {
+  it('copies a whole database through its dump, after a preview that makes nothing', async () => {
+    await dropDatabase(COPY)
+    const copy = {
+      source: [{ kind: 'database', name: DB }],
+      target: [{ kind: 'database', name: COPY }],
+      content: 'structure_and_data',
+    }
+    const preview = await post('/api/servers/1/objects/copy/preview', copy)
+    expect(preview.status, JSON.stringify(preview.json)).toBe(200)
+    expect(preview.json.byDump).toBe(true)
+    expect(texts(preview.json)[0]).toMatch(/^CREATE DATABASE/)
+    expect(await scalar(`SELECT DB_ID(N'${COPY}')`, 'master')).toBeNull()
+    const made = await post('/api/servers/1/objects/copy', copy)
+    expect(made.status, JSON.stringify(made.json)).toBe(200)
+    expect(made.json.byDump).toBe(true)
+    expect(await scalar('SELECT COUNT(*) FROM shop.orders', COPY)).toBe('3')
+    expect(await scalar("SELECT OBJECT_ID(N'shop.add_note')", COPY)).not.toBeNull()
+  })
+
+  it('empties a table after a preview, and the server refuses one a key refers to', async () => {
+    await admin(
+      DB,
+      'CREATE TABLE shop.scratch (id int IDENTITY(1, 1) NOT NULL PRIMARY KEY, v int NULL)',
+      'INSERT INTO shop.scratch (v) VALUES (1), (2)',
+    )
+    const ref = at(['schema', 'shop'], ['table', 'scratch'])
+    const preview = await post(`${db}/objects/empty/preview`, { ref })
+    expect(preview.status, JSON.stringify(preview.json)).toBe(200)
+    expect(texts(preview.json)).toEqual(['TRUNCATE TABLE [shop].[scratch]'])
+    expect(await scalar('SELECT COUNT(*) FROM shop.scratch')).toBe('2')
+    const ran = await post(`${db}/objects/empty`, { ref })
+    expect(ran.status, JSON.stringify(ran.json)).toBe(200)
+    expect(await scalar('SELECT COUNT(*) FROM shop.scratch')).toBe('0')
+
+    await admin(
+      DB,
+      'CREATE TABLE shop.scratch_child (id int NOT NULL PRIMARY KEY, s int NULL REFERENCES shop.scratch (id))',
+    )
+    await admin(DB, 'INSERT INTO shop.scratch (v) VALUES (3)')
+    const refused = await post(`${db}/objects/empty`, { ref })
+    expect(refused.status).toBeGreaterThanOrEqual(400)
+    expect(await scalar('SELECT COUNT(*) FROM shop.scratch')).toBe('1')
+
+    const reading = await post(
+      `${db}/objects/empty`,
+      { ref: at(['schema', 'shop'], ['table', 'orders']) },
+      reader,
+    )
+    expect(reading.status).toBeGreaterThanOrEqual(400)
+    expect(await scalar('SELECT COUNT(*) FROM shop.orders')).toBe('3')
+    await admin(DB, 'DROP TABLE shop.scratch_child', 'DROP TABLE shop.scratch')
   })
 })
 

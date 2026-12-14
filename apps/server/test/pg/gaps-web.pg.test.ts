@@ -186,7 +186,7 @@ describe('roles and tablespaces as a script over HTTP', () => {
     const r = await t.post('/api/servers/1/transfer/globals', {})
     expect(r.status).toBe(200)
     expect(r.json.warnings).toEqual([])
-    expect(r.json.filename).toMatch(/-roles-and-tablespaces\.sql$/)
+    expect(r.json.filename).toMatch(/-globals\.sql$/)
     const script = r.json.script as string
     expect(script).toContain(`CREATE ROLE ${ROLE};`)
     expect(script).toMatch(

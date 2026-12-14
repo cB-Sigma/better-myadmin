@@ -35,6 +35,7 @@ const WRITING: readonly CapabilityKey[] = [
   'import.bulk',
   'edit.findReplace',
   'edit.findReplaceRegex',
+  'structure.empty',
 ]
 
 const FACTS = `SELECT CONVERT(nvarchar(60), DATABASEPROPERTYEX(DB_NAME(), 'Updateability')),

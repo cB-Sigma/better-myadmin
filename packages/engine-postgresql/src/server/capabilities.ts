@@ -100,7 +100,7 @@ export function deriveCapabilities(facts: ConnectionFacts, ports: ReadonlySet<Fe
     // the kinds of ./ddl.ts: databases, schemas, extensions and sequences
     keys.add('structure.create').add('structure.alter').add('structure.rename').add('structure.comments')
     keys.add('ddl.preview').add('objects.extension')
-    if (!facts.inRecovery && !facts.readOnly) keys.add('structure.duplicate')
+    if (!facts.inRecovery && !facts.readOnly) keys.add('structure.duplicate').add('structure.empty')
   }
   if (ports.has('normalization') && !facts.inRecovery && !facts.readOnly) keys.add('structure.normalize')
   if (ports.has('explain')) keys.add('query.explain').add('query.explain.visual')

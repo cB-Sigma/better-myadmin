@@ -57,11 +57,11 @@ export default function GlobalsExportPage({ server }: { server: number }) {
   return (
     <div className="space-y-3" data-testid="engine-globals-export">
       <PageHeader>
-        {/* i18n-new: title of the server-level export of a server with roles and tablespaces */}
-        <PmaIcon name="b_export" /> {t('Exporting roles and tablespaces')}
+        {/* i18n-new: title of the server-level export: accounts, roles and what else belongs to no database */}
+        <PmaIcon name="b_export" /> {t('Exporting the accounts and roles of the server')}
       </PageHeader>
       <p className="max-w-3xl text-[13px] text-fg-muted">
-        {/* i18n-new: explanation on the server-level export page of a server with roles and tablespaces */}
+        {/* i18n-new: explanation on the server-level export page (accounts, roles and the like) */}
         {t(
           'What belongs to the server and to no database, as one script. A database is exported from its own Export page.',
         )}

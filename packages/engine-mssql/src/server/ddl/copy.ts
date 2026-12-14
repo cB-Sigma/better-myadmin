@@ -16,6 +16,10 @@
  *
  * A database is not copied here: SQL Server has no statement that copies one, and the app copies
  * through the dump where the engine has one.
+ *
+ * Emptying a table (capability `structure.empty`) is `TRUNCATE TABLE`: the identity starts again
+ * from its seed, as SQL Server's TRUNCATE does, and a table that a foreign key refers to is refused
+ * by the server (4712), whether or not a record refers to it, so nothing is removed.
  */
 import type { ObjectRef, PropertySpec } from '@bettermyadmin/engine-api'
 import type { ObjectCopy } from '@bettermyadmin/engine-api/server'
@@ -231,7 +235,23 @@ async function targetColumns(s: MssqlSession, to: Place): Promise<TargetColumn[]
   }))
 }
 
+/** The statement that empties a table of the session's database. */
+export async function emptyStatement(s: MssqlSession, ref: ObjectRef): Promise<string> {
+  serverOf(s, ref)
+  const [db, schema, table, ...rest] = ref.path
+  if (db?.kind !== 'database' || schema?.kind !== 'schema' || table?.kind !== 'table' || rest.length > 0)
+    return refuse('Only a table is emptied')
+  inDatabase(s, db.name)
+  await readTable(s, schema.name, table.name)
+  return `TRUNCATE TABLE ${q(schema.name)}.${q(table.name)}`
+}
+
 export async function copyOptions(s: MssqlSession, ref: ObjectRef): Promise<readonly PropertySpec[]> {
+  // a database is copied through its dump, which takes no options of the copy
+  if (ref.path.length === 1 && ref.path[0]?.kind === 'database') {
+    serverOf(s, ref)
+    return []
+  }
   placeOf(s, ref)
   return TABLE_COPY_OPTIONS
 }

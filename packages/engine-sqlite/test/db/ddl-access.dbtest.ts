@@ -126,6 +126,7 @@ const WRITING: CapabilityKey[] = [
   'structure.normalize',
   'ddl.preview',
   'edit.findReplace',
+  'edit.findReplaceRegex',
   'edit.rows',
 ]
 

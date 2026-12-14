@@ -88,6 +88,18 @@ describe('rewrite', () => {
     }
   })
 
+  it('runs a query that draws from a sequence as written, and it draws one number', async () => {
+    await h.using(async (s) => {
+      await first(s, 'CREATE SEQUENCE dbo.ticket AS int START WITH 100 INCREMENT BY 5')
+      const query = 'SELECT NEXT VALUE FOR dbo.ticket AS n'
+      expect(limit(query, 10)).toBeNull()
+      expect(sql.countQuery?.(query, s) ?? null).toBeNull()
+      expect(await first(s, query)).toEqual(['100'])
+      expect(await first(s, query)).toEqual(['105'])
+      await first(s, 'DROP SEQUENCE dbo.ticket')
+    })
+  })
+
   it('sorts by a column of the result and then limits', async () => {
     await h.using(async (s) => {
       const text = sql.rewrite(

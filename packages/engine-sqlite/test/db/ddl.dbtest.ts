@@ -163,6 +163,7 @@ describe('capabilities and kinds', () => {
       'structure.normalize',
       'ddl.preview',
       'edit.findReplace',
+      'edit.findReplaceRegex',
     ] as const)
       expect(caps.has(key), key).toBe(true)
     expect(ddl.kinds(s).map((k) => k.kind)).toEqual(['table', 'constraint', 'index', 'view', 'trigger'])

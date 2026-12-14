@@ -137,6 +137,7 @@ const FORMS = [
   'structure.normalize',
   'ddl.preview',
   'edit.findReplace',
+  'edit.findReplaceRegex',
 ]
 const capsOf = async (c: typeof w): Promise<string[]> => {
   const scope = await c.get(

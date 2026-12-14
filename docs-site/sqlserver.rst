@@ -132,6 +132,13 @@ What you can do
   every ``OUTPUT`` parameter come back as a row after the result sets.
 * Copying a table (structure, data or both) under a new name, into another
   schema or into another database of the server, from its Operations page.
+  A whole database is copied from its own Operations page: SQL Server has no
+  statement that copies one, so BetterMyAdmin creates the new database and
+  loads the export of the old one into it (see :ref:`sqlserver-transfer`).
+* Emptying a table from its Operations page: ``TRUNCATE TABLE``, shown first.
+  The identity starts again from its seed, as ``TRUNCATE`` does on SQL Server;
+  a table that a foreign key refers to is refused by the server, and nothing
+  is removed.
 * Find and replace in one text column, with a preview of every value that
   changes. The text is matched as written, whatever the collation of the
   column. Regular expressions are offered on SQL Server 2025 and later.
@@ -220,11 +227,10 @@ What you can do
   needs ``SHOWPLAN`` in the database.
 
 Not yet: editing a result of the SQL page, Agent alerts, operators and
-proxies, creating Windows and Microsoft Entra logins (they are listed),
-searching the data of a whole database, emptying a table from a form
-(``TRUNCATE TABLE`` on the SQL page does it), copying a whole database, and a
-map or a shape editor for the spatial types (``geometry`` and ``geography``
-are read and edited as their text, ``POINT (1 2)``).
+proxies, creating Windows and Microsoft Entra logins from a form (they are
+listed, and exported), searching the data of a whole database, and a map or a
+shape editor for the spatial types (``geometry`` and ``geography`` are read
+and edited as their text, ``POINT (1 2)``).
 
 .. _sqlserver-transfer:
 
@@ -259,8 +265,8 @@ before each object is created (foreign keys first); keeping identity values;
 rows per ``INSERT`` (at most 1000) and rows per batch; and, for data only,
 emptying the tables first (``DELETE``, the tables of references last) and
 disabling the tables' triggers while the rows load. The file can be
-compressed (gzip, zip) as for the other servers. Not written: logins, users,
-roles and permissions, extended properties, CLR assemblies and their types
+compressed (gzip, zip) as for the other servers. Not written: the users,
+roles and permissions of the database, extended properties, CLR assemblies and their types
 and routines, the indexes of views, columnstore, XML, spatial and full-text
 indexes, partitioning, and the history table of a temporal table; the script
 says where it leaves something out, in a ``-- Warning:`` comment.
@@ -288,6 +294,22 @@ not run inside a transaction (``CREATE DATABASE``, ``BACKUP``, …) fail there.
 the table does not take stores nothing, or, with *skip*, a row whose key is
 already there is passed over. Binary, ``hierarchyid`` and spatial values are
 written and read as ``0x…`` hexadecimal.
+
+**Logins and server roles** (Export at the level of the server): one script
+of the logins (SQL, Windows and Microsoft Entra), the user-defined server
+roles and their members, and the server permissions (``GRANT``, ``DENY``),
+to load into ``master`` of another server. A SQL login keeps its password
+hash and its SID (``WITH PASSWORD = 0x… HASHED, SID = 0x…``), so the users of
+a database restored there find their login again. Reading the hashes needs
+``CONTROL SERVER``; without it, or with *Password hashes* unticked, a SQL
+login is made disabled with a random password, and the script says so.
+``sa`` and the server's own logins are left out. Every login and role is
+made only where the server does not have it, so the script can be loaded
+twice.
+
+A query that draws from a sequence (``NEXT VALUE FOR``) runs on the SQL page
+as written, without the page's row limit or sort: SQL Server takes no
+``ORDER BY`` or ``OFFSET`` around it, and each run draws new numbers.
 
 Out of scope: replication (publications, subscriptions, the
 distributor) and availability groups. They are configured once per

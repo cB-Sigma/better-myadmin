@@ -43,6 +43,7 @@ import {
 } from './delimited.ts'
 import { MssqlEngineError, normaliseMssqlError } from './errors.ts'
 import { NOT_GENERATED, SEQUENCE_LAST_USED } from './gated/dump.ts'
+import { GLOBALS_OPTIONS, exportMssqlGlobals } from './globals.ts'
 import { type MssqlSession, ms } from './session.ts'
 import { atLeastMajor } from './version.ts'
 
@@ -1370,6 +1371,8 @@ async function bulkImport(
 
 export function createMssqlNativeDumpPort(): NativeDumpPort {
   return {
+    globalsOptions: () => [...GLOBALS_OPTIONS],
+    exportGlobals: exportMssqlGlobals,
     exportOptions: () => [...EXPORT_OPTIONS],
     export: exportDump,
     importOptions: () => [...IMPORT_OPTIONS],

@@ -129,6 +129,7 @@ describe('capabilities', () => {
         'ddl.preview',
         'structure.compare',
         'structure.duplicate',
+        'structure.empty',
         'structure.normalize',
         'objects.extension',
         'export.nativeDump',

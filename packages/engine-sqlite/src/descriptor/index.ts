@@ -49,6 +49,7 @@ export const SQLITE_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'edit.keyless',
   'edit.returning',
   'edit.findReplace',
+  'edit.findReplaceRegex',
   'filter.raw',
   'filter.text',
   'count.exact',

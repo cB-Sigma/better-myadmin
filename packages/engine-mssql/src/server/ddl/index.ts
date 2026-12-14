@@ -18,6 +18,7 @@ import type {
   Session,
 } from '@bettermyadmin/engine-api/server'
 import { createMssqlDefinitionsPort } from '../definitions.ts'
+import { mssqlCopyByDump } from '../dump.ts'
 import { normaliseMssqlError } from '../errors.ts'
 import { type MssqlSession, ms } from '../session.ts'
 import {
@@ -37,7 +38,7 @@ import {
   str,
   mssqlUnsupported as unsupported,
 } from './common.ts'
-import { copyOptions, copyStatements } from './copy.ts'
+import { copyOptions, copyStatements, emptyStatement } from './copy.ts'
 import { objectFacts, mssqlObjectStatement as objectStatement } from './facts.ts'
 import { KINDS, mssqlKindOf as kindOf } from './kinds.ts'
 import {
@@ -372,6 +373,8 @@ export function createMssqlDdlPort(): DdlPort {
     relationRules: () => RELATION_RULES,
 
     copiesBetweenDatabases: true,
+    // a database: SQL Server has no statement that copies one, so the app loads the dump of it
+    copyByDump: mssqlCopyByDump,
     copyOptions: (session, ref) => copyOptions(ms(session), ref),
     async copyScript(session, copy) {
       return queries(await copyStatements(ms(session), copy))
@@ -381,6 +384,15 @@ export function createMssqlDdlPort(): DdlPort {
       const batches = await copyStatements(s, copy)
       await runBatches(s, batches, 'copy')
       return queries(batches)
+    },
+    async emptyScript(session, ref) {
+      return queries([await emptyStatement(ms(session), ref)])
+    },
+    async empty(session, ref) {
+      const s = ms(session)
+      const batch = await emptyStatement(s, ref)
+      await runBatches(s, [batch], 'empty')
+      return queries([batch])
     },
   }
 }

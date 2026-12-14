@@ -36,6 +36,9 @@ function shape(text: string): Shape | null {
     sig.pop()
   const lastSig = sig[sig.length - 1]
   if (lastSig === undefined) return null
+  // NEXT VALUE FOR takes no ORDER BY, OFFSET or derived table around it, and each run of the query
+  // draws numbers from the sequence: such a query runs only as written
+  if (sig.some((x, k) => x.w === 'next' && sig[k + 1]?.w === 'value' && sig[k + 2]?.w === 'for')) return null
   const end = (tokens[lastSig.i] as Token).end
   let orderStart: number | null = null
   let tailStart = end
@@ -53,7 +56,8 @@ function shape(text: string): Shape | null {
 /**
  * The query returning at most `limit` rows after skipping `offset`; null when it is not a single
  * query, when it already limits its rows (TOP, OFFSET) or makes something else of them (INTO, FOR
- * XML), or when it has no ORDER BY and cannot take the empty one (DISTINCT, UNION).
+ * XML), when it draws from a sequence (NEXT VALUE FOR), or when it has no ORDER BY and cannot take
+ * the empty one (DISTINCT, UNION).
  */
 export function withRowLimit(text: string, limit: number, offset = 0): string | null {
   if (!Number.isInteger(limit) || limit < 1 || !Number.isInteger(offset) || offset < 0) return null

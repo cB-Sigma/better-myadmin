@@ -16,6 +16,8 @@ import { admin, dropDatabase, freshDatabase, named, request } from './support.ts
  * own for an identity column and a rowversion.
  */
 const DB = named('conformance')
+/** A second database of the server, for a copy into another database. */
+const OTHER = named('conformance_other')
 const SCHEMA = 'conf'
 const OUTSIDE = 'conf_outside'
 const at = (name: string) => `${quoteName(SCHEMA)}.${quoteName(name)}`
@@ -177,6 +179,7 @@ function target(): ConformanceTarget {
         numbered: tableRef('numbered'),
         versioned: tableRef('versioned'),
         outside: ref(1, ['database', DB], ['schema', OUTSIDE], ['table', 'far_parts']),
+        otherDatabase: ref(1, ['database', OTHER]),
       }
     },
     async loadTyped(listed) {
@@ -218,7 +221,10 @@ function target(): ConformanceTarget {
       )
       return { container: tableRef('typed'), key: 'k', fields, skipped }
     },
-    unload: () => dropDatabase(DB),
+    unload: async () => {
+      await dropDatabase(DB)
+      await dropDatabase(OTHER)
+    },
     native: {
       language: MSSQL_TSQL,
       selectOne: 'SELECT 1',
@@ -252,6 +258,8 @@ engineConformance(
   async () => {
     await freshDatabase(DB)
     await admin(DB, `CREATE SCHEMA ${quoteName(SCHEMA)}`)
+    await freshDatabase(OTHER)
+    await admin(OTHER, `CREATE SCHEMA ${quoteName(SCHEMA)}`)
     return target()
   },
   { violations: VIOLATIONS },

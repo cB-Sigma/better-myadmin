@@ -9,6 +9,7 @@ import { DROP, E2E_PORT, login, runSql } from './fixtures.ts'
  */
 const DBS = `bmas_e2e_ddl_${E2E_PORT}_${process.pid}`
 const MADE = `${DBS}_made`
+const COPIED = `${DBS}_copied`
 const shop = `/s/1/db/${DBS}/schema/shop`
 
 test.describe.configure({ mode: 'serial' })
@@ -16,7 +17,7 @@ test.describe.configure({ mode: 'serial' })
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage({ baseURL: `http://127.0.0.1:${E2E_PORT}` })
   await login(page)
-  await runSql(page, [DROP(DBS), DROP(MADE), DROP(`${MADE}_2`), `CREATE DATABASE [${DBS}]`])
+  await runSql(page, [DROP(DBS), DROP(MADE), DROP(`${MADE}_2`), DROP(COPIED), `CREATE DATABASE [${DBS}]`])
   await runSql(
     page,
     [
@@ -43,7 +44,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async ({ browser }) => {
   const page = await browser.newPage({ baseURL: `http://127.0.0.1:${E2E_PORT}` })
   await login(page)
-  await runSql(page, [DROP(DBS), DROP(MADE), DROP(`${MADE}_2`)])
+  await runSql(page, [DROP(DBS), DROP(MADE), DROP(`${MADE}_2`), DROP(COPIED)])
   await page.close()
 })
 
@@ -341,6 +342,36 @@ test('a table is copied with its rows into another schema, from the Operations p
   await again.getByTestId('copy-run').click()
   await expect(page).toHaveURL(/\/t\/tags_empty/)
   expect(await scalar(page, 'SELECT COUNT(*) FROM shop.tags_empty')).toBe('0')
+})
+
+test('a table is emptied from the Operations page after its statement is shown', async ({ page }) => {
+  await login(page)
+  await page.goto(`/s/1/db/${DBS}/schema/archive/t/tags_kept`)
+  await page.locator('#topmenu [data-tab="operation"]').click()
+  const empty = page.getByTestId('operations-empty')
+  await expect(empty).toContainText('TRUNCATE TABLE [archive].[tags_kept]')
+  await empty.getByTestId('empty-run').click()
+  const question = page.locator('#functionConfirmModal')
+  await expect(question).toContainText('TRUNCATE TABLE [archive].[tags_kept]')
+  expect(await scalar(page, 'SELECT COUNT(*) FROM archive.tags_kept')).toBe('4')
+  await question.getByRole('button', { name: 'OK' }).click()
+  await expect.poll(() => scalar(page, 'SELECT COUNT(*) FROM archive.tags_kept')).toBe('0')
+  expect(await scalar(page, "SELECT COUNT(*) FROM sys.tables WHERE name = N'tags_kept'")).toBe('1')
+})
+
+test('a database is copied under a new name through its dump', async ({ page }) => {
+  await login(page)
+  await page.goto(`/s/1/db/${DBS}/operations`)
+  const copy = page.getByTestId('operations-copy')
+  await expect(copy.getByTestId('copy-name')).toHaveValue(`${DBS}_copy`)
+  await copy.getByTestId('copy-name').fill(COPIED)
+  await expect(copy).toContainText(`CREATE DATABASE [${COPIED}]`)
+  await copy.getByTestId('copy-run').click()
+  await expect(page).toHaveURL(new RegExp(`/db/${COPIED}(/|$)`), { timeout: 60_000 })
+  expect(await scalar(page, 'SELECT COUNT(*) FROM shop.customers', COPIED)).toBe('2')
+  expect(
+    await scalar(page, "SELECT COUNT(*) FROM sys.procedures WHERE name = N'rename_customer'", COPIED),
+  ).toBe('1')
 })
 
 test('a foreign key is drawn in the Designer and runs after its statement is shown; it is dropped the same way', async ({
