@@ -120,9 +120,11 @@ BetterMyAdmin serves an MCP server and a small JSON API next to the UI:
 | `list_databases` | The databases this user can see |
 | `list_schemas` | The schemas of a database (PostgreSQL, SQL Server, SQLite) |
 | `list_tables` | Tables and views, with row estimate and comment |
-| `describe_table` | Columns, keys, indexes, foreign keys and the `CREATE TABLE` statement |
+| `describe_table` | Columns, keys, indexes, foreign keys, checks, triggers and the `CREATE TABLE` statement |
+| `list_objects` | Functions, procedures, sequences, types, events and whatever else a database of that server holds |
+| `get_definition` | The statements that create a table, view, routine or other object |
 | `query` | Runs SQL and returns rows as JSON, with a row limit and, on PostgreSQL and SQLite, a read-only option |
-| `explain` | The server's query plan (MySQL, MariaDB, PostgreSQL) |
+| `explain` | The server's query plan, on every kind of server; measured (`analyze`) on PostgreSQL and SQL Server |
 
 It works with every kind of server BetterMyAdmin connects to. Each server lists the tools and
 arguments it has.

@@ -2,6 +2,49 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.6.0 (unreleased)
+
+### New
+
+- **Agent API and MCP: two more tools on every kind of server.** `list_objects`
+  (`GET /databases/<db>/objects`) lists what a database holds beside its tables and views:
+  functions, procedures and events on MySQL and MariaDB; sequences, functions, procedures and
+  types on PostgreSQL; procedures, functions, triggers, sequences, synonyms and types on
+  SQL Server. `get_definition` (`GET /databases/<db>/definitions/<kind>/<name>`) returns the
+  statements that create a table, view or one of those objects. Both only read, and a server
+  lists them, and the kinds they take, only where it has them.
+- **Agent API and MCP: `describe_table` names a table's triggers** on every kind of server, each
+  with the statement that creates it, and on MySQL and MariaDB also the foreign keys (both
+  ways) and check constraints that the other servers already gave.
+- **SQLite has query plans.** The Explain page and the agents' `explain` show the steps of
+  `EXPLAIN QUERY PLAN` as a tree, for one `SELECT`, `INSERT`, `UPDATE` or `DELETE`. Nothing runs,
+  so it works on a file a person may only read. SQLite estimates no costs and measures nothing:
+  the page has no cost columns and no ANALYZE box there.
+- Agent API: a statement's `insertId` on SQLite (the rowid of the inserted row), as on MySQL.
+- The profile of a server (`GET /api/agent/v1/servers/<n>`) has `objectKinds`, `definitions` and
+  `querySchema`.
+
+### Changed
+
+- Agent API and MCP: `schema` on `query` and `explain` is taken on PostgreSQL only. SQL Server and
+  SQLite accepted it and did nothing with it, since neither lets a connection say where names
+  without a schema are looked up; they now refuse it (`UNSUPPORTED`), and their MCP tools no
+  longer list the argument. Write `schema.table` in the SQL. `schema` still names where a table
+  or object is in `list_tables`, `describe_table`, `list_objects` and `get_definition`.
+- MCP: a value outside the ones a tool lists for an argument (`kind`) is an error of the protocol.
+- `explain` with `analyze` is refused wherever the server cannot measure a plan, by the new
+  capability `query.explain.analyze`, instead of being left to each engine.
+
+### Fixed
+
+- SQLite: `EXPLAIN` in front of a `PRAGMA` did not stop SQLite from acting on the PRAGMA, so
+  `EXPLAIN PRAGMA …` could set a value the SQL page refuses to set, also on a read-only run. An
+  explained PRAGMA now follows the rules of the PRAGMA itself.
+- SQL Server: the definition of a table read by a login without `VIEW DEFINITION` had a `CHECK`
+  with no expression and no defaults. Such a definition now leaves those parts out and says so
+  in a warning.
+- The documentation said SQL Server had no `explain` for agents. It has, with `analyze`.
+
 ## 1.5.0 (2026-12-14)
 
 SQL Server and SQLite are stable: both have the pages phpMyAdmin has for a server of theirs,

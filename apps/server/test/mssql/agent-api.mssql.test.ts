@@ -72,6 +72,12 @@ beforeAll(async () => {
     `INSERT INTO shop.orders VALUES (9223372036854775807, 1, 12345678901234567890.0123456789, 0x00FF),
        (2, 1, NULL, NULL), (3, 2, 150, NULL)`,
     'INSERT INTO audit.secret VALUES (1)',
+    'CREATE SEQUENCE shop.ticket AS int START WITH 100',
+    'CREATE TYPE shop.code FROM varchar(12) NOT NULL',
+    'CREATE SYNONYM shop.buyers FOR shop.customers',
+    'CREATE FUNCTION shop.twice (@n int) RETURNS int AS BEGIN RETURN @n * 2 END',
+    "CREATE PROCEDURE shop.note_it @n int AS INSERT INTO audit.orders VALUES (@n, N'noted')",
+    'CREATE TRIGGER shop.orders_stamp ON shop.orders AFTER INSERT, UPDATE AS SET NOCOUNT ON',
     `CREATE USER [${LOGIN}] FOR LOGIN [${LOGIN}]`,
     `GRANT SELECT ON SCHEMA::shop TO [${LOGIN}]`,
     `GRANT INSERT, UPDATE ON shop.customers TO [${LOGIN}]`,
@@ -124,6 +130,9 @@ describe('agent API on SQL Server: authentication', () => {
       readOnly: false,
       explain: true,
       analyze: true,
+      kinds: ['table', 'view'],
+      objectKinds: ['procedure', 'function', 'trigger', 'sequence', 'synonym', 'type'],
+      definitions: true,
     })
     const ro = await a.call('/query', { body: { sql: 'SELECT 1', db: DB, readOnly: true } })
     expect(ro.status).toBe(404)
@@ -248,6 +257,148 @@ describe('agent API on SQL Server: the operations', () => {
   })
 })
 
+describe('agent API on SQL Server: the other objects and their definitions', () => {
+  it('lists procedures, functions, triggers, sequences, synonyms and types, never the tables', async () => {
+    start()
+    const all = await sa.call(`/databases/${DB}/objects`)
+    expect(all.status).toBe(200)
+    expect(all.json.objects.map((x: Any) => `${x.kind} ${x.schema}.${x.name}`).sort()).toEqual([
+      'function shop.twice',
+      'procedure shop.note_it',
+      'sequence shop.ticket',
+      'synonym shop.buyers',
+      'trigger shop.orders_stamp',
+      'type shop.code',
+    ])
+    const functions = await sa.call(`/databases/${DB}/schemas/shop/objects?kind=function`)
+    expect(functions.json.objects).toEqual([{ schema: 'shop', name: 'twice', kind: 'function', comment: '' }])
+    expect((await sa.call(`/databases/${DB}/objects?schema=audit`)).json.objects).toEqual([])
+    const table = await sa.call(`/databases/${DB}/objects?kind=view`)
+    expect(table.status).toBe(400)
+    expect(table.json.error.message).toBe(
+      'A view is listed with the tables. The kinds are: procedure, function, trigger, sequence, synonym, type.',
+    )
+    expect((await sa.call(`/databases/${DB}/objects?kind=event`)).status).toBe(400)
+    expect((await sa.call(`/databases/${DB}/schemas/nowhere/objects`)).status).toBe(404)
+    // the login sees what it has a permission on: not the routines of a schema it may only read
+    const mine = await a.call(`/databases/${DB}/objects`)
+    expect(mine.status).toBe(200)
+    expect(mine.json.objects.map((x: Any) => x.name)).not.toContain('note_it')
+  })
+
+  it('the definition of each kind, as batches the server would take', async () => {
+    start()
+    const of = (kind: string, name: string, client = sa) =>
+      client.call(`/databases/${DB}/schemas/shop/definitions/${kind}/${name}`)
+    const fn = await of('function', 'twice')
+    expect(fn.status).toBe(200)
+    expect(fn.json).toMatchObject({ database: DB, schema: 'shop', kind: 'function', name: 'twice' })
+    expect(fn.json.definition).toContain(
+      'CREATE FUNCTION shop.twice (@n int) RETURNS int AS BEGIN RETURN @n * 2 END\nGO\n',
+    )
+    expect((await of('procedure', 'note_it')).json.definition).toContain(
+      'CREATE PROCEDURE shop.note_it @n int',
+    )
+    expect((await of('trigger', 'orders_stamp')).json.definition).toContain(
+      'CREATE TRIGGER shop.orders_stamp',
+    )
+    expect((await of('sequence', 'ticket')).json.definition).toMatch(
+      /CREATE SEQUENCE \[shop\]\.\[ticket\] AS int\s+START WITH 100/,
+    )
+    expect((await of('type', 'code')).json.definition).toContain(
+      'CREATE TYPE [shop].[code] FROM varchar(12) NOT NULL;',
+    )
+    expect((await of('synonym', 'buyers')).json.definition).toContain(
+      'CREATE SYNONYM [shop].[buyers] FOR [shop].[customers];',
+    )
+    expect((await of('view', 'big_orders')).json.definition).toContain(
+      'CREATE VIEW shop.big_orders AS SELECT',
+    )
+    const table = await of('table', 'orders')
+    expect(table.json.definition).toContain('CREATE TABLE [shop].[orders] (')
+    expect(table.json.definition).toContain('CONSTRAINT [total_positive] CHECK ([total]>=(0))')
+    expect(table.json.definition).toContain('CONSTRAINT [fk_orders_customer] FOREIGN KEY')
+    expect(table.json.definition).toContain('CREATE NONCLUSTERED INDEX [orders_by_customer]')
+    expect(table.json.warnings).toBeUndefined()
+
+    const found = await sa.call(`/databases/${DB}/definitions/function/twice`)
+    expect(found.json).toMatchObject({ schema: 'shop', name: 'twice' })
+    const which = await sa.call(`/databases/${DB}/definitions/table/orders`)
+    expect(which.status).toBe(400)
+    expect(which.json.error.message).toMatch(/audit, shop/)
+    expect((await of('index', 'orders_by_customer')).status).toBe(400)
+    expect((await of('function', 'nothing_zz')).status).toBe(404)
+    expect((await of('procedure', 'twice')).status).toBe(404)
+
+    // the login reads a schema's tables and has no VIEW DEFINITION: the server keeps the text of
+    // a routine and of an expression to itself, and the answer says so instead of a broken statement
+    expect((await of('function', 'twice', a)).status).toBe(404)
+    const mine = await of('table', 'orders', a)
+    expect(mine.status).toBe(200)
+    expect(mine.json.definition).toContain('CREATE TABLE [shop].[orders] (')
+    expect(mine.json.definition).not.toMatch(/CHECK\s*$/m)
+    expect(mine.json.warnings).toEqual([expect.stringMatching(/VIEW DEFINITION/)])
+  })
+
+  it('describe names the triggers of a table with the statement of each', async () => {
+    start()
+    const d = await sa.call(`/databases/${DB}/schemas/shop/tables/orders`)
+    expect(d.json.triggers).toEqual([
+      {
+        name: 'orders_stamp',
+        timing: 'after',
+        events: ['insert', 'update'],
+        forEachRow: false,
+        enabled: true,
+        definition: 'CREATE TRIGGER shop.orders_stamp ON shop.orders AFTER INSERT, UPDATE AS SET NOCOUNT ON',
+      },
+    ])
+    expect((await sa.call(`/databases/${DB}/schemas/shop/tables/customers`)).json.triggers).toEqual([])
+  })
+
+  it('a script is cut at GO into batches, each its own statement of the answer', async () => {
+    start()
+    const go = await a.call('/query', {
+      body: {
+        sql: 'DECLARE @n int = 1\nSELECT @n AS a\nGO\nSELECT 2 AS b\nGO\nSELECT @n AS c\nGO\nSELECT 4',
+        db: DB,
+      },
+    })
+    expect(go.status).toBe(200)
+    // a variable ends with its batch, and the script stops at the batch that fails
+    expect(go.json.statements).toHaveLength(3)
+    expect(go.json.statements[0].rows).toEqual([['1']])
+    expect(go.json.statements[1].rows).toEqual([['2']])
+    expect(go.json.statements[2].error).toBeDefined()
+  })
+
+  it('a query without a database runs in the default database of the login', async () => {
+    start()
+    const r = await a.call('/query', { body: { sql: 'SELECT DB_NAME()' } })
+    expect(r.json.statements[0].rows).toEqual([['master']])
+  })
+
+  it("a schema for the names of a statement is refused: the lookup is the login's own", async () => {
+    start()
+    expect((await a.call('')).json).toMatchObject({ schemas: true, querySchema: false })
+    for (const path of ['/query', '/explain']) {
+      const r = await a.call(path, {
+        body: { sql: 'SELECT COUNT(*) FROM customers', schema: 'shop', db: DB },
+      })
+      expect(r.status).toBe(404)
+      expect(r.json.error).toMatchObject({ code: 'UNSUPPORTED', capability: 'query.defaultSchema' })
+    }
+    expect((await a.tool('query', { sql: 'SELECT 1', database: DB, schema: 'shop' })).rpcError?.code).toBe(
+      -32602,
+    )
+    expect((await a.tool('explain', { sql: 'SELECT 1', database: DB, schema: 'shop' })).rpcError?.code).toBe(
+      -32602,
+    )
+    const init = await a.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {} })
+    expect(init.json.result.instructions).toContain('schema.table')
+  })
+})
+
 describe('MCP endpoint on SQL Server', () => {
   it('the protocol, and the tools this server has', async () => {
     start()
@@ -257,16 +408,17 @@ describe('MCP endpoint on SQL Server', () => {
       'list_schemas',
       'list_tables',
       'describe_table',
+      'list_objects',
+      'get_definition',
       'query',
       'explain',
     ])
     const tool = (name: string) => tools.find((x) => x.name === name)
-    expect(Object.keys(tool('query').inputSchema.properties)).toEqual([
-      'sql',
-      'database',
-      'schema',
-      'max_rows',
-    ])
+    const kinds = ['procedure', 'function', 'trigger', 'sequence', 'synonym', 'type']
+    expect(tool('list_objects').inputSchema.properties.kind.enum).toEqual(kinds)
+    expect(tool('get_definition').inputSchema.properties.kind.enum).toEqual(['table', 'view', ...kinds])
+    expect(Object.keys(tool('explain').inputSchema.properties)).toEqual(['sql', 'database', 'analyze'])
+    expect(Object.keys(tool('query').inputSchema.properties)).toEqual(['sql', 'database', 'max_rows'])
     expect(JSON.stringify(tools)).not.toMatch(/MySQL|MariaDB|PostgreSQL/)
     expect((await a.rpc('tools/list', undefined, { auth: basic(LOGIN, 'wrong') })).status).toBe(401)
   })
@@ -296,5 +448,32 @@ describe('MCP endpoint on SQL Server', () => {
     const plan = await a.tool('explain', { sql: 'SELECT * FROM shop.orders', database: DB })
     expect(plan.isError).toBe(false)
     expect(plan.data.format).toBe('tree')
+    expect(JSON.stringify(plan.data.plan)).toContain('orders')
+    const measured = await a.tool('explain', {
+      sql: "UPDATE shop.customers SET name = 'mcp'",
+      database: DB,
+      analyze: true,
+    })
+    expect(measured.isError).toBe(false)
+    expect(await count("shop.customers WHERE name = 'mcp'")).toBe('0')
+    const wrong = await a.tool('explain', { sql: 'SELECT * FROM WHERE', database: DB })
+    expect(wrong.isError).toBe(true)
+
+    expect(d.data.triggers.map((x: Any) => x.name)).toEqual(['orders_stamp'])
+    const objects = await sa.tool('list_objects', { database: DB, kind: 'sequence' })
+    expect(objects.data.objects).toEqual([{ schema: 'shop', name: 'ticket', kind: 'sequence', comment: '' }])
+    const definition = await sa.tool('get_definition', { database: DB, kind: 'synonym', name: 'buyers' })
+    expect(definition.isError).toBe(false)
+    expect(definition.data.definition).toContain('CREATE SYNONYM [shop].[buyers]')
+    const hidden = await a.tool('get_definition', {
+      database: DB,
+      schema: 'shop',
+      kind: 'function',
+      name: 'twice',
+    })
+    expect(hidden.isError).toBe(true)
+    expect(hidden.text).toMatch(/Unknown function: twice/)
+    expect((await a.tool('list_objects', { database: DB, kind: 'event' })).rpcError?.code).toBe(-32602)
+    expect((await a.tool('get_definition', { database: DB, kind: 'table' })).rpcError?.code).toBe(-32602)
   })
 })

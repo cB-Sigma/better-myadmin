@@ -55,6 +55,16 @@ beforeAll(async () => {
      CREATE VIEW shop.big_orders AS SELECT id, total FROM shop.orders WHERE total > 100;
      CREATE MATERIALIZED VIEW shop.totals AS SELECT customer_id, sum(total) AS total FROM shop.orders GROUP BY 1;
      CREATE TABLE audit.orders (id integer PRIMARY KEY, note text);
+     CREATE SEQUENCE shop.ticket START 100;
+     CREATE TYPE shop.mood AS ENUM ('sad', 'ok');
+     CREATE FUNCTION shop.twice(n integer) RETURNS integer LANGUAGE sql AS 'SELECT n * 2';
+     COMMENT ON FUNCTION shop.twice(integer) IS 'two of them';
+     CREATE FUNCTION shop.half(n integer) RETURNS integer LANGUAGE sql AS 'SELECT n / 2';
+     CREATE FUNCTION shop.half(n numeric) RETURNS numeric LANGUAGE sql AS 'SELECT n / 2.0';
+     CREATE PROCEDURE shop.note_it(n integer) LANGUAGE sql AS 'INSERT INTO audit.orders VALUES (n, ''noted'')';
+     CREATE FUNCTION audit.stamp() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END';
+     CREATE TRIGGER orders_stamp BEFORE INSERT OR UPDATE ON shop.orders
+       FOR EACH ROW EXECUTE FUNCTION audit.stamp();
      CREATE TABLE audit.secret (x integer);
      INSERT INTO shop.customers (email) VALUES ('a@example.com'), ('b@example.com'), ('c@example.com');
      INSERT INTO shop.orders (id, customer_id, total, payload) VALUES
@@ -175,11 +185,14 @@ export function agentCredentials(request) {
       label: 'PostgreSQL',
       accounts: true,
       schemas: true,
+      querySchema: true,
       readOnly: true,
       explain: true,
       analyze: true,
+      definitions: true,
     })
     expect(r.json.kinds).toEqual(expect.arrayContaining(['table', 'view', 'matview']))
+    expect(r.json.objectKinds).toEqual(['sequence', 'function', 'procedure', 'type'])
   })
 })
 
@@ -283,6 +296,136 @@ describe("agent API on PostgreSQL: databases, schemas, tables with the role's pr
     expect(two.json.error.message).toMatch(/shop/)
     expect((await su.call(`/databases/${db}/tables/nothing_zz`)).status).toBe(404)
     expect((await su.call(`/databases/${db}/schemas/shop/tables/nothing_zz`)).status).toBe(404)
+  })
+})
+
+describe('agent API on PostgreSQL: the other objects and their definitions', () => {
+  it('lists sequences, routines and types, by schema and by kind, never the tables', async () => {
+    start()
+    const all = await su.call(`/databases/${db}/objects`)
+    expect(all.status).toBe(200)
+    const key = (x: Any) => `${x.kind} ${x.schema}.${x.name}`
+    expect(all.json.objects.map(key)).toEqual(
+      expect.arrayContaining([
+        'sequence shop.ticket',
+        'function shop.twice(n integer)',
+        'function shop.half(n integer)',
+        'function shop.half(n numeric)',
+        'procedure shop.note_it(IN n integer)',
+        'type shop.mood',
+        'function audit.stamp()',
+      ]),
+    )
+    expect(all.json.objects.some((x: Any) => ['table', 'view', 'matview'].includes(x.kind))).toBe(false)
+    expect(all.json.objects.find((x: Any) => x.name === 'twice(n integer)')).toEqual({
+      schema: 'shop',
+      name: 'twice(n integer)',
+      kind: 'function',
+      owner: SUPER.user,
+      comment: 'two of them',
+    })
+    expect(all.json.objects.find((x: Any) => x.name === 'mood').notes).toEqual(['enum'])
+
+    const functions = await su.call(`/databases/${db}/schemas/shop/objects?kind=function`)
+    expect(functions.json.objects.map((x: Any) => x.name).sort()).toEqual([
+      'half(n integer)',
+      'half(n numeric)',
+      'twice(n integer)',
+    ])
+    const bySchema = await su.call(`/databases/${db}/objects?schema=audit`)
+    expect(bySchema.json.objects.map(key)).toEqual(['function audit.stamp()'])
+
+    const table = await su.call(`/databases/${db}/objects?kind=table`)
+    expect(table.status).toBe(400)
+    expect(table.json.error.message).toBe(
+      'A table is listed with the tables. The kinds are: sequence, function, procedure, type.',
+    )
+    expect((await su.call(`/databases/${db}/objects?kind=event`)).status).toBe(400)
+    expect((await su.call(`/databases/${db}/schemas/nowhere/objects`)).status).toBe(404)
+    expect((await su.call('/databases/no_such_database_zz/objects')).status).toBe(404)
+  })
+
+  it('the definition of each kind, as the server writes it', async () => {
+    start()
+    const of = (kind: string, name: string, schema = 'shop') =>
+      su.call(`/databases/${db}/schemas/${schema}/definitions/${kind}/${encodeURIComponent(name)}`)
+    const fn = await of('function', 'twice(n integer)')
+    expect(fn.status).toBe(200)
+    expect(fn.json).toMatchObject({
+      database: db,
+      schema: 'shop',
+      kind: 'function',
+      name: 'twice(n integer)',
+    })
+    expect(fn.json.definition).toMatch(/CREATE OR REPLACE FUNCTION shop\.twice\(n integer\)/)
+    expect(fn.json.definition).toContain('SELECT n * 2')
+    // the name alone stands for a routine that is the only one of its name
+    expect((await of('function', 'twice')).json).toEqual(fn.json)
+    const two = await of('function', 'half')
+    expect(two.status).toBe(400)
+    expect(two.json.error.message).toMatch(/half\(n integer\), half\(n numeric\).*with its arguments/)
+    expect((await of('function', 'half(n numeric)')).json.definition).toContain('n / 2.0')
+
+    expect((await of('procedure', 'note_it')).json.definition).toMatch(
+      /CREATE OR REPLACE PROCEDURE shop\.note_it/,
+    )
+    expect((await of('sequence', 'ticket')).json.definition).toMatch(
+      /CREATE SEQUENCE shop\.ticket\s+START WITH 100/,
+    )
+    expect((await of('type', 'mood')).json.definition).toMatch(/CREATE TYPE shop\.mood AS ENUM/)
+    expect((await of('view', 'big_orders')).json.definition).toMatch(
+      /CREATE VIEW shop\.big_orders AS\s+SELECT/,
+    )
+    expect((await of('matview', 'totals')).json.definition).toMatch(/CREATE MATERIALIZED VIEW shop\.totals/)
+    const table = await of('table', 'orders')
+    expect(table.json.definition).toMatch(/CREATE TABLE shop\.orders/)
+    expect(table.json.definition).toContain('orders_by_customer')
+    expect(table.json.definition).toContain('orders_stamp')
+
+    // without a schema: the one object of that name, or the schemas to choose from
+    const found = await su.call(`/databases/${db}/definitions/function/twice`)
+    expect(found.json).toMatchObject({ schema: 'shop', name: 'twice(n integer)' })
+    const which = await su.call(`/databases/${db}/definitions/table/orders`)
+    expect(which.status).toBe(400)
+    expect(which.json.error.message).toMatch(/audit, shop/)
+    // a kind is a kind this server has; an object is one that is there, of that kind
+    const index = await of('index', 'orders_by_customer')
+    expect(index.status).toBe(400)
+    expect(index.json.error.message).toMatch(
+      /The kinds are: table, view, matview, foreign-table, sequence, function, procedure, type\./,
+    )
+    expect((await of('function', 'nothing_zz')).status).toBe(404)
+    expect((await of('view', 'orders')).status).toBe(404)
+    expect((await of('function', 'twice', 'nowhere')).status).toBe(404)
+  })
+
+  it('describe names the triggers of a table with the statement of each', async () => {
+    start()
+    const d = await su.call(`/databases/${db}/schemas/shop/tables/orders`)
+    expect(d.json.triggers).toEqual([
+      {
+        name: 'orders_stamp',
+        timing: 'before',
+        events: ['insert', 'update'],
+        forEachRow: true,
+        enabled: true,
+        routine: 'audit.stamp()',
+        definition:
+          'CREATE TRIGGER orders_stamp BEFORE INSERT OR UPDATE ON shop.orders FOR EACH ROW EXECUTE FUNCTION audit.stamp()',
+      },
+    ])
+    expect((await su.call(`/databases/${db}/schemas/shop/tables/customers`)).json.triggers).toEqual([])
+  })
+
+  it("with the role's privileges: what PostgreSQL shows the role", async () => {
+    start()
+    const mine = await a.call(`/databases/${db}/schemas/shop/objects`)
+    expect(mine.status).toBe(200)
+    expect(mine.json.objects.map((x: Any) => x.name)).toContain('twice(n integer)')
+    const fn = await a.call(`/databases/${db}/schemas/shop/definitions/function/twice`)
+    expect(fn.json.definition).toContain('SELECT n * 2')
+    // reading a definition changes nothing and needs no more than the catalogue the role reads
+    expect(await count('shop.orders')).toBe('4')
   })
 })
 
@@ -498,10 +641,25 @@ describe('MCP endpoint on PostgreSQL', () => {
       'list_schemas',
       'list_tables',
       'describe_table',
+      'list_objects',
+      'get_definition',
       'query',
       'explain',
     ])
     const tool = (name: string) => tools.find((x) => x.name === name)
+    const kinds = ['sequence', 'function', 'procedure', 'type']
+    expect(tool('list_objects').inputSchema).toMatchObject({
+      properties: { database: { type: 'string' }, schema: { type: 'string' }, kind: { enum: kinds } },
+      required: ['database'],
+      additionalProperties: false,
+    })
+    expect(tool('get_definition').inputSchema).toMatchObject({
+      properties: { kind: { enum: ['table', 'view', 'matview', 'foreign-table', ...kinds] } },
+      required: ['database', 'kind', 'name'],
+      additionalProperties: false,
+    })
+    expect(tool('list_objects').annotations).toEqual({ readOnlyHint: true })
+    expect(tool('get_definition').annotations).toEqual({ readOnlyHint: true })
     expect(Object.keys(tool('list_tables').inputSchema.properties)).toEqual(['database', 'schema'])
     expect(Object.keys(tool('describe_table').inputSchema.properties)).toEqual([
       'database',
@@ -553,6 +711,25 @@ describe('MCP endpoint on PostgreSQL', () => {
     const ambiguous = await su.tool('describe_table', { database: db, table: 'orders' })
     expect(ambiguous.isError).toBe(true)
     expect(ambiguous.text).toMatch(/Name the schema/)
+
+    expect(described.data.triggers.map((x: Any) => x.name)).toEqual(['orders_stamp'])
+
+    const objects = await a.tool('list_objects', { database: db, schema: 'shop', kind: 'procedure' })
+    expect(objects.isError).toBe(false)
+    expect(objects.data.objects).toEqual([
+      expect.objectContaining({ schema: 'shop', name: 'note_it(IN n integer)', kind: 'procedure' }),
+    ])
+    const definition = await a.tool('get_definition', { database: db, kind: 'function', name: 'twice' })
+    expect(definition.isError).toBe(false)
+    expect(definition.data).toMatchObject({ schema: 'shop', kind: 'function', name: 'twice(n integer)' })
+    expect(definition.data.definition).toContain('SELECT n * 2')
+    const missing = await a.tool('get_definition', { database: db, kind: 'type', name: 'nothing_zz' })
+    expect(missing.isError).toBe(true)
+    expect(missing.text).toMatch(/Unknown type: nothing_zz/)
+    // an argument outside the schema is refused by the protocol, not dropped
+    expect((await a.tool('list_objects', { database: db, kind: 'event' })).rpcError?.code).toBe(-32602)
+    expect((await a.tool('list_objects', { database: db, like: 't%' })).rpcError?.code).toBe(-32602)
+    expect((await a.tool('get_definition', { database: db, kind: 'function' })).rpcError?.code).toBe(-32602)
 
     const q = await a.tool('query', {
       sql: 'SELECT id FROM orders ORDER BY id',

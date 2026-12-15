@@ -19,6 +19,10 @@ import { AGENT_MAX_ROWS, type AgentOps } from './ops.ts'
  *   GET  /v1/servers/:s/databases/:db/schemas/:schema/tables
  *   GET  /v1/servers/:s/databases/:db/tables/:table[?schema=]
  *   GET  /v1/servers/:s/databases/:db/schemas/:schema/tables/:table
+ *   GET  /v1/servers/:s/databases/:db[/schemas/:schema]/objects[?kind=][&schema=]
+ *        what a database holds beside its tables, where it holds any
+ *   GET  /v1/servers/:s/databases/:db[/schemas/:schema]/definitions/:kind/:name[?schema=]
+ *        the statements that make an object, where the server writes them
  *   POST /v1/servers/:s/query     {sql, db?, schema?, maxRows?, readOnly?}
  *   POST /v1/servers/:s/explain   {sql, db?, schema?, analyze?}
  *   POST /v1/servers/:s/mcp       MCP (Streamable HTTP, JSON responses)
@@ -104,6 +108,30 @@ export function agentRoutes(deps: AppDeps) {
       c.json(
         await run(c, (ops) =>
           ops.describeTable(c.req.param('db') ?? '', c.req.param('table') ?? '', schemaOf(c)),
+        ),
+      ),
+    )
+    app.get(`${ns}/objects`, async (c) => {
+      const kind = c.req.query('kind')
+      return c.json(
+        await run(c, (ops) =>
+          ops.listObjects(
+            c.req.param('db') ?? '',
+            schemaOf(c),
+            kind === undefined || kind === '' ? undefined : kind,
+          ),
+        ),
+      )
+    })
+    app.get(`${ns}/definitions/:kind/:name`, async (c) =>
+      c.json(
+        await run(c, (ops) =>
+          ops.definition(
+            c.req.param('db') ?? '',
+            c.req.param('kind') ?? '',
+            c.req.param('name') ?? '',
+            schemaOf(c),
+          ),
         ),
       ),
     )

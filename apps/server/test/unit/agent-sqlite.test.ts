@@ -64,6 +64,9 @@ beforeAll(() => {
        payload BLOB);
      CREATE INDEX orders_by_customer ON orders (customer_id, total);
      CREATE VIEW big_orders AS SELECT id, total FROM orders WHERE total > 100;
+     CREATE TABLE audit (order_id INTEGER, note TEXT);
+     CREATE TRIGGER orders_audit AFTER DELETE ON orders
+       BEGIN INSERT INTO audit VALUES (old.id, 'deleted'); END;
      INSERT INTO customers (email) VALUES ('a@example.com'), ('b@example.com');
      INSERT INTO orders VALUES (9007199254740993, 1, 150, x'00ff'), (2, 1, NULL, NULL), (3, 2, 7, NULL);`,
   )
@@ -86,21 +89,26 @@ afterEach(async () => {
 })
 
 describe('agent API on SQLite', () => {
-  it('says what this server has: no accounts, read-only queries, no explain', async () => {
+  it('says what this server has: no accounts, read-only queries, a plan that is never measured', async () => {
     start(single())
     const r = await a.call('')
     expect(r.status).toBe(200)
-    expect(r.json).toMatchObject({
+    expect(r.json).toEqual({
       label: 'SQLite',
       accounts: false,
       schemas: true,
+      querySchema: false,
       readOnly: true,
-      explain: false,
+      explain: true,
       analyze: false,
+      kinds: ['table', 'view'],
+      // a file holds tables and views; its indexes and triggers belong to a table
+      objectKinds: [],
+      definitions: true,
     })
-    const explain = await a.call('/explain', { body: { sql: 'SELECT 1', db: 'shop' } })
-    expect(explain.status).toBe(404)
-    expect(explain.json.error.code).toBe('UNSUPPORTED')
+    const objects = await a.call('/databases/shop/objects')
+    expect(objects.status).toBe(404)
+    expect(objects.json.error.code).toBe('UNSUPPORTED')
     // a file's own tables are its schema `main`
     const schemas = await a.call('/databases/shop/schemas')
     expect(schemas.json.schemas.map((x: Any) => x.name)).toEqual(['main'])
@@ -111,6 +119,7 @@ describe('agent API on SQLite', () => {
     expect((await a.call('/databases')).json.databases).toEqual(['shop'])
     const tables = await a.call('/databases/shop/tables')
     expect(tables.json.tables.map((x: Any) => `${x.name}:${x.type}`).sort()).toEqual([
+      'audit:table',
       'big_orders:view',
       'customers:table',
       'orders:table',
@@ -147,8 +156,107 @@ describe('agent API on SQLite', () => {
     expect((await a.call('/databases/shop/tables/nothing')).status).toBe(404)
     expect((await a.call('/databases/nothing/tables')).status).toBe(404)
     const main = await a.call('/databases/shop/tables?schema=main')
-    expect(main.json.tables).toHaveLength(3)
+    expect(main.json.tables).toHaveLength(4)
     expect((await a.call('/databases/shop/tables?schema=nothing')).status).toBe(404)
+    // the triggers of a table come with it, each with the statement that makes it
+    expect(d.json.triggers).toEqual([
+      expect.objectContaining({ name: 'orders_audit', timing: 'after', events: ['delete'], enabled: true }),
+    ])
+    expect(d.json.triggers[0].definition).toMatch(/^CREATE TRIGGER orders_audit AFTER DELETE ON orders/)
+    expect(customers.json.triggers).toEqual([])
+  })
+
+  it('definitions: the statements as the file keeps them', async () => {
+    start(single())
+    const view = await a.call('/databases/shop/definitions/view/big_orders')
+    expect(view.status).toBe(200)
+    expect(view.json).toEqual({
+      database: 'shop',
+      schema: 'main',
+      kind: 'view',
+      name: 'big_orders',
+      definition: 'CREATE VIEW big_orders AS SELECT id, total FROM orders WHERE total > 100;',
+    })
+    // a table comes with what belongs to it
+    const table = await a.call('/databases/shop/schemas/main/definitions/table/orders')
+    expect(table.json.definition).toMatch(/^CREATE TABLE orders \(/)
+    expect(table.json.definition).toContain('CREATE INDEX orders_by_customer')
+    expect(table.json.definition).toContain('CREATE TRIGGER orders_audit')
+    expect((await a.call('/databases/shop/definitions/view/big_orders?schema=main')).status).toBe(200)
+
+    expect((await a.call('/databases/shop/definitions/view/nothing')).status).toBe(404)
+    // a table is not a view
+    expect((await a.call('/databases/shop/definitions/view/orders')).status).toBe(404)
+    expect((await a.call('/databases/shop/definitions/table/orders?schema=nothing')).status).toBe(404)
+    const kind = await a.call('/databases/shop/definitions/function/orders')
+    expect(kind.status).toBe(400)
+    expect(kind.json.error.message).toMatch(/The kinds are: table, view\./)
+    expect((await a.call('/databases/nothing/definitions/table/orders')).status).toBe(404)
+  })
+
+  it('explain: the steps of EXPLAIN QUERY PLAN as a tree, and nothing runs', async () => {
+    start(single())
+    const plan = await a.call('/explain', {
+      body: {
+        sql: 'SELECT * FROM orders o CROSS JOIN customers c ON c.id = o.customer_id WHERE o.total > 5',
+        db: 'shop',
+      },
+    })
+    expect(plan.status).toBe(200)
+    expect(plan.json).toMatchObject({
+      format: 'tree',
+      statement: expect.stringMatching(/^EXPLAIN QUERY PLAN SELECT/),
+      planningMs: null,
+      executionMs: null,
+    })
+    expect(plan.json.plan.type).toBe('QUERY PLAN')
+    const steps = plan.json.plan.children.map((n: Any) => n.type)
+    expect(steps).toHaveLength(2)
+    expect(steps[0]).toMatch(/^SCAN o/)
+    expect(steps[1]).toMatch(/^SEARCH c USING INTEGER PRIMARY KEY/)
+    // SQLite says no cost, no estimate and no time: the tree does not make any up
+    expect(plan.json.plan.children[0]).toMatchObject({ cost: null, rows: null, actual: null })
+
+    // a statement that would change the data is planned, not run
+    const before = rows('shop.db', 'SELECT count(*) AS n FROM orders')[0]?.n
+    const del = await a.call('/explain', {
+      body: { sql: 'DELETE FROM orders WHERE customer_id = 1', db: 'shop' },
+    })
+    expect(del.status).toBe(200)
+    expect(JSON.stringify(del.json.plan)).toContain('orders_by_customer')
+    expect(rows('shop.db', 'SELECT count(*) AS n FROM orders')[0]?.n).toBe(before)
+
+    // there is no measured plan: asked for, it is refused and never answered with the plan alone
+    const analyze = await a.call('/explain', { body: { sql: 'SELECT 1', db: 'shop', analyze: true } })
+    expect(analyze.status).toBe(404)
+    expect(analyze.json.error).toMatchObject({ code: 'UNSUPPORTED', capability: 'query.explain.analyze' })
+
+    const bad = await a.call('/explain', { body: { sql: 'SELECT * FROM WHERE', db: 'shop' } })
+    expect(bad.status).toBe(400)
+    expect(bad.json.error).toMatchObject({ code: 'ENGINE_ERROR', kind: 'syntax' })
+    expect((await a.call('/explain', { body: { sql: 'SELECT * FROM nowhere', db: 'shop' } })).status).toBe(
+      404,
+    )
+    // a PRAGMA is acted on while SQLite compiles it, explained or not: it has no plan and is not sent
+    const pragma = await a.call('/explain', { body: { sql: 'PRAGMA foreign_keys = OFF', db: 'shop' } })
+    expect(pragma.status).toBe(400)
+    expect(pragma.json.error.message).toMatch(/SELECT, VALUES, INSERT/)
+    for (const sql of ['CREATE TABLE made (a)', 'EXPLAIN SELECT 1', 'VACUUM'])
+      expect((await a.call('/explain', { body: { sql, db: 'shop' } })).status, sql).toBe(400)
+    expect(rows('shop.db', "SELECT count(*) AS n FROM sqlite_schema WHERE name = 'made'")[0]?.n).toBe(0)
+  })
+
+  it('explain on a file the person may only read, and of no file the person may not open', async () => {
+    start(single(false))
+    const before = rows('shop.db', 'SELECT count(*) AS n FROM customers')[0]?.n
+    const plan = await a.call('/explain', { body: { sql: 'DELETE FROM customers', db: 'shop' } })
+    expect(plan.status).toBe(200)
+    expect(plan.json.plan.children.length).toBeGreaterThan(0)
+    expect(rows('shop.db', 'SELECT count(*) AS n FROM customers')[0]?.n).toBe(before)
+    // the vault is no file of this server: as for a query
+    expect((await a.call('/explain', { body: { sql: 'SELECT * FROM secrets', db: 'vault' } })).status).toBe(
+      404,
+    )
   })
 
   it('query: exact values, the row limit, stop at the first error, a database is required', async () => {
@@ -172,6 +280,8 @@ describe('agent API on SQLite', () => {
     })
     expect(script.json.statements).toHaveLength(2)
     expect(script.json.statements[0].affectedRows).toBe(1)
+    // the rowid SQLite gave the row, as MySQL's insertId
+    expect(script.json.statements[0].insertId).toBe('3')
     expect(script.json.statements[1].error.kind).toBe('not-found')
     expect(rows('shop.db', 'SELECT count(*) AS n FROM customers')[0]?.n).toBe(3)
     // a transaction the request leaves open is not kept
@@ -275,6 +385,25 @@ export function agentCredentials(request) {
       body: { sql: 'SELECT * FROM secrets', db: 'vault' },
     })
     expect(seen.json.statements[0].rows).toEqual([['1']])
+    // the same rules for a plan, a definition and a description as for a query
+    const secrets = { sql: 'SELECT * FROM secrets', db: 'vault' }
+    expect((await a.call('/explain', { ...as('eve@example.com'), body: secrets })).status).toBe(404)
+    expect((await a.call('/explain', { ...as('boss@example.com'), body: secrets })).status).toBe(200)
+    expect((await a.call('/databases/vault/definitions/table/secrets', as('eve@example.com'))).status).toBe(
+      404,
+    )
+    const made = await a.call('/databases/vault/definitions/table/secrets', as('boss@example.com'))
+    expect(made.json.definition).toBe('CREATE TABLE secrets (x);')
+    expect((await a.call('/databases/vault/tables/secrets', as('eve@example.com'))).status).toBe(404)
+    expect(
+      (
+        await a.tool(
+          'get_definition',
+          { database: 'vault', kind: 'table', name: 'secrets' },
+          as('eve@example.com'),
+        )
+      ).isError,
+    ).toBe(true)
 
     const insert = { sql: "INSERT INTO customers (email) VALUES ('w@example.com')", db: 'shop' }
     const reader = await a.call('/query', { ...as('eve@example.com'), body: insert })
@@ -300,18 +429,33 @@ describe('MCP endpoint on SQLite', () => {
       'list_schemas',
       'list_tables',
       'describe_table',
+      'get_definition',
       'query',
+      'explain',
     ])
     const tool = (name: string) => tools.find((x) => x.name === name)
+    // SQLite plans and never measures: no analyze argument
+    expect(Object.keys(tool('explain').inputSchema.properties)).toEqual(['sql', 'database'])
+    expect(tool('explain').annotations).toEqual({ readOnlyHint: true })
+    expect(tool('get_definition').inputSchema.properties.kind.enum).toEqual(['table', 'view'])
     expect(Object.keys(tool('list_tables').inputSchema.properties)).toEqual(['database', 'schema'])
     expect(Object.keys(tool('query').inputSchema.properties)).toEqual([
       'sql',
       'database',
-      'schema',
       'max_rows',
       'read_only',
     ])
     expect(JSON.stringify(tools)).not.toMatch(/MySQL|MariaDB|PostgreSQL/)
+    // SQLite looks a name up in `temp`, then `main`, and no connection can say otherwise: a schema
+    // for a statement is refused, where it was once taken and did nothing
+    for (const path of ['/query', '/explain']) {
+      const r = await a.call(path, { body: { sql: 'SELECT 1', db: 'shop', schema: 'main' } })
+      expect(r.status).toBe(404)
+      expect(r.json.error).toMatchObject({ code: 'UNSUPPORTED', capability: 'query.defaultSchema' })
+    }
+    expect(
+      (await a.tool('query', { sql: 'SELECT 1', database: 'shop', schema: 'main' })).rpcError?.code,
+    ).toBe(-32602)
   })
 
   it('every tool', async () => {
@@ -330,8 +474,24 @@ describe('MCP endpoint on SQLite', () => {
     const ro = await a.tool('query', { sql: 'DELETE FROM orders', database: 'shop', read_only: true })
     expect(ro.isError).toBe(true)
     expect(rows('shop.db', 'SELECT count(*) AS n FROM orders')[0]?.n).toBe(3)
+    const plan = await a.tool('explain', {
+      sql: 'SELECT * FROM orders WHERE customer_id = 1',
+      database: 'shop',
+    })
+    expect(plan.isError).toBe(false)
+    expect(plan.data.plan.children[0].type).toMatch(/^SEARCH orders USING INDEX orders_by_customer/)
+    const made = await a.tool('get_definition', { database: 'shop', kind: 'view', name: 'big_orders' })
+    expect(made.isError).toBe(false)
+    expect(made.data.definition).toMatch(/^CREATE VIEW big_orders/)
+    const missing = await a.tool('get_definition', { database: 'shop', kind: 'view', name: 'nothing' })
+    expect(missing.isError).toBe(true)
+    expect(missing.text).toMatch(/Unknown view: nothing/)
+    expect(d.data.triggers.map((x: Any) => x.name)).toEqual(['orders_audit'])
     // a tool and an argument this server does not have
-    expect((await a.tool('explain', { sql: 'SELECT 1', database: 'shop' })).rpcError?.code).toBe(-32602)
+    expect((await a.tool('list_objects', { database: 'shop' })).rpcError?.code).toBe(-32602)
+    expect(
+      (await a.tool('explain', { sql: 'SELECT 1', database: 'shop', analyze: true })).rpcError?.code,
+    ).toBe(-32602)
     expect((await a.tool('query', { sql: 'SELECT 1', database: 'shop', analyze: true })).rpcError?.code).toBe(
       -32602,
     )

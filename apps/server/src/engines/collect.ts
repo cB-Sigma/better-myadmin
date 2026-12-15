@@ -67,6 +67,8 @@ export interface Collected {
   hasMore: boolean
   documents: Record<string, Cell>[] | null
   affected: number | null
+  /** The identity the engine reports for the row a statement inserted; null where it reports none. */
+  insertId: string | null
   message: string | null
   ms: number
   error: EngineError | null
@@ -95,6 +97,7 @@ export class ResultCollector {
   #kept = true
   #documents: Record<string, Cell>[] | null = null
   #affected: number | null = null
+  #insertId: string | null = null
   #message: string | null = null
   #ms = 0
   #error: EngineError | null = null
@@ -149,6 +152,7 @@ export class ResultCollector {
       for (const doc of item.documents) if (this.#documents.length <= o.limit) this.#documents.push(doc)
     } else if (item.kind === 'done') {
       this.#affected = item.affected
+      this.#insertId = item.insertId
       this.#message = item.message
       this.#ms = item.ms
       if (o.ordered) {
@@ -234,6 +238,7 @@ export class ResultCollector {
       hasMore: (open?.more ?? false) || (documents !== null && documents.length > limit),
       documents: documents === null ? null : documents.slice(0, limit),
       affected: this.#affected,
+      insertId: this.#insertId,
       message: this.#message,
       ms: error !== null ? elapsed : this.#ms,
       error,

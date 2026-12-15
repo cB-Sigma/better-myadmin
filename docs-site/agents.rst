@@ -56,9 +56,12 @@ body that the API does not know, and an option this kind of server does not have
 (``400``, or ``404`` with the code ``UNSUPPORTED``); they are never ignored.
 
 ``GET`` of that path itself
-    What this server has: ``{"label", "accounts", "schemas", "readOnly", "explain", "analyze",
-    "kinds"}``. ``schemas`` says whether tables live in schemas inside a database, ``readOnly``
-    whether a query can be run read-only, ``kinds`` what ``/tables`` lists.
+    What this server has: ``{"label", "accounts", "schemas", "querySchema", "readOnly",
+    "explain", "analyze", "kinds", "objectKinds", "definitions"}``. ``schemas`` says whether
+    tables live in schemas inside a database, ``querySchema`` whether ``/query`` and ``/explain``
+    take a schema, ``readOnly`` whether a query can be run read-only, ``analyze`` whether a plan
+    can be measured, ``kinds`` what ``/tables`` lists, ``objectKinds`` what ``/objects`` lists
+    and ``definitions`` whether ``/definitions`` exists.
 
 ``GET /databases``
     ``{"databases": [...]}``: the databases the user may see. On MySQL, after
@@ -80,12 +83,43 @@ body that the API does not know, and an option this kind of server does not have
     On MySQL: the columns (name, type, nullable, key, default, extra, collation, comment), the
     indexes and the ``CREATE TABLE`` statement. On the other servers: ``columns`` (name, type,
     nullable, default, generated, identity, comment), ``primaryKey``, ``keys`` (unique
-    constraints), ``indexes``, ``foreignKeys`` and ``referencedBy`` (the foreign keys of other
-    tables that point here), ``checks``, and ``create``, the statement that makes the table,
-    where the server has one. On a server with schemas, name the schema with
+    constraints), ``indexes`` and ``create``, the statement that makes the table, where the
+    server has one. On every server: ``foreignKeys`` (each with its columns and the table and
+    columns it points to) and ``referencedBy`` (the foreign keys of other tables that point
+    here), ``checks``, and ``triggers`` (name, timing, events, and ``definition``, the statement
+    that creates the trigger). A database server shows triggers to the users it chooses: MySQL
+    lists none to a user without the ``TRIGGER`` privilege on the table, and MariaDB names them
+    with ``definition`` ``null``. On a server with schemas, name the schema with
     ``/databases/<db>/schemas/<schema>/tables/<table>`` (or ``?schema=``); without it the table
     is looked for in every schema, and a name that two schemas have is refused with the list
     of them.
+
+``GET /databases/<db>/objects``
+    What a database holds beside its tables and views: ``{"objects": [{"name", "kind",
+    "comment"}]}``, with ``schema`` on a server with schemas, ``owner`` where objects have one
+    and ``notes`` for what the server says of one (an event that is disabled, a type that is an
+    enumeration). The kinds are the server's ``objectKinds``: functions, procedures and events on
+    MySQL; sequences, functions, procedures and types on PostgreSQL; procedures, functions,
+    triggers, sequences, synonyms and types on SQL Server. ``?kind=`` lists one kind, and
+    ``/databases/<db>/schemas/<schema>/objects`` (or ``?schema=``) one schema. A SQLite file
+    holds tables and views only, so a SQLite server has no ``/objects`` (``404``,
+    ``UNSUPPORTED``); the triggers and indexes of a table are in its description. The list is
+    what the database server shows the user: SQL Server, for one, lists a routine only to a
+    login with a permission on it.
+
+``GET /databases/<db>/definitions/<kind>/<name>``
+    The statements that make one object, as the server's own Export writes them:
+    ``{"database", "kind", "name", "definition"}``, with ``schema`` on a server with schemas and
+    ``warnings`` when something could not be written. ``<kind>`` is one of ``kinds`` or
+    ``objectKinds`` (``table``, ``view``, ``function``, …). Name the schema with
+    ``/databases/<db>/schemas/<schema>/definitions/<kind>/<name>`` (or ``?schema=``); without it
+    the object is looked for in every schema and must be in one only. PostgreSQL lists a routine
+    with its arguments, as ``twice(n integer)``, because several routines can share a name: give
+    that, or the name alone when only one routine has it. On SQL Server the statements are
+    batches separated by ``GO``. The database server decides what the user may read: MySQL
+    returns an empty definition with a warning for a routine the user may run and not read, and
+    SQL Server leaves out the expressions of a table (defaults, checks, computed columns) for a
+    login without ``VIEW DEFINITION`` and says so in ``warnings``.
 
 ``POST /query`` ``{"sql": "...", "db": "...", "maxRows": 100}``
     Runs the SQL like the SQL box: split into statements, ``db`` as the database, a ``SELECT``
@@ -94,11 +128,21 @@ body that the API does not know, and an option this kind of server does not have
     Execution stops at the first failing statement. Each statement comes back with ``columns``
     and ``rows``, or ``affectedRows``, or its ``error``. Values are strings exactly as the server
     sent them (``DECIMAL`` and ``BIGINT`` keep every digit), ``NULL`` is ``null``, and binary
-    values are ``{"base64": "..."}``. On MySQL, ``DROP DATABASE`` is refused unless
+    values are ``{"base64": "..."}``. ``insertId`` is the identity of an inserted row where
+    the server reports one (MySQL, MariaDB, and SQLite's rowid); on PostgreSQL and SQL Server
+    use ``RETURNING`` or ``OUTPUT``. On MySQL, ``DROP DATABASE`` is refused unless
     :config:option:`$cfg['AllowUserDropDatabase']`.
 
-    ``"schema": "..."`` (servers with schemas)
-        The schema that names without one are looked up in.
+    On SQL Server the SQL is a script of batches separated by ``GO``, as in ``sqlcmd``: each
+    batch is one entry of the answer, a variable ends with its batch, and a batch that returned
+    several results has the last in ``columns`` and ``rows`` and the ones before it in
+    ``earlier``. ``messages`` has what the server said (``PRINT``, row counts, errors) in its
+    order.
+
+    ``"schema": "..."`` (PostgreSQL)
+        The schema that names without one are looked up in first. SQL Server and SQLite decide
+        this themselves (the login's default schema; ``temp``, then ``main``) and no request can
+        change it, so they refuse the member: write ``schema.table`` in the SQL.
 
     ``"readOnly": true`` (PostgreSQL and SQLite)
         The server refuses every change. See :ref:`agents-read-only`.
@@ -108,10 +152,27 @@ body that the API does not know, and an option this kind of server does not have
     a setting it changed does not reach the next request.
 
 ``POST /explain`` ``{"sql": "...", "db": "..."}``
-    MySQL and PostgreSQL. The server's plan of one statement: on MySQL the rows of ``EXPLAIN``, on
-    PostgreSQL the plan as a tree (``plan``, with ``planningMs`` and ``executionMs``). PostgreSQL
-    takes ``"schema"`` and ``"analyze": true``, which runs the statement to measure it and rolls
-    back what it changed.
+    The server's plan of one statement. On MySQL, the rows of ``EXPLAIN``. On the other servers
+    the plan as a tree: ``{"format": "tree", "plan": {"type", "target", "cost", "rows",
+    "children", …}, "planningMs", "executionMs"}``. A number the server did not give is ``null``.
+
+    PostgreSQL
+        ``EXPLAIN``. Takes ``"schema"``.
+    SQL Server
+        The estimated plan (``SET SHOWPLAN_XML``), which needs the ``SHOWPLAN`` permission in the
+        database.
+    SQLite
+        ``EXPLAIN QUERY PLAN``: the steps SQLite will take, each in its own words (``SCAN
+        orders``, ``SEARCH customers USING INTEGER PRIMARY KEY (rowid=?)``). SQLite estimates
+        no costs and no row counts, so those are ``null``. One ``SELECT``, ``VALUES``,
+        ``INSERT``, ``REPLACE``, ``UPDATE`` or ``DELETE`` can be planned; nothing runs, and a
+        file the person may only read is planned like any other.
+
+    ``"analyze": true`` (PostgreSQL and SQL Server)
+        Runs the statement to measure it (``EXPLAIN ANALYZE``; the actual plan of
+        ``SET STATISTICS XML``) and rolls back what it changed. SQLite has no measured plan and
+        MySQL's is not offered here: both refuse the member, and never answer with the unmeasured
+        plan in its place.
 
 For example::
 
@@ -124,11 +185,15 @@ MCP
 
 ``POST /api/agent/v1/servers/<n>/mcp`` is an MCP server (Streamable HTTP transport, JSON
 responses, no session). Its tools are ``list_databases``, ``list_schemas``, ``list_tables``,
-``describe_table``, ``query`` and ``explain``, with the API's answers as their results. A server
-lists the tools and the arguments it has: ``list_schemas`` and the ``schema`` argument where there
-are schemas, ``read_only`` on ``query`` where a query can be run read-only, ``explain`` where the
-server has query plans. A tool or an argument a server does not list is an error, not a silent
-no-op. For Claude Code, add it to the
+``describe_table``, ``list_objects``, ``get_definition``, ``query`` and ``explain``, with the
+API's answers as their results. A server lists the tools and the arguments it has:
+``list_schemas`` and the ``schema`` argument where there are schemas, ``list_objects`` where a
+database holds more than tables and views (its ``kind`` argument lists the kinds of that server),
+``get_definition`` where the server writes definitions, ``read_only`` on ``query`` where a query
+can be run read-only, ``explain`` where the server has query plans and its ``analyze`` argument
+where a plan can be measured. A tool, an argument or a value of ``kind`` that a server does not
+list is an error of the protocol (``-32602``), not a silent no-op. Every tool except ``query``
+(and ``explain`` with ``analyze``) only reads. For Claude Code, add it to the
 project's ``.mcp.json``:
 
 .. code-block:: json
@@ -172,6 +237,16 @@ MySQL, MariaDB and SQL Server
     that asks for it is refused and nothing runs. Give the agent a user with only the privileges
     it needs (``GRANT SELECT``), which is the right protection on every server.
 
+    On MySQL and MariaDB, ``START TRANSACTION READ ONLY`` ends at the first statement that
+    commits: a ``CREATE TABLE`` inside it runs, and so does a ``CALL`` of a procedure that
+    commits and then inserts (on MySQL 8.4 the row is there afterwards). The session's
+    ``transaction_read_only`` and the server's ``read_only`` are settings the statement, or a
+    user with the privilege, changes back. SQL Server has no read-only transaction at all; a
+    database can be read-only only for everyone, and ``ApplicationIntent=ReadOnly`` routes to a
+    replica where there is one and protects nothing where there is none. Telling a reading
+    statement from a changing one by its text is a guess about a language BetterMyAdmin does not
+    run (a function that writes, a ``WITH`` clause that deletes), so it is not done.
+
 With ``readOnly``, each statement of the request is on its own: a transaction cannot span them.
 
 .. _agents-engines:
@@ -197,11 +272,31 @@ What each kind of server offers
      - yes
      - yes
      - yes
-   * - ``list_schemas``, ``schema`` arguments
+   * - ``describe_table`` with foreign keys, checks and triggers
+     - yes
+     - yes
+     - yes
+     - yes
+   * - ``list_schemas``, ``schema`` where a table is named
      - no
      - yes
      - yes
      - yes (``main``)
+   * - ``list_objects``
+     - functions, procedures, events
+     - sequences, functions, procedures, types
+     - procedures, functions, triggers, sequences, synonyms, types
+     - no: a file holds tables and views
+   * - ``get_definition``
+     - yes
+     - yes
+     - yes
+     - yes
+   * - ``schema`` on ``query`` and ``explain``
+     - no
+     - yes
+     - no: the login's default schema decides
+     - no: SQLite's own order decides
    * - ``read_only``
      - no
      - yes
@@ -210,10 +305,22 @@ What each kind of server offers
    * - ``explain``
      - yes
      - yes, with ``analyze``
-     - no
-     - no
+     - yes, with ``analyze``
+     - yes (``EXPLAIN QUERY PLAN``)
+   * - Several statements in ``query``
+     - yes
+     - yes
+     - yes, and ``GO`` batches
+     - yes
+   * - Column ``type`` in a result
+     - the protocol's type number
+     - the type name
+     - the type name
+     - the declared type
 
 On PostgreSQL, a request without ``db`` runs in the server's
-:config:option:`$cfg['Servers'][$i]['maintenance_db']`. ``only_db``, ``hide_db`` and
+:config:option:`$cfg['Servers'][$i]['maintenance_db']`; on SQL Server, in
+:config:option:`$cfg['Servers'][$i]['default_database']` (``master`` unless set); on MySQL, with
+no database selected. On SQLite a request without ``db`` has no database file, so name one. ``only_db``, ``hide_db`` and
 ``AllowUserDropDatabase`` are read on MySQL and MariaDB servers only: on the other servers what an
 agent sees and may drop is what the database server grants its user.

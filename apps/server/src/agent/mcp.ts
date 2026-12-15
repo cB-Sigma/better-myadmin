@@ -23,7 +23,10 @@ type JsonRpcResponse =
 
 const str = (description: string) => ({ type: 'string', description })
 
-/** The tools of a MySQL or MariaDB server. */
+/**
+ * The tools a MySQL or MariaDB server always had. `mysqlFace` adds the ones that read what a
+ * database holds beside its tables.
+ */
 export const MCP_TOOLS = [
   {
     name: 'list_databases',
@@ -45,7 +48,7 @@ export const MCP_TOOLS = [
   {
     name: 'describe_table',
     description:
-      "A table's columns (type, nullability, key, default, comment), indexes and CREATE TABLE statement.",
+      "A table's columns (type, nullability, key, default, comment), indexes, foreign keys (its own and those that reference it), check constraints, triggers and CREATE TABLE statement.",
     inputSchema: {
       type: 'object',
       properties: { database: str('The database name.'), table: str('The table or view name.') },
@@ -101,6 +104,86 @@ interface Tool {
 }
 
 /**
+ * The tools that read what a database holds beside its tables, and the statements that make an
+ * object: `list_objects` where the connection has such kinds, `get_definition` where the server
+ * writes definitions. The same on every engine; `schema`: the argument of a server with schemas.
+ */
+function objectTools(p: AgentProfile, schema: Record<string, unknown>): Tool[] {
+  const database = str('The database name.')
+  const tools: Tool[] = []
+  if (p.objectKinds.length > 0)
+    tools.push({
+      name: 'list_objects',
+      description: `What a database${p.schemas ? ', or one of its schemas,' : ''} holds beside its tables and views: ${p.objectKinds.join(', ')}. Each with its kind, name and comment.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          database,
+          ...schema,
+          kind: {
+            type: 'string',
+            enum: [...p.objectKinds],
+            description: 'Only objects of this kind. Without it: every kind.',
+          },
+        },
+        required: ['database'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true },
+    })
+  if (p.definitions) {
+    const kinds = [...p.kinds, ...p.objectKinds]
+    tools.push({
+      name: 'get_definition',
+      description: `The statements that create an object (${kinds.join(', ')}), as the server writes them: the body of a view or a routine, the DDL of a table. Nothing is run.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          database,
+          ...(p.schemas
+            ? {
+                schema: str(
+                  'The schema name. Without it the object is looked up in every schema, and must be in one only.',
+                ),
+              }
+            : {}),
+          kind: { type: 'string', enum: kinds, description: 'What the object is.' },
+          name: str('The name of the object, as list_tables or list_objects gives it.'),
+        },
+        required: ['database', 'kind', 'name'],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true },
+    })
+  }
+  return tools
+}
+
+/** The words that name the exploring tools a server has, for its instructions. */
+function exploring(tools: readonly { name: string }[]): string {
+  const has = (name: string) => tools.some((t) => t.name === name)
+  const names = ['list_databases', 'list_schemas', 'list_tables', 'describe_table'].filter(has)
+  const more = [
+    has('list_objects') ? 'list_objects for what a database holds beside tables' : '',
+    has('get_definition') ? 'get_definition for the statements that create an object' : '',
+  ].filter((x) => x !== '')
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} to explore${more.map((m) => `, ${m}`).join('')}`
+}
+
+/** The face of a MySQL or MariaDB server: its own tools, with the object tools after describe_table. */
+export function mysqlFace(p: AgentProfile): McpFace {
+  const tools: Tool[] = []
+  for (const tool of MCP_TOOLS as unknown as readonly Tool[]) {
+    tools.push(tool)
+    if (tool.name === 'describe_table') tools.push(...objectTools(p, {}))
+  }
+  return {
+    tools,
+    instructions: `Tools for one MySQL / MariaDB server, as the signed-in MySQL user: ${exploring(tools)}, query to run SQL (with that user's privileges), explain for query plans. ${VALUES}`,
+  }
+}
+
+/**
  * The tools of a server served through the engine interface: the same names as on MySQL, with what
  * the engine has between a database and a table (schemas), and what its connection can promise
  * (a read-only run, a plan of a statement that ran).
@@ -112,7 +195,7 @@ function neutralTools(p: AgentProfile): Tool[] {
   const schema = p.schemas
     ? { schema: str('The schema name. Without it: every schema you can see.') }
     : ({} as Record<string, unknown>)
-  const defaultSchema = p.schemas
+  const defaultSchema = p.querySchema
     ? { schema: str('The schema unqualified names are looked up in first (needs database).') }
     : ({} as Record<string, unknown>)
   const tools: Tool[] = [
@@ -150,7 +233,7 @@ function neutralTools(p: AgentProfile): Tool[] {
     {
       name: 'describe_table',
       description:
-        "A table's columns (type, nullability, default, comment), primary key and unique keys, indexes, foreign keys (its own and those that reference it), check constraints and, where the server gives one, its CREATE statement.",
+        "A table's columns (type, nullability, default, comment), primary key and unique keys, indexes, foreign keys (its own and those that reference it), check constraints, triggers and, where the server gives one, its CREATE statement.",
       inputSchema: {
         type: 'object',
         properties: {
@@ -169,6 +252,7 @@ function neutralTools(p: AgentProfile): Tool[] {
       },
       annotations: { readOnlyHint: true },
     },
+    ...objectTools(p, schema),
     {
       name: 'query',
       description: `Runs SQL (one or more statements) ${grants} and returns each statement's rows or affected-row count. A query without a row limit returns at most max_rows rows ("truncated" says when there were more). Execution stops at the first error.${
@@ -235,9 +319,9 @@ function neutralTools(p: AgentProfile): Tool[] {
   return tools
 }
 
-/** The words of `initialize` for a MySQL or MariaDB server. */
-export const MCP_INSTRUCTIONS =
-  'Tools for one MySQL / MariaDB server, as the signed-in MySQL user: list_databases, list_tables and describe_table to explore, query to run SQL (with that user\'s privileges), explain for query plans. Values come back as text (numbers exactly as the server sent them), NULL as null, binary data as {"base64": …}.'
+/** How values come back, on every server. */
+const VALUES =
+  'Values come back as text (numbers exactly as the server sent them), NULL as null, binary data as {"base64": …}.'
 
 /** What an MCP client is told of a server: its tools, and how to use them. */
 export interface McpFace {
@@ -253,15 +337,16 @@ export function mcpFace(ops: Pick<AgentOps, 'profile' | 'mcp'>): McpFace {
   const has = (name: string) => tools.some((t) => t.name === name)
   const instructions = [
     `Tools for one ${p.label} server, ${p.accounts ? `as the signed-in ${p.label} user` : 'as the person this request signs in as'}:`,
-    `list_databases${has('list_schemas') ? ', list_schemas' : ''}, list_tables and describe_table to explore,`,
+    `${exploring(tools)},`,
     `query to run SQL (${p.accounts ? "with that user's privileges" : "with that person's access to each database"})${has('explain') ? ', explain for query plans' : ''}.`,
     p.schemas
       ? 'Tables are in schemas inside a database: pass schema where a name could be in more than one.'
       : '',
+    p.schemas && !p.querySchema ? 'In SQL, write a table with its schema: schema.table.' : '',
     p.readOnly
       ? 'Pass read_only: true to query whenever you only mean to read: the server then refuses any change.'
       : '',
-    'Values come back as text (numbers exactly as the server sent them), NULL as null, binary data as {"base64": …}.',
+    VALUES,
   ]
     .filter((line) => line !== '')
     .join(' ')
@@ -289,11 +374,17 @@ function flag(args: Record<string, unknown>, name: string): boolean | undefined 
   return v
 }
 
-/** The arguments a tool of this server does not list are refused, never dropped: `read_only` must not be. */
+/**
+ * The arguments a tool of this server does not list are refused, never dropped: `read_only` must
+ * not be. Nor is a value outside the ones the tool lists for an argument.
+ */
 function checkArguments(tool: Tool, args: Record<string, unknown>): void {
-  for (const name of Object.keys(args)) {
+  for (const [name, value] of Object.entries(args)) {
     if (!(name in tool.inputSchema.properties))
       throw new ToolInputError(`Unknown argument for ${tool.name} on this server: ${name}`)
+    const allowed = (tool.inputSchema.properties[name] as { enum?: readonly unknown[] }).enum
+    if (allowed !== undefined && value !== undefined && value !== null && !allowed.includes(value))
+      throw new ToolInputError(`Argument ${name} of ${tool.name} is one of: ${allowed.join(', ')}`)
   }
 }
 
@@ -308,6 +399,15 @@ async function callTool(ops: AgentOps, name: string, args: Record<string, unknow
       return ops.listTables(arg(args, 'database', true), schema)
     case 'describe_table':
       return ops.describeTable(arg(args, 'database', true), arg(args, 'table', true), schema)
+    case 'list_objects':
+      return ops.listObjects(arg(args, 'database', true), schema, arg(args, 'kind'))
+    case 'get_definition':
+      return ops.definition(
+        arg(args, 'database', true),
+        arg(args, 'kind', true),
+        arg(args, 'name', true),
+        schema,
+      )
     case 'query': {
       const max = args.max_rows
       if (max !== undefined && (typeof max !== 'number' || !Number.isInteger(max) || max < 1))

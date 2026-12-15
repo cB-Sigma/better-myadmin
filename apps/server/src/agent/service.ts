@@ -1,21 +1,46 @@
-import { type Conn, type ResultSet, T, USER_STATEMENT } from '@bettermyadmin/engine-mysql'
+import { type CapabilitySet, searchKindsOf } from '@bettermyadmin/engine-api'
+import type { Catalog, DefinitionsPort, Session } from '@bettermyadmin/engine-api/server'
+import {
+  type Conn,
+  MysqlEngineError,
+  MysqlSession,
+  type ResultSet,
+  T,
+  USER_STATEMENT,
+  createMysqlCatalog,
+  createMysqlDefinitionsPort,
+  mysqlCapabilitiesOf,
+  mysqlDescriptor,
+} from '@bettermyadmin/engine-mysql'
 import type { Translator } from '@bettermyadmin/i18n'
 import { backquote } from '@bettermyadmin/sql-gen'
 import { parseAnalyze, replaceClause, splitSql } from '@bettermyadmin/sql-lexer'
 import type { AppConfig, ServerConfig } from '../config.ts'
 import { UnsupportedError } from '../engines/http.ts'
-import { MysqlError, ValidationError } from '../http/errors.ts'
+import { MysqlError, NotFoundError, ValidationError } from '../http/errors.ts'
 import { NavDbi } from '../navigation/dbi.ts'
 import { isAppendLimitClause, isSuperUser } from '../query/pipeline.ts'
 import { databaseList } from '../server-admin/databases.ts'
-import { MCP_INSTRUCTIONS, MCP_TOOLS } from './mcp.ts'
-import { AGENT_MAX_ROWS, type AgentOps } from './ops.ts'
+import { mysqlFace } from './mcp.ts'
+import {
+  type ObjectPlaces,
+  databaseRef,
+  definitionOf,
+  listObjects,
+  relationOf,
+  triggerOf,
+} from './objects.ts'
+import { AGENT_MAX_ROWS, type AgentOps, type AgentProfile } from './ops.ts'
 
 /**
  * The agent API's operations on a MySQL or MariaDB server (docs/features/16-agent-api.md): plain
  * JSON for programs, on the request's own connection, so the MySQL user's privileges decide what
  * each one may see and do. These are the MySQL page services' statements and rules (the SQL box's
  * LIMIT, `only_db`, AllowUserDropDatabase); every other engine is served by `neutral.ts`.
+ *
+ * What a database holds beside its tables, the statements that make an object, and the foreign
+ * keys and triggers of a table are read through the MySQL engine's catalogue and its `definitions`
+ * port (`objects.ts`), on the same connection: the engine writes those statements, not this file.
  */
 export interface AgentCtx {
   cfg: AppConfig
@@ -119,7 +144,42 @@ export async function listTables(ctx: AgentCtx, db: string): Promise<AgentTable[
   })
 }
 
-/** A table's columns, indexes and CREATE statement. */
+/** The MySQL engine's catalogue and definitions, read on the request's connection. */
+const CATALOG: Catalog = createMysqlCatalog()
+const DEFINITIONS: DefinitionsPort = createMysqlDefinitionsPort()
+
+const capabilitiesOf = (ctx: AgentCtx): CapabilitySet => mysqlCapabilitiesOf(ctx.conn.serverInfo)
+
+const placesOf = (ctx: AgentCtx): ObjectPlaces => ({
+  catalog: CATALOG,
+  serverIndex: ctx.serverIndex,
+  top: 'database',
+  owner: null,
+  containers: mysqlDescriptor.containers,
+  objectKinds: searchKindsOf(mysqlDescriptor, capabilitiesOf(ctx)),
+})
+
+/**
+ * The request's connection as the engine's ports take it. What the engine itself refuses (a
+ * reference it cannot read) is the request's fault; what the server refuses is thrown as it is.
+ */
+async function withEngine<T>(ctx: AgentCtx, db: string, fn: (s: Session) => Promise<T>): Promise<T> {
+  const s = new MysqlSession(ctx.conn, { level: 'server' }, ctx.serverIndex)
+  try {
+    if (!(await CATALOG.exists(s, databaseRef(placesOf(ctx), db))))
+      throw new NotFoundError(`Unknown database: ${db}`)
+    return await fn(s)
+  } catch (e) {
+    if (e instanceof MysqlEngineError)
+      throw e.engineError.kind === 'not-found' ? new NotFoundError(e.message) : new ValidationError(e.message)
+    throw e
+  }
+}
+
+/**
+ * A table's columns, indexes and CREATE statement, with its foreign keys (its own and those that
+ * reference it), check constraints and triggers as the engine's catalogue describes them.
+ */
 export async function describeTable(ctx: AgentCtx, db: string, table: string) {
   const name = `${backquote(db)}.${backquote(table)}`
   const columns = rowsOf(
@@ -128,6 +188,11 @@ export async function describeTable(ctx: AgentCtx, db: string, table: string) {
   const indexes = rowsOf((await ctx.conn.query(`SHOW INDEX FROM ${name}`, 'agent.indexes')).resultSets[0])
   const create = (await ctx.conn.query(`SHOW CREATE TABLE ${name}`, 'agent.create')).resultSets[0]
   const createRow = create?.rows[0]
+  const places = placesOf(ctx)
+  const d = await withEngine(ctx, db, async (s) => {
+    const found = await CATALOG.resolveContainer?.(s, databaseRef(places, db), table)
+    return found === null || found === undefined ? null : CATALOG.describe(s, found)
+  })
   return {
     database: db,
     table,
@@ -149,6 +214,14 @@ export async function describeTable(ctx: AgentCtx, db: string, table: string) {
         .sort((a, b) => Number(a.Seq_in_index) - Number(b.Seq_in_index))
         .map((p) => p.Column_name ?? p.Expression ?? ''),
     })),
+    ...(d === null
+      ? {}
+      : {
+          foreignKeys: d.relations.map((r) => relationOf(places, r, r.target)),
+          referencedBy: d.referencedBy.map((r) => relationOf(places, r, r.source ?? d.ref)),
+          checks: d.checks.map((k) => ({ name: k.name, expression: k.expression })),
+          triggers: (d.triggers ?? []).map(triggerOf),
+        }),
     create: createRow?.[1]?.toString('utf8') ?? '',
   }
 }
@@ -244,17 +317,22 @@ const notHere = (what: string, capability: string) =>
 
 /** The operations on the request's connection. */
 export function mysqlAgent(ctx: AgentCtx): AgentOps {
+  const places = placesOf(ctx)
+  const profile: AgentProfile = {
+    label: 'MySQL',
+    accounts: true,
+    schemas: false,
+    querySchema: false,
+    readOnly: false,
+    explain: true,
+    analyze: false,
+    kinds: mysqlDescriptor.containers,
+    objectKinds: places.objectKinds,
+    definitions: true,
+  }
   return {
-    profile: {
-      label: 'MySQL',
-      accounts: true,
-      schemas: false,
-      readOnly: false,
-      explain: true,
-      analyze: false,
-      kinds: ['table', 'view'],
-    },
-    mcp: { tools: MCP_TOOLS, instructions: MCP_INSTRUCTIONS },
+    profile,
+    mcp: mysqlFace(profile),
     listDatabases: () => listDatabases(ctx),
     listSchemas: () => Promise.reject(notHere('A list of schemas', 'schemas')),
     listTables: async (db, schema) => {
@@ -264,6 +342,14 @@ export function mysqlAgent(ctx: AgentCtx): AgentOps {
     describeTable: async (db, table, schema) => {
       if (schema !== undefined) throw notHere('A schema', 'schemas')
       return describeTable(ctx, db, table)
+    },
+    listObjects: async (db, schema, kind) => {
+      if (schema !== undefined) throw notHere('A schema', 'schemas')
+      return withEngine(ctx, db, (s) => listObjects(places, s, db, undefined, kind))
+    },
+    definition: async (db, kind, name, schema) => {
+      if (schema !== undefined) throw notHere('A schema', 'schemas')
+      return withEngine(ctx, db, (s) => definitionOf(places, DEFINITIONS, s, db, undefined, kind, name))
     },
     query: async (input) => {
       if (input.schema !== undefined) throw notHere('A schema', 'schemas')

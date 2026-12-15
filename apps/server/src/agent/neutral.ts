@@ -1,19 +1,33 @@
-import type {
-  CapabilitySet,
-  Cell,
-  ColumnMeta,
-  ContainerDescription,
-  EngineError,
-  ObjectRef,
-  RefSegment,
-  RelationDescription,
-  TreeNode,
+import {
+  type CapabilitySet,
+  type Cell,
+  type ColumnMeta,
+  type ContainerDescription,
+  type EngineError,
+  type ObjectRef,
+  type RefSegment,
+  searchKindsOf,
 } from '@bettermyadmin/engine-api'
 import type { Engine, Scope, Session } from '@bettermyadmin/engine-api/server'
 import type { AppConfig } from '../config.ts'
 import { ResultCollector } from '../engines/collect.ts'
 import { UnsupportedError } from '../engines/http.ts'
 import { NotFoundError, ValidationError } from '../http/errors.ts'
+import {
+  AGENT_LIST_LIMIT,
+  type ObjectPlaces,
+  definitionOf,
+  fieldName,
+  lastName,
+  listObjects,
+  listedChildren,
+  ownerRef as ownerRefOf,
+  relationOf,
+  resolveContainer,
+  schemaNames as schemaNamesOf,
+  tablePlace,
+  triggerOf,
+} from './objects.ts'
 import {
   AGENT_MAX_ROWS,
   type AgentOps,
@@ -45,15 +59,8 @@ export interface NeutralAgent {
   signal?: AbortSignal
 }
 
-/** How many names one list answers; beyond it the answer says `truncated`. */
-export const AGENT_LIST_LIMIT = 5000
-const PAGE = 1000
-
 /** The most runs of one unit a script can ask for (`GO 1000`), as the console. */
 const MAX_REPEAT = 1000
-
-const lastName = (ref: ObjectRef): string => ref.path[ref.path.length - 1]?.name ?? ''
-const fieldName = (path: readonly string[]): string => path.join('.')
 
 /** A cell as the API gives it: text and null as they are, bytes as base64, anything structured as it is. */
 function value(cell: Cell): AgentValue {
@@ -93,26 +100,28 @@ export function neutralAgent(a: NeutralAgent): AgentOps {
     label: descriptor.label,
     accounts: (descriptor.authentication ?? 'credentials') === 'credentials',
     schemas: owner !== null,
+    querySchema: owner !== null && a.caps.has('query.defaultSchema'),
     readOnly: a.caps.has('query.readOnly'),
     explain: a.caps.has('query.explain') && engine.feature('explain') !== null,
-    analyze: a.caps.has('query.explain') && engine.feature('explain') !== null,
+    analyze: a.caps.has('query.explain.analyze') && engine.feature('explain') !== null,
     kinds: descriptor.containers,
+    objectKinds: searchKindsOf(descriptor, a.caps),
+    definitions: a.caps.has('structure.definitions') && engine.feature('definitions') !== null,
+  }
+  const places: ObjectPlaces = {
+    catalog,
+    serverIndex,
+    top,
+    owner,
+    containers: descriptor.containers,
+    objectKinds: profile.objectKinds,
   }
 
   const unsupported = (what: string, capability: string) =>
     new UnsupportedError(`${what} is not available on this ${descriptor.label} server.`, capability)
 
   const dbRef = (db: string): ObjectRef => ({ server: serverIndex, path: [{ kind: top, name: db }] })
-  const ownerRef = (db: string, schema: string | undefined): ObjectRef => {
-    if (owner === null || schema === undefined) return dbRef(db)
-    return {
-      server: serverIndex,
-      path: [
-        { kind: top, name: db },
-        { kind: owner, name: schema },
-      ],
-    }
-  }
+  const ownerRef = (db: string, schema: string | undefined): ObjectRef => ownerRefOf(places, db, schema)
   const scopeOf = (db: string | undefined, schema?: string): Scope => {
     if (db === undefined || db === '') {
       if (schema !== undefined)
@@ -127,6 +136,16 @@ export function neutralAgent(a: NeutralAgent): AgentOps {
     return { level: 'namespace', path }
   }
 
+  /**
+   * The scope a statement runs in. A schema there is where names without one are looked up, which
+   * only some servers let a session say: on the others it is refused, never taken and ignored.
+   */
+  const runScope = (db: string | undefined, schema?: string): Scope => {
+    if (schema !== undefined && owner !== null && !profile.querySchema)
+      throw unsupported('A schema for the names a statement gives without one', 'query.defaultSchema')
+    return scopeOf(db, schema)
+  }
+
   async function using<T>(scope: Scope, fn: (s: Session) => Promise<T>): Promise<T> {
     const session = await a.open(scope)
     try {
@@ -136,49 +155,12 @@ export function neutralAgent(a: NeutralAgent): AgentOps {
     }
   }
 
-  /** The children of some kinds, page by page, up to the limit of a list. */
-  async function children(
-    s: Session,
-    parent: ObjectRef | null,
-    kinds: readonly string[],
-    facts = false,
-  ): Promise<{ nodes: TreeNode[]; truncated: boolean }> {
-    const nodes: TreeNode[] = []
-    for (let pos = 0; nodes.length <= AGENT_LIST_LIMIT; pos += PAGE) {
-      const page = await catalog.children(s, parent, { kinds, pos, limit: PAGE, ...(facts ? { facts } : {}) })
-      for (const n of page) if (n.group === undefined && kinds.includes(n.kind)) nodes.push(n)
-      if (page.length < PAGE) break
-    }
-    return { nodes: nodes.slice(0, AGENT_LIST_LIMIT), truncated: nodes.length > AGENT_LIST_LIMIT }
-  }
-
-  const schemaNames = async (s: Session, db: string): Promise<string[]> =>
-    owner === null ? [] : (await children(s, dbRef(db), [owner])).nodes.map((n) => lastName(n.ref))
-
-  /** The container of a name, whatever its kind, in one namespace. */
-  async function resolveIn(s: Session, namespace: ObjectRef, name: string): Promise<ObjectRef | null> {
-    if (catalog.resolveContainer !== undefined) return catalog.resolveContainer(s, namespace, name)
-    for (const kind of descriptor.containers) {
-      const candidate: ObjectRef = { server: namespace.server, path: [...namespace.path, { kind, name }] }
-      if (await catalog.exists(s, candidate)) return candidate
-    }
-    return null
-  }
-
-  const where = (ref: ObjectRef) => {
-    const names = ref.path.map((p) => p.name)
-    return owner === null
-      ? { database: names[0] ?? '', table: names[1] ?? '' }
-      : { database: names[0] ?? '', schema: names[1] ?? '', table: names[2] ?? '' }
-  }
-  const relation = (r: RelationDescription, other: ObjectRef) => ({
-    name: r.name,
-    columns: r.fields.map(fieldName),
-    ...where(other),
-    referencedColumns: r.targetFields.map(fieldName),
-    onUpdate: r.onUpdate,
-    onDelete: r.onDelete,
-  })
+  const children = (s: Session, parent: ObjectRef | null, kinds: readonly string[], facts = false) =>
+    listedChildren(catalog, s, parent, kinds, facts)
+  const schemaNames = (s: Session, db: string): Promise<string[]> => schemaNamesOf(places, s, db)
+  const resolveIn = (s: Session, namespace: ObjectRef, name: string) =>
+    resolveContainer(places, s, namespace, name)
+  const where = (ref: ObjectRef) => tablePlace(places, ref)
 
   function described(d: ContainerDescription, create: string | undefined) {
     const primary = d.keys.find((k) => k.primary && k.system !== true) ?? null
@@ -210,9 +192,11 @@ export function neutralAgent(a: NeutralAgent): AgentOps {
         // null: an expression, which has no column name
         columns: i.fields.map((f) => (f === null ? null : fieldName(f))),
       })),
-      foreignKeys: d.relations.map((r) => relation(r, r.target)),
-      referencedBy: d.referencedBy.map((r) => relation(r, r.source ?? d.ref)),
+      foreignKeys: d.relations.map((r) => relationOf(places, r, r.target)),
+      referencedBy: d.referencedBy.map((r) => relationOf(places, r, r.source ?? d.ref)),
       checks: d.checks.map((k) => ({ name: k.name, expression: k.expression })),
+      // absent where the engine does not say which triggers a table has
+      ...(d.triggers !== undefined ? { triggers: d.triggers.map(triggerOf) } : {}),
       ...(create !== undefined ? { create } : {}),
     }
   }
@@ -303,9 +287,27 @@ export function neutralAgent(a: NeutralAgent): AgentOps {
       })
     },
 
+    async listObjects(db, schema, kind) {
+      if (schema !== undefined && owner === null) throw unsupported('A schema', 'schemas')
+      if (profile.objectKinds.length === 0)
+        throw unsupported('A list of objects other than tables and views', 'objects')
+      return using(scopeOf(db), (s) => listObjects(places, s, db, schema, kind))
+    },
+
+    async definition(db, kind, name, schema) {
+      if (schema !== undefined && owner === null) throw unsupported('A schema', 'schemas')
+      const definitions = engine.feature('definitions')
+      if (definitions === null) throw unsupported('The definition of an object', 'structure.definitions')
+      return using(scopeOf(db), async (s) => {
+        if (!(await a.capsOf(s)).has('structure.definitions'))
+          throw unsupported('The definition of an object', 'structure.definitions')
+        return definitionOf(places, definitions, s, db, schema, kind, name)
+      })
+    },
+
     async query(input: QueryInput) {
       const maxRows = Math.min(Math.max(1, Math.floor(input.maxRows ?? a.cfg.MaxRows)), AGENT_MAX_ROWS)
-      const session = await a.open(scopeOf(input.db, input.schema))
+      const session = await a.open(runScope(input.db, input.schema))
       let broken = false
       try {
         const caps = await a.capsOf(session)
@@ -379,6 +381,8 @@ export function neutralAgent(a: NeutralAgent): AgentOps {
               }))
             }
             if (ran.affected !== null) st.affectedRows = ran.affected
+            // where the engine itself reports the identity of an inserted row
+            if (ran.insertId !== null) st.insertId = ran.insertId
             if (ran.message !== null) st.message = ran.message
             if (ordered && ran.messages.length > 0) st.messages = ran.messages
             else if (ran.notices.length > 0) st.notices = ran.notices
@@ -402,8 +406,12 @@ export function neutralAgent(a: NeutralAgent): AgentOps {
     async explain(input: ExplainInput) {
       const port = engine.feature('explain')
       if (port === null) throw unsupported('A query plan', 'query.explain')
-      return using(scopeOf(input.db, input.schema), async (s) => {
-        if (!(await a.capsOf(s)).has('query.explain')) throw unsupported('A query plan', 'query.explain')
+      return using(runScope(input.db, input.schema), async (s) => {
+        const caps = await a.capsOf(s)
+        if (!caps.has('query.explain')) throw unsupported('A query plan', 'query.explain')
+        // never the plan alone in place of the one that was asked to be measured
+        if (input.analyze === true && !caps.has('query.explain.analyze'))
+          throw unsupported('The plan of a statement that ran', 'query.explain.analyze')
         const first = language !== null ? language.split(input.sql, s)[0]?.text : input.sql
         if (first === undefined || first.trim() === '') throw new ValidationError('No SQL query given.')
         const result = await port.explain(
