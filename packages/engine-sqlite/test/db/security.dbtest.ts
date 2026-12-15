@@ -186,6 +186,9 @@ describe('SQL of the console', () => {
     ['writing a copy of a schema', `VACUUM main INTO '${ws.path('allowed', 'copy.db')}'`],
     ['a temporary directory', `PRAGMA temp_store_directory = '${OUTSIDE}'`],
     ['a data directory', `PRAGMA data_store_directory('${OUTSIDE}')`],
+    // SQLite acts on a PRAGMA while it compiles it: explaining one sets it all the same
+    ['an explained temporary directory', `EXPLAIN PRAGMA temp_store_directory = '${OUTSIDE}'`],
+    ['a planned data directory', `EXPLAIN QUERY PLAN PRAGMA data_store_directory('${OUTSIDE}')`],
   ])('cannot attach or write by %s', async (_what, sql) => {
     const s = await open('a.db')
     const r = await run(s, sql)

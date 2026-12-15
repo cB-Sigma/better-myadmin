@@ -210,7 +210,8 @@ function attach(file: string | null, alias: string | null): void {
 /** What a statement of the user's may not do, whatever the database would allow. */
 function guard(sql: string): { attach: { file: string | null; alias: string | null } } | null {
   const facts = classifyStatement(sql)
-  if (facts.explain) return null
+  // an explained statement is not run; a PRAGMA is acted on when it is compiled, explained or not
+  if (facts.explain && facts.pragma === null) return null
   // never SQLite's own ATTACH on the user's text, however little of the statement was understood
   if (facts.kind === 'attach') return { attach: facts.attach ?? { file: null, alias: null } }
   if (facts.kind === 'vacuum' && facts.vacuumInto)

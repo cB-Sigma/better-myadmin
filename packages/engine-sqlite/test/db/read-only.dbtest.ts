@@ -58,6 +58,9 @@ describe('a read-only statement', () => {
     ['VACUUM', 'VACUUM'],
     ['VACUUM INTO', `VACUUM INTO '${ws.path('copy.db')}'`],
     ['ATTACH', `ATTACH '${DB}' AS other`],
+    // explained, a PRAGMA is set all the same: SQLite acts on it while compiling it
+    ['an explained setting', 'EXPLAIN PRAGMA foreign_keys = OFF'],
+    ['a planned setting', 'EXPLAIN QUERY PLAN PRAGMA query_only = OFF'],
     ['ANALYZE', 'ANALYZE'],
   ])('refuses %s as a permission error', async (_what, text) => {
     expect(errorOf(await ro(text))?.kind).toBe('permission')

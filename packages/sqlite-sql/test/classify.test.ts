@@ -22,6 +22,34 @@ describe('statement classification', () => {
     expect(facts('42')).toEqual(['unknown', null, 'other'])
   })
 
+  it('an explained PRAGMA is still a PRAGMA: SQLite acts on it while compiling it', () => {
+    const of = (sql: string) => {
+      const f = classifyStatement(sql)
+      return [f.kind, f.explain, f.effect, f.pragma]
+    }
+    expect(of('EXPLAIN PRAGMA foreign_keys = OFF')).toEqual([
+      'explain',
+      true,
+      'session',
+      { schema: null, name: 'foreign_keys', assigns: true },
+    ])
+    expect(of("explain query plan pragma main.temp_store_directory('/tmp')")).toEqual([
+      'explain',
+      true,
+      'session',
+      { schema: 'main', name: 'temp_store_directory', assigns: true },
+    ])
+    expect(of('EXPLAIN /* c */ PRAGMA table_info(t)')).toEqual([
+      'explain',
+      true,
+      'read',
+      { schema: null, name: 'table_info', assigns: false },
+    ])
+    expect(of('EXPLAIN QUERY PLAN SELECT 1')).toEqual(['explain', true, 'read', null])
+    // a column of that name is no PRAGMA
+    expect(of('EXPLAIN SELECT pragma FROM t')).toEqual(['explain', true, 'read', null])
+  })
+
   it('names what a definition statement makes', () => {
     const object = (sql: string) => classifyStatement(sql).object
     expect(object('CREATE TEMP TABLE t(a)')).toBe('TABLE')

@@ -31,7 +31,11 @@ export interface StatementFacts {
   with: boolean
   /** The word that says what the statement does: `keyword`, or after a WITH clause the next one. */
   verb: string
-  /** EXPLAIN or EXPLAIN QUERY PLAN: the rest is described, not run. `kind` is 'explain'. */
+  /**
+   * EXPLAIN or EXPLAIN QUERY PLAN: the rest is described, not run. `kind` is 'explain'. One kind of
+   * statement is an exception: SQLite acts on a PRAGMA while it compiles it, so an explained PRAGMA
+   * that sets a value sets it. `pragma` says what it is, and `effect` is then 'session'.
+   */
   explain: boolean
   /** null: it depends on the statement (a PRAGMA that sets a value may answer it). */
   returnsRows: boolean | null
@@ -118,6 +122,16 @@ const nameOf = (s: Significant | undefined): string | null => {
   return null
 }
 
+/** What the PRAGMA whose word is at `at` names, and whether it sets a value. */
+function pragmaOf(sig: readonly Significant[], at: number): NonNullable<StatementFacts['pragma']> {
+  const second = sig[at + 1]
+  const dotted = sig[at + 2]?.token.text === '.'
+  const name = (dotted ? nameOf(sig[at + 3]) : nameOf(second)) ?? ''
+  const after = sig[at + (dotted ? 4 : 2)]?.token.text
+  const assigns = after === '=' || (after === '(' && !READING_PRAGMAS.has(name.toLowerCase()))
+  return { schema: dotted ? nameOf(second) : null, name: name.toLowerCase(), assigns }
+}
+
 export function classifyStatement(text: string): StatementFacts {
   const sig = statementTokens(text)
   const first = sig[0]
@@ -129,6 +143,11 @@ export function classifyStatement(text: string): StatementFacts {
     out.kind = 'explain'
     out.returnsRows = true
     out.effect = 'read'
+    const inner = sig[1]?.word === 'query' && sig[2]?.word === 'plan' ? 3 : 1
+    if (sig[inner]?.word === 'pragma') {
+      out.pragma = pragmaOf(sig, inner)
+      if (out.pragma.assigns) out.effect = 'session'
+    }
     return out
   }
   if (first.word === 'with') {
@@ -194,13 +213,9 @@ export function classifyStatement(text: string): StatementFacts {
       break
     case 'pragma': {
       out.kind = 'pragma'
-      const dotted = sig[at + 2]?.token.text === '.'
-      const name = (dotted ? nameOf(sig[at + 3]) : nameOf(second)) ?? ''
-      const after = sig[at + (dotted ? 4 : 2)]?.token.text
-      const assigns = after === '=' || (after === '(' && !READING_PRAGMAS.has(name.toLowerCase()))
-      out.pragma = { schema: dotted ? nameOf(second) : null, name: name.toLowerCase(), assigns }
-      out.returnsRows = assigns ? null : true
-      out.effect = assigns ? 'session' : 'read'
+      out.pragma = pragmaOf(sig, at)
+      out.returnsRows = out.pragma.assigns ? null : true
+      out.effect = out.pragma.assigns ? 'session' : 'read'
       break
     }
     case 'attach': {
