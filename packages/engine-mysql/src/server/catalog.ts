@@ -7,16 +7,20 @@ import {
   type ObjectRef,
   type RelationDescription,
   type TreeNode,
+  type TriggerDescription,
   ref,
   refChild,
 } from '@bettermyadmin/engine-api'
 import type { Catalog } from '@bettermyadmin/engine-api/server'
 import { MysqlEngineError } from '../language/engine-error.ts'
+import { hostOf } from './connection/connection.ts'
+import { mysqlErrorOf } from './connection/session.ts'
 import {
   CONTAINER_KINDS,
   type My,
   type TableFacts,
   databaseOf,
+  ident,
   loadColumns,
   loadIndexes,
   loadTable,
@@ -424,7 +428,50 @@ async function checks(m: My, facts: TableFacts): Promise<CheckDescription[]> {
   return rows.map((r) => ({ name: r.name ?? null, expression: r.clause ?? '' }))
 }
 
-/** Fields, keys, indexes, relations and checks of a table or view. */
+/**
+ * The triggers of a table, each with the statement that creates it as the server writes it
+ * (`SHOW CREATE TRIGGER`). The server lists them to an account with the TRIGGER privilege on the
+ * table; MariaDB names them to others too and keeps the statement back, so `definition` is null
+ * there, and on MySQL an empty list may mean that there are none the account may see.
+ */
+async function triggers(m: My, a: { db: string; name: string }): Promise<TriggerDescription[]> {
+  const rows = (
+    await m.conn.rows(
+      `SELECT EVENT_OBJECT_TABLE AS t, TRIGGER_NAME AS name, ACTION_TIMING AS timing,
+              EVENT_MANIPULATION AS event, ACTION_ORIENTATION AS orientation
+         FROM information_schema.TRIGGERS
+        WHERE EVENT_OBJECT_SCHEMA = ${m.quote(a.db)} AND EVENT_OBJECT_TABLE = ${m.quote(a.name)}
+        ORDER BY EVENT_MANIPULATION, ACTION_TIMING, ACTION_ORDER, TRIGGER_NAME`,
+      'engine.triggers',
+    )
+  ).filter((r) => r.t === a.name)
+  const out: TriggerDescription[] = []
+  for (const r of rows) {
+    const name = r.name ?? ''
+    const statement = await m.conn
+      .query(`SHOW CREATE TRIGGER ${ident(a.db)}.${ident(name)}`, 'engine.triggers', false)
+      .then((res) => res.resultSets[0]?.rows[0]?.[2])
+      .catch((e: unknown) => {
+        // MariaDB lists a trigger to an account that may not read its statement
+        if (hostOf(m.conn).isMysqlError(e) && mysqlErrorOf(e)?.kind === 'permission') return null
+        throw e
+      })
+    out.push({
+      name,
+      timing: r.timing?.toLowerCase() ?? null,
+      events: r.event === null || r.event === undefined ? [] : [r.event.toLowerCase()],
+      forEachRow: (r.orientation ?? 'ROW').toUpperCase() === 'ROW',
+      // the server has no switch that leaves a trigger in place and stops it
+      enabled: true,
+      routine: null,
+      definition: statement === null || statement === undefined ? null : statement.toString('utf8'),
+      comment: null,
+    })
+  }
+  return out
+}
+
+/** Fields, keys, indexes, relations, checks and triggers of a table or view. */
 export async function describeMysqlTable(m: My, r: ObjectRef): Promise<MysqlContainerDescription> {
   const a = tableAddress(m, r)
   const facts = await loadTable(m, a)
@@ -521,6 +568,8 @@ export async function describeMysqlTable(m: My, r: ObjectRef): Promise<MysqlCont
             quality: EXACT_ROW_COUNT.has((facts.engine ?? '').toLowerCase()) ? 'exact' : 'estimated',
           },
     features,
+    // a view has none: the server refuses a trigger on one
+    triggers: facts.isView ? [] : await triggers(m, a),
     native: {
       tableType: facts.tableType,
       engine: facts.engine,

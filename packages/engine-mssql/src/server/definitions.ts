@@ -318,7 +318,8 @@ export async function tableParts(
             CONVERT(nvarchar(10), c.max_length), CONVERT(nvarchar(10), c.precision), CONVERT(nvarchar(10), c.scale),
             CONVERT(nvarchar(1), c.is_nullable), CONVERT(nvarchar(1), c.is_identity),
             CONVERT(nvarchar(40), ic.seed_value), CONVERT(nvarchar(40), ic.increment_value),
-            cc.definition, CONVERT(nvarchar(1), cc.is_persisted), dc.name, dc.definition, c.collation_name
+            cc.definition, CONVERT(nvarchar(1), cc.is_persisted), dc.name, dc.definition, c.collation_name,
+            CONVERT(nvarchar(1), c.is_computed), CONVERT(nvarchar(1), CASE WHEN c.default_object_id <> 0 THEN 1 ELSE 0 END)
        FROM ${d}.sys.columns c
        JOIN ${d}.sys.types t ON t.user_type_id = c.user_type_id
        JOIN ${d}.sys.schemas ts ON ts.schema_id = t.schema_id
@@ -330,7 +331,10 @@ export async function tableParts(
     [id],
     'table columns',
   )
+  // a login without VIEW DEFINITION on the table reads NULL where an expression is
+  let hidden = false
   const columns: ColumnRow[] = columnRows.map((x) => {
+    if ((flag(x[17]) && orNull(x[12]) === null) || (flag(x[18]) && orNull(x[15]) === null)) hidden = true
     const system = text(x[2])
     const type = flag(x[3])
       ? qualified(text(x[4]), system)
@@ -438,8 +442,14 @@ export async function tableParts(
     [id],
     'table checks',
   )
-  for (const x of checks)
-    lines.push(`${type ? '' : `CONSTRAINT ${quoteName(text(x[0]))} `}CHECK ${text(x[1])}`)
+  for (const x of checks) {
+    if (orNull(x[1]) === null) hidden = true
+    else lines.push(`${type ? '' : `CONSTRAINT ${quoteName(text(x[0]))} `}CHECK ${text(x[1])}`)
+  }
+  if (hidden)
+    warnings.push(
+      'The server does not show this login every expression of the table (that takes VIEW DEFINITION): defaults, check constraints or computed columns are missing from the definition.',
+    )
 
   const foreignRows = await session.rows(
     `SELECT fk.name, rs.name, rt.name, pc.name, rc.name, fk.delete_referential_action_desc,
