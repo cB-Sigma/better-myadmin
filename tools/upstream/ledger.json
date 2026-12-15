@@ -2273,6 +2273,158 @@
       "status": "ported",
       "areas": ["i18n"],
       "notes": "sync 88c93628a4: LanguageManager::$languageData gains 'tg' (Tajik, Тоҷикӣ). packages/i18n/src/generated/languages.ts and the languages fixture are regenerated from it; like phpMyAdmin, the language is offered only once its catalogue is shipped."
+    },
+    {
+      "commit": "06191e31236511027921067e33ee4e00711f322a",
+      "subject": "Translated using Weblate (Tajik)",
+      "author": "Maurício Meneghini Fauth",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 62d3c58aaa: Tajik translation in resources/po/tg.po; imported with pnpm i18n:import (still below the 40 % shipping threshold, so not shipped, as in phpMyAdmin)."
+    },
+    {
+      "commit": "67d2331f411f4780180bba4c743f517ab95a1886",
+      "subject": "Translated using Weblate (Latvian)",
+      "author": "ℂ𝕠𝕠𝕠𝕝 (𝕘𝕚𝕥𝕙𝕦𝕓.𝕔𝕠𝕞/ℂ𝕠𝕠𝕠𝕝)",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 62d3c58aaa: Latvian translation in resources/po/lv.po; imported with pnpm i18n:import, i18n fixtures regenerated."
+    },
+    {
+      "commit": "6a807e4319b26cfb9cf9b79c73f98a212e1c7147",
+      "subject": "Translated using Weblate (Latvian)",
+      "author": "ℂ𝕠𝕠𝕠𝕝 (𝕘𝕚𝕥𝕙𝕦𝕓.𝕔𝕠𝕞/ℂ𝕠𝕠𝕠𝕝)",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync 62d3c58aaa: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/lv.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po (the master commit 67d2331f41 carries the same strings)."
+    },
+    {
+      "commit": "61b1d06a142d784caff651a8a7cc352070f90d49",
+      "subject": "Update po files",
+      "author": "phpMyAdmin bot",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 62d3c58aaa: po refresh of every catalogue (no new template messages, 3,447 in all); imported with pnpm i18n:import, i18n fixtures regenerated."
+    },
+    {
+      "commit": "bd06cd1f4ec31b68b0db8fcdc7d5e8f1f6943e83",
+      "subject": "Translated using Weblate (French)",
+      "author": "William Desportes",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 62d3c58aaa: French translation in resources/po/fr.po; imported with pnpm i18n:import, i18n fixtures regenerated."
+    },
+    {
+      "commit": "5a051a1c1c527a6337013bc68ecd7799eefd438d",
+      "subject": "Translated using Weblate (French)",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync 62d3c58aaa: QA_5_2 (phpMyAdmin 5.2) branch catalogue po/fr.po, merged into master without a change to resources/po; BetterMyAdmin imports master's resources/po (the master commit bd06cd1f4e carries the same strings)."
+    },
+    {
+      "commit": "050d343bef7185a6efe9353953adf8ff826826ff",
+      "subject": "Test with PHP 8.7",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync 62d3c58aaa: phpMyAdmin's CI matrix gains PHP 8.7 (and composer.json a Composer advisory ignore); no runtime change, composer.lock keeps every package version."
+    },
+    {
+      "commit": "88d82413bb89a9b283c65c10efbb8438d0eaee09",
+      "subject": "Fix #20509 - Allow sorting DESC by a function-named column of a derived table",
+      "author": "Lazizbek Ergashev",
+      "status": "not-applicable",
+      "areas": ["features/02-browse-results-grid"],
+      "notes": "sync 62d3c58aaa: QA_5_2 fix in libraries/classes/Display/Results.php::isInSorted (a sort expression with \"(\" was not prefixed with its table, so the second click sorted ASC again). Master's Results.php was rewritten around SortExpression and has no such branch; the merge 62d3c58aaa takes master's side, and apps/server/src/browse/grid.ts follows master (no parenthesis special case), so there is nothing to port."
+    },
+    {
+      "commit": "bd636a624c08d1bdd9f01433a6e3295a95a9c5fc",
+      "subject": "Fix static analysis in ResultsTest",
+      "author": "Lazizbek Ergashev",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync 62d3c58aaa: Static analysis fix of the PHPUnit test of 88d82413bb (QA_5_2 only)."
+    },
+    {
+      "commit": "bcef0cb79cebb90595d07ba2bc8aebeb811c0176",
+      "subject": "Add change log entry for #20598",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["docs"],
+      "notes": "sync 62d3c58aaa: ChangeLog entry of the QA_5_2 branch for #20598 (88d82413bb above, not applicable)."
+    },
+    {
+      "commit": "07ee973535c0a405d5ae95043f882ee239c5c0fa",
+      "subject": "Fix #20599 - Keep letter case in regex Find and replace",
+      "author": "Lazizbek Ergashev",
+      "status": "ported",
+      "areas": ["features/04-table-level"],
+      "notes": "sync 62d3c58aaa: Regex Find and replace: the preview groups by `CAST(col AS BINARY)` as well and the CASE matches `= ... COLLATE <charset>_bin`, so values that differ only in letter case under a case-insensitive collation are each replaced and keep their case. Ported to apps/server/src/table/search.ts (MySQL/MariaDB); golden parity case \"find and replace (regular expression): keeps letter case\" (p04-741dc3) fails without it. The engine ports: SQL Server already groups and matches in a binary collation; the PostgreSQL and SQLite previews now group by the bytes too (COLLATE \"C\" / COLLATE BINARY), with tests for a nondeterministic ICU collation and COLLATE NOCASE. Feature doc 04."
+    },
+    {
+      "commit": "eff3712fb8c920b419f9be2144de95c2596f7bbb",
+      "subject": "Add change log entry for #20602",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["docs"],
+      "notes": "sync 62d3c58aaa: ChangeLog entry of the QA_5_2 branch for #20602 (07ee973535 above, ported)."
+    },
+    {
+      "commit": "26fdc3c49240813813dfd34235a849e56427ea37",
+      "subject": "Fix #20614 - Undefined array key \"field_name\"",
+      "author": "lazerg",
+      "status": "not-applicable",
+      "areas": ["features/04-table-level"],
+      "notes": "sync 62d3c58aaa: ReservedWordCheckController answers a missing field_name with a 400 instead of a PHP warning. BetterMyAdmin's reserved-word check already validates its body against ReservedWordCheckRequest (names required) and answers 400 VALIDATION; an integration assertion for the missing names is added to table-structure.test.ts."
+    },
+    {
+      "commit": "9cffed3fdb8b8dbbe6e647dc3bcdd79bf8e0affa",
+      "subject": "Add change log entry for #20617",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["docs"],
+      "notes": "sync 62d3c58aaa: ChangeLog entry of the QA_5_2 branch for #20617 (26fdc3c492 above)."
+    },
+    {
+      "commit": "679a39777d0323f5addefad77988a25d2c10cd5f",
+      "subject": "Fix #20615 - Undefined array key 0 in HttpRequest",
+      "author": "Lazizbek Ergashev",
+      "status": "not-applicable",
+      "areas": ["unclassified"],
+      "notes": "sync 62d3c58aaa: HttpRequest::fopen checks $http_response_header[0] (an empty header array after PHP 8.4's http_get_last_response_headers). BetterMyAdmin makes no outbound HTTP request through a PHP stream wrapper (the version check and error reporting are not ported or use fetch), so there is no equivalent."
+    },
+    {
+      "commit": "5e72d038dbff9c528a11e994cda9aaa55ff0ad3d",
+      "subject": "Add change log entry for #20618",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["docs"],
+      "notes": "sync 62d3c58aaa: ChangeLog entry of the QA_5_2 branch for #20618 (679a39777d above)."
+    },
+    {
+      "commit": "edec1790c1e45dc681259f95a31a3a90be2b02fe",
+      "subject": "Fix #20634 - Skip generated columns when exporting query results as SQL",
+      "author": "Lazizbek Ergashev",
+      "status": "ported",
+      "areas": ["features/07-export-import"],
+      "notes": "sync 62d3c58aaa: SQL export of a query result leaves out the generated columns of the exported table (a result column whose orgtable is the table and whose orgname is not one of Table::getNonGeneratedColumns(false)), in INSERT, UPDATE and the field list. Ported to packages/export/src/plugins/sql.ts (exportData) and tables.ts (getNonGeneratedColumns with unquoted names); golden parity cases in export-sql.parity.test.ts (\"query result with a generated column\", INSERT and UPDATE). The other engines export query results only through their bulk formats (CSV, COPY text), not as SQL, so nothing applies there. Feature doc 07."
+    },
+    {
+      "commit": "5e48ad0dba36523bd539a15833b441eea5f1f870",
+      "subject": "Skip SQL data export when only generated columns are selected",
+      "author": "Lazizbek Ergashev",
+      "status": "ported",
+      "areas": ["features/07-export-import"],
+      "notes": "sync 62d3c58aaa: Follow-up of edec1790c1: a query result of generated columns only writes no data (exportData returns before the INSERT head). Ported with it; golden parity case \"query result of generated columns only\"."
+    },
+    {
+      "commit": "c51e8e448901bbf7767ad22cedada0aa5b1a1bef",
+      "subject": "Add change log entry for #20635",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["docs"],
+      "notes": "sync 62d3c58aaa: ChangeLog entry of the QA_5_2 branch for #20635 (edec1790c1 and 5e48ad0dba above, ported)."
     }
   ]
 }

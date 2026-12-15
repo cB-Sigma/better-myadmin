@@ -47,10 +47,12 @@ async function planOf(session: Session, req: TextReplace): Promise<ReplacePlan> 
   }
 }
 
+// The preview groups by the bytes of the value too: under COLLATE NOCASE 'AB1' and 'Ab1' would be
+// one group, and the update replaces each on its own (phpMyAdmin 07ee973535, #20599).
 export async function sqliteReplacePreview(session: Session, req: TextReplace): Promise<TextReplacement[]> {
   const p = await planOf(session, req)
   const rows = await sq(session).rows(
-    `SELECT ${p.column}, ${p.replaced}, count(*) FROM ${p.qualified} WHERE ${p.match} GROUP BY 1, 2 ORDER BY 1`,
+    `SELECT ${p.column}, ${p.replaced}, count(*) FROM ${p.qualified} WHERE ${p.match} GROUP BY 1, 2, ${p.column} COLLATE BINARY ORDER BY 1, ${p.column} COLLATE BINARY`,
     [req.find, req.replaceWith],
     'find and replace preview',
   )

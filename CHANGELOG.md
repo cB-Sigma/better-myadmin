@@ -95,6 +95,26 @@ tested on SQL Server 2017, 2019, 2022 and 2025 and on SQLite files with per-pers
   stable; README's table of databases, the FAQ, requirements, setup and configuration say so too.
 - SQLite's page notes that Node's `node:sqlite` module is itself still marked experimental by Node.
 
+### Upstream
+
+- Synced to phpMyAdmin 62d3c58aaa (19 commits):
+  - ported from phpMyAdmin 07ee973535 by Lazizbek Ergashev: a regular-expression Find and replace
+    keeps letter case where the column's collation ignores it (`AB1` and `Ab1` are each replaced).
+    The PostgreSQL and SQLite previews now list such values apart too; SQL Server already did;
+  - ported from phpMyAdmin edec1790c1 and 5e48ad0dba by Lazizbek Ergashev: the SQL export of a
+    query's result leaves out the table's generated columns, and writes no data when only they
+    were selected;
+  - translations: Latvian (67d2331f41, ℂ𝕠𝕠𝕠𝕝), French (bd06cd1f4e, William Desportes), Tajik
+    (06191e3123, Maurício Meneghini Fauth) and the catalogue refresh (61b1d06a14, phpMyAdmin bot);
+  - not applicable: the descending sort of a function-named column (88d82413bb; master's sorting
+    never had that bug), the missing `field_name` of the reserved-word check (26fdc3c492; our
+    request validation already refuses it, now covered by a test), the empty HTTP response headers
+    (679a39777d; no PHP HTTP client here), phpMyAdmin's CI on PHP 8.7 (050d343bef), and the 5.2
+    branch's translations, test fix and change log entries. See `tools/upstream/ledger.json`.
+- `pnpm upstream:check` reads the paths of phpMyAdmin's 5.2 branch (`libraries/classes/`,
+  `templates/`, `po/`, …) as their master paths, so its fixes merged into master are listed as
+  behaviour, not tooling.
+
 ## 1.4.0 (2026-12-13)
 
 ### New

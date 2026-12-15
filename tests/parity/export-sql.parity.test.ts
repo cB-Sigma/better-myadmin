@@ -207,6 +207,22 @@ const cases: Array<{ name: string; form: () => Pairs; changes: Record<string, st
     form: () => tableForm,
     changes: { sql_query: 'SELECT * FROM `types` WHERE `id` > 2' },
   },
+  // phpMyAdmin edec1790c1 and 5e48ad0dba (#20634): the generated column `gen` of a query result is left out
+  {
+    name: 'query result with a generated column [p07-12d63d]',
+    form: () => tableForm,
+    changes: { sql_query: 'SELECT `id`, `si`, `gen`, `si` + 1 AS `si1` FROM `types` WHERE `id` < 3' },
+  },
+  {
+    name: 'query result with a generated column, UPDATE [p07-12d63d]',
+    form: () => tableForm,
+    changes: { sql_query: 'SELECT `id`, `gen`, `si` FROM `types` WHERE `id` < 3', sql_type: 'UPDATE' },
+  },
+  {
+    name: 'query result of generated columns only [p07-12d63d]',
+    form: () => tableForm,
+    changes: { sql_query: 'SELECT `gen` FROM `types`' },
+  },
 ]
 
 /** Cases that read the configuration storage (BetterMyAdmin then runs with the same pmadb). */

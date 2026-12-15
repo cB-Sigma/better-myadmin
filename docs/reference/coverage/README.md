@@ -2,7 +2,7 @@
 
 # Parity coverage
 
-Mechanical inventories of phpMyAdmin `88c93628` ([reference-commit.txt](../reference-commit.txt)) and how much of each BetterMyAdmin covers. Covered = implemented + exception + n/a. See [Testing and parity](../../architecture/11-testing-and-parity-strategy.md#mechanical-inventories-and-the-parity-gate) for how the numbers are computed and gated.
+Mechanical inventories of phpMyAdmin `62d3c58a` ([reference-commit.txt](../reference-commit.txt)) and how much of each BetterMyAdmin covers. Covered = implemented + exception + n/a. See [Testing and parity](../../architecture/11-testing-and-parity-strategy.md#mechanical-inventories-and-the-parity-gate) for how the numbers are computed and gated.
 
 | Inventory | Total | implemented | exception | n/a | planned | untested | failing | missing | broken | Covered | % |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -11,7 +11,7 @@ Mechanical inventories of phpMyAdmin `88c93628` ([reference-commit.txt](../refer
 | Config directives | 449 | 438 | 2 | 9 | 0 | 0 | 0 | 0 | 0 | 449 | 100.0% |
 | Messages (msgids) | 3447 | 3298 | 29 | 119 | 1 | 0 | 0 | 0 | 0 | 3446 | 100.0% |
 | JS behaviours | 964 | 951 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 964 | 100.0% |
-| Checklist items | 708 | 703 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 708 | 100.0% |
+| Checklist items | 710 | 705 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 710 | 100.0% |
 
 Status: ✅ implemented · 🔀 exception · ➖ n/a · 🗓️ planned · 🧪 untested · ❌ failing · ⬜ missing · 💥 broken. Details: [routes](routes.md), [template controls](controls.md), [config directives](directives.md), [messages (msgids)](messages.md), [js behaviours](js.md), [checklist items](checklist.md).
 
@@ -24,10 +24,10 @@ Covered / total per inventory (directives are attributed to the feature doc that
 | [01 shell navigation auth](../../features/01-shell-navigation-auth.md) | M1 | 23/23 (100.0%) | 98/98 (100.0%) | 110/110 (100.0%) | 405/405 (100.0%) | 237/237 (100.0%) | 77/77 (100.0%) |
 | [02 browse results grid](../../features/02-browse-results-grid.md) | M1 | 8/8 (100.0%) | 32/32 (100.0%) | 32/32 (100.0%) | 56/56 (100.0%) | 69/69 (100.0%) | 118/118 (100.0%) |
 | [03 insert edit transformations](../../features/03-insert-edit-transformations.md) | M2 | 7/7 (100.0%) | 28/28 (100.0%) | 17/17 (100.0%) | 79/79 (100.0%) | 22/22 (100.0%) | 59/59 (100.0%) |
-| [04 table level](../../features/04-table-level.md) | M2 | 64/64 (100.0%) | 306/306 (100.0%) | 5/5 (100.0%) | 547/547 (100.0%) | 178/178 (100.0%) | 100/100 (100.0%) |
+| [04 table level](../../features/04-table-level.md) | M2 | 64/64 (100.0%) | 306/306 (100.0%) | 5/5 (100.0%) | 547/547 (100.0%) | 178/178 (100.0%) | 101/101 (100.0%) |
 | [05 database level](../../features/05-database-level.md) | M3 | 33/33 (100.0%) | 240/240 (100.0%) | 31/31 (100.0%) | 305/305 (100.0%) | 180/180 (100.0%) | 112/112 (100.0%) |
 | [06 server level](../../features/06-server-level.md) | M3 | 31/31 (100.0%) | 243/243 (100.0%) | 16/16 (100.0%) | 924/924 (100.0%) | 131/131 (100.0%) | 49/49 (100.0%) |
-| [07 export import](../../features/07-export-import.md) | M4 | 16/16 (100.0%) | 63/63 (100.0%) | 138/138 (100.0%) | 296/296 (100.0%) | 66/66 (100.0%) | 67/67 (100.0%) |
+| [07 export import](../../features/07-export-import.md) | M4 | 16/16 (100.0%) | 63/63 (100.0%) | 138/138 (100.0%) | 296/296 (100.0%) | 66/66 (100.0%) | 68/68 (100.0%) |
 | [08 settings preferences pmadb](../../features/08-settings-preferences-pmadb.md) | M4 | 9/9 (100.0%) | 39/39 (100.0%) | 61/61 (100.0%) | 666/667 (99.9%) | 17/17 (100.0%) | 63/63 (100.0%) |
 | [09 sql editor query pipeline](../../features/09-sql-editor-query-pipeline.md) | M1 | 7/7 (100.0%) | 28/28 (100.0%) | 11/11 (100.0%) | 46/46 (100.0%) | 47/47 (100.0%) | 63/63 (100.0%) |
 | [16 agent api](../../features/16-agent-api.md) | — | — | — | — | — | — | — |
@@ -291,8 +291,8 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 - `Export as PNG`
 - `Export as SVG`
 - `Export this database as an ontology or a knowledge graph: tables become classes or node labels, rows become nodes, and foreign keys become links between them.`
-- `Exporting roles and tablespaces`
 - `Exporting tables from "%s" schema`
+- `Exporting the accounts and roles of the server`
 - `Exporting… %s`
 - `FK`
 - `File format`
@@ -975,4 +975,4 @@ Also reported by `pnpm i18n:parity` (which accepts `// i18n-new:` annotations).
 | [messages.json](../../../tools/parity/inventory/messages.json) | 3447 | resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys) |
 | [js.json](../../../tools/parity/inventory/js.json) | 964 | resources/js/**/*.ts parsed with TypeScript (tools/parity/src/extract/js-behaviours.ts): event bindings, confirm/alert, AJAX calls, CodeMirror keys |
 
-Checklist items: 708 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 316 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3677 tests.
+Checklist items: 710 from `docs/features/*.md` (ids in [checklist-ids.json](../../../tools/parity/map/checklist-ids.json)). Our side: 316 API endpoints, 96 SPA routes (5 placeholders/catch-alls), 2045 control claims, 3689 tests.

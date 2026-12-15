@@ -1,7 +1,7 @@
 {
   "_meta": {
     "generated": "by `pnpm parity:inventory` from the phpMyAdmin reference checkout; do not edit",
-    "referenceCommit": "88c93628a4fbd5704539c585b7b53cdd41ac8340",
+    "referenceCommit": "62d3c58aaa6f613fc6772bb8289224430448413e",
     "source": "resources/templates/**/*.twig (HTML controls, links, link_or_button) + PHP helpers (tools/parity/php/helpers.php)",
     "count": 1102
   },

@@ -285,60 +285,73 @@ describe.skipIf(!reachable)('parity: table Search, Zoom search, Find and replace
     expect(pr.row_info).toBeUndefined()
   })
 
-  const findReplace = (regex: boolean) => async () => {
-    {
-      for (const db of [DB_PMA, DB_BMA]) {
-        await root.query(
-          `DROP DATABASE IF EXISTS \`${db}\`; CREATE DATABASE \`${db}\`; USE \`${db}\`; ${SEED}`,
-        )
+  const findReplace =
+    (regex: boolean, cased?: { find: string; repl: string; expected: string[] }) => async () => {
+      {
+        for (const db of [DB_PMA, DB_BMA]) {
+          await root.query(
+            `DROP DATABASE IF EXISTS \`${db}\`; CREATE DATABASE \`${db}\`; USE \`${db}\`; ${SEED}`,
+          )
+          // values that differ only in letter case (the column's collation is case-insensitive)
+          if (cased !== undefined)
+            await root.query(`INSERT INTO \`${db}\`.t (id, note) VALUES (4, 'AB1'), (5, 'Ab1'), (6, 'ab1')`)
+        }
+        await root.query('USE mysql')
+        const find = cased?.find ?? (regex ? '(a)(p+)' : 'pple')
+        const repl = cased?.repl ?? (regex ? '$2-\\1' : 'PPLE')
+        const m1 = await log.marker()
+        const prev = (await pma.postJson('/table/find-replace', {
+          db: DB_PMA,
+          table: 't',
+          find,
+          replaceWith: repl,
+          columnIndex: '5',
+          ...(regex ? { useRegex: 'on' } : {}),
+        })) as PmaJson
+        await pma.postPage('/table/find-replace', [
+          ['db', DB_PMA],
+          ['table', 't'],
+          ['replace', 'true'],
+          ['columnIndex', '5'],
+          ['findString', find],
+          ['replaceWith', repl],
+          ['useRegex', regex ? '1' : '0'],
+        ])
+        const pmaLog = await log.since(PMA_USER, m1)
+        const m2 = await log.marker()
+        const bp = (await post('/find-replace/preview', {
+          columnIndex: 5,
+          find,
+          replaceWith: repl,
+          useRegex: regex,
+        })) as {
+          rows: Array<{ original: string; replaced: string; count: string }>
+        }
+        await post('/find-replace', { columnIndex: 5, find, replaceWith: repl, useRegex: regex })
+        const bmaLog = await log.since(BMA_USER, m2)
+        const cmp = compareWrites(pmaLog, bmaLog, dbMap)
+        expect(cmp.bma).toEqual(cmp.pma)
+        const previewSelect = (l: typeof pmaLog) =>
+          l.map((e) => normalise(e.sql, dbMap)).filter((s) => /COUNT\(\*\) FROM/.test(s))
+        expect(previewSelect(bmaLog)).toEqual(previewSelect(pmaLog).slice(0, previewSelect(bmaLog).length))
+        const preview = String(prev.preview ?? '')
+        for (const row of bp.rows) {
+          expect(preview).toContain(row.replaced.replaceAll('&', '&amp;'))
+        }
+        const [a] = await root.query(`SELECT note FROM ${DB_PMA}.t ORDER BY id`)
+        const [b] = await root.query(`SELECT note FROM ${DB_BMA}.t ORDER BY id`)
+        expect(b).toEqual(a)
+        if (cased !== undefined) {
+          const [c] = await root.query(`SELECT note FROM ${DB_BMA}.t WHERE id > 3 ORDER BY id`)
+          expect((c as Array<{ note: string }>).map((r) => r.note)).toEqual(cased.expected)
+        }
       }
-      await root.query('USE mysql')
-      const find = regex ? '(a)(p+)' : 'pple'
-      const repl = regex ? '$2-\\1' : 'PPLE'
-      const m1 = await log.marker()
-      const prev = (await pma.postJson('/table/find-replace', {
-        db: DB_PMA,
-        table: 't',
-        find,
-        replaceWith: repl,
-        columnIndex: '5',
-        ...(regex ? { useRegex: 'on' } : {}),
-      })) as PmaJson
-      await pma.postPage('/table/find-replace', [
-        ['db', DB_PMA],
-        ['table', 't'],
-        ['replace', 'true'],
-        ['columnIndex', '5'],
-        ['findString', find],
-        ['replaceWith', repl],
-        ['useRegex', regex ? '1' : '0'],
-      ])
-      const pmaLog = await log.since(PMA_USER, m1)
-      const m2 = await log.marker()
-      const bp = (await post('/find-replace/preview', {
-        columnIndex: 5,
-        find,
-        replaceWith: repl,
-        useRegex: regex,
-      })) as {
-        rows: Array<{ original: string; replaced: string; count: string }>
-      }
-      await post('/find-replace', { columnIndex: 5, find, replaceWith: repl, useRegex: regex })
-      const bmaLog = await log.since(BMA_USER, m2)
-      const cmp = compareWrites(pmaLog, bmaLog, dbMap)
-      expect(cmp.bma).toEqual(cmp.pma)
-      const previewSelect = (l: typeof pmaLog) =>
-        l.map((e) => normalise(e.sql, dbMap)).filter((s) => /COUNT\(\*\) FROM/.test(s))
-      expect(previewSelect(bmaLog)).toEqual(previewSelect(pmaLog).slice(0, previewSelect(bmaLog).length))
-      const preview = String(prev.preview ?? '')
-      for (const row of bp.rows) {
-        expect(preview).toContain(row.replaced.replaceAll('&', '&amp;'))
-      }
-      const [a] = await root.query(`SELECT note FROM ${DB_PMA}.t ORDER BY id`)
-      const [b] = await root.query(`SELECT note FROM ${DB_BMA}.t ORDER BY id`)
-      expect(b).toEqual(a)
     }
-  }
   it('find and replace (plain): preview and replace [p04-741dc3]', findReplace(false))
   it('find and replace (regular expression): preview and replace [p04-741dc3]', findReplace(true))
+  // phpMyAdmin 07ee973535 (#20599): each value is replaced on its own, its letter case kept
+  it(
+    'find and replace (regular expression): keeps letter case [p04-7d6697]',
+    findReplace(true, { find: '[0-9]', repl: 'X', expected: ['ABX', 'AbX', 'abX'] }),
+  )
 })

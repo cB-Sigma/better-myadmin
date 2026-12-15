@@ -1,5 +1,5 @@
 {
-  "_generated": {"by": "generate-fixtures.php", "pma": "88c93628a4", "escape": "php-port"},
+  "_generated": {"by": "generate-fixtures.php", "pma": "62d3c58aaa", "escape": "php-port"},
   "locales": {
     "de": {
       "pluralForms": " nplurals=2; plural=n != 1;",
@@ -4358,7 +4358,7 @@
         ["Partitioned by:", "Partitioned by:"],
         ["Edit view", "Edit view"],
         ["VIEW name", "VIEW nosaukums"],
-        ["Slow query rate", "Slow query rate"],
+        ["Slow query rate", "Lēno vaicājumu biežums"],
         ["Version is compiled from source, not a MySQL official binary.", "Versija ir kompilēta no pirmkoda, nevis MySQL oficiālā binālā versija."],
         ["Sorted rows average: %s", "Sorted rows average: %s"],
         ["Percentage of used open files limit", "Izmantotā atvērto datņu ierobežojuma procentuālā daļa"],
@@ -7838,7 +7838,7 @@
     "es": [3447, "11b178e69958aa82ceb26705a99c62b4"],
     "et": [3352, "6202150a1d6f861669fc732c7b3a474d"],
     "fi": [2103, "a24c306d147d2987f778c7d58cd461f7"],
-    "fr": [3447, "25a38f28c0c8198f6526c8a180af7d95"],
+    "fr": [3447, "384633e4bafb2facc46d4a43913d4d36"],
     "gl": [2321, "404d26e32dbfbafbf7de0d8d38d8ba40"],
     "he": [1506, "72fa1dac0ef533aaeae42a0ac9c9b89e"],
     "hu": [2845, "5e94d51c0c629841c5f7e65a166a2442"],
@@ -7851,7 +7851,7 @@
     "kk": [2987, "26f2f876a08b688e53327641438181a6"],
     "ko": [3432, "d329ecd12079494ab87f138d42b1e5f9"],
     "lo": [3422, "6790d24fec970cb33a198a2be58caedc"],
-    "lv": [1595, "bfc68b3ade6be2b198fbccccc145b398"],
+    "lv": [1598, "df3427a453fbe2e9dc6029c771bd7bae"],
     "nb": [1951, "5791878e7d1c897efbc0f0b8467665de"],
     "nl": [3428, "3972e061ff69ceed82f68f0ba1415d59"],
     "pl": [3415, "864504d20e3f66872f9843bd8361e26f"],

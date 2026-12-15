@@ -115,7 +115,33 @@ export const RULES: Rule[] = [
   { re: /^(src|resources|public)\//, area: 'unclassified', kind: 'behaviour' },
 ]
 
-export function classify(path: string): { area: string; kind: Kind } {
+/**
+ * The 5.2 maintenance branch (QA_5_2) has the old layout, and its fixes come into master by merges:
+ * `libraries/classes/X` is master's `src/X`, `templates/` is `resources/templates/`, and so on.
+ * A path of that layout is read as its master path, so that a fix is not taken for tooling.
+ */
+const QA_5_2_LAYOUT: Array<[RegExp, string]> = [
+  [/^libraries\/classes\//, 'src/'],
+  [/^libraries\//, 'src/'],
+  [/^templates\//, 'resources/templates/'],
+  [/^js\/src\//, 'resources/js/'],
+  [/^js\//, 'resources/js/'],
+  [/^po\//, 'resources/po/'],
+  [/^test\//, 'tests/'],
+  [/^themes\//, 'public/themes/'],
+  [/^sql\//, 'resources/sql/'],
+  [/^setup\//, 'src/Setup/'],
+  [/^doc\//, 'docs/'],
+]
+
+/** A path of the 5.2 layout as master has it; a master path as it is. */
+export function masterPath(path: string): string {
+  for (const [re, to] of QA_5_2_LAYOUT) if (re.test(path)) return path.replace(re, to)
+  return path
+}
+
+export function classify(path0: string): { area: string; kind: Kind } {
+  const path = masterPath(path0)
   for (const r of RULES) if (r.re.test(path)) return { area: r.area, kind: r.kind }
   return { area: 'tooling', kind: 'tooling' }
 }

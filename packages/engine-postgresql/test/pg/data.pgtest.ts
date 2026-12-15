@@ -1039,3 +1039,28 @@ describe('insert form', () => {
     ])
   })
 })
+
+describe('find and replace', () => {
+  it('keeps letter case under a case-insensitive collation (phpMyAdmin 07ee973535)', async () => {
+    await admin(
+      DB,
+      `CREATE COLLATION IF NOT EXISTS d.ci (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
+       CREATE TABLE d.codes (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, code text COLLATE d.ci);
+       INSERT INTO d.codes (code) VALUES ('AB1'), ('Ab1'), ('ab1'), ('Ab1');
+       GRANT ALL ON d.codes TO PUBLIC`,
+    )
+    const req = { container: tbl('codes'), field: ['code'], find: '[0-9]', replaceWith: 'X', regex: true }
+    // in the order of the database's collation, which may put lower case first
+    const preview = [...((await data.replacePreview?.(s, req)) ?? [])].sort((a, b) =>
+      a.original < b.original ? -1 : 1,
+    )
+    expect(preview).toEqual([
+      { original: 'AB1', replaced: 'ABX', count: 1 },
+      { original: 'Ab1', replaced: 'AbX', count: 2 },
+      { original: 'ab1', replaced: 'abX', count: 1 },
+    ])
+    expect((await data.replaceText?.(s, req))?.affected).toBe(4)
+    const page = await browse(tbl('codes'), { sort: [{ field: ['id'], dir: 'asc' }] })
+    expect(page.records.map((r) => (r.values as Cell[])[1])).toEqual(['ABX', 'AbX', 'abX', 'AbX'])
+  })
+})

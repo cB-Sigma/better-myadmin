@@ -1509,6 +1509,11 @@
     "section": "Micro-behaviours checklist › Relation view",
     "text": "FK section only for InnoDB/PBXT/NDB ≥ 7.3; non-InnoDB offers only indexed local columns."
   },
+  "p04-7d6697": {
+    "file": "docs/features/04-table-level.md",
+    "section": "Micro-behaviours checklist › Search / Zoom / Find-Replace",
+    "text": "Regex Find & Replace keeps letter case: the preview groups by `CAST(col AS BINARY)` too and the CASE matches `= … COLLATE <charset>_bin`, so values that differ only in case under a case-insensitive collation are each replaced."
+  },
   "p04-7efffd": {
     "file": "docs/features/04-table-level.md",
     "section": "Micro-behaviours checklist › Structure list",
@@ -2593,6 +2598,11 @@
     "file": "docs/features/07-export-import.md",
     "section": "Micro-behaviours checklist › SQL output",
     "text": "UPDATE mode writes one statement per row with a unique-condition WHERE; REPLACE/IGNORE/DELAYED keyword placement as specified."
+  },
+  "p07-12d63d": {
+    "file": "docs/features/07-export-import.md",
+    "section": "Micro-behaviours checklist › SQL output",
+    "text": "Data of a query result leaves out the generated columns of the exported table (a result column whose `orgtable` is the table and whose `orgname` is not one of its non-generated columns), in INSERT and UPDATE alike; a result of generated columns only writes no data."
   },
   "p07-15847a": {
     "file": "docs/features/07-export-import.md",

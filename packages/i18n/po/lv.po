@@ -1,7 +1,7 @@
-# Imported from phpMyAdmin 88c93628a4fbd5704539c585b7b53cdd41ac8340 resources/po/lv.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 62d3c58aaa6f613fc6772bb8289224430448413e resources/po/lv.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-06 00:25+0000\nPO-Revision-Date: 2026-10-15 09:51+0000\nLast-Translator: \"ℂ𝕠𝕠𝕠𝕝 (𝕘𝕚𝕥𝕙𝕦𝕓.𝕔𝕠𝕞/ℂ𝕠𝕠𝕠𝕝)\" <coool@mail.lv>\nLanguage-Team: Latvian <https://hosted.weblate.org/projects/phpmyadmin/master/lv/>\nLanguage: lv\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2;\nX-Generator: Weblate 2026.11.dev0\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-13 00:29+0000\nPO-Revision-Date: 2026-12-11 07:51+0000\nLast-Translator: \"ℂ𝕠𝕠𝕠𝕝 (𝕘𝕚𝕥𝕙𝕦𝕓.𝕔𝕠𝕞/ℂ𝕠𝕠𝕠𝕝)\" <hosted.weblate.org@coool.id.lv>\nLanguage-Team: Latvian <https://hosted.weblate.org/projects/phpmyadmin/master/lv/>\nLanguage: lv\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2;\nX-Generator: Weblate 2026.12.2.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Lai nodrošinātu pilnu funkcionalitāti, jums ir jāiespējo JavaScript!"
@@ -2377,8 +2377,17 @@ msgstr "Lēnu vaicājumu daudzums procentos"
 msgid "There is a lot of slow queries compared to the overall amount of Queries."
 msgstr "Ir novēroti daudz lēnu vaicājumu salīdzinot ar kopējo vaicājumu skaitu."
 
+msgid "You might want to increase {long_query_time} or optimize the queries listed in the slow query log"
+msgstr "Iesakām palielināt parametra {long_query_time} vērtību vai optimizēt lēno vaicājumu žurnālā uzskaitītos vaicājumus"
+
+msgid "Slow query rate"
+msgstr "Lēno vaicājumu biežums"
+
 msgid "There is a high percentage of slow queries compared to the server uptime."
 msgstr "Salīdzinot ar servera darbības laiku, ir augsts lēnu vaicājumu īpatsvars."
+
+msgid "You have a slow query rate of %s per hour, you should have less than 1%% per hour."
+msgstr "Lēno vaicājumu biežums ir %s stundā, un tam vajadzētu būt mazākam par 1%%."
 
 msgid "Long query time"
 msgstr "Ilgo vaicājumu izpildes laiks"

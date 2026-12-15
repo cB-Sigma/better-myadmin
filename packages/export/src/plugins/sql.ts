@@ -1180,6 +1180,11 @@ export class ExportSql extends ExportPlugin {
       return
     }
 
+    // the result of a query can hold generated columns of the table: their values are not written
+    // (phpMyAdmin edec1790c1, 5e48ad0dba). Without a table there are none to look up.
+    const nonGeneratedColumns =
+      table === '' ? [] : await this.ctx.tables.getNonGeneratedColumns(db, table, false)
+
     const result = await this.ctx.dbi.select(sqlQuery, true)
     // a possible error: the table has crashed
     const tmpError = this.ctx.dbi.getError()
@@ -1191,10 +1196,19 @@ export class ExportSql extends ExportPlugin {
     if (result === null) return
 
     const fieldsMeta = result.fields
-    const fieldsCnt = fieldsMeta.length
-    const fieldSet = fieldsMeta.map((f) =>
-      this.#bqc(this.getColumnAlias(aliases, db, table, f.name), this.compatibility, this.useSqlBackquotes),
+    // sparse like phpMyAdmin's $fieldSet: the place of a generated column stays empty
+    const fieldSet: Array<string | undefined> = fieldsMeta.map((f) =>
+      nonGeneratedColumns.length > 0 && f.orgTable === table && !nonGeneratedColumns.includes(f.orgName)
+        ? undefined
+        : this.#bqc(
+            this.getColumnAlias(aliases, db, table, f.name),
+            this.compatibility,
+            this.useSqlBackquotes,
+          ),
     )
+    const fields = fieldSet.filter((f): f is string => f !== undefined)
+    // only generated columns: there is nothing to insert
+    if (fields.length === 0) return
 
     let schemaInsert: string
     if (this.type === 'UPDATE') {
@@ -1224,8 +1238,7 @@ export class ExportSql extends ExportPlugin {
       }
       // scheme for inserting fields
       if (this.insertSyntax === 'complete' || this.insertSyntax === 'both') {
-        const fields = fieldSet.join(', ')
-        schemaInsert = `${sqlCommand}${insertDelayed} INTO ${this.#bqc(tableAlias, this.compatibility, this.useSqlBackquotes)} (${fields}) VALUES`
+        schemaInsert = `${sqlCommand}${insertDelayed} INTO ${this.#bqc(tableAlias, this.compatibility, this.useSqlBackquotes)} (${fields.join(', ')}) VALUES`
       } else {
         schemaInsert = `${sqlCommand}${insertDelayed} INTO ${this.#bqc(tableAlias, this.compatibility, this.useSqlBackquotes)} VALUES`
       }
@@ -1260,6 +1273,7 @@ export class ExportSql extends ExportPlugin {
       currentRow++
       const values: string[] = []
       fieldsMeta.forEach((metaInfo, j) => {
+        if (fieldSet[j] === undefined) return
         const v = row[j] ?? null
         if (v === null) values.push('NULL')
         else if (metaInfo.isNumeric) values.push(v)
@@ -1286,12 +1300,12 @@ export class ExportSql extends ExportPlugin {
       // should we make update?
       if (this.type === 'UPDATE') {
         insertLine = schemaInsert
-        for (let i = 0; i < fieldsCnt; i++) {
+        fields.forEach((field, i) => {
           if (i === 0) insertLine += ' '
           // avoid EOL blank
           if (i > 0) insertLine += ','
-          insertLine += `${fieldSet[i]} = ${values[i]}`
-        }
+          insertLine += `${field} = ${values[i]}`
+        })
         const cells = row.map((c, i) =>
           c === null ? null : fieldsMeta[i]?.isMappedTypeBit === true ? c : encodeBytes(c),
         )

@@ -273,6 +273,10 @@ describe('create table, add and change columns', () => {
     expect(await post(`${base}/tables/c1/columns/reserved-word-check`, { names: ['ok'] })).toMatchObject({
       reserved: false,
     })
+    // phpMyAdmin 26fdc3c492 (#20614): without the names the request is refused, not a server error
+    expect(await post(`${base}/tables/c1/columns/reserved-word-check`, {}, 400)).toMatchObject({
+      error: { code: 'VALIDATION' },
+    })
   })
 })
 

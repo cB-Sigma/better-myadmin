@@ -640,6 +640,39 @@ describe('find and replace', () => {
       s.release()
     }
   })
+
+  it('keeps letter case where the column compares without it (phpMyAdmin 07ee973535)', async () => {
+    const s = await open(ANN, 'mine')
+    try {
+      script(
+        ws.path('mine.db'),
+        'DROP TABLE IF EXISTS codes',
+        'CREATE TABLE codes (id INTEGER PRIMARY KEY, code TEXT COLLATE NOCASE)',
+        "INSERT INTO codes (code) VALUES ('AB1'), ('Ab1'), ('ab1'), ('Ab1')",
+      )
+      const req = {
+        container: at('mine', 'codes'),
+        field: ['code'],
+        find: '[0-9]',
+        replaceWith: 'X',
+        regex: true,
+      }
+      expect(await engine.data.replacePreview?.(s, req)).toEqual([
+        { original: 'AB1', replaced: 'ABX', count: 1 },
+        { original: 'Ab1', replaced: 'AbX', count: 2 },
+        { original: 'ab1', replaced: 'abX', count: 1 },
+      ])
+      expect((await engine.data.replaceText?.(s, req))?.affected).toBe(4)
+      expect(await rows(s, 'SELECT code FROM codes ORDER BY id')).toEqual([
+        ['ABX'],
+        ['AbX'],
+        ['abX'],
+        ['AbX'],
+      ])
+    } finally {
+      s.release()
+    }
+  })
 })
 
 describe('the table a statement would change', () => {

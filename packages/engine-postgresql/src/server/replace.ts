@@ -21,6 +21,7 @@ import { type PgSession, pg } from './session.ts'
 interface Plan {
   qualified: string
   column: string
+  value: string
   match: string
   replaced: string
 }
@@ -35,10 +36,14 @@ async function planOf(s: PgSession, req: TextReplace): Promise<Plan> {
     throw new PgEngineError('other', `Column ${c.name} is not written to`)
   }
   const column = quoteIdentAlways(c.name)
-  const value = `${column}::pg_catalog.text`
+  // The text as it is written, under the database's (deterministic) collation: a nondeterministic
+  // collation of the column (case-insensitive ICU) takes no regular expression or substring search,
+  // and would make 'AB1' and 'Ab1' one value of the preview (phpMyAdmin 07ee973535, #20599).
+  const value = `${column}::pg_catalog.text COLLATE pg_catalog."default"`
   return {
     qualified: rel.qualified,
     column,
+    value,
     match: req.regex ? `${value} OPERATOR(pg_catalog.~) $1` : `pg_catalog.strpos(${value}, $1) > 0`,
     replaced: req.regex
       ? `pg_catalog.regexp_replace(${value}, $1, $2, 'g')`
@@ -50,7 +55,7 @@ export async function replacePreview(session: Session, req: TextReplace): Promis
   const s = pg(session)
   const p = await planOf(s, req)
   const rows = await s.rows(
-    `SELECT ${p.column}::pg_catalog.text, ${p.replaced}, pg_catalog.count(*)::pg_catalog.text
+    `SELECT ${p.value}, ${p.replaced}, pg_catalog.count(*)::pg_catalog.text
        FROM ${p.qualified} WHERE ${p.match} GROUP BY 1, 2 ORDER BY 1`,
     [req.find, req.replaceWith],
     'find and replace preview',

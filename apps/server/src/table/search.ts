@@ -382,7 +382,7 @@ async function regexRows(
   charset: string,
 ): Promise<Array<[string | null, string | null, string]> | null> {
   const q = (s: string) => ctx.reader.dbi.quoteString(s)
-  const sql = `SELECT ${backquote(column)}, 1, COUNT(*) FROM ${backquote(ctx.db)}.${backquote(ctx.table)} WHERE ${backquote(column)} RLIKE ${q(find)} COLLATE ${charset}_bin GROUP BY ${backquote(column)} ORDER BY ${backquote(column)} ASC`
+  const sql = `SELECT ${backquote(column)}, 1, COUNT(*) FROM ${backquote(ctx.db)}.${backquote(ctx.table)} WHERE ${backquote(column)} RLIKE ${q(find)} COLLATE ${charset}_bin GROUP BY ${backquote(column)}, CAST(${backquote(column)} AS BINARY) ORDER BY ${backquote(column)} ASC`
   const r = await ctx.reader.dbi.tryQuery(sql, 'find-replace.preview')
   const rows = (r?.rows ?? []).map((row): [string | null, string | null, string] => [
     row[0] ?? null,
@@ -436,7 +436,8 @@ export async function findReplace(
     if (rows !== null) {
       if (rows.length > 0) {
         sql += ' = CASE'
-        for (const [o, n] of rows) sql += `\n WHEN ${c} = ${q(o ?? '')} THEN ${q(n ?? '')}`
+        for (const [o, n] of rows)
+          sql += `\n WHEN ${c} = ${q(o ?? '')} COLLATE ${charset}_bin THEN ${q(n ?? '')}`
         sql += ' END'
       } else sql += ` = ${c}`
     }

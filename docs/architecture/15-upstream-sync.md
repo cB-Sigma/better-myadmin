@@ -9,7 +9,7 @@ BetterMyAdmin is specified against one phpMyAdmin commit (`docs/reference/refere
 
 ## What counts
 
-`tools/upstream/areas.ts` classifies each changed file:
+`tools/upstream/areas.ts` classifies each changed file. Fixes made on phpMyAdmin's 5.2 branch (`QA_5_2`) reach master by merges and keep the 5.2 layout; their paths (`libraries/classes/`, `templates/`, `js/`, `po/`, `test/`, …) are read as the master paths they correspond to (`src/`, `resources/templates/`, …), so such a fix is classified as behaviour:
 
 | Kind | Examples | Action |
 |---|---|---|

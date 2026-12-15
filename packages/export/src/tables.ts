@@ -97,8 +97,8 @@ export class TableInfo {
     return e === 'MERGE' || e === 'MRG_MYISAM'
   }
 
-  /** Table::getNonGeneratedColumns (backquoted) */
-  async getNonGeneratedColumns(db: string, table: string): Promise<string[]> {
+  /** Table::getNonGeneratedColumns: backquoted, or the bare names with `backquoted` false */
+  async getNonGeneratedColumns(db: string, table: string, backquoted = true): Promise<string[]> {
     const rows = await this.dbi.fetchResultSimple(`SHOW COLUMNS FROM ${backquote(db)}.${backquote(table)}`)
     const ret: string[] = []
     for (const column of rows) {
@@ -109,7 +109,7 @@ export class TableInfo {
       ) {
         continue
       }
-      ret.push(backquote(column.Field ?? ''))
+      ret.push(backquoted ? backquote(column.Field ?? '') : (column.Field ?? ''))
     }
     return ret
   }
