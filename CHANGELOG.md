@@ -7,6 +7,9 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 SQL Server and SQLite are stable: both have the pages phpMyAdmin has for a server of theirs,
 tested on SQL Server 2017, 2019, 2022 and 2025 and on SQLite files with per-person access rules.
 
+1.4.0 was not published on its own: this release also brings everything listed under 1.4.0 in
+CHANGELOG.md, including PostgreSQL marked stable.
+
 ### New
 
 - **SQLite: export, import, maintenance and settings.** A SQL dump of a table or a database (as
