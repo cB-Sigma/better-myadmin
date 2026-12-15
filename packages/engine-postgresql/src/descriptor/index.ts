@@ -27,6 +27,7 @@ export const PG_STATIC_CAPABILITIES: readonly CapabilityKey[] = [
   'query.session',
   'query.transactionStatus',
   'query.readOnly',
+  'query.defaultSchema',
   'ddl.transactional',
   'transactions',
   'edit.rows',

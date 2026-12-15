@@ -120,6 +120,7 @@ describe('capabilities', () => {
         'maintenance',
         'query.explain',
         'query.explain.visual',
+        'query.explain.analyze',
         // definitions, the object kinds with a form (databases, schemas, extensions, sequences), dump and COPY
         'structure.definitions',
         'structure.create',

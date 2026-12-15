@@ -5,7 +5,7 @@ import { type Cell, isCell } from '../cell.ts'
 import type { Change, ChangeSet, RecordId } from '../change.ts'
 import { descriptorIssues, searchKindsOf } from '../descriptor.ts'
 import { isEngineError } from '../errors.ts'
-import { FEATURE_KEYS, type FeatureKey } from '../features.ts'
+import { FEATURE_KEYS, type FeatureKey, type PlanNode } from '../features.ts'
 import type { Filter } from '../filter.ts'
 import {
   ACCOUNT_ATTRIBUTES,
@@ -1159,6 +1159,35 @@ export function engineConformance(
         })
       })
 
+      check('lists the kinds its descriptor names beside the containers, each on its own', async () => {
+        await using(async (s) => {
+          const d = engine().descriptor
+          for (const kind of searchKindsOf(d, caps)) {
+            // the list of one such kind is asked for by that kind: the containers are not in it
+            const nodes = await engine().catalog.children(s, loaded.namespace, { ...list, kinds: [kind] })
+            plain(nodes)
+            for (const n of nodes) {
+              expect(d.containers, `a ${n.kind} in the list of ${kind}`).not.toContain(n.kind)
+              if (n.kind !== kind) continue
+              expect(n.ref.path.slice(0, -1)).toEqual(loaded.namespace.path)
+              expect(n.ref.path[n.ref.path.length - 1]).toEqual({ kind, name: n.label })
+              // what is listed is there
+              expect(await engine().catalog.exists(s, n.ref)).toBe(true)
+            }
+            const missing = refChild(loaded.namespace, kind, 'no_such_object_zz')
+            expect(await engine().catalog.exists(s, missing)).toBe(false)
+          }
+        })
+      })
+
+      check('describes triggers as a list, or not at all', async () => {
+        await using(async (s) => {
+          const d = await engine().catalog.describe(s, ref('items'))
+          // absent: the engine does not say; the fixture's table has none
+          if (d.triggers !== undefined) expect(d.triggers).toEqual([])
+        })
+      })
+
       check('searches names and completes them', async () => {
         await using(async (s) => {
           const hits = await engine().catalog.search(s, loaded.namespace, { text: 'item', limit: 20 })
@@ -1178,6 +1207,73 @@ export function engineConformance(
           expect(hostile?.fields).toEqual(['id', HOSTILE_FIELD])
         })
       })
+    })
+
+    // ── Query plans ────────────────────────────────────────────────────────────────────────────
+
+    describe('query plans', () => {
+      const walk = (node: PlanNode): PlanNode[] => [node, ...node.children.flatMap(walk)]
+
+      check('plans a statement without running it, where the connection has plans', async () => {
+        const port = engine().feature('explain')
+        if (port === null || !caps.has('query.explain')) {
+          expect(caps.any('query.explain', 'query.explain.visual', 'query.explain.analyze')).toBe(false)
+          return
+        }
+        await using(async (s) => {
+          const before = await exactCount(s, 'tags')
+          const q = { language: target.native.language, text: target.native.removeTags }
+          const result = await port.explain(s, q, { analyze: false })
+          plain(result)
+          expect(['tree', 'table', 'json']).toContain(result.format)
+          if (result.format === 'tree') {
+            expect(result.plan.statement).not.toBe('')
+            const nodes = walk(result.plan.root)
+            for (const n of nodes) {
+              expect(n.type).not.toBe('')
+              // nothing ran: there is nothing that happened to report
+              expect(n.actual).toBeNull()
+              expect(n.exclusiveMs).toBeNull()
+            }
+            expect(result.plan.executionMs).toBeNull()
+          }
+          expect(await exactCount(s, 'tags')).toBe(before)
+          const sent = port.statement?.(s, q, { analyze: false })
+          if (sent !== undefined) {
+            plain(sent)
+            expect(engine().descriptor.languages.map((l) => l.id)).toContain(sent.language)
+            expect(sent.text).not.toBe('')
+          }
+          expect(port.options === undefined || Array.isArray(port.options(s))).toBe(true)
+          const bad = { language: target.native.language, text: target.native.syntaxError }
+          expect(await failure(() => port.explain(s, bad, { analyze: false }))).toBe('syntax')
+        })
+      })
+
+      check(
+        'measures a plan only where the connection can, and leaves nothing of the statement',
+        async () => {
+          const port = engine().feature('explain')
+          if (port === null || !caps.has('query.explain')) return
+          await using(async (s) => {
+            const before = await exactCount(s, 'tags')
+            const q = { language: target.native.language, text: target.native.removeTags }
+            if (!caps.has('query.explain.analyze')) {
+              // never the plan alone in place of the measured one
+              expect(await failure(() => port.explain(s, q, { analyze: true }))).not.toBeNull()
+              expect(await exactCount(s, 'tags')).toBe(before)
+              return
+            }
+            const result = await port.explain(s, q, { analyze: true })
+            plain(result)
+            if (result.format === 'tree')
+              expect(walk(result.plan.root).some((n) => n.actual !== null)).toBe(true)
+            // the statement ran, and what it changed is gone
+            expect(await exactCount(s, 'tags')).toBe(before)
+            expect(before).toBeGreaterThan(0)
+          })
+        },
+      )
     })
 
     // ── Reading records ────────────────────────────────────────────────────────────────────────

@@ -35,6 +35,11 @@ export const CAPABILITIES = [
   'query.cancel',
   'query.explain',
   'query.explain.visual',
+  /**
+   * A plan can be taken of a statement that really ran, with what happened beside what was planned
+   * (`ExplainRequest.analyze`). Without it the engine plans and never runs the statement.
+   */
+  'query.explain.analyze',
   'query.profiling',
   'query.format',
   'query.lint',
@@ -51,6 +56,12 @@ export const CAPABILITIES = [
    * (`ExecuteOptions.readOnly`): data, structure, anything the engine stores.
    */
   'query.readOnly',
+  /**
+   * A session opened on a schema looks up the names a statement gives without one in that schema
+   * first. Without the key the schema of a scope only says where the session's pages are: a server
+   * whose name lookup belongs to the account (SQL Server's default schema) cannot be told.
+   */
+  'query.defaultSchema',
   // records
   'edit.rows',
   'edit.keyless',

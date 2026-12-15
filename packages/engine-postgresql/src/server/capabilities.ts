@@ -103,7 +103,7 @@ export function deriveCapabilities(facts: ConnectionFacts, ports: ReadonlySet<Fe
     if (!facts.inRecovery && !facts.readOnly) keys.add('structure.duplicate').add('structure.empty')
   }
   if (ports.has('normalization') && !facts.inRecovery && !facts.readOnly) keys.add('structure.normalize')
-  if (ports.has('explain')) keys.add('query.explain').add('query.explain.visual')
+  if (ports.has('explain')) keys.add('query.explain').add('query.explain.visual').add('query.explain.analyze')
   if (ports.has('accounts')) {
     keys.add('accounts').add('accounts.roles').add('accounts.changeOwnPassword')
     // per-grant ADMIN, INHERIT and SET options exist from 16; plain membership always

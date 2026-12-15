@@ -945,7 +945,11 @@ export type ExplainResult =
   | { format: 'json'; plan: unknown }
 
 export interface ExplainRequest {
-  /** Run the statement and report what happened. An engine runs a statement that changes data so that nothing stays. */
+  /**
+   * Run the statement and report what happened (capability `query.explain.analyze`). An engine runs
+   * a statement that changes data so that nothing stays. An engine or a connection without the
+   * capability refuses the request: a plan asked to be measured is never answered unmeasured.
+   */
   analyze: boolean
   /** Values of the port's `options`, by name. */
   options?: Readonly<Record<string, Cell>>

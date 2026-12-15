@@ -643,6 +643,8 @@ export function registerAdminRoutes(
         const req = await parseJson(c, EngineExplainRequest)
         return guarded('query.explain', async (_c, ctx): Promise<EngineExplainResponse> => {
           const port = ctx.port('explain')
+          // never a plan that was not measured in place of one that was asked to be
+          if (req.analyze) ctx.need('query.explain.analyze')
           const q: NativeQuery = { language: req.query.language, text: req.query.text }
           const opts = {
             analyze: req.analyze,

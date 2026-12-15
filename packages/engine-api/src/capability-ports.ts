@@ -25,6 +25,7 @@ export const CAPABILITY_PORT: Readonly<Partial<Record<CapabilityKey, FeatureKey>
   'query.lint': 'queryLanguage',
   'query.explain': 'explain',
   'query.explain.visual': 'explain',
+  'query.explain.analyze': 'explain',
   accounts: 'accounts',
   'accounts.hosts': 'accounts',
   'accounts.roles': 'accounts',
