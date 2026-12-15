@@ -1,6 +1,6 @@
 {
   "name": "@bettermyadmin/azure-identity",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "license": "GPL-2.0-only",
   "description": "Stands in for @azure/identity, which tedious loads for its built-in Entra sign-in flows and whose dependencies include Apache-2.0 packages (not combinable with GPL-2.0-only code). Replaces it through a pnpm override; the SQL Server engine signs in with SQL logins.",

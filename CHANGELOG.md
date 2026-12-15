@@ -2,7 +2,7 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 1.6.0 (unreleased)
+## 1.6.0 (2026-12-15)
 
 ### New
 
@@ -44,6 +44,13 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   with no expression and no defaults. Such a definition now leaves those parts out and says so
   in a warning.
 - The documentation said SQL Server had no `explain` for agents. It has, with `analyze`.
+
+### Security
+
+- DOMPurify 3.5.0 (from 3.4.17): two `SAFE_FOR_TEMPLATES` bypasses. BetterMyAdmin does not set
+  that option, so it was not exposed.
+- tar 8.0.4 under `@tailwindcss/oxide` (from 7.5.22): the extraction advisories of tar 7. tar
+  is only used at build time, by Tailwind's install fallback, and is not in the image.
 
 ## 1.5.0 (2026-12-14)
 
