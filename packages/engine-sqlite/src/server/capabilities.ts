@@ -53,6 +53,8 @@ export function deriveSqliteCapabilities(
   const keys = new Set<CapabilityKey>(SQLITE_STATIC_CAPABILITIES)
   if (facts.readOnly) for (const key of WRITING) keys.delete(key)
   if (facts.file === false) for (const key of OF_A_FILE) keys.delete(key)
+  // EXPLAIN QUERY PLAN runs nothing, so a file that is only read has it too; SQLite measures no plan
+  if (ports.has('explain')) keys.add('query.explain').add('query.explain.visual')
   return capabilitiesWithPorts(keys, (port) => ports.has(port))
 }
 

@@ -25,6 +25,11 @@ experimental (:ref:`sqlite-limits`). What works:
   ``PRAGMA`` names, the objects of the tab's session), a connection per tab
   with the transaction SQLite reports, and Stop at any time; a result is
   copied, or saved as CSV or JSON;
+* the Explain page: the steps SQLite will take for one ``SELECT``,
+  ``INSERT``, ``UPDATE`` or ``DELETE``, as ``EXPLAIN QUERY PLAN`` gives them,
+  drawn as a tree. The statement is not run, so the page works on a file you
+  may only read. SQLite estimates no costs and no row counts and has no
+  measured plan: the page shows neither and has no ANALYZE box;
 * Search: objects by a part of their name, and a table by example;
 * forms that create, alter, rename, drop and empty tables, and create, change
   and drop indexes (unique, partial, on expressions), table constraints, views
@@ -68,7 +73,8 @@ changes for an installation that configures no SQLite server.
 
 The :ref:`agent API and MCP server <agents>` serve SQLite servers. An agent is
 a person like any other: the :ref:`rules <sqlite-allow>` decide which files it
-sees and which it may change, and a query can be run read-only.
+sees and which it may change, a query can be run read-only, and ``explain``
+gives the same plan as the Explain page.
 
 .. _sqlite-forms:
 

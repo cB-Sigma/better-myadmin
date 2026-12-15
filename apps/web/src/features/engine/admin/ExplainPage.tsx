@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { adminApi, adminKey } from '../../../lib/engine/admin.ts'
+import { capsOf } from '../../../lib/engine/caps.ts'
 import { editorLanguageOf, queryLanguagesOf } from '../../../lib/engine/language.ts'
 import { refHref } from '../../../lib/engine/ref.ts'
 import { t } from '../../../lib/i18n'
@@ -45,7 +46,10 @@ export default function ExplainPage({ ns }: { ns: ObjectRef }) {
     staleTime: 300_000,
   })
   const [options, setOptions] = useState<Values | null>(null)
-  const [analyze, setAnalyze] = useState(false)
+  // a server that only plans (SQLite) has no switch to run the statement
+  const measures = capsOf(scope.data).has('query.explain.analyze')
+  const [asked, setAnalyze] = useState(false)
+  const analyze = asked && measures
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [answer, setAnswer] = useState<{ statement: string | null; result: ExplainResult } | null>(null)
@@ -91,16 +95,18 @@ export default function ExplainPage({ ns }: { ns: ObjectRef }) {
         />
       </div>
       <div className="flex flex-wrap items-start gap-x-6 gap-y-2 text-[13px]">
-        {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label */}
-        <label className="flex items-center gap-1 pt-1">
-          <NativeCheckbox
-            checked={analyze}
-            onChange={(e) => setAnalyze(e.target.checked)}
-            data-testid="explain-analyze"
-          />
-          {/* i18n-new: switch of the plan page: really run the statement to measure it (EXPLAIN ANALYZE) */}
-          {t('Run the statement and measure it (ANALYZE)')}
-        </label>
+        {measures && (
+          // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside the label
+          <label className="flex items-center gap-1 pt-1">
+            <NativeCheckbox
+              checked={analyze}
+              onChange={(e) => setAnalyze(e.target.checked)}
+              data-testid="explain-analyze"
+            />
+            {/* i18n-new: switch of the plan page: really run the statement to measure it (EXPLAIN ANALYZE) */}
+            {t('Run the statement and measure it (ANALYZE)')}
+          </label>
+        )}
         {specs.data !== undefined && specs.data.length > 0 && (
           <details data-testid="explain-options">
             {/* i18n-new: opens the list of switches of a query plan */}
@@ -183,6 +189,8 @@ function PlanView({ plan }: { plan: PlanTree }) {
   const rows = useMemo(() => planRows(plan.root), [plan])
   const [open, setOpen] = useState<string | null>(null)
   const ran = rows.some((r) => r.node.actual !== null)
+  // an engine that prints the steps and nothing else (SQLite) has no column of numbers to show
+  const estimated = rows.some((r) => r.node.cost !== null || r.node.rows !== null)
   return (
     <div className="space-y-2" data-testid="explain-plan">
       <div className="flex flex-wrap gap-2 text-[13px]">
@@ -201,10 +209,14 @@ function PlanView({ plan }: { plan: PlanTree }) {
             <tr>
               {/* i18n-new: column of a query plan: what a step does */}
               <th>{t('Operation')}</th>
-              {/* i18n-new: column of a query plan: the planner's cost of a step */}
-              <th className="text-right">{t('Cost')}</th>
-              {/* i18n-new: column of a query plan: rows the planner expected */}
-              <th className="text-right">{t('Estimated rows')}</th>
+              {estimated && (
+                <>
+                  {/* i18n-new: column of a query plan: the planner's cost of a step */}
+                  <th className="text-right">{t('Cost')}</th>
+                  {/* i18n-new: column of a query plan: rows the planner expected */}
+                  <th className="text-right">{t('Estimated rows')}</th>
+                </>
+              )}
               {ran && (
                 <>
                   {/* i18n-new: column of a query plan: rows a step really gave */}
@@ -225,6 +237,7 @@ function PlanView({ plan }: { plan: PlanTree }) {
                 key={r.key}
                 row={r}
                 ran={ran}
+                estimated={estimated}
                 open={open === r.key}
                 onToggle={() => setOpen(open === r.key ? null : r.key)}
               />
@@ -239,9 +252,10 @@ function PlanView({ plan }: { plan: PlanTree }) {
 function PlanLine({
   row,
   ran,
+  estimated,
   open,
   onToggle,
-}: { row: PlanRow; ran: boolean; open: boolean; onToggle: () => void }) {
+}: { row: PlanRow; ran: boolean; estimated: boolean; open: boolean; onToggle: () => void }) {
   const n = row.node
   const target = nodeTarget(n)
   const off = row.misestimate !== null && row.misestimate.factor >= 10
@@ -263,10 +277,14 @@ function PlanLine({
             ))}
           </div>
         </td>
-        <td className="text-right font-mono text-xs whitespace-nowrap">
-          {n.cost === null ? '' : `${n.cost.startup.toFixed(2)}..${n.cost.total.toFixed(2)}`}
-        </td>
-        <td className="text-right font-mono text-xs">{fmtRows(n.rows)}</td>
+        {estimated && (
+          <>
+            <td className="text-right font-mono text-xs whitespace-nowrap">
+              {n.cost === null ? '' : `${n.cost.startup.toFixed(2)}..${n.cost.total.toFixed(2)}`}
+            </td>
+            <td className="text-right font-mono text-xs">{fmtRows(n.rows)}</td>
+          </>
+        )}
         {ran && (
           <>
             <td className="text-right font-mono text-xs whitespace-nowrap">
@@ -308,7 +326,7 @@ function PlanLine({
       </tr>
       {open && (
         <tr data-node-details>
-          <td colSpan={ran ? 7 : 3}>
+          <td colSpan={1 + (estimated ? 2 : 0) + (ran ? 4 : 0)}>
             <dl className="grid grid-cols-[max-content_1fr] gap-x-4 ps-6 font-mono text-xs">
               {Object.entries(n.details).map(([k, v]) => (
                 <div key={k} className="contents">

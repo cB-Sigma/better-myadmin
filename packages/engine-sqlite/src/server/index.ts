@@ -1,7 +1,7 @@
 /**
  * The server half of the SQLite engine (`@bettermyadmin/engine-sqlite`): the mandatory core of
  * docs/architecture/18-multi-engine.md over Node's own SQLite (`node:sqlite`), and the
- * `sqlLanguage` and `definitions` ports over packages/sqlite-sql. A server is a set of database
+ * `sqlLanguage`, `definitions` and `explain` ports over packages/sqlite-sql. A server is a set of database
  * files its configuration names (files.ts); every connection is a process of its own (conn.ts).
  */
 import { type Engine, type FeatureKey, defineEngine } from '@bettermyadmin/engine-api/server'
@@ -13,6 +13,7 @@ import { createSqliteDataPort } from './data.ts'
 import { createSqliteDdlPort } from './ddl/index.ts'
 import { createSqliteDefinitionsPort } from './definitions.ts'
 import { createSqliteDumpPort } from './dump.ts'
+import { createSqliteExplainPort } from './explain.ts'
 import { createSqliteLanguagePort } from './language.ts'
 import { createSqliteMaintenancePort } from './maintenance.ts'
 import { createSqliteNormalizationPort } from './normalization.ts'
@@ -29,6 +30,7 @@ const PORTS: ReadonlySet<FeatureKey> = new Set([
   'settings',
   'ddl',
   'normalization',
+  'explain',
 ])
 
 /** A SQLite engine with its own connection processes. One per application. */
@@ -48,6 +50,7 @@ export function createSqliteEngine(opts: SqliteConnectorOptions = {}): Engine {
       settings: createSqliteSettingsPort(),
       ddl: createSqliteDdlPort(),
       normalization: createSqliteNormalizationPort(),
+      explain: createSqliteExplainPort(),
     },
   })
 }
@@ -81,6 +84,7 @@ export {
 } from './data.ts'
 export { createSqliteDefinitionsPort } from './definitions.ts'
 export { createSqliteDumpPort, sqliteLiteral } from './dump.ts'
+export { createSqliteExplainPort, sqlitePlanText, sqlitePlanTree } from './explain.ts'
 export { CsvError, type CsvDialect, csvField, readCsv } from './csv.ts'
 export { createSqliteDdlPort } from './ddl/index.ts'
 export { createSqliteNormalizationPort, sqliteKeyParts } from './normalization.ts'
