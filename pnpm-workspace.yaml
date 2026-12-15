@@ -6,8 +6,3 @@ onlyBuiltDependencies:
   - esbuild
 # Only resolve versions published at least 14 days ago (direct and transitive dependencies).
 minimumReleaseAge: 20160
-# tedious 20.4.4 is the version the SQL Server driver spike was run against and the one the value
-# parser patch (patches/) is written for; it was published on 2026-12-01. Remove this entry once
-# that is 14 days ago.
-minimumReleaseAgeExclude:
-  - tedious@20.4.4
