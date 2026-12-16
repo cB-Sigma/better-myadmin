@@ -10,6 +10,7 @@ describe('upstream areas', () => {
     expect(classify('resources/po/fr.po').kind).toBe('translations')
     expect(classify('tests/unit/Foo.php').kind).toBe('tests')
     expect(classify('phpstan-baseline.neon').kind).toBe('tooling')
+    expect(classify('src/Command/TwigLintCommand.php').kind).toBe('tooling')
   })
 
   it('reads a path of the 5.2 branch as its master path', () => {

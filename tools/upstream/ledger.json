@@ -2425,6 +2425,14 @@
       "status": "not-applicable",
       "areas": ["docs"],
       "notes": "sync 62d3c58aaa: ChangeLog entry of the QA_5_2 branch for #20635 (edec1790c1 and 5e48ad0dba above, ported)."
+    },
+    {
+      "commit": "b7d6e2e4d18c140854fe6c17dc4109997248cabc",
+      "subject": "Remove redundant test",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "Refactor of TwigLintCommand (phpMyAdmin's developer console, bin/console) and its unit test; BetterMyAdmin has no such command. src/Command/ is now classified as tooling."
     }
   ]
 }

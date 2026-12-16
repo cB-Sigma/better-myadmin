@@ -32,6 +32,8 @@ export const RULES: Rule[] = [
     area: 'tooling',
     kind: 'tooling',
   },
+  // phpMyAdmin's developer console (bin/console): cache warm-up, Twig lint, version and po tools
+  { re: /^src\/Command\//, area: 'tooling', kind: 'tooling' },
   { re: /^src\/(Navigation|Controllers\/Navigation|Server\/Select)/, area: F.shell, kind: 'behaviour' },
   {
     re: /^src\/(Plugins\/Auth|Plugins\/TwoFactor|TwoFactor|Controllers\/Home|Theme|I18n|Header|Footer|Menu|Console|Controllers\/Console|Controllers\/Logout|IpAllowDeny|Session|Http|Sanitize\.php)/,
