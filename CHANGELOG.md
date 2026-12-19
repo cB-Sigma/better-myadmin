@@ -51,6 +51,39 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   failed with "column index out of range" there. On an older Node the engine now refuses to open a
   database and says which Node it needs. The 1.6.0 container image (Node 22.23.4) was not affected.
 
+### Security
+
+Found with GitHub's code scanning (CodeQL); each fix has a test with the input that was slow or
+that reached a prototype.
+
+- **Regular expressions that took quadratic or exponential time** on text a user, an uploaded file
+  or a database server controls, each of which could hold the server's single event loop, and so
+  every user's requests, for seconds to minutes: a statement that starts with many unclosed `/*`
+  (MySQL, whether a connection can be reused: exponential), a `USE` of a name with many `;`, a
+  number value of many digits followed by something else (MySQL, SQLite, the graph export, the
+  navigation width), a base64 value with many `=` inside, the `-- ` comment at the end of an
+  expression (SQL parser), a bookmark of many `/*` with a placeholder, a tracking log, a CSV import
+  with `REPLACE` into a table with an odd column name, the `CREATE … TABLE` statements of an
+  import, the `[key]` names of an export form, the column names of the code export, a syntax error
+  message of MySQL, a SQL Server type name, the batches of a SQL Server dump, SQL Server's XML
+  plans (now read in one pass, character by character), the table line of a PostgreSQL
+  publication. They are now written so that each character is read a bounded number of times, or
+  replaced by a few lines of code.
+- **Prototype pollution**: a database, table or alias named `__proto__` or `constructor` in a
+  `SELECT` that is exported, in a table's UI preferences, in the PDF schema, a preference path, or
+  an export form field could set properties of `Object.prototype` in the server process. Those
+  maps now have no prototype, or are written with own properties only.
+- The agent API's connection pool key was a plain SHA-256 of the user name and password: one that
+  leaked (a log, a heap dump) could be tested against guessed passwords offline at GPU speed. It is
+  now an HMAC under a random key made when the process starts, so the same credentials still reuse
+  their pool and a key says nothing without the process's memory.
+- The import of an ODS, XML or MediaWiki file into a server of another engine reported why the file
+  could not be read by cutting the tags out of the HTML message with a regular expression. The
+  message is now made as text from the start (`ImportMessage.text`) and is shown as text.
+- The search form's check of an integer list (in the browser) backtracked exponentially on a
+  long value.
+- The GitHub workflows `ci` and `nightly` give their token read access to the repository only.
+
 ### Tests
 
 - The nightly run tests SQL Server 2019 and 2025 (every push already tests 2017 and 2022), and
