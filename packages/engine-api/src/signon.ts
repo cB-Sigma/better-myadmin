@@ -18,6 +18,12 @@ export interface ProvisionLogin {
   host?: string
 }
 
+/** How `loginName` treats a name that is too long (revision 7). */
+export interface LoginNameOptions {
+  /** Shorten it deterministically instead of refusing it. */
+  shorten?: boolean
+}
+
 export interface EnsureLoginResult {
   created: boolean
   /** False only when the engine could read the stored password and it already matches. */
@@ -51,8 +57,17 @@ export interface LoginProvisioner {
    * The name the engine can store for an identity (length and character limits), or why it cannot.
    * There is no connection here: `server` is what the caller knows of the server from an earlier
    * session, and without it the limits are those every flavour of the engine accepts.
+   *
+   * A name that is too long is refused or shortened as the engine does by default. `shorten`
+   * (revision 7) asks an engine that refuses to shorten instead, the same way for the same
+   * identity, so that two long identities with a common start stay apart. An engine that always
+   * shortens, or has no limit, ignores it. Characters the engine cannot store are refused either way.
    */
-  loginName(identity: string, server?: Pick<ServerIdentity, 'flavor'>): { name: string } | { error: string }
+  loginName(
+    identity: string,
+    server?: Pick<ServerIdentity, 'flavor'>,
+    opts?: LoginNameOptions,
+  ): { name: string } | { error: string }
   /**
    * Stops the login from connecting, without dropping it or what it owns: how a timed access grant
    * ends. `host` is for engines with `accounts.hosts`.
@@ -76,7 +91,7 @@ export interface SignonProvisioning {
     login: ProvisionLogin
   }): Promise<EnsureLoginResult>
   /** Throws when the engine cannot store a name for the identity. */
-  loginName(identity: string, server?: number): string
+  loginName(identity: string, server?: number, opts?: LoginNameOptions): string
 }
 
 // ── Identity: who the request is from ──────────────────────────────────────────────────────────

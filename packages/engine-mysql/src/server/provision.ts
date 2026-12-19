@@ -11,6 +11,7 @@
  *
  * A session takes statements as text, so the values are escaped here for the session's sql_mode.
  */
+import { createHash } from 'node:crypto'
 import type { Cell, EngineError } from '@bettermyadmin/engine-api'
 import type { LoginProvisioner, Session } from '@bettermyadmin/engine-api/server'
 import { quoteString } from '@bettermyadmin/sql-gen'
@@ -65,6 +66,22 @@ const chars = (s: string) => [...s].length
 const maxUserLength = (server: { flavor: string } | undefined) =>
   server?.flavor === 'mariadb' ? MARIADB_MAX_USER_LENGTH : MYSQL_MAX_USER_LENGTH
 
+/** Hexadecimal digits of the SHA-256 of the whole name that a shortened name ends with. */
+const HASH_HEX = 8
+
+/**
+ * A name of `max` characters at most for an identity that is longer, when sign-on asks for one
+ * (`loginName` with `shorten`): its first `max - 9` characters, `~` and the first eight hexadecimal
+ * digits of the SHA-256 of the whole identity, as PostgreSQL and SQL Server shorten theirs. The same
+ * identity always gives the same name; two with a common start stay apart.
+ */
+export function shortenUserName(identity: string, max: number): string {
+  const chars = [...identity]
+  if (chars.length <= max) return identity
+  const hash = createHash('sha256').update(identity, 'utf8').digest('hex').slice(0, HASH_HEX)
+  return `${chars.slice(0, max - 1 - HASH_HEX).join('')}~${hash}`
+}
+
 function nameIssue(name: string, max: number): string | null {
   if (name === '') return 'A user name cannot be empty'
   if (name.includes('\0')) return 'A user name cannot contain a NUL character'
@@ -98,9 +115,13 @@ export function createMysqlLoginProvisioner(opts: MysqlLoginProvisionerOptions =
   }
 
   return {
-    loginName(identity, server) {
-      const issue = nameIssue(identity, maxUserLength(server))
-      return issue === null ? { name: identity } : { error: issue }
+    loginName(identity, server, opts) {
+      const max = maxUserLength(server)
+      // refused by default: grants made elsewhere name the account, and a name that is not the
+      // identity must be asked for
+      const name = opts?.shorten === true && identity !== '' ? shortenUserName(identity, max) : identity
+      const issue = nameIssue(name, max)
+      return issue === null ? { name } : { error: issue }
     },
 
     async ensureLogin(s, login) {
