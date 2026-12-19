@@ -4,12 +4,27 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 
 ## 1.6.1 (unreleased)
 
+### Changed
+
+- The container image runs Node.js 26.15.1, the Active LTS (supported until April 2029), on
+  Debian 13 (trixie), instead of Node.js 22.23.4 on Debian 12 (bookworm). Its SQLite, the one inside
+  Node, is 3.54.1 (was 3.53.4), and `node:sqlite` no longer prints an `ExperimentalWarning` there.
+  The image no longer contains npm, npx or corepack: the server runs on node alone. Installing from
+  a checkout still needs Node.js 22.5 or later (22.20 for SQLite servers); on Node 25 and later,
+  which ship without corepack, install pnpm with `npm install -g pnpm@10`.
+- Known vulnerabilities in the image, by Trivy 0.77.0 with its database of 2026-12-19: 272
+  (1 critical, 80 high, 109 medium, 71 low, 11 unknown), down from 385 in the 1.6.0 image
+  (3 critical, 91 high, 177 medium, 104 low, 10 unknown). In the Debian packages: 205, none
+  critical and none with a fix available (1.6.0: 266, 53 with a fix); in npm packages: 1 (1.6.0: 53,
+  nearly all in npm's own dependencies). The 66 in esbuild's binary, the remaining critical one
+  among them, are in the Go standard library it was built with and are unchanged.
+
 ### Fixed
 
 - SQLite servers need Node.js 22.20 or later, not 22.16 as documented. Node 22.16 to 22.19 do not
   bind values to numbered parameters (`?1`), which the engine's own statements use, so most pages
   failed with "column index out of range" there. On an older Node the engine now refuses to open a
-  database and says which Node it needs. The container image (Node 22.23.4) was not affected.
+  database and says which Node it needs. The 1.6.0 container image (Node 22.23.4) was not affected.
 
 ### Tests
 
