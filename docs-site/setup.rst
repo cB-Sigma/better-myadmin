@@ -216,7 +216,9 @@ Mount a configuration file into ``/etc/bettermyadmin``:
 Installing from a checkout
 ++++++++++++++++++++++++++
 
-BetterMyAdmin needs Node.js 22.5 or later and pnpm:
+BetterMyAdmin needs Node.js 22.5 or later and pnpm (``corepack enable`` sets
+it up on Node 22 and 24; Node 25 and later ship without corepack, so there
+``npm install -g pnpm@10`` instead):
 
 .. code-block:: sh
 
