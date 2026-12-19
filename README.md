@@ -27,7 +27,7 @@ No PHP, no Apache: one Node.js process or one Docker image. Ready for AI agents,
 | **MariaDB** | 10.11, 11.4 | ✅ Stable | Everything phpMyAdmin does |
 | **PostgreSQL** | 15 – 19 | ✅ Stable | phpMyAdmin's pages for PostgreSQL: browse and edit with foreign-key links, SQL with transactions and query plans, forms to create and alter objects, roles and privileges, export and import (SQL, CSV and the other formats), status, monitor and advisor, activity, configuration, maintenance, extensions, bookmarks, tracking, ER diagram, Compare, replication, PostGIS, pg_cron jobs ([docs](https://cb-sigma.github.io/better-myadmin/postgresql.html)) |
 | **SQL Server** | 2017 – 2025 (2012+ expected) | ✅ Stable | phpMyAdmin's pages for SQL Server: browse and edit with foreign-key links, T-SQL with `GO` batches and query plans, forms to create and alter objects, the Designer, logins, users, roles and GRANT/DENY, export and import (T-SQL, CSV), status, monitor and advisor, activity, configuration, maintenance, SQL Server Agent jobs ([docs](https://cb-sigma.github.io/better-myadmin/sqlserver.html)) |
-| **SQLite** | files on the server (Node 22.16+) | ✅ Stable | Configured files and folders with per-person access rules, browse and edit with foreign-key links, SQL, forms to create and alter tables (with SQLite's table rebuild), the Designer, export and import (SQL dump, CSV, the database file), maintenance and PRAGMA settings ([docs](https://cb-sigma.github.io/better-myadmin/sqlite.html)) |
+| **SQLite** | files on the server (Node 22.20+) | ✅ Stable | Configured files and folders with per-person access rules, browse and edit with foreign-key links, SQL, forms to create and alter tables (with SQLite's table rebuild), the Designer, export and import (SQL dump, CSV, the database file), maintenance and PRAGMA settings ([docs](https://cb-sigma.github.io/better-myadmin/sqlite.html)) |
 
 PostgreSQL is stable since 1.4.0, SQL Server and SQLite since 1.5.0; what each does not have is
 listed in its docs. All engines share the same shell, grid, foreign-key links, bookmarks and agent
@@ -63,7 +63,7 @@ Or try it in your browser with a demo database, with nothing to install:
 | ✨ **Beyond phpMyAdmin** | [Query tabs, a command palette, an ER diagram, knowledge graph export, a live dashboard and slow query analysis](#beyond-phpmyadmin), added on top of everything phpMyAdmin does. |
 | 🤖 **Agent-ready** | A built-in [MCP server](#ai-agents-and-mcp) and JSON API let Claude Code and other agents explore schemas and run SQL on MySQL, MariaDB, PostgreSQL, SQL Server and SQLite, as a database user with that user's privileges. |
 | 🔒 **Safer defaults** | Session-id-only cookies, login rate limiting, and no PHP to patch. |
-| 📦 **Simple to run** | One process and one port, with sessions in SQLite or Redis. Runs on Node 22.5+ (22.16+ for SQLite servers), or from the Docker image. |
+| 📦 **Simple to run** | One process and one port, with sessions in SQLite or Redis. Runs on Node 22.5+ (22.20+ for SQLite servers), or from the Docker image. |
 
 <table>
 <tr>

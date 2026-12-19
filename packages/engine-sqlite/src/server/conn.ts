@@ -12,8 +12,12 @@ import type { ColumnInfo, OpenOptions, OpenReply, Reply, Request, RunReply, SqlV
 
 const WORKER = fileURLToPath(new URL('./worker.ts', import.meta.url))
 
-/** The oldest Node whose SQLite has everything the connection process uses. */
-export const MIN_NODE: readonly [number, number] = [22, 16]
+/**
+ * The oldest Node whose SQLite has everything the connection process uses. 22.20 is the first that
+ * binds positional values to numbered parameters (`?1`, `?2`), which the engine's own statements use;
+ * before it they fail with "column index out of range".
+ */
+export const MIN_NODE: readonly [number, number] = [22, 20]
 
 /** How long a connection process may take to start and open its database. */
 const OPEN_TIMEOUT_MS = 15_000

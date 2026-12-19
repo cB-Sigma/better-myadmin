@@ -2,6 +2,22 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.6.1 (unreleased)
+
+### Fixed
+
+- SQLite servers need Node.js 22.20 or later, not 22.16 as documented. Node 22.16 to 22.19 do not
+  bind values to numbered parameters (`?1`), which the engine's own statements use, so most pages
+  failed with "column index out of range" there. On an older Node the engine now refuses to open a
+  database and says which Node it needs. The container image (Node 22.23.4) was not affected.
+
+### Tests
+
+- The nightly run tests SQL Server 2019 and 2025 (every push already tests 2017 and 2022), and
+  SQLite on Node 22.20 and the latest Node 24.
+- Every push now also runs the SQLite engine suite and the SQL console tests over SQLite, which
+  only ran locally before.
+
 ## 1.6.0 (2026-12-15)
 
 ### New

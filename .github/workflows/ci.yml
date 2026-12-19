@@ -180,13 +180,19 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22.23.4, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      # the engine's own suite and the shared conformance kit (packages/engine-sqlite/test/db)
+      - run: pnpm test:sqlite
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e:sqlite
+      # the SQL console drawer over SQLite (tests/e2e/sqlite/console.sqspec.ts), its own config
+      - run: pnpm exec playwright test -c tests/e2e/sqlite/playwright.console.config.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-sqlite-results
-          path: .data/e2e-sqlite-results
+          path: |
+            .data/e2e-sqlite-results
+            .data/e2e-sqlite-console-results
           if-no-files-found: ignore
 
   # NOTE: the live-reference parity jobs (parity mysql / mariadb) are intentionally NOT here. They

@@ -175,6 +175,9 @@ describe('the Node that runs it', () => {
   it('must have what the connection process needs', () => {
     expect(nodeIsRecentEnough(`${MIN_NODE[0]}.${MIN_NODE[1]}.0`)).toBe(true)
     expect(nodeIsRecentEnough('22.15.9')).toBe(false)
+    // 22.16 to 22.19 have node:sqlite but do not bind values to ?1, ?2
+    expect(nodeIsRecentEnough('22.19.0')).toBe(false)
+    expect(nodeIsRecentEnough('22.20.0')).toBe(true)
     expect(nodeIsRecentEnough('24.1.0')).toBe(true)
     expect(nodeIsRecentEnough('20.19.0')).toBe(false)
     expect(nodeIsRecentEnough()).toBe(true)
