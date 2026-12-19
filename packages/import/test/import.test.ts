@@ -136,3 +136,14 @@ describe('Import helpers', () => {
     expect(await imp.getNextAvailableTableName('d', 'new ')).toBe('new')
   })
 })
+
+describe('Import::error', () => {
+  it('has the message as HTML, its parameters escaped, and as text, its parameters as they are', () => {
+    const m = importOf('').error('Invalid parameter for CSV import: %s', '<script>alert(1)</script>')
+    expect(m).toEqual({
+      type: 'error',
+      html: 'Invalid parameter for CSV import: &lt;script&gt;alert(1)&lt;/script&gt;',
+      text: 'Invalid parameter for CSV import: <script>alert(1)</script>',
+    })
+  })
+})

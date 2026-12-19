@@ -74,12 +74,14 @@ export async function readRowTables(
   })
   await plugin.doImport(imp)
   if (imp.hasError) {
-    const why = (imp.message?.html ?? imp.echoed.join(' ')).replace(/<[^>]*>/g, '')
+    // text, not the HTML with its tags cut out: the message of the API's error, shown as text
+    const why = imp.message !== null ? (imp.message.text ?? '') : imp.echoed.join(' ')
     throw new RowImportError(why === '' ? 'The file could not be read.' : why)
   }
   return imp.tables
 }
 
+/** A file that cannot be imported, said in plain text (the API answers it as a validation error). */
 export class RowImportError extends Error {}
 
 /**

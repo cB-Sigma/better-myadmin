@@ -28,10 +28,15 @@ export interface QueryRunner {
   skipQueries: number
 }
 
-/** A message of Current::$message (Message::error / ::success / ::notice), as HTML. */
+/** A message of Current::$message (Message::error / ::success / ::notice), as HTML and as text. */
 export interface ImportMessage {
   type: 'error' | 'success' | 'notice'
   html: string
+  /**
+   * The same message with its parameters as they are, to be shown as text and never as markup; the
+   * messages of the plugins (`error`) have it, the import page's own HTML ones do not.
+   */
+  text?: string
 }
 
 /** ImportTable */
@@ -258,6 +263,7 @@ export class Import {
     return {
       type: 'error',
       html: sprintf(this.__(msgid), ...params.map((p) => (typeof p === 'string' ? htmlspecialchars(p) : p))),
+      text: sprintf(this.__(msgid), ...params),
     }
   }
 
