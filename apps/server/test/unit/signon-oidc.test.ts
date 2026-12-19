@@ -373,3 +373,155 @@ describe('bearer tokens', () => {
     expect((await source.identify(bearer(token), ctx))?.subject).toBe('s')
   })
 })
+
+describe('tokens shaped as Microsoft Entra ID issues them', () => {
+  const TENANT = '72f988bf-86f1-41af-91ab-2d7cd011db47'
+  const entra = () => fakeIdp(`https://login.microsoftonline.com/${TENANT}/v2.0`)
+  const GROUP = '0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0'
+  /** An ID token of a member of the tenant: no email, the UPN in preferred_username. */
+  const member = (idp: FakeIdp, nonce: string | null, extra: Record<string, unknown> = {}) => ({
+    iss: idp.issuer,
+    aud: CLIENT,
+    sub: 'AAAAAAAAAAAAAAAAAAAAAIkzqFVrSaSaFHy782bbtaQ',
+    oid: '00000000-0000-0000-66f3-3332eca7ea81',
+    tid: TENANT,
+    exp: NOW / 1000 + 300,
+    iat: NOW / 1000,
+    ...(nonce !== null ? { nonce } : {}),
+    preferred_username: 'firstname.lastname@contoso.onmicrosoft.com',
+    ver: '2.0',
+    ...extra,
+  })
+  async function signIn(
+    s: ReturnType<typeof setup>,
+    claims: (nonce: string | null) => Record<string, unknown>,
+  ) {
+    const { q, cookie } = await start(s.source)
+    s.idp.codes.set('c', { claims: claims(q.get('nonce')), challenge: q.get('code_challenge') as string })
+    return s.source.handleCallback?.(callback(`code=c&state=${q.get('state')}`, cookie))
+  }
+  const identityOf = async (
+    s: ReturnType<typeof setup>,
+    claims: (n: string | null) => Record<string, unknown>,
+  ) => ((await signIn(s, claims)) as unknown as { identity: Record<string, unknown> }).identity
+
+  it('without an email: the subject, unless the email is read from preferred_username', async () => {
+    const plain = setup({}, entra())
+    expect(await identityOf(plain, (n) => member(plain.idp, n))).toEqual({
+      subject: 'AAAAAAAAAAAAAAAAAAAAAIkzqFVrSaSaFHy782bbtaQ',
+      // no name claim: preferred_username is the name shown
+      displayName: 'firstname.lastname@contoso.onmicrosoft.com',
+      kind: 'person',
+      verified: true,
+      source: 'oidc',
+    })
+    const upn = setup({ emailClaim: 'preferred_username' }, entra())
+    expect(await identityOf(upn, (n) => member(upn.idp, n, { name: 'Firstname Lastname' }))).toMatchObject({
+      email: 'firstname.lastname@contoso.onmicrosoft.com',
+      displayName: 'Firstname Lastname',
+    })
+    // the optional email claim, where it is configured, is read as it is
+    const optional = setup({}, entra())
+    expect(
+      await identityOf(optional, (n) => member(optional.idp, n, { email: 'Firstname.Lastname@contoso.com' })),
+    ).toMatchObject({ email: 'Firstname.Lastname@contoso.com' })
+    // the subject can be the object id instead of the pairwise sub
+    const oid = setup({ subjectClaim: 'oid' }, entra())
+    expect((await identityOf(oid, (n) => member(oid.idp, n))).subject).toBe(
+      '00000000-0000-0000-66f3-3332eca7ea81',
+    )
+  })
+
+  it('groups as object ids, and app roles from the roles claim', async () => {
+    const groups = setup({}, entra())
+    expect((await identityOf(groups, (n) => member(groups.idp, n, { groups: [GROUP] }))).groups).toEqual([
+      GROUP,
+    ])
+    const roles = setup({ groupsClaim: 'roles' }, entra())
+    expect(
+      (await identityOf(roles, (n) => member(roles.idp, n, { groups: [GROUP], roles: ['db.admin'] }))).groups,
+    ).toEqual(['db.admin'])
+  })
+
+  it('refuses a token whose groups are only a reference (the overage), unless told to take none', async () => {
+    const overage = {
+      _claim_names: { groups: 'src1' },
+      _claim_sources: {
+        src1: { endpoint: 'https://graph.microsoft.com/v1.0/users/x/getMemberObjects' },
+      },
+    }
+    const s = setup({}, entra())
+    const message = await rejected(signIn(s, (n) => member(s.idp, n, overage)))
+    expect(message).toMatch(/a reference to your groups instead of the groups themselves/)
+    // nothing was fetched from the reference
+    expect(s.idp.calls.some((c) => c.includes('graph.microsoft.com'))).toBe(false)
+    const implicit = setup({}, entra())
+    await rejected(signIn(implicit, (n) => member(implicit.idp, n, { hasgroups: true })))
+
+    const none = setup({ groupsOverage: 'none' }, entra())
+    const id = await identityOf(none, (n) => member(none.idp, n, overage))
+    expect(id.groups).toBeUndefined()
+    // a groups claim that is there wins; the reference of another claim is not about the groups
+    const present = setup({}, entra())
+    expect(
+      (await identityOf(present, (n) => member(present.idp, n, { ...overage, groups: [GROUP] }))).groups,
+    ).toEqual([GROUP])
+    const rolesOnly = setup({ groupsClaim: 'roles' }, entra())
+    expect(
+      (await identityOf(rolesOnly, (n) => member(rolesOnly.idp, n, { ...overage, roles: ['db.admin'] })))
+        .groups,
+    ).toEqual(['db.admin'])
+  })
+
+  it('an application token (client credentials) is a service by idtyp, and a person without it', async () => {
+    const s = setup({ bearer: true }, entra())
+    const app = {
+      iss: s.idp.issuer,
+      aud: CLIENT,
+      azp: '6e74172b-be56-4843-9ff4-e66a39bb12e3',
+      azpacr: '1',
+      sub: 'a4d4bfe1-5cc2-4d0f-8e1c-4a52f3b7d0b9',
+      oid: 'a4d4bfe1-5cc2-4d0f-8e1c-4a52f3b7d0b9',
+      tid: TENANT,
+      roles: ['Database.Read'],
+      exp: NOW / 1000 + 300,
+      ver: '2.0',
+    }
+    const token = (claims: Record<string, unknown>) =>
+      new Request('https://db.example/api/agent/v1/x', {
+        headers: { Authorization: `Bearer ${signJwt(s.idp.keys[0] as never, claims)}` },
+      })
+    expect(await s.source.identify(token({ ...app, idtyp: 'app' }), ctx)).toEqual({
+      subject: 'a4d4bfe1-5cc2-4d0f-8e1c-4a52f3b7d0b9',
+      kind: 'service',
+      verified: true,
+      source: 'oidc',
+    })
+    // the optional claim idtyp is what tells: without it, nothing in the token says "no person"
+    expect((await s.source.identify(token(app), ctx))?.kind).toBe('person')
+    // a v1.0 token (the issuer of sts.windows.net) is another issuer's
+    expect(
+      await rejected(
+        s.source.identify(token({ ...app, idtyp: 'app', iss: `https://sts.windows.net/${TENANT}/` }), ctx),
+      ),
+    ).toBe('The bearer token is from another issuer')
+  })
+
+  it("refuses the 'common' endpoint: its discovery names a placeholder issuer", async () => {
+    const common = fakeIdp('https://login.microsoftonline.com/common/v2.0')
+    const real = common.fetch
+    common.fetch = async (url, init) => {
+      const r = await real(url, init)
+      if (!url.endsWith('/openid-configuration')) return r
+      const doc = (await r.json()) as Record<string, unknown>
+      return Response.json({ ...doc, issuer: 'https://login.microsoftonline.com/{tenantid}/v2.0' })
+    }
+    const { source } = setup({}, common)
+    const e = await (
+      source.loginRedirect?.(new Request('https://db.example/signon/'), '/') as Promise<unknown>
+    ).catch((err: unknown) => err)
+    expect(String(e)).toBe(
+      'Error: OpenID discovery https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration: the issuer is https://login.microsoftonline.com/{tenantid}/v2.0, not https://login.microsoftonline.com/common/v2.0',
+    )
+  })
+})

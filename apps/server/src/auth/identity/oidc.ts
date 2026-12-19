@@ -34,6 +34,16 @@ export interface OidcOptions {
   clientAuth?: 'basic' | 'post'
   /** The claim with the user's groups, a name or a dotted path (realm_access.roles). Default 'groups'. */
   groupsClaim?: string
+  /**
+   * What a token whose groups claim is only a reference is taken for: a distributed claim
+   * (OpenID Connect Core 5.6.2: `_claim_names` names the groups claim and `_claim_sources` says
+   * where to fetch it), which Entra ID sends for a person in more groups than fit in a token, or
+   * Entra ID's `hasgroups`. The reference is not followed. 'refuse' (default): the sign-on is
+   * refused with a message that says so, since the person's groups are unknown. 'none': the person
+   * has no groups, which an allow-list of groups then refuses; for a site whose gate does not go
+   * by groups.
+   */
+  groupsOverage?: 'refuse' | 'none'
   /** Default 'sub'. */
   subjectClaim?: string
   /** Default 'email'. */
@@ -125,6 +135,18 @@ function claimAt(claims: Record<string, unknown>, path: string): unknown {
   return v
 }
 
+/**
+ * Whether the claims say that the groups claim exists but was left out of the token: a distributed
+ * or aggregated claim of that name (OpenID Connect Core 5.6.2), or Entra ID's `hasgroups`.
+ */
+export function groupsByReference(claims: Record<string, unknown>, groupsClaim: string): boolean {
+  if (claimAt(claims, groupsClaim) !== undefined) return false
+  const names = claims._claim_names
+  if (names !== null && typeof names === 'object' && !Array.isArray(names) && groupsClaim in names)
+    return true
+  return groupsClaim === 'groups' && claims.hasgroups === true
+}
+
 /** The groups claim as a list of names: an array of strings, or one string. */
 export function groupsOf(value: unknown): string[] | undefined {
   if (Array.isArray(value)) return value.filter((g): g is string => typeof g === 'string' && g !== '')
@@ -201,7 +223,13 @@ export function oidc(opts: OidcOptions): AppIdentitySource {
       opts.nameClaim !== undefined
         ? claimAt(claims, opts.nameClaim)
         : (claims.name ?? claims.preferred_username)
-    const groups = groupsOf(claimAt(claims, opts.groupsClaim ?? 'groups'))
+    const groupsClaim = opts.groupsClaim ?? 'groups'
+    if (groupsByReference(claims, groupsClaim) && (opts.groupsOverage ?? 'refuse') === 'refuse') {
+      throw reject(
+        'The identity provider sent a reference to your groups instead of the groups themselves (you are in more groups than fit in a token), and BetterMyAdmin does not follow it. Ask an administrator to send only the groups assigned to the application, or app roles.',
+      )
+    }
+    const groups = groupsOf(claimAt(claims, groupsClaim))
     return {
       subject,
       ...(typeof email === 'string' && email !== '' ? { email } : {}),
