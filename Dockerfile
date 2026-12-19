@@ -12,18 +12,20 @@
 #
 # Behind a TLS-intercepting proxy, pass its CA for the package downloads (optional):
 #   docker build --secret id=ca,src=/path/to/ca.pem -t bettermyadmin .
-ARG NODE_IMAGE=node:22.23.4-bookworm-slim
+# Node 26 LTS on Debian 13 (trixie), the current Debian stable release
+ARG NODE_IMAGE=node:26.15.1-trixie-slim
 
 FROM ${NODE_IMAGE} AS build
 WORKDIR /app
-RUN corepack enable
 COPY . .
-RUN --mount=type=secret,id=ca,required=false NODE_EXTRA_CA_CERTS=/run/secrets/ca pnpm install --frozen-lockfile
+# Node 25 and later ship without corepack: npm installs the pnpm that package.json's packageManager names
+RUN --mount=type=secret,id=ca,required=false export NODE_EXTRA_CA_CERTS=/run/secrets/ca \
+ && npm install --global --no-audit --no-fund "$(node -p "require('./package.json').packageManager")" \
+ && pnpm install --frozen-lockfile
 RUN pnpm --filter @bettermyadmin/web build
 
 FROM ${NODE_IMAGE} AS runtime
 WORKDIR /app
-RUN corepack enable
 # manifests first: the production dependencies of the server and the workspace packages it uses
 COPY --from=build /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
 # the patches pnpm applies to dependencies (tedious): the install fails without them
@@ -34,9 +36,13 @@ COPY --from=build /app/apps/web/dist ./apps/web/dist
 COPY --from=build /app/packages ./packages
 COPY --from=build /app/tools ./tools
 COPY --from=build /app/LICENSE /app/NOTICE ./
-RUN --mount=type=secret,id=ca,required=false NODE_EXTRA_CA_CERTS=/run/secrets/ca \
-    pnpm install --frozen-lockfile --prod --filter "@bettermyadmin/server..." \
- && rm -rf /root/.cache /root/.local/share/pnpm \
+# pnpm is installed for this step and removed after it, and so is npm: the image runs node alone,
+# and npm's own dependencies were most of the image's known vulnerabilities in npm packages
+RUN --mount=type=secret,id=ca,required=false export NODE_EXTRA_CA_CERTS=/run/secrets/ca \
+ && npm install --global --no-audit --no-fund "$(node -p "require('./package.json').packageManager")" \
+ && pnpm install --frozen-lockfile --prod --filter "@bettermyadmin/server..." \
+ && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/pnpm \
+    /usr/local/bin/pnpx /root/.cache /root/.local/share/pnpm /root/.npm \
  # the image's configuration directory: an empty config file closes /setup like the
  # phpMyAdmin image's config.inc.php; mount your own over it (or next to it, .ts/.js/.mjs win)
  && mkdir -p /etc/bettermyadmin /var/lib/bettermyadmin /etc/phpmyadmin/ssl \
