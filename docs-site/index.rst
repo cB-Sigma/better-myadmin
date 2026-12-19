@@ -12,6 +12,8 @@ Contents:
     intro
     require
     setup
+    signon_oidc
+    signon_entra
     config
     postgresql
     sqlserver

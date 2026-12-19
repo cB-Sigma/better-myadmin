@@ -84,7 +84,10 @@ password and ``CHECK_POLICY = OFF`` (the derived password is long and random,
 and must not expire under the person), and, when the server's configured
 database is not a system database, gets a user there without roles. Ending a
 timed grant disables the login and ends its sessions. A Windows or Entra login
-or a server role of the same name is never changed.
+or a server role of the same name is never changed. People can sign in with
+Microsoft Entra ID through BetterMyAdmin's sign-on, which then makes such a
+SQL login for them (:ref:`signon-entra`); SQL Server itself still sees a SQL
+login.
 
 .. _sqlserver-pages:
 
