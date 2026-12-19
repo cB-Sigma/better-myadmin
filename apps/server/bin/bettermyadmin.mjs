@@ -15,9 +15,6 @@ const printWarning = process.listeners('warning')
 process.removeAllListeners('warning')
 process.on('warning', (w) => {
   if (w.name === 'ExperimentalWarning' && /SQLite/.test(w.message)) return
-  // Node 26 deprecates module.register(), which tsx's register() below calls (tsx 4.19); the
-  // server's own code does not use it
-  if (w.name === 'DeprecationWarning' && w.code === 'DEP0205') return
   for (const l of printWarning) l(w)
 })
 
