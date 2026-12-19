@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import { type CapabilitySet, parseCapabilities } from '@bettermyadmin/engine-api'
 import type { Engine, Scope, Session } from '@bettermyadmin/engine-api/server'
 import type { Conn, Credentials } from '@bettermyadmin/engine-mysql'
@@ -53,13 +53,21 @@ export class AgentAuthRequired extends AuthRequiredError {
 export const isAgentPath = (path: string): boolean => path === '/api/agent' || path.startsWith('/api/agent/')
 
 /**
+ * The key of the pool keys: random, made when the process starts and never written anywhere. A pool
+ * key only has to be the same for the same credentials within this process, so it is an HMAC under
+ * this key, not a plain hash of the password: a key that leaks (a log, a heap dump) cannot be
+ * tested against guessed passwords, as a fast unkeyed hash could, without the key as well.
+ */
+const POOL_KEY = randomBytes(32)
+
+/**
  * The pool of a credential set: its own (session-less) pool key, never one of a login session.
  * `person`: what a sign-on vouched for beside the name, for a server that goes by it; the same name
  * with other groups is another login.
  */
 export function agentPoolId(serverIndex: number, user: string, password: string, person?: unknown): string {
   const who = person === undefined ? '' : `\u0000${JSON.stringify(person)}`
-  return `agent:${createHash('sha256').update(`${serverIndex}\u0000${user}\u0000${password}${who}`).digest('hex')}`
+  return `agent:${createHmac('sha256', POOL_KEY).update(`${serverIndex}\u0000${user}\u0000${password}${who}`).digest('hex')}`
 }
 
 const ACCESS_DENIED = new Set([1044, 1045, 1698])
