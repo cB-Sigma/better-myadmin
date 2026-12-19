@@ -32,15 +32,22 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   The image no longer contains npm, npx or corepack: the server runs on node alone. Installing from
   a checkout still needs Node.js 22.5 or later (22.20 for SQLite servers); on Node 25 and later,
   which ship without corepack, install pnpm with `npm install -g pnpm@10`.
-- Known vulnerabilities in the image, by Trivy 0.77.0 with its database of 2026-12-19: 272
-  (1 critical, 80 high, 109 medium, 71 low, 11 unknown), down from 385 in the 1.6.0 image
+- Known vulnerabilities in the image, by Trivy 0.77.0 with its database of 2026-12-19: 206
+  (none critical, 50 high, 78 medium, 67 low, 11 unknown), down from 385 in the 1.6.0 image
   (3 critical, 91 high, 177 medium, 104 low, 10 unknown). In the Debian packages: 205, none
   critical and none with a fix available (1.6.0: 266, 53 with a fix); in npm packages: 1 (1.6.0: 53,
-  nearly all in npm's own dependencies). The 66 in esbuild's binary, the remaining critical one
-  among them, are in the Go standard library it was built with and are unchanged.
+  nearly all in npm's own dependencies). esbuild's binary has none (1.6.0: 66, in the Go standard
+  library it was built with).
+- esbuild 0.28.2 (was 0.25.12) and tsx 4.23.15 (was 4.19.4). tsx now loads through
+  `module.registerHooks()`, so Node 26 no longer warns that `module.register()` is deprecated
+  (DEP0205), and the launcher no longer hides that warning.
 
 ### Fixed
 
+- SQL Server: the list of SQL Server Agent jobs could take 30 seconds or more, and time out, while
+  the Agent was busy (starting a job, for one). It asked the Agent for every job's run state
+  (`sp_help_job`), which it does not show; it now reads the jobs, their steps and schedules from
+  `msdb` alone.
 - Sign-on made no SQL Server logins: the application's sign-on page and the agent API knew only
   MySQL and PostgreSQL, and answered 502 for a server of engine `mssql`.
 - Sign-on: a login name the database server cannot store (an e-mail address longer than MySQL's
