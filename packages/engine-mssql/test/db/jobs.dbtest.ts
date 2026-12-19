@@ -168,6 +168,8 @@ describe('jobs', () => {
       schedule: 'Every day at 02:00:00',
     })
     expect(d.description).toBe('Ticks')
+    // the list, read without the Agent, says of the job what its detail says
+    expect((await h.using((s) => port.list(s))).find((j) => j.id === id)).toEqual(d.job)
     expect(d.steps.map((x) => [x.id, x.name, x.onSuccess])).toEqual([
       [1, 'tick', 'goto next step'],
       [2, 'again', 'quit with success'],

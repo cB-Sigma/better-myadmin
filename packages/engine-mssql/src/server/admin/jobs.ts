@@ -532,6 +532,23 @@ function scheduleOf(r: TextRecord): JobScheduleInfo {
   }
 }
 
+/** A job of the list: its row (job_id, name, enabled, owner), its steps and its schedules. */
+function jobOf(job: TextRecord, id: string, steps: JobStep[], schedules: JobScheduleInfo[]): ScheduledJob {
+  const first = steps[0]
+  return {
+    id: (job.job_id ?? id).toUpperCase(),
+    name: job.name ?? null,
+    schedule: schedules.map((x) => x.description).join('; '),
+    command:
+      steps.length === 1 && first !== undefined
+        ? first.command
+        : steps.map((x) => `${x.id}. ${x.name}`).join(' → '),
+    database: first?.database ?? '',
+    user: job.owner ?? '',
+    active: job.enabled === '1',
+  }
+}
+
 async function detailOf(s: Session, id: string): Promise<JobDetail> {
   const all = await sets(s, 'EXEC msdb.dbo.sp_help_job @job_id = @p0', [id])
   const job = setWith(all, 'originating_server')[0]
@@ -539,22 +556,10 @@ async function detailOf(s: Session, id: string): Promise<JobDetail> {
     throw new MssqlEngineError('not-found', 'There is no such job, or this login may not see it')
   const steps = setWith(all, 'step_name').map(stepOf)
   const schedules = setWith(all, 'schedule_name').map(scheduleOf)
-  const first = steps[0]
   const outcome = job.last_run_outcome ?? '5'
   const lastDate = Number(job.last_run_date ?? 0)
   return {
-    job: {
-      id: (job.job_id ?? id).toUpperCase(),
-      name: job.name ?? null,
-      schedule: schedules.map((x) => x.description).join('; '),
-      command:
-        steps.length === 1 && first !== undefined
-          ? first.command
-          : steps.map((x) => `${x.id}. ${x.name}`).join(' → '),
-      database: first?.database ?? '',
-      user: job.owner ?? '',
-      active: job.enabled === '1',
-    },
+    job: jobOf(job, id, steps, schedules),
     description: job.description === 'No description available.' ? null : (job.description ?? null),
     category: job.category ?? null,
     steps,
@@ -588,12 +593,41 @@ export function createMssqlJobsPort(): MssqlJobsPort {
     model: 'steps',
     changeKinds: MSSQL_JOB_CHANGE_KINDS,
 
+    // The list asks nothing of SQL Server Agent: sp_help_job reads the state of every job from the
+    // Agent (xp_sqlagent_enum_jobs), which waits while the Agent is busy (tens of seconds under load,
+    // seen on SQL Server 2025), and the list shows no run state. The jobs come from sysjobs_view,
+    // which shows a login the jobs sp_help_job would; their steps and schedules from the procedures
+    // the Agent roles may run.
     async list(s) {
-      const jobs = await mssqlRecords(s, 'EXEC msdb.dbo.sp_help_job', [], LABEL)
+      const jobs = await mssqlRecords(
+        s,
+        `SELECT CONVERT(nvarchar(36), job_id) AS job_id, name, CONVERT(nvarchar(1), enabled) AS enabled,
+                SUSER_SNAME(owner_sid) AS owner
+           FROM msdb.dbo.sysjobs_view`,
+        [],
+        LABEL,
+      )
       const out: ScheduledJob[] = []
       for (const j of jobs.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))) {
         if (j.job_id == null) continue
-        out.push((await detailOf(s, j.job_id)).job)
+        const all = await sets(
+          s,
+          'EXEC msdb.dbo.sp_help_jobstep @job_id = @p0; EXEC msdb.dbo.sp_help_jobschedule @job_id = @p0',
+          [j.job_id],
+        ).catch((e) => {
+          // a job deleted since the list was read is left out
+          if (e instanceof MssqlEngineError && e.kind === 'not-found') return null
+          throw e
+        })
+        if (all === null) continue
+        out.push(
+          jobOf(
+            j,
+            j.job_id,
+            setWith(all, 'step_name').map(stepOf),
+            setWith(all, 'schedule_name').map(scheduleOf),
+          ),
+        )
       }
       return out
     },
