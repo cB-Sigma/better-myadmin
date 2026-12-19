@@ -152,7 +152,7 @@ Connect Claude Code with a `.mcp.json` in your project:
   transaction and SQLite with `query_only`, so the server itself refuses every change.
 - **No new exposure.** It uses the same port and the same authentication as the UI. It works
   with HTTP Basic, a configured user, or a single sign-on module such as Cloudflare Access with
-  service tokens. Requests from other websites are refused.
+  service tokens or OpenID Connect bearer tokens. Requests from other websites are refused.
 - **Exact values.** Numbers come back exactly as the server sent them, `NULL` as `null`, and
   binary values as base64.
 
@@ -163,6 +163,7 @@ Scripts can call the same operations as plain JSON at `/api/agent/v1/servers/1/â
 
 - **[Installation](https://cb-sigma.github.io/better-myadmin/setup.html)**: Docker, Docker Compose, running from a checkout, and reverse proxies
 - **[Configuration](https://cb-sigma.github.io/better-myadmin/config.html)**: every directive, configuration files, `BMA__*` environment variables, Redis sessions
+- **Single sign-on**: [with OpenID Connect](https://cb-sigma.github.io/better-myadmin/signon_oidc.html) (Keycloak, Okta, Google, Authentik, Zitadel, â€¦) and [with Microsoft Entra ID](https://cb-sigma.github.io/better-myadmin/signon_entra.html): people log in at your identity provider and get a database login of their own on MySQL, MariaDB, PostgreSQL and SQL Server
 - **[Migrating from phpMyAdmin](https://cb-sigma.github.io/better-myadmin/setup.html#manually-creating-the-file)**: `bettermyadmin import-pma-config config.inc.php`
 - **[AI agents and scripts](https://cb-sigma.github.io/better-myadmin/agents.html)**: the MCP server and the JSON API
 - **[Security](docs/architecture/07-security.md)**: put it behind TLS and a configuration file before exposing it

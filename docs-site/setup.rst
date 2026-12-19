@@ -663,8 +663,15 @@ Single sign-on with database logins made for you
 
 A common single sign-on setup gives every person a database login of their
 own: somebody proves who they are to an identity provider, and a database
-user named after them is created on first use. A
-:config:option:`$cfg['Servers'][$i]['SignonPage']` module (and a
+user named after them is created on first use.
+
+.. tip::
+
+    For a step-by-step setup, see :ref:`signon-oidc` (any OpenID Connect
+    provider: Keycloak, Okta, Google, Authentik, Zitadel, …) and
+    :ref:`signon-entra`. This section is the reference of the parts they use.
+
+A :config:option:`$cfg['Servers'][$i]['SignonPage']` module (and a
 :config:option:`$cfg['Servers'][$i]['SignonScript']` function) receives a
 helper, ``signon``, that does this in four steps. The module only configures
 them and contains no SQL:
@@ -732,6 +739,12 @@ The login policies:
 * ``signon.policies.legacy(…)``: the derivation the ``phpmyadmin-sso`` image
   used, so that logins it created keep working.
 
+Both take ``shortenNames: true``: a name longer than MySQL (32 characters) or
+MariaDB (80) stores is then shortened to its start, ``~`` and eight
+hexadecimal digits of a hash of the whole name, as PostgreSQL (63 bytes) and
+SQL Server (128 characters) always do. Without it such a name is refused, and
+the page explains why (see :ref:`signon-oidc-names`).
+
 What to know before using it:
 
 * The created login has **no privileges**. An administrator of the database
@@ -739,9 +752,15 @@ What to know before using it:
 * The password of the login is set on sign-on. Do not name logins so that an
   identity can coincide with an administrative account.
 * The creating account (``admin``) needs ``CREATE USER`` on MySQL and
-  MariaDB, and ``CREATEROLE`` (or superuser) on PostgreSQL. From PostgreSQL 16
-  a ``CREATEROLE`` account can only change roles it created itself, so one
-  account must create all the logins of a server.
+  MariaDB, ``CREATEROLE`` (or superuser) on PostgreSQL, and ``ALTER ANY
+  LOGIN`` on SQL Server (with ``db_accessadmin`` in the server's configured
+  database, where the login gets a user). From PostgreSQL 16 a ``CREATEROLE``
+  account can only change roles it created itself, so one account must create
+  all the logins of a server.
+* An OpenID Connect token whose groups claim was replaced by a reference to
+  fetch it from (``_claim_names``, which Entra ID sends for a person in very
+  many groups) is refused; ``groupsOverage: 'none'`` takes it for no groups
+  instead (see :ref:`signon-entra-groups`).
 * Changing the identity source changes the identity. People keep their login
   (the name is the email) and get a new derived password on the next sign-on;
   a service gets a new login that must be granted again.
@@ -877,7 +896,7 @@ A person who signs on to a PostgreSQL server gets the pages described in
 granted (see :ref:`postgresql-permissions`).
 
 :file:`apps/server/examples/signon-oidc.mjs` is a complete module for OpenID
-Connect:
+Connect, configured by environment variables (:ref:`signon-oidc` lists them):
 
 .. literalinclude:: ../apps/server/examples/signon-oidc.mjs
     :language: js

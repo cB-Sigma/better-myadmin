@@ -5,6 +5,7 @@ import {
   MysqlLoginProvisionError,
   MysqlProvisionStatementError,
   createMysqlLoginProvisioner,
+  shortenUserName,
 } from '../src/server/provision.ts'
 
 type Reply = (text: string) => ResultItem[] | undefined
@@ -147,6 +148,30 @@ describe('loginName', () => {
   it("takes MariaDB's 80 characters when told the server is MariaDB", () => {
     expect(p.loginName('a'.repeat(80), { flavor: 'mariadb' })).toEqual({ name: 'a'.repeat(80) })
     expect(p.loginName('a'.repeat(81), { flavor: 'mariadb' })).toHaveProperty('error')
+  })
+  it('shortens a long name when asked: the same name for the same identity, and apart for others', () => {
+    const upn = 'firstname.lastname@contoso.onmicrosoft.com'
+    const short = p.loginName(upn, undefined, { shorten: true }) as { name: string }
+    expect(short.name).toMatch(/^firstname\.lastname@cont~[0-9a-f]{8}$/)
+    expect([...short.name]).toHaveLength(32)
+    expect(p.loginName(upn, { flavor: 'mysql' }, { shorten: true })).toEqual(short)
+    const other = p.loginName('firstname.lastname@contoso.example.org', undefined, { shorten: true })
+    expect(other).not.toEqual(short)
+    expect((other as { name: string }).name.startsWith('firstname.lastname@cont~')).toBe(true)
+    // counted in characters, as mysql.user.User is
+    expect([
+      ...(p.loginName('é'.repeat(40), undefined, { shorten: true }) as { name: string }).name,
+    ]).toHaveLength(32)
+    // a name that fits, and MariaDB's longer limit, are left as they are
+    expect(p.loginName('ada@example.com', undefined, { shorten: true })).toEqual({ name: 'ada@example.com' })
+    expect(p.loginName(upn, { flavor: 'mariadb' }, { shorten: true })).toEqual({ name: upn })
+    expect([
+      ...(p.loginName('a'.repeat(100), { flavor: 'mariadb' }, { shorten: true }) as { name: string }).name,
+    ]).toHaveLength(80)
+    // what cannot be stored at all is refused either way
+    expect(p.loginName('', undefined, { shorten: true })).toHaveProperty('error')
+    expect(p.loginName('a\0b', undefined, { shorten: true })).toHaveProperty('error')
+    expect(shortenUserName(upn, 32)).toBe(short.name)
   })
 })
 

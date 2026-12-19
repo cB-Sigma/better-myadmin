@@ -32,7 +32,9 @@ How a request authenticates depends on the server's
 ``signon``
     The :config:option:`$cfg['Servers'][$i]['SignonPage']` module's ``agentCredentials`` export,
     which reads the credentials from the request (for example a single sign-on proxy's header) and
-    returns ``{user, password}``, or ``null`` when the request has none.
+    returns ``{user, password}``, or ``null`` when the request has none. With OpenID Connect, a
+    bearer token of the provider signs on as a person or as a machine client
+    (:ref:`signon-oidc-agents`, and :ref:`signon-entra-agents` for Microsoft Entra ID).
 
 A SQLite server has no accounts. Who the request is decides which database files it sees and which
 it may change, by the same :ref:`access rules <sqlite-allow>` as in the browser: with

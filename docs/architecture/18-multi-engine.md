@@ -870,6 +870,12 @@ SQL Server implements with this revision: `ddl` (twelve kinds: database, schema,
 
 SQL Server administration in this revision: the SQL Server activity, settings, status, maintenance and explain ports use the existing interfaces unchanged; `ExplainPort` returns the `tree` format, so the agent API's explain is on for SQL Server through the `query.explain` capability.
 
+**Revision 7** (1.6.1: single sign-on with Microsoft Entra ID, whose user principal names are often longer than a MySQL user name). The member is optional, and no engine's existing answers changed.
+
+| Change | Reason | In the engines, server, web |
+|---|---|---|
+| `LoginProvisioner.loginName(identity, server?, opts?: { shorten })`, `SignonProvisioning.loginName(…, opts?)` | MySQL and MariaDB refuse a name longer than they store, which keeps a login named after the identity (grants made elsewhere name it). PostgreSQL and SQL Server shorten it. A deployment whose identities are e-mail addresses longer than 32 characters needs MySQL to shorten too, and that is the policy's choice, not the engine's: the policy asks with `shorten`, the engine says how. An engine that always shortens ignores it. | MySQL: the start of the name, `~` and eight hexadecimal digits of the SHA-256 of the whole name, as the other two. Server: `shortenNames` of the HMAC and legacy policies; a name the engine refuses is explained on the sign-on page and by the agent API (`invalid-name`) instead of reported as an outage. |
+
 **Requested for a later revision:**
 
 | Request | Why not in revision 2 |
@@ -1027,7 +1033,7 @@ Per engine:
 
 | Engine | `ensureLogin` | `lockLogin` / `unlockLogin` | Needs | Notes |
 |---|---|---|---|---|
-| MySQL, MariaDB (`engine-mysql/src/server/provision.ts`) | `CREATE USER IF NOT EXISTS 'name'@'host' IDENTIFIED BY …`, then `ALTER USER … IDENTIFIED BY …`, the values escaped for the session's `sql_mode` | `ALTER USER … ACCOUNT LOCK` / `UNLOCK`. Open connections stay open; the application drops its own. | `CREATE USER` privilege | What the sign-on page did; names up to 32 characters (80 on MariaDB), longer ones are refused. `ensureLogin` never answers `unchanged`, and `lockLogin` always `changed: true`: neither state is asked of the server |
+| MySQL, MariaDB (`engine-mysql/src/server/provision.ts`) | `CREATE USER IF NOT EXISTS 'name'@'host' IDENTIFIED BY …`, then `ALTER USER … IDENTIFIED BY …`, the values escaped for the session's `sql_mode` | `ALTER USER … ACCOUNT LOCK` / `UNLOCK`. Open connections stay open; the application drops its own. | `CREATE USER` privilege | What the sign-on page did; names up to 32 characters (80 on MariaDB), longer ones are refused unless `loginName` is asked to shorten them (revision 7). `ensureLogin` never answers `unchanged`, and `lockLogin` always `changed: true`: neither state is asked of the server |
 | PostgreSQL (`engine-postgresql/src/server/provision.ts`) | Look the name up in `pg_roles`; `CREATE ROLE "name" LOGIN PASSWORD …` (no other attribute) or `ALTER ROLE "name" PASSWORD …`. There is no `CREATE ROLE IF NOT EXISTS`; a concurrent create (42710) is retried as an alter. | `ALTER ROLE … NOLOGIN` / `LOGIN`, and `pg_terminate_backend` for the role's sessions when the creator may signal them | `CREATEROLE`, or a superuser | See below |
 | MongoDB (later) | `createUser` with `roles: []`, or `updateUser` | | `userAdmin` on the authentication database | |
 

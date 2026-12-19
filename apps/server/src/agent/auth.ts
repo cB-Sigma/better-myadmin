@@ -12,6 +12,7 @@ import { checkRules, requestClientIp } from '../auth/login.ts'
 import { loginRateLimiter } from '../auth/rate-limit.ts'
 import { serverHelper } from '../auth/signon-context.ts'
 import { loadAgentCredentials, signonPageFile } from '../auth/signon-page.ts'
+import { provisionRefusal } from '../auth/signon-provisioning.ts'
 import { type ServerConfig, getServer } from '../config.ts'
 import { rethrow } from '../engines/http.ts'
 import { AuthRequiredError, BmaError, NotFoundError, isMysqlError } from '../http/errors.ts'
@@ -150,11 +151,23 @@ async function readLogin(
   } else if (server.auth_type === 'signon' && server.SignonPage !== '') {
     const hook = await loadAgentCredentials(signonPageFile(server))
     if (hook !== null) {
-      const found = await hook(c.req.raw, {
-        server: { index: serverIndex, config: server },
-        clientIp: requestClientIp(c, cfg.TrustedProxies) || '',
-        signon: serverHelper(cfg, c, serverIndex),
-      })
+      let found: Awaited<ReturnType<typeof hook>>
+      try {
+        found = await hook(c.req.raw, {
+          server: { index: serverIndex, config: server },
+          clientIp: requestClientIp(c, cfg.TrustedProxies) || '',
+          signon: serverHelper(cfg, c, serverIndex),
+        })
+      } catch (e) {
+        // a login the engine cannot make (a name too long for it): said, as the sign-on page says it
+        const cannot = provisionRefusal(e)
+        if (cannot === null) throw e
+        throw new BmaError(
+          'FORBIDDEN',
+          `A database login cannot be made for this identity on this server: ${cannot}`,
+          403,
+        )
+      }
       if (found !== null) {
         creds = { user: found.user, password: found.password }
         if (found.person !== undefined) creds.person = found.person

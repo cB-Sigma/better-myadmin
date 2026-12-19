@@ -4,8 +4,36 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 
 ## 1.6.1 (unreleased)
 
+### New
+
+- **Guides: single sign-on with OpenID Connect, and with Microsoft Entra ID.** Step by step, for
+  any provider (Keycloak, Okta, Google, Authentik, Zitadel, …) and for Entra ID: the client
+  registration, the creator account each database server needs, the Docker and configuration
+  file setups, several servers behind one page, who may sign on, tokens of agents and machine
+  clients, logging out, and the messages of what goes wrong.
+- The example module `apps/server/examples/signon-oidc.mjs` takes all its settings from
+  environment variables, so the Docker image can use it as it is: the provider and its claims,
+  the creator account per server, and a gate of allowed e-mail domains, groups and machine
+  clients, and an access service. A machine client must now be listed (`SIGNON_ALLOWED_CLIENTS`)
+  to sign on through it.
+- Sign-on: `shortenNames` of the login policies shortens a name longer than MySQL (32 characters)
+  or MariaDB (80) stores to its start, `~` and eight hexadecimal digits, as PostgreSQL and SQL
+  Server already do. Engine interface revision 7: `loginName` takes `{ shorten }`.
+
+### Changed
+
+- OpenID Connect: a token whose groups claim was replaced by a reference (`_claim_names`, or
+  `hasgroups`), which Entra ID sends for a person in more groups than fit in a token, is refused
+  with a message that says so, instead of being read as "no groups". `groupsOverage: 'none'`
+  keeps the old reading.
+
 ### Fixed
 
+- Sign-on made no SQL Server logins: the application's sign-on page and the agent API knew only
+  MySQL and PostgreSQL, and answered 502 for a server of engine `mssql`.
+- Sign-on: a login name the database server cannot store (an e-mail address longer than MySQL's
+  32 characters) gave the page's 502 "The database login could not be prepared" and the agent
+  API's 500. Both now answer 403 with the reason.
 - SQLite servers need Node.js 22.20 or later, not 22.16 as documented. Node 22.16 to 22.19 do not
   bind values to numbered parameters (`?1`), which the engine's own statements use, so most pages
   failed with "column index out of range" there. On an older Node the engine now refuses to open a
