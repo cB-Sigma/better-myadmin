@@ -5,6 +5,10 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
 
+# the jobs read the repository and upload artifacts; none writes to it with the token
+permissions:
+  contents: read
+
 jobs:
   # Full golden parity against a live reference phpMyAdmin (tests/parity/lib/target.ts), both targets.
   # Here rather than in per-push ci.yml: it starts a live reference and compares live output, which is
