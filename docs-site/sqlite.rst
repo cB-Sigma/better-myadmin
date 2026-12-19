@@ -141,7 +141,7 @@ nothing else installed. A SQLite server needs Node.js 22.20 or later (the
 other engines run on 22.5 or later): Node 22.16 to 22.19 have the module but
 do not bind values to numbered parameters (``?1``), which the engine uses, so
 the engine refuses to open a database there. The container image has Node.js
-22.23.4, which carries SQLite 3.53.4. The nightly tests run on Node 22.20 and
+26.15.1, which carries SQLite 3.54.1. The nightly tests run on Node 22.20 and
 on the latest Node 24.
 
 .. _sqlite-config:
@@ -423,10 +423,12 @@ Known limits
   ``sqlite_stat*``; run ``ANALYZE`` after loading it. Rows of a contentless
   FTS table cannot be read back and are left out, with a comment.
 * Windows paths are untested.
-* The engine uses Node's ``node:sqlite`` module (Node 22.20 or later), which
-  Node still marks experimental: its interface may change in a later Node
-  release. BetterMyAdmin is tested on the Node of its container image, on Node
-  22.20 and on Node 24.
+* The engine uses Node's ``node:sqlite`` module (Node 22.20 or later). Node 22
+  marks it experimental and prints an ``ExperimentalWarning`` when it is
+  loaded, which BetterMyAdmin turns off; the Node 26 of the container image no
+  longer prints it. Its interface may still change in a later Node release.
+  BetterMyAdmin is tested on the Node of its container image, on Node 22.20 and
+  on Node 24.
 
 Bookmarks, preferences and tracking
 -----------------------------------

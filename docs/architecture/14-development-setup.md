@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js 22 LTS (or Bun 1.2+), pnpm 9 (`corepack enable`).
+- Node.js 22.5 or later (the container image and CI run Node 26) or Bun 1.2+, and pnpm 10 (`corepack enable`; Node 25 and later ship without corepack: `npm install -g corepack` first, or `npm install -g pnpm@10`).
 - Docker (for MySQL/MariaDB, the reference phpMyAdmin, and parity tests).
 - Git.
 
