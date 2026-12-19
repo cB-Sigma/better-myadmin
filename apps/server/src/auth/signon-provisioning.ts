@@ -5,6 +5,7 @@ import type {
   EnsureLoginResult,
   Identity,
   LockLoginResult,
+  LoginNameOptions,
   LoginPolicy,
   LoginProvisioner,
   ProvisionLogin,
@@ -184,6 +185,31 @@ export function mssqlProvisioning(): EngineProvisioning {
       }
     },
   }
+}
+
+/**
+ * The engine's `loginName` found no name it can store for an identity: too long, or a character
+ * the engine refuses. Named as the engines' refusals are, so that the page tells the person why.
+ */
+export class LoginNameRefused extends Error {
+  readonly reason = 'invalid-name' as const
+  constructor(message: string) {
+    super(message)
+    this.name = 'LoginProvisionError'
+  }
+}
+
+/**
+ * The reason an engine's provisioner gave for not acting, when it is one that can be shown: a name
+ * or a password it does not take (nothing was sent to the server, and nothing about it is secret).
+ * Told by shape, the engines' classes are theirs.
+ */
+export function provisionRefusal(e: unknown): string | null {
+  if (!(e instanceof Error) || !/LoginProvisionError$/.test(e.name)) return null
+  const reason = (e as { reason?: unknown }).reason
+  if (reason !== 'invalid-name' && reason !== 'invalid-password') return null
+  const text = e.message.trim().slice(0, 300)
+  return /[.!?]$/.test(text) ? text : `${text}.`
 }
 
 // ── the access gate ────────────────────────────────────────────────────────────────────────────
@@ -373,7 +399,7 @@ export const SIGNON_FEATURES: readonly string[] = [
 
 export interface SignonEnvironment {
   cfg: AppConfig
-  /** The engines sign-on can provision on, by `Servers[i].engine`. Default: MySQL and PostgreSQL. */
+  /** The engines sign-on can provision on, by `Servers[i].engine`. Default: MySQL, PostgreSQL and SQL Server. */
   engines?: Readonly<Record<string, EngineProvisioning>>
   now?: () => number
 }
@@ -504,17 +530,20 @@ export function createSignonHelper(
       await close().catch(() => {})
     }
   }
-  const loginName = (identity: string, server?: number): string => {
+  const loginName = (identity: string, server?: number, opts?: LoginNameOptions): string => {
     const srv = pick(server)
     const flavor = state.flavors.get(srv.index)
     const res = provisioning(srv).provisioner.loginName(
       identity,
       flavor !== undefined ? { flavor } : undefined,
+      opts,
     )
-    if ('error' in res) throw new Error(res.error)
+    // a name the engine cannot store is explained on the page, not reported as an outage
+    if ('error' in res) throw new LoginNameRefused(res.error)
     return res.name
   }
-  const namer = (name: string, server: { index: number }) => loginName(name, server.index)
+  const namer = (name: string, server: { index: number }, opts?: LoginNameOptions) =>
+    loginName(name, server.index, opts)
 
   /** `?server=N` of the request, when it names one. */
   function requested(request: Request): number | undefined {
@@ -708,18 +737,6 @@ export function createSignonHelper(
   }
 
   // ── the ready-made page ──────────────────────────────────────────────────────────────────────
-
-  /**
-   * The reason an engine's provisioner gave for not acting, when it is one that can be shown:
-   * a name or a password it does not take. Told by shape, the engines' classes are theirs.
-   */
-  const provisionRefusal = (e: unknown): string | null => {
-    if (!(e instanceof Error) || !/LoginProvisionError$/.test(e.name)) return null
-    const reason = (e as { reason?: unknown }).reason
-    if (reason !== 'invalid-name' && reason !== 'invalid-password') return null
-    const text = e.message.trim().slice(0, 300)
-    return /[.!?]$/.test(text) ? text : `${text}.`
-  }
 
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
   function message(

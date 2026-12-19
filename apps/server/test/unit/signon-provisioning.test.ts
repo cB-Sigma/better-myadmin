@@ -1,4 +1,5 @@
 import type { Identity, ProvisionLogin, Session } from '@bettermyadmin/engine-api/server'
+import { createMysqlLoginProvisioner } from '@bettermyadmin/engine-mysql'
 import { describe, expect, it, vi } from 'vitest'
 import { allOf, allowClients, allowEmailDomains, allowGroups, anyOf, httpGate } from '../../src/auth/gates.ts'
 import { firstOf } from '../../src/auth/identity/index.ts'
@@ -282,6 +283,58 @@ describe('signOn', () => {
     const again = await helper.signOn(get(), { sources: fixed(long), policy, admin, reuse: true })
     expect(again).toMatchObject({ status: 'ok', provisioned: 'cached' })
     expect(maria.log).toHaveLength(3)
+  })
+
+  it('a name MySQL cannot store is explained on the page, or shortened when the policy says so', async () => {
+    // MySQL's own naming: 32 characters, longer names refused unless shortening is asked for
+    const mysql = fakeEngine(32, 'mysql')
+    mysql.engine.provisioner.loginName = createMysqlLoginProvisioner().loginName
+    const cfg = { blowfish_secret: SECRET, Servers: { '1': srv({}) } } as unknown as AppConfig
+    const engines = { mysql: mysql.engine }
+    const make = () =>
+      createSignonHelper(
+        { cfg, engines, now: () => NOW },
+        signonServers(cfg, '/signon', signonPagePath, engines),
+        { clientIp: '203.0.113.9', defaultServer: 1, base: '/signon', returnTo: '/' },
+      )
+    const upn = { ...person, email: 'firstname.lastname@contoso.onmicrosoft.com' }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const helper = make()
+      const page = await helper.page(get(), {
+        sources: fixed(upn),
+        policy: helper.policies.hmac({ secret: 'x'.repeat(32) }),
+        admin,
+      })
+      expect(page.status).toBe(403)
+      expect(page.headers.get('X-Signon-Status')).toBe('unprovisionable')
+      expect(await page.text()).toContain(
+        'A database login cannot be made for you on this server: The user name is longer than 32 characters. Ask an administrator.',
+      )
+      // nothing was made
+      expect(mysql.log.filter((l) => l.startsWith('ensure'))).toEqual([])
+      expect(() => helper.loginName(upn.email)).toThrow(
+        expect.objectContaining({ name: 'LoginProvisionError', reason: 'invalid-name' }),
+      )
+    } finally {
+      errors.mockRestore()
+    }
+    const helper = make()
+    const shortened = await helper.signOn(get(), {
+      sources: fixed(upn),
+      policy: helper.policies.hmac({ secret: 'x'.repeat(32), shortenNames: true }),
+      admin,
+    })
+    const name = (shortened as { credentials: { user: string } }).credentials.user
+    expect(name).toMatch(/^firstname\.lastname@cont~[0-9a-f]{8}$/)
+    expect(mysql.log).toContain(`ensure ${name}@-`)
+    expect(helper.loginName(upn.email, 1, { shorten: true })).toBe(name)
+    // the legacy policy takes the option too
+    expect(
+      helper.policies
+        .legacy({ salt: 's', shortenNames: true })
+        .credentials(upn, { index: 1, engine: 'mysql' }).name,
+    ).toBe(name)
   })
 
   it('returns null without an identity, and skips unverified ones when asked', async () => {

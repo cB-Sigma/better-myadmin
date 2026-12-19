@@ -7,8 +7,31 @@ import { serviceId } from './identity/cloudflare-access.ts'
  * database login (name and password) of an identity on a server. No connection, no statements.
  */
 
-/** Fits a name to what the server's engine can store (the engine's `loginName`); throws when it cannot. */
-export type LoginNamer = (name: string, server: { index: number; engine: string }) => string
+/**
+ * Fits a name to what the server's engine can store (the engine's `loginName`); throws when it
+ * cannot. `shorten`: a name that is too long is shortened on every engine, also where the engine
+ * refuses it by default (MySQL, MariaDB).
+ */
+export type LoginNamer = (
+  name: string,
+  server: { index: number; engine: string },
+  opts?: { shorten?: boolean },
+) => string
+
+/** What both policies take about the name of the login. */
+interface NamingOptions {
+  /**
+   * A name longer than the engine stores is shortened instead of refused: its start, `~` and eight
+   * hexadecimal digits of a hash of the whole name, the same for the same identity. PostgreSQL and
+   * SQL Server always shorten; MySQL (32 characters) and MariaDB (80) refuse unless this is set.
+   */
+  shortenNames?: boolean
+  loginName?: LoginNamer
+}
+const named = (opts: NamingOptions, name: string, server: { index: number; engine: string }) =>
+  opts.loginName === undefined
+    ? name
+    : opts.loginName(name, server, opts.shortenNames === true ? { shorten: true } : undefined)
 
 /**
  * The password of the first sign-on module and of phpMyAdmin's signon script before it:
@@ -28,14 +51,13 @@ export function legacyLoginName(identity: Identity): string {
   return identity.email !== undefined && identity.email !== '' ? identity.email : identity.subject
 }
 
-export interface LegacyLoginPolicyOptions {
+export interface LegacyLoginPolicyOptions extends NamingOptions {
   /** SSO_SALT */
   salt: string
   /** PASSWORD_STATIC_SUFFIX */
   suffix?: string
   /** The host part of the accounts on engines that have one (SSO_USER_HOST). */
   host?: string
-  loginName?: LoginNamer
 }
 
 /**
@@ -49,7 +71,7 @@ export function legacyLoginPolicy(opts: LegacyLoginPolicyOptions): LoginPolicy {
     credentials(identity, server) {
       const name = legacyLoginName(identity)
       return {
-        name: opts.loginName !== undefined ? opts.loginName(name, server) : name,
+        name: named(opts, name, server),
         password: derivePassword(identity.subject, opts.salt, opts.suffix),
         ...(opts.host !== undefined ? { host: opts.host } : {}),
       }
@@ -57,7 +79,7 @@ export function legacyLoginPolicy(opts: LegacyLoginPolicyOptions): LoginPolicy {
   }
 }
 
-export interface HmacLoginPolicyOptions {
+export interface HmacLoginPolicyOptions extends NamingOptions {
   /** At least 32 bytes of randomness; never the salt of the legacy policy. */
   secret: string
   /** Appended to the password, for a server-side password policy that wants a character class. */
@@ -65,7 +87,6 @@ export interface HmacLoginPolicyOptions {
   /** The login name of an identity. Default: as the legacy policy. */
   name?: (identity: Identity) => string
   host?: string
-  loginName?: LoginNamer
 }
 
 /**
@@ -82,7 +103,7 @@ export function hmacLoginPolicy(opts: HmacLoginPolicyOptions): LoginPolicy {
         .update(`${server.index}\0${identity.subject}`, 'utf8')
         .digest('base64url')
       return {
-        name: opts.loginName !== undefined ? opts.loginName(name, server) : name,
+        name: named(opts, name, server),
         password: mac + (opts.suffix ?? ''),
         ...(opts.host !== undefined ? { host: opts.host } : {}),
       }
