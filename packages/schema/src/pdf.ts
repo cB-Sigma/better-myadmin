@@ -23,8 +23,11 @@ const f0 = (n: number) => `${n < 0 ? '-' : ''}${Math.round(Math.abs(n))}`
 /** sprintf('%02d', n) */
 const d2 = (n: number) => String(n).padStart(2, '0')
 
-/** customLinks: [table][field or '-'] → link id ('' when the target is not drawn) */
-type Links = Record<string, Record<string, Link>>
+/**
+ * customLinks: table → field (or '-') → link id ('' when the target is not drawn). Maps, as the names
+ * are the database's: a table or column named `__proto__` is a key like any other.
+ */
+type Links = Map<string, Map<string, Link>>
 
 /** pma: src/Plugins/Schema/Pdf/Pdf.php */
 class SchemaPdfDoc extends PmaPdf {
@@ -33,8 +36,7 @@ class SchemaPdfDoc extends PmaPdf {
   leftMargin = 10
   topMargin = 10
   scale = 1
-  // without a prototype: a table or column named `__proto__` is a key like any other
-  readonly customLinks: { doc: Links; RT: Links } = { doc: Object.create(null), RT: Object.create(null) }
+  readonly customLinks: { doc: Links; RT: Links } = { doc: new Map(), RT: new Map() }
   /** customLinks['RT']['-']: the relational schema page */
   rtLink: Link = ''
   widths: number[] = []
@@ -190,12 +192,13 @@ class SchemaPdfDoc extends PmaPdf {
 
   /** a link id of customLinks ('' when there is none) */
   linkOf(group: 'doc' | 'RT', table: string, field: string): Link {
-    return this.customLinks[group][table]?.[field] ?? ''
+    return this.customLinks[group].get(table)?.get(field) ?? ''
   }
 
   setLinkOf(group: 'doc' | 'RT', table: string, field: string, link: Link): void {
-    this.customLinks[group][table] ??= Object.create(null)
-    ;(this.customLinks[group][table] as Record<string, Link>)[field] = link
+    const links = this.customLinks[group]
+    const fields = links.get(table) ?? new Map<string, Link>()
+    links.set(table, fields.set(field, link))
   }
 }
 
@@ -579,7 +582,7 @@ function dataDictionaryDoc(
       ]
       const links: Record<number, Link> = { 0: pdf.linkOf('RT', table, fieldName) }
       if (foreigner !== undefined) {
-        const target = pdf.customLinks.doc[foreigner.table]?.[foreigner.field]
+        const target = pdf.customLinks.doc.get(foreigner.table)?.get(foreigner.field)
         if (target !== undefined) links[6] = target
       }
       pdf.row(diagramRow, links)
