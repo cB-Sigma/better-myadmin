@@ -1,6 +1,6 @@
 {
   "name": "@bettermyadmin/azure-keyvault-keys",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "license": "GPL-2.0-only",
   "description": "Stands in for @azure/keyvault-keys, which tedious loads for Always Encrypted with Azure Key Vault and whose dependencies include Apache-2.0 packages (not combinable with GPL-2.0-only code). Replaces it through a pnpm override; the SQL Server engine does not decrypt Always Encrypted columns.",
