@@ -2568,14 +2568,17 @@ export class SelectStatement extends Statement {
   > {
     if (this.expr.length === 0 || this.from.length === 0) return {}
 
+    // the maps are keyed by names from the statement, so they have no prototype: a database, table
+    // or alias named `__proto__` is a key like any other and reaches no prototype
+    const map = <T>(): Record<string, T> => Object.create(null)
     const retval: Record<
       string,
       {
         alias: string | null
         tables: Record<string, { alias: string | null; columns: Record<string, string> }>
       }
-    > = {}
-    const tables: Record<string, Record<string, string>> = {}
+    > = map()
+    const tables: Record<string, Record<string, string>> = map()
 
     const expressions: (Expression | CaseExpression | null)[] = [...this.from]
     if (!empty(this.join)) {
@@ -2590,20 +2593,20 @@ export class SelectStatement extends Statement {
       const database_ = expr.database as string | null | undefined
       const thisDb = database_ !== undefined && database_ !== null && database_ !== '' ? database_ : database
 
-      retval[thisDb] ??= { alias: null, tables: {} }
+      retval[thisDb] ??= { alias: null, tables: map() }
       const dbEntry = retval[thisDb]
       const alias = expr.alias as string | null | undefined
       if (!Object.hasOwn(dbEntry.tables, table)) {
         dbEntry.tables[table] = {
           alias: alias !== undefined && alias !== null && alias !== '' ? alias : null,
-          columns: {},
+          columns: map(),
         }
       }
 
       // sql-parser 6.0.1: only aliased tables enter the alias map (an unaliased one no longer maps '')
       if (alias === undefined || alias === null || alias === '') continue
 
-      tables[thisDb] ??= {}
+      tables[thisDb] ??= map()
       ;(tables[thisDb] as Record<string, string>)[str(alias)] = table
     }
 
@@ -2620,8 +2623,8 @@ export class SelectStatement extends Statement {
 
       if (table !== undefined && table !== null && table !== '') {
         const thisTable = tables[thisDb]?.[table] ?? table
-        retval[thisDb] ??= { alias: null, tables: {} }
-        retval[thisDb].tables[thisTable] ??= { alias: null, columns: {} }
+        retval[thisDb] ??= { alias: null, tables: map() }
+        retval[thisDb].tables[thisTable] ??= { alias: null, columns: map() }
         const t = retval[thisDb].tables[thisTable]
         t.columns[column] = alias
       } else {

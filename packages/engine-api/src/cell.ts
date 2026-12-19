@@ -80,7 +80,10 @@ export function binaryCell(bytes: Uint8Array): BinaryCell {
 
 /** The bytes of a binary cell. */
 export function cellBytes(cell: BinaryCell): Uint8Array {
-  const text = cell.b64.replace(/=+$/, '')
+  // the padding, cut by hand: /=+$/ takes quadratic time on a long run of '=' that is not at the end
+  let end = cell.b64.length
+  while (end > 0 && cell.b64.charCodeAt(end - 1) === 61) end--
+  const text = cell.b64.slice(0, end)
   const out = new Uint8Array(Math.floor((text.length * 3) / 4))
   let acc = 0
   let bits = 0

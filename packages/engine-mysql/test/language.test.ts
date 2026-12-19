@@ -332,6 +332,14 @@ describe('SqlLanguagePort', () => {
     expect(script.slice(only?.start, only?.end)).toBe('SELECT 2')
   })
 
+  it('reads the database of a USE with a long run of semicolons in linear time', () => {
+    const name = `a${';'.repeat(100_000)}b`
+    const start = performance.now()
+    const info = port.classify(`USE ${name};;`, s)
+    expect(performance.now() - start).toBeLessThan(1000)
+    expect(info.switchesTo).toEqual({ server: 0, path: [{ kind: 'database', name }] })
+  })
+
   it('classifies statements', () => {
     const of = (sql: string) => port.classify(sql, s)
     expect(of('SELECT * FROM t')).toEqual({

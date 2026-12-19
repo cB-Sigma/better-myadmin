@@ -413,7 +413,11 @@ export async function runImport(
 export function lookForUse(buffer: string): string {
   const m = /^[\s]*USE[ \t\n\r\v\f]+([\S]+)/i.exec(buffer)
   if (m === null) return ''
-  let db = (m[1] ?? '').trim()
-  db = db.replace(/^;+|;+$/g, '') // for example, USE abc;
-  return unQuote(db)
+  const db = (m[1] ?? '').trim()
+  // for example, USE abc; (by hand: /;+$/ takes quadratic time on a long run of ';' inside the name)
+  let start = 0
+  let end = db.length
+  while (start < end && db[start] === ';') start++
+  while (end > start && db[end - 1] === ';') end--
+  return unQuote(db.slice(start, end))
 }

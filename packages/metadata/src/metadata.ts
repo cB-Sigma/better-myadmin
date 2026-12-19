@@ -27,6 +27,20 @@ export interface MetaSessionState {
   prefsCache?: Record<string, { userprefs: Record<string, unknown>; type: string; configMtime: number }>
 }
 
+/** `o[k]` when it is the object's own property (never one of a prototype). */
+function ownOf<T>(o: Record<string, T> | undefined, k: string): T | undefined {
+  return o !== undefined && Object.hasOwn(o, k) ? o[k] : undefined
+}
+/** Sets `o[k]` as an own property, also for `__proto__` (where `o[k] = v` would set the prototype). */
+function ownSet<T>(o: Record<string, T>, k: string, v: T): void {
+  Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true })
+}
+/** `o[k]`, made with `make` when the object has no own property `k`. */
+function ownSlot<T>(o: Record<string, T>, k: string, make: () => T): T {
+  if (!Object.hasOwn(o, k)) ownSet(o, k, make())
+  return o[k] as T
+}
+
 export type UserFeature = 'bookmarks' | 'history' | 'recent' | 'favorite' | 'uiPrefs' | 'userConfig'
 
 export interface MetadataSettings {
@@ -143,13 +157,16 @@ export class Metadata {
       maxRows: this.opts.settings.MaxTableUiprefs,
       info,
       sessionSlot: {
-        get: () => state.tableUiPrefs?.[server]?.[db]?.[table],
+        // own properties only: a database or table named `__proto__` is a key like any other
+        get: () => ownOf(ownOf(ownOf(state.tableUiPrefs, server), db), table),
         set: (p) => {
           state.tableUiPrefs ??= {}
-          state.tableUiPrefs[server] ??= {}
-          const s = state.tableUiPrefs[server] as Record<string, Record<string, UiPrefs>>
-          s[db] ??= {}
-          ;(s[db] as Record<string, UiPrefs>)[table] = p
+          const s = ownSlot(state.tableUiPrefs, server, () => ({}))
+          ownSet(
+            ownSlot(s, db, () => ({})),
+            table,
+            p,
+          )
         },
       },
     })

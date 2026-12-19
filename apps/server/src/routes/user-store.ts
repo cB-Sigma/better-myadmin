@@ -285,17 +285,21 @@ userStoreRoutes.post('/prefs/reset', (c) =>
 // Navigation width (pma: /navigation/update-width)
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * PHP's is_numeric() of a string: a decimal number with optional exponent and white space around.
+ * The digits are `\d+(\.\d*)?|\.\d+`, which a number matches one way only (`\d+\.?\d*` took quadratic
+ * time on a long run of digits followed by something else).
+ */
+export const isNumericText = (s: string): boolean =>
+  /^\s*[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$/.test(s)
+
 /** POST /api/servers/:s/navigation/width — UpdateNavWidthConfigController: the NavigationWidth preference */
 userStoreRoutes.post('/navigation/width', async (c) => {
   const body = (await c.req.json().catch(() => null)) as { value?: unknown } | null
   const raw = body?.value
   // is_numeric($value) && $value >= 0, then (int)
   const n =
-    typeof raw === 'number'
-      ? raw
-      : typeof raw === 'string' && /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(raw)
-        ? Number(raw)
-        : Number.NaN
+    typeof raw === 'number' ? raw : typeof raw === 'string' && isNumericText(raw) ? Number(raw) : Number.NaN
   if (Number.isNaN(n) || n < 0) {
     return c.json({ success: false, message: msg(c, 'error', 'Unexpected parameter value.') })
   }

@@ -209,7 +209,11 @@ const OPAQUE: TypeSpec = {
 }
 
 /** `nvarchar(max)` → `nvarchar`; `dbo.phone` (an alias type) → itself. */
-export const baseName = (nativeType: string): string => nativeType.replace(/\(.*$/, '').trim().toLowerCase()
+export const baseName = (nativeType: string): string => {
+  // up to the first parenthesis, found by hand: /\(.*$/ takes quadratic time on many of them
+  const paren = nativeType.indexOf('(')
+  return (paren < 0 ? nativeType : nativeType.slice(0, paren)).trim().toLowerCase()
+}
 
 /** How a type is read, edited and filtered; an alias type is resolved to its base before this. */
 export function specOf(nativeType: string): TypeSpec {

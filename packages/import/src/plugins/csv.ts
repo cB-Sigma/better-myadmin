@@ -178,7 +178,8 @@ export class ImportCsv extends AbstractImportCsv {
       if (replace) {
         sql += ' ON DUPLICATE KEY UPDATE '
         for (const f of fields) sql += `${backquote(f)} = VALUES(${backquote(f)}), `
-        sql = sql.replace(/[, ]+$/, '')
+        // not /[, ]+$/, which takes quadratic time on the field names of a crafted file
+        sql = rtrimChars(sql, ', ')
       }
       await imp.runQuery(sql)
     }

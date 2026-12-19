@@ -53,8 +53,10 @@ export interface ServerInfo {
  * may (`SET`, `USE`, transactions, temporary tables, locks, user variables, `LAST_INSERT_ID()`,
  * prepared statements, profiling), so the connection is not reused after it.
  */
+// a comment ends at its first `*/`, written so that the regex cannot read one comment in two ways (a
+// lazy `[\s\S]*?` there made it backtrack exponentially on many `/*` that are not closed)
 const STATELESS =
-  /^\s*(?:\/\*[\s\S]*?\*\/\s*)*(?:SELECT|SHOW|EXPLAIN|DESCRIBE|DESC|WITH|CHECK|CHECKSUM|ANALYZE|OPTIMIZE|REPAIR)\b/i
+  /^\s*(?:\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/\s*)*(?:SELECT|SHOW|EXPLAIN|DESCRIBE|DESC|WITH|CHECK|CHECKSUM|ANALYZE|OPTIMIZE|REPAIR)\b/i
 const USER_VARIABLE =
   /@[A-Za-z0-9_$.`'"]|\bINTO\b|\bFOR\s+UPDATE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b|\bGET_LOCK\s*\(/i
 

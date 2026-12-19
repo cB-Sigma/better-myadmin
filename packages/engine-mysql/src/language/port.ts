@@ -62,7 +62,13 @@ function effectOf(type: string): StatementInfo['effect'] {
 function usedDatabase(statement: string): string {
   const m = /^[\s]*USE[ \t\n\r\v\f]+([\S]+)/i.exec(statement)
   if (m === null) return ''
-  return unQuote((m[1] ?? '').trim().replace(/^;+|;+$/g, ''))
+  // the semicolons around the name, cut by hand: /;+$/ takes quadratic time on a long run of them
+  const name = (m[1] ?? '').trim()
+  let start = 0
+  let end = name.length
+  while (start < end && name[start] === ';') start++
+  while (end > start && name[end - 1] === ';') end--
+  return unQuote(name.slice(start, end))
 }
 
 /** What separates the message and the quoted text in the linter's "near" message. */

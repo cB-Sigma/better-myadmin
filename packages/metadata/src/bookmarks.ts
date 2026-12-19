@@ -12,9 +12,7 @@ export function getVariableCount(query: string): number {
  * pma: src/Bookmarks/Bookmark.php::applyVariables
  */
 export function applyVariables(query: string, variables: Record<number | string, string>): string {
-  // remove comments that encloses a variable placeholder: '|/\*(.*\[VARIABLE[0-9]*\].*)\*/|imsU'
-  // (U = ungreedy: both .* are lazy; s: . matches newlines)
-  let out = query.replace(/\/\*([\s\S]*?\[VARIABLE[0-9]*\][\s\S]*?)\*\//gi, '$1')
+  let out = unwrapVariableComments(query)
   const n = getVariableCount(query)
   for (let i = 1; i <= n; i++) {
     const v = variables[i] ?? ''
@@ -24,6 +22,35 @@ export function applyVariables(query: string, variables: Record<number | string,
     out = out.replaceAll('[VARIABLE]', () => v)
   }
   return out
+}
+
+/**
+ * Removes the comment marks around a variable placeholder, as phpMyAdmin's
+ * `'|/\*(.*\[VARIABLE[0-9]*\].*)\*\/|imsU'` does (ungreedy, so both `.*` are lazy; `s`: `.` matches
+ * newlines). Done by hand: that regex takes polynomial time on a query with many `/*` and no
+ * placeholder, and a bookmark's query is the user's.
+ *
+ * From each `/*`, leftmost first: the first placeholder after it, then the first `*\/` after that
+ * placeholder. When there is none, no later `/*` has one either.
+ */
+function unwrapVariableComments(query: string): string {
+  const placeholder = /\[VARIABLE[0-9]*\]/gi
+  let out = ''
+  let copied = 0
+  let from = 0
+  for (;;) {
+    const open = query.indexOf('/*', from)
+    if (open < 0) break
+    placeholder.lastIndex = open + 2
+    const p = placeholder.exec(query)
+    if (p === null) break
+    const close = query.indexOf('*/', p.index + p[0].length)
+    if (close < 0) break
+    out += query.slice(copied, open) + query.slice(open + 2, close)
+    copied = close + 2
+    from = copied
+  }
+  return out + query.slice(copied)
 }
 
 /** A bookmark as phpMyAdmin's Bookmark object exposes it. */

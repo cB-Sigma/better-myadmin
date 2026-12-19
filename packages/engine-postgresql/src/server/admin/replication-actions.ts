@@ -68,16 +68,51 @@ function relation(name: string): string {
  * The condition is the user's SQL, as on the SQL page.
  */
 export function publicationTable(line: string): string {
-  const m = /^(.*?)(?:\s*\(([^)]*)\))?(?:\s+WHERE\s+(\(.*\)))?$/is.exec(line.trim())
-  if (!m || !m[1]) return refuse(`Not a table of a publication: "${line}"`)
-  let out = `TABLE ${relation(m[1])}`
-  if (m[2] !== undefined) {
-    const columns = m[2].split(',').map((c) => c.trim())
+  const parts = publicationTableParts(line.trim())
+  if (parts.name === '') return refuse(`Not a table of a publication: "${line}"`)
+  let out = `TABLE ${relation(parts.name)}`
+  if (parts.columns !== undefined) {
+    const columns = parts.columns.split(',').map((c) => c.trim())
     if (columns.some((c) => c === '')) refuse(`An empty column in "${line}"`)
     out += ` (${columns.map((c) => qi(c)).join(', ')})`
   }
-  if (m[3] !== undefined) out += ` WHERE ${m[3]}`
+  if (parts.condition !== undefined) out += ` WHERE ${parts.condition}`
   return out
+}
+
+const isSpace = (ch: string | undefined) => ch !== undefined && /\s/.test(ch)
+
+/**
+ * `name`, `name (columns)`, `name WHERE (condition)` or `name (columns) WHERE (condition)`, read
+ * by hand: the regex this replaces took polynomial time on a long line without that shape. The
+ * condition is the first `WHERE` that has spaces around it and is followed by `(`, up to the end,
+ * which is `)`; the column list is the parentheses that end what is before it, `)` excluded.
+ */
+function publicationTableParts(s: string): { name: string; columns?: string; condition?: string } {
+  let head = s
+  let condition: string | undefined
+  if (s.endsWith(')')) {
+    const where = /WHERE/gi
+    for (let m = where.exec(s); m !== null; m = where.exec(s)) {
+      const at = m.index
+      if (!isSpace(s[at - 1])) continue
+      let paren = at + 5
+      if (!isSpace(s[paren])) continue
+      while (isSpace(s[paren])) paren++
+      if (s[paren] !== '(') continue
+      condition = s.slice(paren)
+      head = s.slice(0, at).trimEnd()
+      break
+    }
+  }
+  if (!head.endsWith(')')) return { name: head, ...(condition !== undefined ? { condition } : {}) }
+  const open = head.indexOf('(', head.lastIndexOf(')', head.length - 2) + 1)
+  if (open < 0) return { name: head, ...(condition !== undefined ? { condition } : {}) }
+  return {
+    name: head.slice(0, open).trimEnd(),
+    columns: head.slice(open + 1, -1),
+    ...(condition !== undefined ? { condition } : {}),
+  }
 }
 
 const PUBLISH = ['insert', 'update', 'delete', 'truncate']

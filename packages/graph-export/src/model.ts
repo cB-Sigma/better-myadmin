@@ -254,7 +254,7 @@ function validDate(s: string): boolean {
   return d <= (days[m - 1] ?? 0)
 }
 
-const FLOAT = /^-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i
+const FLOAT = /^-?(\d+(?:\.\d*)?|\.\d+)(e[-+]?\d+)?$/i
 /** MySQL writes `1.5e20`; the canonical xsd:double form is `1.5E20` (a mantissa with a point, no `+`). */
 function floatText(s: string): string {
   const m = /^(-?)(\d*)\.?(\d*)e([-+]?)(\d+)$/i.exec(s)

@@ -241,16 +241,16 @@ export function searchFieldError(c: SearchColumn, operator: string, value: strin
   if (v === '') return null
   if (c.dataType === 'INT') {
     if (MULTIPLE.includes(operator)) {
-      // validationFunctionForMultipleInt
+      // validationFunctionForMultipleInt; a number is `[0-9]+(\.[0-9]*)?|\.[0-9]+`, the same numbers as
+      // pma's `[0-9]*\.?[0-9]+|[0-9]+\.?[0-9]*`, which backtracks exponentially on a long list
       const ok =
         v
           .replace(/ /g, '')
-          .match(/^(((0x[0-9a-f]+)|([+-]?([0-9]*\.?[0-9]+|[0-9]+\.?[0-9]*)(e[+-]?[0-9]+)?))(,|$))+$/i) !==
-        null
+          .match(/^(((0x[0-9a-f]+)|([+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)(e[+-]?[0-9]+)?))(,|$))+$/i) !== null
       return ok ? null : t('Please enter a valid number!')
     }
     // validationFunctionForInt (the second alternative is not anchored at the start, as in pma)
-    if (v.match(/^(0x[0-9a-f]+$)|([+-]?([0-9]*\.?[0-9]+|[0-9]+\.?[0-9]*)(e[+-]?[0-9]+)?)$/i) === null)
+    if (v.match(/^(0x[0-9a-f]+$)|([+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)(e[+-]?[0-9]+)?)$/i) === null)
       return t('Please enter a valid number!')
     const n = Number(v)
     if (!Number.isNaN(n) && c.input.min !== undefined && n < Number(c.input.min))

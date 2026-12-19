@@ -58,11 +58,15 @@ export function mysqlErrorKind(errno: number): EngineErrorKind {
  * found as it is (the server prints it in its own character set).
  */
 export function mysqlSyntaxErrorPosition(message: string, statement: string): number | null {
-  const m = /near '([\s\S]*)' at line (\d+)$/.exec(message)
-  if (m === null) return null
-  const near = m[1] as string
+  // `near '…' at line N` at the end, found in two steps: one regex for it takes quadratic time on
+  // a message with many `near '` in it
+  const tail = /' at line (\d+)$/.exec(message)
+  if (tail === null) return null
+  const open = message.indexOf("near '")
+  if (open < 0 || open + 6 > tail.index) return null
+  const near = message.slice(open + 6, tail.index)
   let lineStart = 0
-  for (let line = 1; line < Number(m[2]); line++) {
+  for (let line = 1; line < Number(tail[1]); line++) {
     const next = statement.indexOf('\n', lineStart)
     if (next < 0) return null
     lineStart = next + 1

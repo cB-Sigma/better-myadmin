@@ -21,27 +21,109 @@ const decode = (s: string) =>
         : (ENTITIES[e] ?? m),
   )
 
-/** The elements of an XML document; text between elements is not kept. */
+const NAME_START = /[A-Za-z_]/
+const NAME = /[\w.:-]/
+const SPACE = /\s/
+
+/** The first index of `needle` at or after `from`, for a `from` that never decreases: the text is read once. */
+function finder(text: string, needle: string): (from: number) => number {
+  let found = -2
+  return (from) => {
+    if (found === -1 || found >= from) return found
+    found = text.indexOf(needle, from)
+    return found
+  }
+}
+
+/**
+ * The elements of an XML document; text between elements is not kept. Read character by character,
+ * in one pass: a regex for a tag and its attributes took polynomial time on text that is not one
+ * (many `<?` without `?>`, a long name without `=`), and a plan can carry the user's statement.
+ */
 export function parseXml(xml: string): XmlElement {
   const root: XmlElement = { name: '#document', attrs: {}, children: [] }
   const stack: XmlElement[] = [root]
-  const tag =
-    /<(\/?)([A-Za-z_][\w.:-]*)((?:\s+[\w.:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|<\?[^>]*\?>|<!--[\s\S]*?-->/g
-  const attr = /([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
-  for (let m = tag.exec(xml); m !== null; m = tag.exec(xml)) {
-    const [, close, name, attrText, selfClose] = m
-    if (name === undefined) continue // a declaration or a comment
-    const local = name.includes(':') ? name.slice(name.indexOf(':') + 1) : name
-    if (close === '/') {
-      if (stack.length > 1) stack.pop()
-      continue
+  const lt = finder(xml, '<')
+  const gt = finder(xml, '>')
+  const commentEnd = finder(xml, '-->')
+  const isName = (i: number) => i < xml.length && NAME.test(xml[i] as string)
+  const isSpace = (i: number) => i < xml.length && SPACE.test(xml[i] as string)
+  /** `name="value"` or `name='value'` at `i`: the end, the name and the value; null when it is not one. */
+  const attribute = (i: number): [number, string, string] | null => {
+    let at = i
+    while (isName(at)) at++
+    if (at === i) return null
+    const name = xml.slice(i, at)
+    while (isSpace(at)) at++
+    if (xml[at] !== '=') return null
+    at++
+    while (isSpace(at)) at++
+    const quote = xml[at]
+    if (quote !== '"' && quote !== "'") return null
+    // a value has no < in it (XML escapes it): so a tag is never read past the next <
+    let close = at + 1
+    while (close < xml.length && xml[close] !== quote && xml[close] !== '<') close++
+    if (xml[close] !== quote) return null
+    return [close + 1, name, xml.slice(at + 1, close)]
+  }
+  /** The element of a tag at `i` (after its `<`), and where the tag ends; null when it is not one. */
+  const tag = (i: number): { end: number; close: boolean; self: boolean; el: XmlElement } | null => {
+    let at = i
+    const close = xml[at] === '/'
+    if (close) at++
+    if (at >= xml.length || !NAME_START.test(xml[at] as string)) return null
+    const nameStart = at
+    while (isName(at)) at++
+    const name = xml.slice(nameStart, at)
+    const el: XmlElement = {
+      name: name.includes(':') ? name.slice(name.indexOf(':') + 1) : name,
+      attrs: {},
+      children: [],
     }
-    const el: XmlElement = { name: local, attrs: {}, children: [] }
-    for (let a = attr.exec(attrText ?? ''); a !== null; a = attr.exec(attrText ?? ''))
-      if (a[1] !== undefined && !a[1].startsWith('xmlns')) el.attrs[a[1]] = decode(a[2] ?? a[3] ?? '')
-    attr.lastIndex = 0
-    stack[stack.length - 1]?.children.push(el)
-    if (selfClose !== '/') stack.push(el)
+    for (;;) {
+      let next = at
+      while (isSpace(next)) next++
+      const a = next > at ? attribute(next) : null
+      if (a === null) {
+        at = next
+        break
+      }
+      if (!a[1].startsWith('xmlns')) el.attrs[a[1]] = decode(a[2])
+      at = a[0]
+    }
+    const self = xml[at] === '/'
+    if (self) at++
+    if (xml[at] !== '>') return null
+    return { end: at + 1, close, self, el }
+  }
+  for (let at = lt(0); at >= 0; at = lt(at)) {
+    if (xml.startsWith('<!--', at)) {
+      const end = commentEnd(at + 4)
+      if (end >= 0) {
+        at = end + 3
+        continue
+      }
+    } else if (xml[at + 1] === '?') {
+      // <?…?> with no > inside
+      const end = gt(at + 2)
+      if (end >= at + 3 && xml[end - 1] === '?') {
+        at = end + 1
+        continue
+      }
+    } else {
+      const t = tag(at + 1)
+      if (t !== null) {
+        if (t.close) {
+          if (stack.length > 1) stack.pop()
+        } else {
+          stack[stack.length - 1]?.children.push(t.el)
+          if (!t.self) stack.push(t.el)
+        }
+        at = t.end
+        continue
+      }
+    }
+    at++
   }
   return root
 }

@@ -6,7 +6,15 @@ import { type PluginProperties, hidden, main, select } from '../properties.ts'
 
 const ucfirst = (s: string) =>
   s === '' ? s : (s[0] as string).replace(/[a-z]/, (c) => c.toUpperCase()) + s.slice(1)
-const trim = (s: string) => s.replace(/^[ \n\r\t\v\0]+|[ \n\r\t\v\0]+$/g, '')
+const TRIMMED = new Set([' ', '\n', '\r', '\t', '\v', '\0'])
+/** PHP's trim() of these characters, by hand: a regex ending in `+$` takes quadratic time on a long inner run */
+export const trim = (s: string) => {
+  let start = 0
+  let end = s.length
+  while (start < end && TRIMMED.has(s[start] as string)) start++
+  while (end > start && TRIMMED.has(s[end - 1] as string)) end--
+  return s.slice(start, end)
+}
 
 /** ExportCodegen::cgMakeIdentifier */
 export function cgMakeIdentifier(str0: string, uc = true): string {

@@ -3,6 +3,24 @@
  * them. `name[]` fields form lists; `name[a][b]` fields form nested maps (aliases).
  * pma: src/Http/ServerRequest.php (getParsedBodyParam / hasBodyParam)
  */
+/**
+ * The `[key]` parts of a field name after its base name, as `/\[([^\]]*)\]/g` finds them; by hand,
+ * as that regex takes quadratic time on a name of many `[` without a `]`.
+ */
+function bracketKeys(s: string): string[] {
+  const keys: string[] = []
+  let from = 0
+  for (;;) {
+    const open = s.indexOf('[', from)
+    if (open < 0) break
+    const close = s.indexOf(']', open + 1)
+    if (close < 0) break
+    keys.push(s.slice(open + 1, close))
+    from = close + 1
+  }
+  return keys
+}
+
 export class Params {
   readonly pairs: ReadonlyArray<readonly [string, string]>
 
@@ -54,15 +72,16 @@ export class Params {
     let root: Record<string, unknown> | undefined
     for (const [k, v] of this.pairs) {
       if (!k.startsWith(`${name}[`)) continue
-      const keys = [...k.slice(name.length).matchAll(/\[([^\]]*)\]/g)].map((m) => m[1] as string)
-      root ??= {}
+      const keys = bracketKeys(k.slice(name.length))
+      // objects without a prototype: a key is the form's, `__proto__` included, and reaches no prototype
+      root ??= Object.create(null) as Record<string, unknown>
       let node: Record<string, unknown> = root
       keys.forEach((key, i) => {
         const last = i === keys.length - 1
         const kk = key === '' ? String(Object.keys(node).length) : key
         if (last) node[kk] = v
         else {
-          if (typeof node[kk] !== 'object' || node[kk] === null) node[kk] = {}
+          if (typeof node[kk] !== 'object' || node[kk] === null) node[kk] = Object.create(null)
           node = node[kk] as Record<string, unknown>
         }
       })

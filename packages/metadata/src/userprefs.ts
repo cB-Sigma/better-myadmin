@@ -189,13 +189,17 @@ function phpIntval(x: unknown): number {
 export function arrayWrite(path: string, array: Record<string, unknown>, value: unknown): void {
   const keys = path.split('/')
   const last = keys.pop() as string
+  // own properties only, set with defineProperty: a key is a PHP array key, `__proto__` and
+  // `constructor` included, and never reaches a prototype
+  const set = (o: Record<string, unknown>, k: string, v: unknown) =>
+    Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true })
   let a: Record<string, unknown> = array
   for (const key of keys) {
-    const next = a[key]
-    if (next === undefined || next === null || typeof next !== 'object') a[key] = {}
+    const next = Object.hasOwn(a, key) ? a[key] : undefined
+    if (next === undefined || next === null || typeof next !== 'object') set(a, key, {})
     a = a[key] as Record<string, unknown>
   }
-  a[last] = value
+  set(a, last, value)
 }
 
 /** pma: src/Core.php::arrayRead */

@@ -59,7 +59,7 @@ function jsonString(s: string, unicode: boolean): string | false {
 function jsonNumber(n: number): string {
   if (Number.isInteger(n) && Math.abs(n) < 1e15) return String(n)
   const s = String(n)
-  return s.includes('e') ? s.replace('e+', 'e+') : s.includes('.') ? s : `${s}.0`
+  return s.includes('e') || s.includes('.') ? s : `${s}.0`
 }
 
 /**

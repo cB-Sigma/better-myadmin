@@ -21,5 +21,15 @@ describe('SafeHtml (Sanitize::sanitizeMessage allow-list)', () => {
 
   it('stripTags without a DOM drops the tags', () => {
     expect(stripTags('a <b>primary</b> <a href="#">x</a>')).toBe('a primary x')
+    expect(stripTags('a <b x="1>2">c')).toBe('a 2">c')
+    expect(stripTags('a < b and <i>c')).toBe('a c')
+    expect(stripTags('a <b')).toBe('a <b')
+  })
+
+  it('stripTags without a DOM takes linear time on many < without a >', () => {
+    const html = '<'.repeat(100_000)
+    const start = performance.now()
+    expect(stripTags(html)).toBe(html)
+    expect(performance.now() - start).toBeLessThan(1000)
   })
 })

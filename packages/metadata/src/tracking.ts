@@ -181,8 +181,14 @@ export interface TrackingLogEntry {
 }
 
 /** rtrim()'s default characters: " \t\n\r\0\x0B" */
-// biome-ignore lint/suspicious/noControlCharactersInRegex: PHP's rtrim set includes NUL and VT
-const PHP_RTRIM = /[ \t\n\r\0\x0B]+$/
+const PHP_RTRIM = new Set([' ', '\t', '\n', '\r', '\0', '\x0B'])
+
+/** PHP's rtrim($s): a loop, as a regex ending in `+$` takes quadratic time on a long inner run. */
+function rtrim(s: string): string {
+  let end = s.length
+  while (end > 0 && PHP_RTRIM.has(s[end - 1] as string)) end--
+  return s.slice(0, end)
+}
 
 /** Tracking::getTrackedData: the log entries of one log column (`schema_sql` / `data_sql`). */
 export function parseTrackingLog(log: string | null): TrackingLogEntry[] {
@@ -195,7 +201,7 @@ export function parseTrackingLog(log: string | null): TrackingLogEntry[] {
     // mb_substr($e, 20, mb_strpos($e, "\n") - 20): a negative length counts from the end
     const len = (nl === -1 ? 0 : nl) - 20
     const username = (len >= 0 ? cps.slice(20, 20 + len) : cps.slice(20, cps.length + len)).join('')
-    const statement = (nl === -1 ? '' : cps.slice(nl).join('')).replace(PHP_RTRIM, '')
+    const statement = rtrim(nl === -1 ? '' : cps.slice(nl).join(''))
     out.push({ date, username, statement })
   }
   return out

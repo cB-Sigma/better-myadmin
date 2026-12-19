@@ -140,6 +140,35 @@ const htmlspecialchars = (s: string) =>
  * state of ImportSettings.
  * pma: src/Import/Import.php, src/Import/ImportSettings.php
  */
+/**
+ * Every `CREATE <…>TABLE` (no backquote between, the last TABLE) made `CREATE TABLE IF NOT EXISTS`,
+ * as `s.replace(/CREATE [^`]*(TABLE)/g, 'CREATE $1 IF NOT EXISTS')` does; by hand, as that regex
+ * takes quadratic time on a statement with many `CREATE ` and no `TABLE` (the statements carry the
+ * names of an uploaded file).
+ */
+export function createIfNotExists(s: string): string {
+  let out = ''
+  let copied = 0
+  let from = 0
+  for (;;) {
+    const at = s.indexOf('CREATE ', from)
+    if (at < 0) break
+    const tick = s.indexOf('`', at + 7)
+    const stop = tick < 0 ? s.length : tick
+    const table = s.slice(at + 7, stop).lastIndexOf('TABLE')
+    // no TABLE before the backquote: no CREATE before it has one either
+    if (table < 0) {
+      if (tick < 0) break
+      from = stop
+      continue
+    }
+    out += `${s.slice(copied, at)}CREATE TABLE IF NOT EXISTS`
+    copied = at + 7 + table + 5
+    from = copied
+  }
+  return out + s.slice(copied)
+}
+
 export class Import {
   readonly dbi: ImportDbi
   readonly runner: QueryRunner
@@ -416,7 +445,7 @@ export class Import {
     /* Run the $additional_sql statements supplied by the caller plug-in */
     if (additionalSql !== null) {
       // Change CREATE statements to CREATE IF NOT EXISTS to support inserting into existing structures.
-      additionalSql = additionalSql.map((s) => s.replace(/CREATE [^`]*(TABLE)/g, 'CREATE $1 IF NOT EXISTS'))
+      additionalSql = additionalSql.map(createIfNotExists)
       for (const s of additionalSql) await this.runQuery(s)
     }
     if (analyses !== null) {

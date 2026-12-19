@@ -52,6 +52,26 @@ export type OptionSpecs = Readonly<Record<string, OptionSpec | true>>
 // ---------------------------------------------------------------------------
 
 // pma: vendor/phpmyadmin/sql-parser/src/Parsers/OptionsArrays.php::OptionsArrays
+const COMMENT_SPACE = new Set([' ', '\t', '\n', '\v', '\f', '\r'])
+
+/**
+ * Where `/[ \t\n\v\f\r]*--[ \t\n\v\f\r][^\n]*$/` would match `expr` (the `-- ` comment that ends it,
+ * with the spaces before it), or -1. Found by hand: the regex takes quadratic time on many `-- `
+ * on one line followed by a line break, and the expression is the user's SQL.
+ */
+export function trailingLineComment(expr: string): number {
+  // the comment's text runs to the end without a line break: it starts on the last line, or ends
+  // the line before it when the expression ends with that line break
+  const from = Math.max(0, expr.lastIndexOf('\n') - 2)
+  for (let i = from; i + 2 < expr.length; i++) {
+    if (expr[i] !== '-' || expr[i + 1] !== '-' || !COMMENT_SPACE.has(expr[i + 2] as string)) continue
+    let start = i
+    while (start > 0 && COMMENT_SPACE.has(expr[start - 1] as string)) start--
+    return start
+  }
+  return -1
+}
+
 export const OptionsArrays = {
   // pma: vendor/phpmyadmin/sql-parser/src/Parsers/OptionsArrays.php::parse
   parse(parser: Parser, list: TokensList, options: OptionSpecs = {}): OptionsArray {
@@ -489,8 +509,8 @@ export const ExpressionArray = {
     const last = ret[ret.length - 1]
     if (last !== undefined) {
       const expr = last.expr ?? ''
-      const m = /[ \t\n\v\f\r]*--[ \t\n\v\f\r][^\n]*$/.exec(expr)
-      if (m) last.expr = expr.slice(0, expr.length - m[0].length)
+      const at = trailingLineComment(expr)
+      if (at >= 0) last.expr = expr.slice(0, at)
     }
 
     return ret

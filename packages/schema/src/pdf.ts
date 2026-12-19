@@ -33,7 +33,8 @@ class SchemaPdfDoc extends PmaPdf {
   leftMargin = 10
   topMargin = 10
   scale = 1
-  readonly customLinks: { doc: Links; RT: Links } = { doc: {}, RT: {} }
+  // without a prototype: a table or column named `__proto__` is a key like any other
+  readonly customLinks: { doc: Links; RT: Links } = { doc: Object.create(null), RT: Object.create(null) }
   /** customLinks['RT']['-']: the relational schema page */
   rtLink: Link = ''
   widths: number[] = []
@@ -193,7 +194,7 @@ class SchemaPdfDoc extends PmaPdf {
   }
 
   setLinkOf(group: 'doc' | 'RT', table: string, field: string, link: Link): void {
-    this.customLinks[group][table] ??= {}
+    this.customLinks[group][table] ??= Object.create(null)
     ;(this.customLinks[group][table] as Record<string, Link>)[field] = link
   }
 }

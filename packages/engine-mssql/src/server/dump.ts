@@ -491,6 +491,12 @@ async function dataColumns(s: MssqlSession, id: string): Promise<(DataColumn & {
 /** Text written in pieces of about this many characters. */
 const PIECE = 65536
 
+/**
+ * A batch and its GO line, the statement without the white space it ends with (trimEnd, not
+ * /\s+$/: that regex takes quadratic time on a long run of white space inside the text).
+ */
+export const batchText = (statement: string): string => `${statement.trimEnd()}\nGO\n`
+
 class Writer {
   #buffer = ''
   constructor(
@@ -499,7 +505,7 @@ class Writer {
   ) {}
   /** A batch and its GO line. */
   async batch(statement: string): Promise<void> {
-    await this.raw(`${statement.replace(/\s+$/, '')}\nGO\n`)
+    await this.raw(batchText(statement))
   }
   async raw(piece: string): Promise<void> {
     this.#buffer += piece

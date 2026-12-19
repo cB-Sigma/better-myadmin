@@ -61,7 +61,7 @@ function realOf(text: string): number {
   const t = text.trim()
   if (/^[+-]?inf(inity)?$/i.test(t))
     return t.startsWith('-') ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t))
+  if (!/^[+-]?(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?$/i.test(t))
     throw new SqliteEngineError('invalid-value', `"${text}" is not a number`)
   return Number(t)
 }

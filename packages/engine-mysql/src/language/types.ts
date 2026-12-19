@@ -339,7 +339,7 @@ export function mysqlTypeInfo(nativeType: string): TypeInfo {
 
 // ── Literals ───────────────────────────────────────────────────────────────────────────────────
 
-const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
+const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
 const hex = (cell: BinaryCell): string => {
   let out = ''
   for (const byte of cellBytes(cell)) out += byte.toString(16).padStart(2, '0')

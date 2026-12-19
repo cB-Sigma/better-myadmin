@@ -139,10 +139,31 @@ export function sanitizeToFragment(html: string): DocumentFragment {
   return p.sanitize(html, { ...CONFIG, RETURN_DOM_FRAGMENT: true })
 }
 
-/** Twig's `striptags`: the text of an HTML string, parsed inertly (no image loads, no handlers). */
+/**
+ * Twig's `striptags`: the text of an HTML string, parsed inertly (no image loads, no handlers). The
+ * result is text, to be rendered as text and never as markup.
+ */
 export function stripTags(html: string): string {
-  if (typeof DOMParser === 'undefined') return html.replace(/<[^>]*>/g, '')
+  if (typeof DOMParser === 'undefined') return dropTags(html)
   return new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
+}
+
+/**
+ * Without a DOM (tests, server-side): what is between `<` and the next `>` is left out, in one pass
+ * (the regex `/<[^>]*>/g` took quadratic time on many `<` without a `>`).
+ */
+function dropTags(html: string): string {
+  let out = ''
+  let at = 0
+  for (;;) {
+    const open = html.indexOf('<', at)
+    if (open < 0) break
+    const close = html.indexOf('>', open + 1)
+    if (close < 0) break
+    out += html.slice(at, open)
+    at = close + 1
+  }
+  return out + html.slice(at)
 }
 
 type SafeHtmlProps<T extends ElementType> = {

@@ -245,3 +245,28 @@ describe('PDF relational schema', () => {
     expect(pdf.pages[4]?.links).toBeGreaterThanOrEqual(9)
   })
 })
+
+describe('a table named __proto__', () => {
+  it('is drawn in the PDF with its data dictionary and reaches no prototype', async () => {
+    const d = new Map<string, SchemaTableData>([
+      ['__proto__', { ...(data.get('parent') as SchemaTableData), name: '__proto__' }],
+      ['constructor', { ...(data.get('Wide_Table_Name') as SchemaTableData), name: 'constructor' }],
+    ])
+    for (const v of d.values()) v.doc = doc(v.columns)
+    const r = await exportSchema(
+      'pdf',
+      {
+        ...request({ pdf_with_doc: 'on' }),
+        tables: ['__proto__', 'constructor'],
+        coordinates: [],
+        localisedDate: 'Oct 11, 2026 at 07:19 PM',
+        now: new Date(0),
+      },
+      d,
+    )
+    expect(Buffer.from(r.data, 'base64').subarray(0, 5).toString('latin1')).toBe('%PDF-')
+    const proto = Object.prototype as Record<string, unknown>
+    expect(proto['-']).toBeUndefined()
+    expect(proto.id).toBeUndefined()
+  })
+})
