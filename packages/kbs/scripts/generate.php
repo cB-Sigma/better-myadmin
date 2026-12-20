@@ -11,7 +11,7 @@
  *   status-variables.json   Server\Status\VariablesController::getDescriptions() + Data sections/links labels
  *   engines.json            StorageEngine subclasses: getVariables(), getVariablesLikePattern(),
  *                           getMysqlHelpPage(), getInfoPages() labels
- *   merged-ultraslim.json   is copied from vendor/williamdes/mariadb-mysql-kbs/dist (v1.3.0)
+ *   merged-ultraslim.json   is copied from vendor/williamdes/mariadb-mysql-kbs/dist (v1.4.0)
  */
 
 declare(strict_types=1);

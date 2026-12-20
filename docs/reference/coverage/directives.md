@@ -64,7 +64,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `NavigationTreeEnableGrouping` | apps/server/src/navigation/nodes.ts:184<br>apps/server/src/navigation/nodes.ts:447<br>apps/server/src/navigation/nodes.ts:578 |  |
 | ✅ | `NavigationTreePointerEnable` | apps/server/src/navigation/service.ts:61<br>apps/web/src/features/navigation/NavTree.tsx:104 |  |
 | ✅ | `NavigationTreeTableSeparator` | apps/server/src/database/structure.ts:113<br>apps/server/src/database/structure.ts:144<br>apps/server/src/navigation/nodes.ts:579 |  |
-| ✅ | `NavigationWidth` | apps/server/src/routes/user-store.ts:305<br>apps/server/src/navigation/service.ts:59<br>apps/web/src/features/navigation/NavigationPanel.tsx:160 |  |
+| ✅ | `NavigationWidth` | apps/server/src/routes/user-store.ts:309<br>apps/server/src/navigation/service.ts:59<br>apps/web/src/features/navigation/NavigationPanel.tsx:160 |  |
 | ✅ | `NumFavoriteTables` | apps/server/src/database/structure.ts:201<br>apps/server/src/metadata/service.ts:338<br>apps/server/src/navigation/service.ts:72<br>apps/server/src/routes/engine-marks.ts:82<br>apps/server/src/routes/metadata.ts:262 |  |
 | ✅ | `NumRecentTables` | apps/server/src/metadata/hooks.ts:94<br>apps/server/src/metadata/service.ts:337<br>apps/server/src/navigation/service.ts:71<br>apps/server/src/routes/engine-marks.ts:82<br>apps/server/src/routes/metadata.ts:261 |  |
 | ✅ | `PmaAbsoluteUri` | apps/server/src/preferences/service.ts:171 |  |
@@ -77,9 +77,9 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Servers/*/AllowDeny/order` | apps/server/src/auth/login.ts:33<br>apps/server/src/auth/login.ts:34 |  |
 | ✅ | `Servers/*/AllowDeny/rules` | apps/server/src/auth/login.ts:37 |  |
 | ✅ | `Servers/*/AllowNoPassword` | apps/server/src/setup/checks.ts:158<br>apps/server/src/auth/login.ts:44<br>apps/server/src/privileges/privileges.ts:432<br>apps/server/src/shell/password.ts:88 |  |
-| ✅ | `Servers/*/AllowRoot` | apps/server/src/agent/auth.ts:302<br>apps/server/src/auth/login.ts:42<br>apps/server/src/auth/login.ts:120 |  |
+| ✅ | `Servers/*/AllowRoot` | apps/server/src/agent/auth.ts:323<br>apps/server/src/auth/login.ts:42<br>apps/server/src/auth/login.ts:120 |  |
 | ✅ | `Servers/*/auth_http_realm` | apps/server/src/auth/http.ts:41<br>apps/server/src/auth/http.ts:43 |  |
-| ✅ | `Servers/*/auth_type` | apps/server/src/preferences/validator.ts:189<br>apps/server/src/preferences/validator.ts:192<br>apps/server/src/setup/checks.ts:137<br>apps/server/src/setup/service.ts:87<br>apps/server/src/agent/auth.ts:145 |  |
+| ✅ | `Servers/*/auth_type` | apps/server/src/preferences/validator.ts:189<br>apps/server/src/preferences/validator.ts:192<br>apps/server/src/setup/checks.ts:137<br>apps/server/src/setup/service.ts:87<br>apps/server/src/agent/auth.ts:154 |  |
 | ✅ | `Servers/*/compress` | packages/engine-mysql/src/server/connection/control.ts:25<br>packages/engine-mysql/src/server/connection/pool-manager.ts:53 |  |
 | ✅ | `Servers/*/controlhost` | packages/engine-mysql/src/server/connection/control.ts:18 |  |
 | ✅ | `Servers/*/controlport` | packages/engine-mysql/src/server/connection/control.ts:35 |  |
@@ -88,21 +88,21 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Servers/*/hide_connection_errors` | apps/server/src/auth/login.ts:64<br>apps/server/src/auth/login.ts:98<br>apps/server/src/auth/login.ts:102<br>packages/engine-mysql/src/server/connection/control.ts:33<br>packages/engine-mysql/src/server/connection/control.ts:283 |  |
 | ✅ | `Servers/*/host` | apps/server/src/preferences/validator.ts:215<br>apps/server/src/preferences/validator.ts:250<br>apps/server/src/setup/service.ts:84<br>apps/server/src/auth/cookie.ts:65<br>apps/server/src/auth/http.ts:42 |  |
 | ✅ | `Servers/*/LogoutURL` | apps/server/src/routes/auth.ts:266 |  |
-| ✅ | `Servers/*/password` | apps/server/src/preferences/validator.ts:219<br>apps/server/src/setup/service.ts:89<br>apps/server/src/agent/auth.ts:147 |  |
+| ✅ | `Servers/*/password` | apps/server/src/preferences/validator.ts:219<br>apps/server/src/setup/service.ts:89<br>apps/server/src/agent/auth.ts:156 |  |
 | ✅ | `Servers/*/SessionTimeZone` | packages/engine-mysql/src/server/connection/pool-manager.ts:132<br>packages/engine-mysql/src/server/connection/pool-manager.ts:134<br>packages/engine-mysql/src/server/connection/pool-manager.ts:364 |  |
 | ✅ | `Servers/*/SignonCookieParams/httponly` | apps/server/src/auth/signon.ts:110 |  |
 | ✅ | `Servers/*/SignonCookieParams/samesite` | apps/server/src/auth/signon.ts:105 |  |
 | ✅ | `Servers/*/SignonCookieParams/secure` | apps/server/src/auth/signon.ts:109 |  |
 | ✅ | `Servers/*/SignonScript` | apps/server/src/auth/signon.ts:169<br>apps/server/src/auth/signon.ts:171<br>apps/server/src/auth/signon.ts:173 |  |
 | ✅ | `Servers/*/SignonSession` | apps/server/src/preferences/validator.ts:185<br>apps/server/src/preferences/validator.ts:201<br>apps/server/src/preferences/validator.ts:202<br>apps/server/src/auth/signon-page.ts:158<br>apps/server/src/auth/signon-page.ts:172 |  |
-| ✅ | `Servers/*/SignonURL` | apps/server/src/preferences/validator.ts:186<br>apps/server/src/preferences/validator.ts:207<br>apps/server/src/preferences/validator.ts:208<br>apps/server/src/auth/signon-context.ts:64<br>apps/server/src/auth/signon-page.ts:141 |  |
+| ✅ | `Servers/*/SignonURL` | apps/server/src/preferences/validator.ts:186<br>apps/server/src/preferences/validator.ts:207<br>apps/server/src/preferences/validator.ts:208<br>apps/server/src/auth/signon-context.ts:69<br>apps/server/src/auth/signon-page.ts:141 |  |
 | ✅ | `Servers/*/socket` | apps/server/src/preferences/validator.ts:217<br>apps/server/src/preferences/validator.ts:252<br>apps/server/src/setup/service.ts:86<br>packages/engine-mysql/src/server/connection/control.ts:24<br>packages/engine-mysql/src/server/connection/pool-manager.ts:57 |  |
 | ✅ | `Servers/*/tracking_add_drop_database` | apps/server/src/table/tracker.ts:158 |  |
 | ✅ | `Servers/*/tracking_add_drop_table` | apps/server/src/table/tracking.ts:199 |  |
 | ✅ | `Servers/*/tracking_add_drop_view` | apps/server/src/table/tracking.ts:202 |  |
 | ✅ | `Servers/*/tracking_version_auto_create` | apps/server/src/table/tracker.ts:138 |  |
 | ✅ | `Servers/*/user` | apps/server/src/preferences/validator.ts:184<br>apps/server/src/preferences/validator.ts:195<br>apps/server/src/preferences/validator.ts:196<br>apps/server/src/preferences/validator.ts:218<br>apps/server/src/setup/service.ts:88 |  |
-| ✅ | `Servers/*/verbose` | apps/server/src/setup/service.ts:83<br>apps/server/src/auth/http.ts:42<br>apps/server/src/auth/signon-context.ts:72<br>apps/server/src/auth/signon-provisioning.ts:408<br>apps/server/src/engines/row-formats.ts:370 |  |
+| ✅ | `Servers/*/verbose` | apps/server/src/setup/service.ts:83<br>apps/server/src/auth/http.ts:42<br>apps/server/src/auth/signon-context.ts:77<br>apps/server/src/auth/signon-provisioning.ts:434<br>apps/server/src/engines/row-formats.ts:370 |  |
 | ➖ | `SessionSavePath` |  | n/a: PHP session.save_path; sessions live in our SessionStore (DataDir / RedisUrl) |
 | ✅ | `ShowCreateDb` | apps/server/src/navigation/nodes.ts:452<br>apps/server/src/server-admin/databases.ts:243<br>apps/server/src/server-admin/databases.ts:263 |  |
 | ✅ | `ShowDatabasesNavigationAsTree` | apps/server/src/navigation/nodes.ts:184<br>apps/server/src/navigation/nodes.ts:447<br>apps/server/src/navigation/service.ts:64<br>apps/server/src/navigation/service.ts:107<br>apps/server/src/navigation/tree.ts:556 |  |
@@ -139,7 +139,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `LimitChars` | apps/server/src/browse/actions.ts:216<br>apps/server/src/browse/actions.ts:218<br>apps/server/src/browse/grid.ts:479<br>apps/server/src/browse/grid.ts:867<br>apps/server/src/browse/grid.ts:1080 |  |
 | ➖ | `LinkLengthLimit` |  | n/a: Generator::linkOrButton turns a link whose URL is longer into a POST (data-post); the SPA navigates client-side and sends parameters in API bodies, so no URL length applies |
 | ✅ | `MaxExactCount` | apps/server/src/browse/grid.ts:595<br>apps/server/src/database/structure.ts:293<br>apps/server/src/database/tables.ts:224<br>apps/server/src/export/page.ts:47<br>apps/server/src/query/pipeline.ts:740 |  |
-| ✅ | `MaxRows` | apps/server/src/agent/neutral.ts:307<br>apps/server/src/agent/service.ts:178<br>apps/server/src/browse/grid.ts:608<br>apps/server/src/browse/grid.ts:874<br>apps/server/src/browse/view-state.ts:57 |  |
+| ✅ | `MaxRows` | apps/server/src/agent/neutral.ts:309<br>apps/server/src/agent/service.ts:251<br>apps/server/src/browse/grid.ts:608<br>apps/server/src/browse/grid.ts:874<br>apps/server/src/browse/view-state.ts:57 |  |
 | ✅ | `Order` | apps/server/src/routes/console.ts:23<br>apps/server/src/routes/console.ts:51<br>apps/web/src/features/console/Console.tsx:978<br>apps/web/src/features/console/Console.tsx:981<br>apps/web/src/features/engine/designer/builders/DefinitionBuilder.tsx:748 |  |
 | ✅ | `ProtectBinary` | apps/server/src/browse/grid.ts:1161<br>apps/server/src/insert-edit/form.ts:405<br>apps/server/src/insert-edit/form.ts:479 |  |
 | ✅ | `RelationalDisplay` | apps/server/src/browse/view-state.ts:70 |  |
@@ -185,7 +185,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
 | ✅ | `DisableMultiTableMaintenance` | apps/server/src/database/structure.ts:208<br>apps/server/src/table/maintenance.ts:65 |  |
-| ✅ | `Export/sql_auto_increment` | packages/export/src/plugins/sql.ts:254<br>packages/export/src/plugins/sql.ts:1594 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_auto_increment` | packages/export/src/plugins/sql.ts:254<br>packages/export/src/plugins/sql.ts:1598 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `HideStructureActions` | apps/server/src/table/structure-page.ts:379<br>apps/web/src/features/table/structure/StructurePage.tsx:271 |  |
 | ✅ | `ReservedWordDisableWarning` | apps/server/src/routes/table-structure.ts:291<br>apps/server/src/table/structure-page.ts:383 |  |
 | ✅ | `ShowStats` | apps/server/src/database/structure.ts:191<br>apps/server/src/table/structure-page.ts:270<br>apps/server/src/table/structure-page.ts:380 |  |
@@ -194,7 +194,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
-| ✅ | `AllowUserDropDatabase` | apps/server/src/agent/service.ts:187<br>apps/server/src/database/operations.ts:66<br>apps/server/src/query/pipeline.ts:265<br>apps/server/src/server-admin/databases.ts:280<br>apps/server/src/server-admin/databases.ts:361 |  |
+| ✅ | `AllowUserDropDatabase` | apps/server/src/agent/service.ts:260<br>apps/server/src/database/operations.ts:66<br>apps/server/src/query/pipeline.ts:265<br>apps/server/src/server-admin/databases.ts:280<br>apps/server/src/server-admin/databases.ts:361 |  |
 | ✅ | `DefaultTabDatabase` | apps/server/src/browse/special-links.ts:144<br>apps/server/src/navigation/nodes.ts:470<br>apps/server/src/privileges/service.ts:225<br>apps/server/src/server-admin/databases.ts:281<br>apps/server/src/server-admin/databases.ts:334 |  |
 | ✅ | `DefaultTransformations/Inline/0` | packages/transformations/src/index.ts:29<br>packages/transformations/src/index.ts:254<br>packages/transformations/src/index.ts:338<br>packages/transformations/src/index.ts:428<br>packages/transformations/src/index.ts:525 | read under a computed name — defaults.<Plugin> (TransformationsPlugin::getOptions) |
 | ✅ | `MaxExactCountViews` | apps/server/src/database/structure.ts:376<br>apps/server/src/database/tables.ts:228<br>apps/server/src/database/tables.ts:232<br>apps/server/src/database/tables.ts:236<br>apps/server/src/export/page.ts:52 |  |
@@ -254,11 +254,11 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `AvailableCharsets` | apps/server/src/preferences/form-display.ts:94<br>apps/server/src/export/page.ts:233<br>apps/server/src/export/service.ts:121<br>apps/server/src/import/page.ts:137<br>apps/server/src/import/service.ts:228 |  |
 | ✅ | `BZipDump` | apps/server/src/setup/checks.ts:245<br>apps/server/src/setup/checks.ts:248<br>apps/server/src/setup/checks.ts:249<br>apps/server/src/import/page.ts:95<br>apps/server/src/import/page.ts:128 |  |
 | ✅ | `CompressOnFly` | apps/server/src/export/service.ts:117<br>packages/export/src/export.ts:276<br>packages/export/src/export.ts:340 |  |
-| ✅ | `ExecTimeLimit` | apps/server/src/agent/auth.ts:333<br>apps/server/src/agent/auth.ts:334<br>apps/server/src/engines/execute.ts:254<br>apps/server/src/export/page.ts:251<br>apps/server/src/import/service.ts:108 | X9 |
+| ✅ | `ExecTimeLimit` | apps/server/src/agent/auth.ts:354<br>apps/server/src/agent/auth.ts:355<br>apps/server/src/engines/execute.ts:254<br>apps/server/src/export/page.ts:251<br>apps/server/src/import/service.ts:108 | X9 |
 | ✅ | `Export/as_separate_files` | apps/server/src/export/page.ts:196<br>apps/server/src/export/page.ts:241 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/asfile` | apps/server/src/export/page.ts:229 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/charset` | packages/export/src/plugins/htmlword.ts:61<br>packages/export/src/plugins/sql.ts:551<br>packages/export/src/plugins/xml.ts:89<br>apps/server/src/export/page.ts:235 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/codegen_structure_or_data` | packages/export/src/plugins/codegen.ts:107<br>packages/export/src/plugins/codegen.ts:200<br>packages/export/src/plugins/codegen.ts:201 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/codegen_structure_or_data` | packages/export/src/plugins/codegen.ts:115<br>packages/export/src/plugins/codegen.ts:208<br>packages/export/src/plugins/codegen.ts:209 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/compression` | apps/server/src/export/page.ts:195 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/csv_columns` | packages/export/src/plugins/csv.ts:45<br>packages/export/src/plugins/csv.ts:141 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/csv_enclosed` | packages/export/src/plugins/csv.ts:40<br>packages/export/src/plugins/csv.ts:142 | read under a computed name — option or page-setting name (Plugins::getDefault) |
@@ -272,7 +272,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Export/excel_edition` | packages/export/src/plugins/csv.ts:183<br>packages/export/src/plugins/csv.ts:247 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/excel_null` | packages/export/src/plugins/csv.ts:178<br>packages/export/src/plugins/csv.ts:251 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/excel_removeCRLF` | packages/export/src/plugins/csv.ts:179<br>packages/export/src/plugins/csv.ts:250 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/format` | packages/export/src/plugins/codegen.ts:64<br>packages/export/src/plugins/codegen.ts:68<br>packages/export/src/plugins/codegen.ts:134<br>packages/export/src/plugins/codegen.ts:209<br>apps/server/src/export/page.ts:154 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/format` | packages/export/src/plugins/codegen.ts:72<br>packages/export/src/plugins/codegen.ts:76<br>packages/export/src/plugins/codegen.ts:142<br>packages/export/src/plugins/codegen.ts:217<br>apps/server/src/export/page.ts:154 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/htmlword_columns` | packages/export/src/plugins/htmlword.ts:46<br>packages/export/src/plugins/htmlword.ts:232 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/htmlword_null` | packages/export/src/plugins/htmlword.ts:45<br>packages/export/src/plugins/htmlword.ts:236 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/htmlword_structure_or_data` | packages/export/src/plugins/htmlword.ts:42<br>packages/export/src/plugins/htmlword.ts:228<br>packages/export/src/plugins/htmlword.ts:229 | read under a computed name — option or page-setting name (Plugins::getDefault) |
@@ -313,34 +313,34 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Export/quick_export_onserver_overwrite` | apps/server/src/export/page.ts:227 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/remember_file_template` | apps/server/src/export/page.ts:231 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/remove_definer_from_definitions` | apps/server/src/table/table-def.ts:48 |  |
-| ✅ | `Export/sql_backquotes` | packages/export/src/plugins/sql.ts:285<br>packages/export/src/plugins/sql.ts:1568 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_compatibility` | packages/export/src/plugins/sql.ts:192<br>packages/export/src/plugins/sql.ts:1576 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_create_database` | packages/export/src/plugins/sql.ts:229<br>packages/export/src/plugins/sql.ts:1582 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_create_table` | packages/export/src/plugins/sql.ts:246<br>packages/export/src/plugins/sql.ts:1585 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_create_trigger` | packages/export/src/plugins/sql.ts:279<br>packages/export/src/plugins/sql.ts:1589 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_create_view` | packages/export/src/plugins/sql.ts:262<br>packages/export/src/plugins/sql.ts:1588 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_dates` | packages/export/src/plugins/sql.ts:155<br>packages/export/src/plugins/sql.ts:1571 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_delayed` | packages/export/src/plugins/sql.ts:295<br>packages/export/src/plugins/sql.ts:1596 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_disable_fk` | packages/export/src/plugins/sql.ts:181<br>packages/export/src/plugins/sql.ts:1575 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_drop_database` | packages/export/src/plugins/sql.ts:221<br>packages/export/src/plugins/sql.ts:1603 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_drop_table` | packages/export/src/plugins/sql.ts:241<br>packages/export/src/plugins/sql.ts:1583 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_header_comment` | packages/export/src/plugins/sql.ts:153<br>packages/export/src/plugins/sql.ts:1573 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_hex_for_binary` | packages/export/src/plugins/sql.ts:333<br>packages/export/src/plugins/sql.ts:1601 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_if_not_exists` | packages/export/src/plugins/sql.ts:251<br>packages/export/src/plugins/sql.ts:1592 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_ignore` | packages/export/src/plugins/sql.ts:296<br>packages/export/src/plugins/sql.ts:1597 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_insert_syntax` | packages/export/src/plugins/sql.ts:304<br>packages/export/src/plugins/sql.ts:1598 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_metadata` | packages/export/src/plugins/sql.ts:186<br>packages/export/src/plugins/sql.ts:1605 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_mime` | packages/export/src/plugins/sql.ts:163<br>packages/export/src/plugins/sql.ts:1570 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_or_replace_view` | packages/export/src/plugins/sql.ts:268<br>packages/export/src/plugins/sql.ts:1593 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_procedure_function` | packages/export/src/plugins/sql.ts:274<br>packages/export/src/plugins/sql.ts:1584 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_relation` | packages/export/src/plugins/sql.ts:160<br>packages/export/src/plugins/sql.ts:1569 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_structure_or_data` | packages/export/src/plugins/sql.ts:203<br>packages/export/src/plugins/sql.ts:1564<br>packages/export/src/plugins/sql.ts:1565 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_truncate` | packages/export/src/plugins/sql.ts:293<br>packages/export/src/plugins/sql.ts:1595 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_type` | packages/export/src/plugins/sql.ts:298<br>packages/export/src/plugins/sql.ts:1586 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_use_transaction` | packages/export/src/plugins/sql.ts:177<br>packages/export/src/plugins/sql.ts:1574 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_utc_time` | packages/export/src/plugins/sql.ts:337<br>packages/export/src/plugins/sql.ts:1602 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_view_current_user` | packages/export/src/plugins/sql.ts:267<br>packages/export/src/plugins/sql.ts:1590 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_views_as_tables` | packages/export/src/plugins/sql.ts:185<br>packages/export/src/plugins/sql.ts:1604 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_backquotes` | packages/export/src/plugins/sql.ts:285<br>packages/export/src/plugins/sql.ts:1572 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_compatibility` | packages/export/src/plugins/sql.ts:192<br>packages/export/src/plugins/sql.ts:1580 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_create_database` | packages/export/src/plugins/sql.ts:229<br>packages/export/src/plugins/sql.ts:1586 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_create_table` | packages/export/src/plugins/sql.ts:246<br>packages/export/src/plugins/sql.ts:1589 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_create_trigger` | packages/export/src/plugins/sql.ts:279<br>packages/export/src/plugins/sql.ts:1593 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_create_view` | packages/export/src/plugins/sql.ts:262<br>packages/export/src/plugins/sql.ts:1592 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_dates` | packages/export/src/plugins/sql.ts:155<br>packages/export/src/plugins/sql.ts:1575 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_delayed` | packages/export/src/plugins/sql.ts:295<br>packages/export/src/plugins/sql.ts:1600 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_disable_fk` | packages/export/src/plugins/sql.ts:181<br>packages/export/src/plugins/sql.ts:1579 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_drop_database` | packages/export/src/plugins/sql.ts:221<br>packages/export/src/plugins/sql.ts:1607 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_drop_table` | packages/export/src/plugins/sql.ts:241<br>packages/export/src/plugins/sql.ts:1587 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_header_comment` | packages/export/src/plugins/sql.ts:153<br>packages/export/src/plugins/sql.ts:1577 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_hex_for_binary` | packages/export/src/plugins/sql.ts:333<br>packages/export/src/plugins/sql.ts:1605 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_if_not_exists` | packages/export/src/plugins/sql.ts:251<br>packages/export/src/plugins/sql.ts:1596 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_ignore` | packages/export/src/plugins/sql.ts:296<br>packages/export/src/plugins/sql.ts:1601 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_insert_syntax` | packages/export/src/plugins/sql.ts:304<br>packages/export/src/plugins/sql.ts:1602 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_metadata` | packages/export/src/plugins/sql.ts:186<br>packages/export/src/plugins/sql.ts:1609 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_mime` | packages/export/src/plugins/sql.ts:163<br>packages/export/src/plugins/sql.ts:1574 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_or_replace_view` | packages/export/src/plugins/sql.ts:268<br>packages/export/src/plugins/sql.ts:1597 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_procedure_function` | packages/export/src/plugins/sql.ts:274<br>packages/export/src/plugins/sql.ts:1588 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_relation` | packages/export/src/plugins/sql.ts:160<br>packages/export/src/plugins/sql.ts:1573 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_structure_or_data` | packages/export/src/plugins/sql.ts:203<br>packages/export/src/plugins/sql.ts:1568<br>packages/export/src/plugins/sql.ts:1569 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_truncate` | packages/export/src/plugins/sql.ts:293<br>packages/export/src/plugins/sql.ts:1599 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_type` | packages/export/src/plugins/sql.ts:298<br>packages/export/src/plugins/sql.ts:1590 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_use_transaction` | packages/export/src/plugins/sql.ts:177<br>packages/export/src/plugins/sql.ts:1578 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_utc_time` | packages/export/src/plugins/sql.ts:337<br>packages/export/src/plugins/sql.ts:1606 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_view_current_user` | packages/export/src/plugins/sql.ts:267<br>packages/export/src/plugins/sql.ts:1594 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_views_as_tables` | packages/export/src/plugins/sql.ts:185<br>packages/export/src/plugins/sql.ts:1608 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/texytext_columns` | packages/export/src/plugins/text.ts:195<br>packages/export/src/plugins/text.ts:375 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/texytext_null` | packages/export/src/plugins/text.ts:196<br>packages/export/src/plugins/text.ts:379 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/texytext_structure_or_data` | packages/export/src/plugins/text.ts:192<br>packages/export/src/plugins/text.ts:371<br>packages/export/src/plugins/text.ts:372 | read under a computed name — option or page-setting name (Plugins::getDefault) |
@@ -367,11 +367,11 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Import/csv_replace` | packages/import/src/plugins/csv.ts:40<br>packages/import/src/plugins/csv.ts:99 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Import/csv_terminated` | packages/import/src/plugins/csv.ts:43<br>packages/import/src/plugins/csv.ts:101 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Import/format` | apps/server/src/import/page.ts:81 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Import/ldi_columns` | packages/import/src/plugins/csv.ts:443<br>packages/import/src/plugins/csv.ts:471 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Import/ldi_ignore` | packages/import/src/plugins/csv.ts:444<br>packages/import/src/plugins/csv.ts:465 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Import/ldi_local_option` | packages/import/src/plugins/csv.ts:445<br>packages/import/src/plugins/csv.ts:462<br>apps/server/src/import/page.ts:64<br>apps/server/src/import/page.ts:67 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Import/ldi_new_line` | packages/import/src/plugins/csv.ts:46<br>packages/import/src/plugins/csv.ts:470 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Import/ldi_replace` | packages/import/src/plugins/csv.ts:40<br>packages/import/src/plugins/csv.ts:464 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Import/ldi_columns` | packages/import/src/plugins/csv.ts:444<br>packages/import/src/plugins/csv.ts:472 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Import/ldi_ignore` | packages/import/src/plugins/csv.ts:445<br>packages/import/src/plugins/csv.ts:466 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Import/ldi_local_option` | packages/import/src/plugins/csv.ts:446<br>packages/import/src/plugins/csv.ts:463<br>apps/server/src/import/page.ts:64<br>apps/server/src/import/page.ts:67 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Import/ldi_new_line` | packages/import/src/plugins/csv.ts:46<br>packages/import/src/plugins/csv.ts:471 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Import/ldi_replace` | packages/import/src/plugins/csv.ts:40<br>packages/import/src/plugins/csv.ts:465 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Import/ods_col_names` | packages/import/src/plugins/ods.ts:44<br>packages/import/src/plugins/ods.ts:66 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Import/ods_empty_rows` | packages/import/src/plugins/ods.ts:49<br>packages/import/src/plugins/ods.ts:65 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Import/ods_recognize_currency` | packages/import/src/plugins/ods.ts:54<br>packages/import/src/plugins/ods.ts:64 | read under a computed name — option or page-setting name (Plugins::getDefault) |
@@ -404,18 +404,18 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Console/OrderBy` | apps/server/src/routes/console.ts:23<br>apps/server/src/routes/console.ts:50<br>apps/web/src/features/console/Console.tsx:963<br>apps/web/src/features/console/Console.tsx:965<br>apps/web/src/features/console/Console.tsx:988 | read under a computed name — settings.Console, read by key in the console (Console.setConfig) |
 | ✅ | `DBG/simple2fa` | apps/server/src/preferences/service.ts:168 |  |
 | ✅ | `DefaultTransformations/TextImageLink` | packages/transformations/src/index.ts:719 | read under a computed name — defaults.<Plugin> (TransformationsPlugin::getOptions) |
-| ✅ | `Export/codegen_format` | packages/export/src/plugins/codegen.ts:108<br>packages/export/src/plugins/codegen.ts:204<br>packages/export/src/plugins/codegen.ts:208 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/codegen_format` | packages/export/src/plugins/codegen.ts:116<br>packages/export/src/plugins/codegen.ts:212<br>packages/export/src/plugins/codegen.ts:216 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/file_template_database` | apps/server/src/routes/engine-transfer.ts:344<br>apps/server/src/routes/engine-transfer.ts:458 |  |
 | ✅ | `Export/file_template_server` | apps/server/src/export/page.ts:193 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/file_template_table` | apps/server/src/routes/engine-transfer.ts:345<br>apps/server/src/routes/engine-transfer.ts:458 |  |
-| ✅ | `Export/sql_include_comments` | packages/export/src/plugins/sql.ts:169<br>packages/export/src/plugins/sql.ts:175<br>packages/export/src/plugins/sql.ts:1572 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/sql_max_query_size` | packages/export/src/plugins/sql.ts:331<br>packages/export/src/plugins/sql.ts:1600 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_include_comments` | packages/export/src/plugins/sql.ts:169<br>packages/export/src/plugins/sql.ts:175<br>packages/export/src/plugins/sql.ts:1576 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/sql_max_query_size` | packages/export/src/plugins/sql.ts:331<br>packages/export/src/plugins/sql.ts:1604 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `ForeignKeyMaxLimit` | apps/server/src/browse/actions.ts:195<br>apps/server/src/browse/actions.ts:199<br>apps/server/src/browse/actions.ts:235<br>apps/server/src/insert-edit/context.ts:143<br>apps/server/src/insert-edit/form.ts:188 |  |
 | ✅ | `Import/csv_enclosed` | packages/import/src/plugins/csv.ts:44<br>packages/import/src/plugins/csv.ts:102 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Import/csv_escaped` | packages/import/src/plugins/csv.ts:45<br>packages/import/src/plugins/csv.ts:103 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Import/ldi_enclosed` | packages/import/src/plugins/csv.ts:44<br>packages/import/src/plugins/csv.ts:468 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Import/ldi_escaped` | packages/import/src/plugins/csv.ts:45<br>packages/import/src/plugins/csv.ts:469 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Import/ldi_terminated` | packages/import/src/plugins/csv.ts:43<br>packages/import/src/plugins/csv.ts:467 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Import/ldi_enclosed` | packages/import/src/plugins/csv.ts:44<br>packages/import/src/plugins/csv.ts:469 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Import/ldi_escaped` | packages/import/src/plugins/csv.ts:45<br>packages/import/src/plugins/csv.ts:470 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Import/ldi_terminated` | packages/import/src/plugins/csv.ts:43<br>packages/import/src/plugins/csv.ts:468 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ➖ | `Import/sql_read_as_multibytes` |  | n/a: phpMyAdmin reads it nowhere but the Import settings form (Q12) |
 | ✅ | `MaxDbList` | apps/server/src/server-admin/databases.ts:126<br>apps/server/src/server-admin/databases.ts:196<br>apps/server/src/server-admin/databases.ts:271<br>apps/server/src/server-admin/databases.ts:272<br>apps/server/src/table/operations.ts:245 |  |
 | ✅ | `MaxRoutineList` | apps/server/src/database/routines.ts:91 |  |
@@ -452,8 +452,8 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `TextareaCols` | apps/server/src/insert-edit/form.ts:588<br>apps/server/src/insert-edit/form.ts:589<br>apps/server/src/routes/sql.ts:192<br>apps/web/src/features/sql/SqlPage.tsx:530 |  |
 | ✅ | `TextareaRows` | apps/server/src/insert-edit/form.ts:583<br>apps/server/src/insert-edit/form.ts:584<br>apps/server/src/routes/sql.ts:193<br>apps/web/src/features/sql/SqlPage.tsx:529<br>apps/web/src/features/sql/SqlPage.tsx:661 |  |
 | ✅ | `ThemeDefault` | apps/server/src/routes/shell.ts:156<br>apps/server/src/routes/user-store.ts:216<br>packages/metadata/src/userprefs.ts:155<br>apps/server/src/main.ts:108<br>apps/server/src/preferences/service.ts:324 | X16 |
-| ✅ | `TrustedProxies` | apps/server/src/preferences/form-display.ts:290<br>apps/web/src/features/setup/SetupForms.tsx:180<br>apps/server/src/agent/auth.ts:155<br>apps/server/src/agent/auth.ts:176<br>apps/server/src/app.ts:232 |  |
-| ✅ | `UserprefsDisallow` | apps/server/src/preferences/form-display.ts:218<br>apps/server/src/preferences/form-display.ts:302<br>apps/server/src/preferences/form-display.ts:452<br>apps/server/src/metadata/service.ts:395<br>apps/server/src/preferences/service.ts:99 |  |
+| ✅ | `TrustedProxies` | apps/server/src/preferences/form-display.ts:305<br>apps/web/src/features/setup/SetupForms.tsx:180<br>apps/server/src/agent/auth.ts:166<br>apps/server/src/agent/auth.ts:197<br>apps/server/src/app.ts:232 |  |
+| ✅ | `UserprefsDisallow` | apps/server/src/preferences/form-display.ts:233<br>apps/server/src/preferences/form-display.ts:317<br>apps/server/src/preferences/form-display.ts:467<br>apps/server/src/metadata/service.ts:395<br>apps/server/src/preferences/service.ts:99 |  |
 | ✅ | `ZeroConf` | apps/server/src/routes/metadata.ts:101<br>apps/server/src/shell/home.ts:265 |  |
 
 ## 09 sql editor query pipeline — 11/11 (100.0%) covered, 11/11 implemented

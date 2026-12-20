@@ -141,6 +141,21 @@ function toList(v: unknown): Array<[string, unknown]> {
  *
  * pma: src/Config/FormDisplay.php, src/Config/FormDisplayTemplate.php
  */
+/**
+ * FormDisplay::getDocLink: the documentation link of a configuration path, none for the Import and
+ * Export forms. `Servers/1/` is the current server's section (`cfg_Servers_…`).
+ */
+export function configDocLink(path: string): string {
+  if (path.startsWith('Import') || path.startsWith('Export')) return ''
+  return getDocumentationLink(
+    'config',
+    `cfg_${path.replaceAll('Servers/1/', 'Servers/').replaceAll('/', '_')}`,
+    {
+      linkUrl: (u) => u,
+    },
+  )
+}
+
 export class FormDisplay {
   readonly forms: readonly FormDef[]
   readonly cf: ConfigFile
@@ -452,16 +467,7 @@ export class FormDisplay {
       ? ((this.cf.get('UserprefsDisallow', []) as string[] | null) ?? []).includes(path)
       : this.ctx.disallow.has(path)
     const allow = this.ctx.userprefsKeys.has(path) ? !disallowed : null
-    const doc =
-      path.startsWith('Import') || path.startsWith('Export')
-        ? ''
-        : getDocumentationLink(
-            'config',
-            `cfg_${path.replace('Servers/1/', 'Servers/').replaceAll('/', '_')}`,
-            {
-              linkUrl: (u) => u,
-            },
-          )
+    const doc = configDocLink(path)
     return {
       path,
       id,

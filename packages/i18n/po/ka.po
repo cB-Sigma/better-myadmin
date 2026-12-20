@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin 62d3c58aaa6f613fc6772bb8289224430448413e resources/po/ka.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin d65e47a25d2f0d50946384fd577c1c5cb77774e0 resources/po/ka.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-13 00:29+0000\nPO-Revision-Date: 2026-03-31 15:09+0000\nLast-Translator: Temuri Doghonadze <temuri.doghonadze@gmail.com>\nLanguage-Team: Georgian <https://hosted.weblate.org/projects/phpmyadmin/master/ka/>\nLanguage: ka\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\nX-Generator: Weblate 5.17-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-20 00:21+0000\nPO-Revision-Date: 2026-03-31 15:09+0000\nLast-Translator: Temuri Doghonadze <temuri.doghonadze@gmail.com>\nLanguage-Team: Georgian <https://hosted.weblate.org/projects/phpmyadmin/master/ka/>\nLanguage: ka\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\nX-Generator: Weblate 5.17-dev\n"
 
 msgid "Open user account menu"
 msgstr "მომხმარებლის ანგარიშის მენიუს გახსნა"

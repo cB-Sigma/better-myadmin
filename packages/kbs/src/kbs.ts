@@ -1,6 +1,6 @@
 /**
  * The MariaDB/MySQL knowledge base phpMyAdmin uses for variable types and documentation links
- * (williamdes/mariadb-mysql-kbs v1.3.0, dist/merged-ultraslim.json, vendored unchanged).
+ * (williamdes/mariadb-mysql-kbs v1.4.0, dist/merged-ultraslim.json, vendored unchanged).
  *
  * pma: vendor/williamdes/mariadb-mysql-kbs/src/Search.php (`KBSearch`),
  *      src/Providers/ServerVariables/MariaDbMySqlKbsProvider.php

@@ -2,6 +2,30 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.6.2 (unreleased)
+
+### Upstream
+
+- Synced to phpMyAdmin d65e47a25d (13 commits):
+  - ported from phpMyAdmin cfc676af18 by William Desportes: the MariaDB and MySQL knowledge base
+    (williamdes/mariadb-mysql-kbs) is 1.4.0. The documentation links of MariaDB's variables on the
+    Variables and Status pages go to MariaDB's current documentation (mariadb.com/docs/server/…)
+    instead of the old knowledge base, and the knowledge base lists 3,187 variables (was 3,059);
+  - ported from phpMyAdmin 48abf32f10 by Kamil Tekiela: the expectations of the settings'
+    documentation links (`Servers/1/` links `cfg_Servers_`) are imported as tests;
+  - translations: Czech (b56f5c0504, Adam Havránek) and the catalogue refresh (d65e47a25d,
+    phpMyAdmin bot);
+  - not ported: phpMyAdmin's error handler now returns true (9ca910ebf2), which as a side effect
+    lets an invalid "Hide databases" pattern (for example `ab(`) through the Settings validation
+    and stores it. BetterMyAdmin keeps refusing it with the pattern's error, as phpMyAdmin did
+    before (parity exception Q78);
+  - not applicable: phpMyAdmin's minimum PHP version 8.3 (90f29aa56d; the reference instance runs
+    on PHP 8.3), and refactors of phpMyAdmin's PHP with the same output: the empty version check
+    response (bf58798bb9), redundant checks of an uploaded file (daf772ba12), a type hint
+    (4361305ff4), the documentation link helper (a39317bcb3), two tests (b076953a9d, 9f22f46445),
+    and phpMyAdmin's Twig lint command (b7d6e2e4d1, recorded earlier). See
+    `tools/upstream/ledger.json`.
+
 ## 1.6.1 (2026-12-19)
 
 ### New
