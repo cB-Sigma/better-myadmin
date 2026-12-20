@@ -2433,6 +2433,102 @@
       "status": "not-applicable",
       "areas": ["tooling"],
       "notes": "Refactor of TwigLintCommand (phpMyAdmin's developer console, bin/console) and its unit test; BetterMyAdmin has no such command. src/Command/ is now classified as tooling."
+    },
+    {
+      "commit": "b56f5c0504abb3271afc88d88f32b858ba95d53c",
+      "subject": "Translated using Weblate (Czech)",
+      "author": "Adam Havránek",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync d65e47a25d: Czech translation in resources/po/cs.po (\"Generate\" is now \"Generovat\", three new strings); imported with pnpm i18n:import, i18n fixtures regenerated (cs 100 %)."
+    },
+    {
+      "commit": "90f29aa56d6fe863af60d15e3324931eac08a2c7",
+      "subject": "Bump minimum PHP version to 8.3.0",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["tooling", "docs", "dependencies", "unclassified", "tests"],
+      "notes": "sync d65e47a25d: phpMyAdmin requires PHP 8.3 (composer.json, public/index.php and public/setup/index.php refuse older versions with \"PHP 8.3.0+ is required.\"; CI, static analysis and PHPUnit 12). BetterMyAdmin runs on Node.js, so there is nothing to port; the reference instance runs on PHP 8.3.6 (docker/pma-ref already uses php:8.3-cli) and the docs that described phpMyAdmin's PHP 8.2 requirement say 8.3. The composer.lock refresh moves only patch and minor versions of runtime libraries (slim/psr7, laminas-httphandlerrunner, symfony cache/config/dependency-injection/expression-language/filesystem, webmozart/assert, composer/ca-bundle): phpmyadmin/sql-parser, motranslator, twig and mariadb-mysql-kbs did not move. The regenerated fixtures differ only in the commit id."
+    },
+    {
+      "commit": "9ca910ebf2233a9d7d0a2e88fc5ec616c553a021",
+      "subject": "Change handleError return type",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["unclassified"],
+      "notes": "sync d65e47a25d: ErrorHandler::handleError returns true, so PHP's own error handler no longer runs after phpMyAdmin collected a notice or warning, and error_get_last() stays empty. Side effect found by the preferences parity case p08-84b620: Validator::validateRegex reads error_get_last(), so in the user preferences an invalid Hide databases pattern (Servers/1/hide_db, e.g. 'ab(') is no longer refused and phpMyAdmin stores it (the setup script restores PHP's default handler and is not affected). Not ported: BetterMyAdmin keeps refusing the pattern with PCRE's message; recorded as parity exception Q78, the parity case checks phpMyAdmin's new behaviour next to ours, feature doc 08 describes it. BetterMyAdmin has no PHP error handler otherwise (the checklist item for PHP errors is parity:n/a)."
+    },
+    {
+      "commit": "9f22f46445348ff138ff9d13f37219005e0597b9",
+      "subject": "Use assertGreaterThanOrEqual",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync d65e47a25d: PHPUnit assertion style in VersionTest (assertGreaterThanOrEqual); no new expectation."
+    },
+    {
+      "commit": "bf58798bb9c463ffe8b062b8b0bbe0ae055cb9d6",
+      "subject": "Don't use json_encode([])",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["unclassified", "tests"],
+      "notes": "sync d65e47a25d: VersionCheckController writes '[]' instead of json_encode([]), which is the same '[]', and a PHPUnit fake result likewise: no response changes. BetterMyAdmin's /api/meta/version-check keeps its own shape ({} when there is no data); no parity case compares this body."
+    },
+    {
+      "commit": "daf772ba12df44407c2ed169bc5d9a519265033d",
+      "subject": "Remove redundant issets",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tooling", "features/07-export-import", "features/08-settings-preferences-pmadb"],
+      "notes": "sync d65e47a25d: Redundant isset() before is_string() on $_FILES['import_file']['name'|'tmp_name'] in the import and settings-import controllers (PHP always sets both keys for an upload): same behaviour."
+    },
+    {
+      "commit": "4361305ff453e43667464252ab40ef8289555765",
+      "subject": "Remove unnecessary type hint",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync d65e47a25d: Removes a @var docblock in Config\\Form::readFormPaths; no runtime change."
+    },
+    {
+      "commit": "b076953a9da59c63acadff3f07c29027e36ed2ee",
+      "subject": "Simplify testChangeTracking",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/04-table-level", "tests"],
+      "notes": "sync d65e47a25d: Tracker::changeTracking docblock (@param 0|1) and its PHPUnit test rewritten with a data provider; no runtime change and no new expectation."
+    },
+    {
+      "commit": "48abf32f10568f0aad4cadb88841f7f72e57b524",
+      "subject": "Merge testGetOptName into testGetDocLink",
+      "author": "Kamil Tekiela",
+      "status": "ported",
+      "areas": ["tests"],
+      "notes": "sync d65e47a25d: FormDisplayTest::testGetDocLink gains the cases of the removed testGetOptName: Servers/1/ links cfg_Servers_ and Servers/1/23/ links cfg_Servers_23_. Imported as unit tests of configDocLink (apps/server/test/unit/preferences.test.ts), the FormDisplay::getDocLink of apps/server/src/preferences/form-display.ts, now a function of its own; feature doc 08 describes the link."
+    },
+    {
+      "commit": "a39317bcb36cdac2c46ae4301373e01cddcdbaaf",
+      "subject": "Inline getOptName()",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync d65e47a25d: FormDisplay::getOptName inlined into getDocLink (same str_replace); the links are unchanged. Its test expectations came with 48abf32f10."
+    },
+    {
+      "commit": "cfc676af186011c613336db8b1ee5232494b445b",
+      "subject": "Update williamdes/mariadb-mysql-kbs",
+      "author": "William Desportes",
+      "status": "ported",
+      "areas": ["dependencies"],
+      "notes": "sync d65e47a25d: williamdes/mariadb-mysql-kbs v1.3.0 -> v1.4.0: packages/kbs/src/generated/merged-ultraslim.json re-vendored from the reference's vendor tree (3,059 -> 3,187 variables; the MariaDB links point at mariadb.com/docs/server/... instead of the old knowledge base mariadb.com/kb/en/...; MariaDB names such as wsrep_certify_nonPK are lower case; removed variables like aria_recover). packages/kbs/test/fixtures.json regenerated with Search::getByName, the MariaDB doc URLs of the int test updated. The licence (MPL-2.0) is unchanged."
+    },
+    {
+      "commit": "d65e47a25d2f0d50946384fd577c1c5cb77774e0",
+      "subject": "Update po files",
+      "author": "phpMyAdmin bot",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync d65e47a25d: po refresh of every catalogue (3,447 template messages, no new ones; the .pot references follow the current source lines); imported with pnpm i18n:import, i18n fixtures regenerated."
     }
   ]
 }

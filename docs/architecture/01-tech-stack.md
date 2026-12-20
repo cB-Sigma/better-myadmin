@@ -6,7 +6,7 @@ This file records every stack decision, the alternatives we weighed, and why we 
 
 | Layer | Choice | Replaces in phpMyAdmin |
 |---|---|---|
-| Language | TypeScript 5.x everywhere (strict) | PHP 8.2 + TypeScript 5.3 |
+| Language | TypeScript 5.x everywhere (strict) | PHP 8.3 + TypeScript 5.3 |
 | Monorepo | pnpm workspaces + Turborepo | single composer/yarn project |
 | Frontend framework | React 19 + Vite 6 | server-rendered Twig + jQuery AJAX swapping |
 | Routing | TanStack Router (type-safe, loaders, preloading) | FastRoute + `index.php?route=` URLs |

@@ -184,14 +184,32 @@ describe.skipIf(!available)('parity: user preferences (pma__userconfig)', () => 
     )
   })
 
-  it('[p08-84b620] Features: hide_db is validated as a PCRE body', async () => {
-    const { pr, br } = await formStep('features', (p) => setPair(p, 'Servers-1-hide_db', 'ab('))
+  it('[p08-84b620] Features: hide_db is validated as a PCRE body (Q78)', async () => {
+    const pp = fieldsOnly(await pmaForm('/preferences/features'))
+    const g = await bma.req('GET', '/api/servers/1/preferences/forms/features')
+    expect(bmaPairs(g.json.formSet as Json), 'features: form fields').toEqual(pp)
+    const before = await row(P)
+    expect(await row(B)).toBe(before)
+    const posted = setPair(pp, 'Servers-1-hide_db', 'ab(')
+    const br = (
+      await bma.req('POST', '/api/servers/1/preferences/forms/features', { values: record(posted) })
+    ).json
     expect((br as Json).saved).toBe(false)
-    expect(String(pr)).toContain('missing closing parenthesis at offset 3')
     const errs = ((br as Json).formSet.errorList as Json[]).flatMap((e) => [e.name, ...e.errors])
-    expect(pmaErrors(String(pr))[0]).toBe(
-      visibleText(`Cannot save settings, submitted form contains errors! ${errs.join(' ')}`),
-    )
+    expect(errs).toContain('Compilation failed: missing closing parenthesis at offset 3')
+    expect(await row(B)).toBe(before)
+    // Q78: phpMyAdmin's ErrorHandler::handleError returns true (9ca910ebf2), so the preg_match()
+    // warning never reaches error_get_last() and Validator::validateRegex lets the pattern through:
+    // phpMyAdmin stores it. BetterMyAdmin keeps refusing it; phpMyAdmin's row is put back after.
+    const pr = await pma.postPage('/preferences/features', [
+      ...posted,
+      ['submit_save', 'Apply'],
+      ['tab_hash', ''],
+    ])
+    expect(pmaErrors(String(pr))).toEqual([])
+    expect(await row(P)).toContain('"Server\\/hide_db":"ab("')
+    await pma.postPage('/preferences/features', [...pp, ['submit_save', 'Apply'], ['tab_hash', '']])
+    expect(await row(P)).toBe(before)
   })
 
   it('[p08-5102df] Features: hide_db saved as Server/hide_db', async () => {

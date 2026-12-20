@@ -172,10 +172,10 @@ describe('status', () => {
     const hit = v.variables.find((x) => x.name === 'Threads_cache_hitrate_%')!
     expect(hit.docUrl).toBeNull()
     expect(hit.formatted.text).toMatch(/ %$/)
-    // Generator::linkToVarDocumentation: the MariaDB knowledge base on MariaDB
+    // Generator::linkToVarDocumentation: MariaDB's documentation on MariaDB (mariadb-mysql-kbs v1.4.0 links)
     expect(v.variables.find((x) => x.name === 'Uptime')!.docUrl).toBe(
       isMariaDb
-        ? 'https://mariadb.com/kb/en/server-status-variables/#uptime'
+        ? 'https://mariadb.com/docs/server/server-management/variables-and-modes/server-status-variables#uptime'
         : 'https://dev.mysql.com/doc/refman/8.0/en/server-status-variables.html#statvar_Uptime',
     )
     const f = await t.req('POST', '/api/servers/1/status/variables', { flush: 'TABLES' })
@@ -203,12 +203,12 @@ describe('variables', () => {
     // the knowledge base's first MySQL entry wins, like KBSearch::getByName (its MariaDB entry on MariaDB)
     expect(v.variables.find((x) => x.name === 'max_connections')!.docUrl).toBe(
       isMariaDb
-        ? 'https://mariadb.com/kb/en/server-system-variables/#max_connections'
+        ? 'https://mariadb.com/docs/server/server-management/variables-and-modes/server-system-variables#max_connections'
         : 'https://dev.mysql.com/doc/refman/8.0/en/replication-options-binary-log.html#sysvar_max_connections',
     )
     expect(v.variables.find((x) => x.name === 'sql_mode')!.docUrl).toBe(
       isMariaDb
-        ? 'https://mariadb.com/kb/en/server-system-variables/#sql_mode'
+        ? 'https://mariadb.com/docs/server/server-management/variables-and-modes/server-system-variables#sql_mode'
         : 'https://dev.mysql.com/doc/refman/8.0/en/server-options.html#option_mysqld_sql-mode',
     )
     const [rows] = await root.query('SELECT @@GLOBAL.max_connect_errors AS v')

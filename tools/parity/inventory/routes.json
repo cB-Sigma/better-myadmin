@@ -1,7 +1,7 @@
 {
   "_meta": {
     "generated": "by `pnpm parity:inventory` from the phpMyAdmin reference checkout; do not edit",
-    "referenceCommit": "62d3c58aaa6f613fc6772bb8289224430448413e",
+    "referenceCommit": "d65e47a25d2f0d50946384fd577c1c5cb77774e0",
     "source": "src/Routing/Routes.php::collect (FastRoute collector, executed) + Routing::callSetupController",
     "count": 200
   },

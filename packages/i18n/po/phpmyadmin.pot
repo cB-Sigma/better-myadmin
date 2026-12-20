@@ -1,4 +1,4 @@
-# Imported from phpMyAdmin 62d3c58aaa6f613fc6772bb8289224430448413e resources/po/phpmyadmin.pot by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin d65e47a25d2f0d50946384fd577c1c5cb77774e0 resources/po/phpmyadmin.pot by packages/i18n/scripts/import-po.ts.
 # Notices from the upstream file, kept as they are:
 # phpMyAdmin translation.
 # Copyright (C) 2003 - 2026 phpMyAdmin devel team
@@ -7,7 +7,7 @@
 #
 # , fuzzy
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-13 00:29+0000\nPO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\nLast-Translator: FULL NAME <EMAIL@ADDRESS>\nLanguage-Team: LANGUAGE <LL@li.org>\nLanguage: \nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-20 00:21+0000\nPO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\nLast-Translator: FULL NAME <EMAIL@ADDRESS>\nLanguage-Team: LANGUAGE <LL@li.org>\nLanguage: \nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr ""

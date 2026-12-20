@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
-import { englishTranslator } from '@bettermyadmin/i18n'
+import { DOCS_BASE, englishTranslator } from '@bettermyadmin/i18n'
 import { describe, expect, it } from 'vitest'
 import { ConfigFile, arrayRemove, flatArray } from '../../src/preferences/config-file.ts'
-import { validateSelect } from '../../src/preferences/form-display.ts'
+import { configDocLink, validateSelect } from '../../src/preferences/form-display.ts'
 import { qrMatrix } from '../../src/preferences/qr.ts'
 import { prefsMessage, twoFactorAppId } from '../../src/preferences/service.ts'
 import { base32Decode, oathTotp, otpauthUrl, verifyKey } from '../../src/preferences/totp.ts'
@@ -85,6 +85,22 @@ describe('FormDisplay::validateSelect', () => {
     expect(validateSelect('blob', keys)).toEqual({ ok: true, value: 'blob' })
     expect(validateSelect('x', keys)).toEqual({ ok: false })
     expect(validateSelect('25', [{ key: 25 }])).toEqual({ ok: true, value: 25 })
+  })
+})
+
+describe('FormDisplay::getDocLink (pma: tests/unit/Config/FormDisplayTest.php testGetDocLink)', () => {
+  it('links the config page anchor of the path, Servers/1/ as the Servers section', () => {
+    const docs = `${DOCS_BASE}config.html`
+    expect(configDocLink('Servers/3/test/2/')).toBe(`${docs}#cfg_Servers_3_test_2_`)
+    expect(configDocLink('Servers/1/')).toBe(`${docs}#cfg_Servers_`)
+    expect(configDocLink('Servers/1/23/')).toBe(`${docs}#cfg_Servers_23_`)
+    expect(configDocLink('Servers/1/host')).toBe(`${docs}#cfg_Servers_host`)
+  })
+
+  it('has no link for the Import and Export forms', () => {
+    expect(configDocLink('Import')).toBe('')
+    expect(configDocLink('Export')).toBe('')
+    expect(configDocLink('Export/format')).toBe('')
   })
 })
 
