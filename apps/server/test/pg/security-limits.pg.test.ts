@@ -259,12 +259,20 @@ describe('secrets', () => {
   })
 })
 
+// The huge results below call generate_series in the select list, where the server makes one row
+// at a time. In FROM it is a function scan, which first writes the whole series to temporary files
+// (4 GB for 200 million numbers) whether anyone reads it or not, and can fill the disk of the
+// machine the tests run on.
 describe('what one request may cost', () => {
   it('a result of millions of rows is read a page at a time', async () => {
     const started = Date.now()
-    const r = await run(t, 'SELECT g, repeat(md5(g::text), 30) AS pad FROM generate_series(1, 50000000) g', {
-      limit: 50,
-    })
+    const r = await run(
+      t,
+      'SELECT g, repeat(md5(g::text), 30) AS pad FROM (SELECT generate_series(1, 50000000) AS g) s',
+      {
+        limit: 50,
+      },
+    )
     expect(r.status).toBe(200)
     expect(r.json.statements[0].rows.length).toBe(50)
     expect(r.json.statements[0].hasMore).toBe(true)
@@ -491,7 +499,7 @@ describe('what one login may hold at once', () => {
       source: {
         query: {
           language: LANG,
-          text: 'SELECT g, repeat(md5(g::text), 20) AS pad FROM generate_series(1, 200000000) g',
+          text: 'SELECT g, repeat(md5(g::text), 20) AS pad FROM (SELECT generate_series(1, 200000000) AS g) s',
         },
       },
       format: 'csv',
@@ -519,7 +527,7 @@ describe('what one login may hold at once', () => {
       source: {
         query: {
           language: LANG,
-          text: 'SELECT g, repeat(md5(g::text), 20) AS pad FROM generate_series(1, 300000000) g',
+          text: 'SELECT g, repeat(md5(g::text), 20) AS pad FROM (SELECT generate_series(1, 300000000) AS g) s',
         },
       },
       format: 'csv',
