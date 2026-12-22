@@ -1,0 +1,24 @@
+# CodeQL configuration for .github/workflows/codeql.yml (advanced setup; default setup ignores this file).
+# The query suite stays the one default setup runs ("default", i.e. <language>-code-scanning.qls);
+# only code that is not shipped is left out of the analysis.
+name: BetterMyAdmin CodeQL config
+
+paths-ignore:
+  # test suites and their support code: unit, integration, parity and ui-parity harnesses,
+  # PostgreSQL regression support, end-to-end and visual tests
+  - tests/**
+  - "**/test/**"
+  - "**/oracle/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "**/*.dbtest.ts"
+  - "**/*.pgtest.ts"
+  - "**/*.pgspec.ts"
+  - "**/*.sqspec.ts"
+  - "**/*.msspec.ts"
+  - "**/*.uip.ts"
+  # experiments outside the pnpm workspace; nothing in them is built or published
+  - spikes/**
+  # build output, should a step ever produce it before the analysis
+  - "**/dist/**"
+  - "**/coverage/**"

@@ -26,6 +26,17 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     and phpMyAdmin's Twig lint command (b7d6e2e4d1, recorded earlier). See
     `tools/upstream/ledger.json`.
 
+### Security
+
+- Code scanning runs from the repository's own CodeQL workflow (`.github/workflows/codeql.yml`,
+  JavaScript/TypeScript and the workflows, the default query suite), which leaves tests, the parity
+  harnesses and `spikes/` out (`.github/codeql/codeql-config.yml`). The remaining CodeQL findings in
+  shipped code are fixed: regular expressions that could backtrack are replaced by linear code (an
+  `UPLOAD_LIMIT` quantity, `dirname()` in an imported `config.inc.php`, the advisor's messages),
+  the setup page's "switch to HTTPS" link changes only the protocol, the SQL editor's plain-text
+  lint message uses the shared tag stripper, and the DOT export escapes in one pass. `dirname('/')`
+  in an imported `config.inc.php` is now `/`, as in PHP (it was `.`).
+
 ## 1.6.1 (2026-12-19)
 
 ### New

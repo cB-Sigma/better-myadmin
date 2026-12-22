@@ -99,6 +99,10 @@ CI is split so the branch-blocking per-push run is **deterministic**, and the in
 
 One known live-reference flake worth recording: under load the reference's HTTP connection can close mid-response, and Node's `fetch` (undici) then throws an internal `assert(!this.paused)` from `Parser.finish` on `endReadableNT` — an async error that escapes the test and crashes the vitest worker. It is a load artifact, not a product or harness bug (not swallowed by the socket guard, by design), and is the main reason live-reference parity is nightly.
 
+### Code scanning (`codeql.yml`) <a id="code-scanning"></a>
+
+CodeQL runs from `.github/workflows/codeql.yml` (advanced setup) on pushes to `main`, on pull requests, weekly and by hand, for `javascript-typescript` and `actions` with the default query suite and no build. `.github/codeql/codeql-config.yml` leaves out what is not shipped: `tests/`, every `test/` and `oracle/` directory, the test files beside the sources (`*.test.ts(x)`, `*.dbtest.ts`, `*.pgtest.ts`, the e2e specs) and `spikes/`. GitHub's CodeQL *default setup* must stay off in the repository's settings (Code security, Code scanning): while it is on, uploads from the workflow are rejected and the config file is ignored. A finding in shipped code is fixed in the code; one that cannot be (a format a protocol requires) is dismissed in the alert with the reason.
+
 ## Sharing one MySQL between worktrees (agents, CI jobs)
 
 Several checkouts may run suites against the same server at once. These mechanisms keep them apart:
