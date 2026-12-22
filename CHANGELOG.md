@@ -2,79 +2,21 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 1.6.2 (unreleased)
+## 2.0.0 (2026-12-22)
 
-### New
+BetterMyAdmin 2.0 is the first release announced with all four engines: MySQL and MariaDB, and
+since 1.6.0 PostgreSQL, SQLite and Microsoft SQL Server, each with browsing, editing, structure,
+SQL, import and export, and the agent API, and users and privileges where the engine has them. The major version marks that
+milestone. **Nothing breaks on the way from 1.x:** configuration files, environment variables,
+the container image's settings and the API stay as they were. What to know when upgrading:
 
-- **`Servers[i].server_public_key` and `Servers[i].allow_public_key_retrieval`** (MySQL servers
-  reached over TCP without TLS; `control_server_public_key` and
-  `control_allow_public_key_retrieval` for the control link). A `caching_sha2_password` account,
-  the default of MySQL 8.0 and later, sends its password encrypted with the server's RSA public
-  key whenever the server has no cached entry for it: on the first login after a restart, after
-  `FLUSH PRIVILEGES` and after a changed password. mysql2 3.26 refuses to ask the server for
-  that key unless told otherwise, because the answer cannot be verified and someone in the path of
-  the connection can give a key of their own and read the password. BetterMyAdmin keeps asking by
-  default, as PHP's mysqlnd does for phpMyAdmin, so existing installations work unchanged;
-  `server_public_key` names the key instead (a PEM file or the PEM itself), and
-  `allow_public_key_retrieval: false` forbids asking: such a login then fails with error 2061,
-  which names the settings. In the container image: `BMA_SERVER_PUBLIC_KEY`,
-  `BMA_SERVER_PUBLIC_KEY_BASE64` and `BMA_ALLOW_PUBLIC_KEY_RETRIEVAL=0` (and their per-server
-  forms). TLS (`ssl`) remains the proper fix; the documentation says why ("Passwords on a
-  connection without SSL").
+- The container image runs Node.js 26 on Debian 13 and no longer contains npm, npx or corepack.
+- A MySQL account using `caching_sha2_password` on a connection without TLS still logs in as
+  before; the new `server_public_key` and `allow_public_key_retrieval` settings let you pin the
+  server's key or forbid asking for it (see "Passwords on a connection without SSL").
+- Running from a checkout: SQLite servers need Node.js 22.20 or later.
 
-### Fixed
-
-- Container image: `BMA_SSL_VERIFY=0` (and `PMA_SSL_VERIFY=0`, `BMA_SSL_VERIFIES`) had no effect.
-  Only `1` was read, as in the phpMyAdmin image, and that is the default, so the verification of
-  the server's certificate could not be turned off with the variable. `0` now turns it off.
-
-### Security
-
-- **mysql2 3.26.1** (was 3.24.6), for GHSA-f763-mv98-7rv9: the driver's client-side formatting of
-  values (`?` placeholders, `escape`, `format`) escaped with backslashes also in a session whose
-  `sql_mode` has `NO_BACKSLASH_ESCAPES`, where `\'` ends the string. BetterMyAdmin does not use
-  that formatting: its statements are complete texts written with its own escaping, which follows
-  the mode, or are prepared on the server. An integration test now sends the same hostile values
-  all three ways in such a session. 3.26.1 rather than 3.25.0 for two more fixes it has: plaintext
-  packets injected before the TLS handshake completes are rejected, and the compressed protocol
-  (`Servers[i].compress`) no longer loses its packet order after 16 MB.
-- **semver 6.3.2** (was 6.3.1, a build-time dependency of the web app through `@babel/core`), for
-  GHSA-rfgr-cjwv-66j6.
-
-### Upstream
-
-- Synced to phpMyAdmin d65e47a25d (13 commits):
-  - ported from phpMyAdmin cfc676af18 by William Desportes: the MariaDB and MySQL knowledge base
-    (williamdes/mariadb-mysql-kbs) is 1.4.0. The documentation links of MariaDB's variables on the
-    Variables and Status pages go to MariaDB's current documentation (mariadb.com/docs/server/…)
-    instead of the old knowledge base, and the knowledge base lists 3,187 variables (was 3,059);
-  - ported from phpMyAdmin 48abf32f10 by Kamil Tekiela: the expectations of the settings'
-    documentation links (`Servers/1/` links `cfg_Servers_`) are imported as tests;
-  - translations: Czech (b56f5c0504, Adam Havránek) and the catalogue refresh (d65e47a25d,
-    phpMyAdmin bot);
-  - not ported: phpMyAdmin's error handler now returns true (9ca910ebf2), which as a side effect
-    lets an invalid "Hide databases" pattern (for example `ab(`) through the Settings validation
-    and stores it. BetterMyAdmin keeps refusing it with the pattern's error, as phpMyAdmin did
-    before (parity exception Q78);
-  - not applicable: phpMyAdmin's minimum PHP version 8.3 (90f29aa56d; the reference instance runs
-    on PHP 8.3), and refactors of phpMyAdmin's PHP with the same output: the empty version check
-    response (bf58798bb9), redundant checks of an uploaded file (daf772ba12), a type hint
-    (4361305ff4), the documentation link helper (a39317bcb3), two tests (b076953a9d, 9f22f46445),
-    and phpMyAdmin's Twig lint command (b7d6e2e4d1, recorded earlier). See
-    `tools/upstream/ledger.json`.
-
-### Security
-
-- Code scanning runs from the repository's own CodeQL workflow (`.github/workflows/codeql.yml`,
-  JavaScript/TypeScript and the workflows, the default query suite), which leaves tests, the parity
-  harnesses and `spikes/` out (`.github/codeql/codeql-config.yml`). The remaining CodeQL findings in
-  shipped code are fixed: regular expressions that could backtrack are replaced by linear code (an
-  `UPLOAD_LIMIT` quantity, `dirname()` in an imported `config.inc.php`, the advisor's messages),
-  the setup page's "switch to HTTPS" link changes only the protocol, the SQL editor's plain-text
-  lint message uses the shared tag stripper, and the DOT export escapes in one pass. `dirname('/')`
-  in an imported `config.inc.php` is now `/`, as in PHP (it was `.`).
-
-## 1.6.1 (2026-12-19)
+This release includes everything prepared as 1.6.1 and 1.6.2, which were not published on their own.
 
 ### New
 
@@ -91,6 +33,22 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 - Sign-on: `shortenNames` of the login policies shortens a name longer than MySQL (32 characters)
   or MariaDB (80) stores to its start, `~` and eight hexadecimal digits, as PostgreSQL and SQL
   Server already do. Engine interface revision 7: `loginName` takes `{ shorten }`.
+
+- **`Servers[i].server_public_key` and `Servers[i].allow_public_key_retrieval`** (MySQL servers
+  reached over TCP without TLS; `control_server_public_key` and
+  `control_allow_public_key_retrieval` for the control link). A `caching_sha2_password` account,
+  the default of MySQL 8.0 and later, sends its password encrypted with the server's RSA public
+  key whenever the server has no cached entry for it: on the first login after a restart, after
+  `FLUSH PRIVILEGES` and after a changed password. mysql2 3.26 refuses to ask the server for
+  that key unless told otherwise, because the answer cannot be verified and someone in the path of
+  the connection can give a key of their own and read the password. BetterMyAdmin keeps asking by
+  default, as PHP's mysqlnd does for phpMyAdmin, so existing installations work unchanged;
+  `server_public_key` names the key instead (a PEM file or the PEM itself), and
+  `allow_public_key_retrieval: false` forbids asking: such a login then fails with error 2061,
+  which names the settings. In the container image: `BMA_SERVER_PUBLIC_KEY`,
+  `BMA_SERVER_PUBLIC_KEY_BASE64` and `BMA_ALLOW_PUBLIC_KEY_RETRIEVAL=0` (and their per-server
+  forms). TLS (`ssl`) remains the proper fix; the documentation says why ("Passwords on a
+  connection without SSL").
 
 ### Changed
 
@@ -130,6 +88,10 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   failed with "column index out of range" there. On an older Node the engine now refuses to open a
   database and says which Node it needs. The 1.6.0 container image (Node 22.23.4) was not affected.
 
+- Container image: `BMA_SSL_VERIFY=0` (and `PMA_SSL_VERIFY=0`, `BMA_SSL_VERIFIES`) had no effect.
+  Only `1` was read, as in the phpMyAdmin image, and that is the default, so the verification of
+  the server's certificate could not be turned off with the variable. `0` now turns it off.
+
 ### Security
 
 Found with GitHub's code scanning (CodeQL); each fix has a test with the input that was slow or
@@ -162,6 +124,48 @@ that reached a prototype.
 - The search form's check of an integer list (in the browser) backtracked exponentially on a
   long value.
 - The GitHub workflows `ci` and `nightly` give their token read access to the repository only.
+
+- **mysql2 3.26.1** (was 3.24.6), for GHSA-f763-mv98-7rv9: the driver's client-side formatting of
+  values (`?` placeholders, `escape`, `format`) escaped with backslashes also in a session whose
+  `sql_mode` has `NO_BACKSLASH_ESCAPES`, where `\'` ends the string. BetterMyAdmin does not use
+  that formatting: its statements are complete texts written with its own escaping, which follows
+  the mode, or are prepared on the server. An integration test now sends the same hostile values
+  all three ways in such a session. 3.26.1 rather than 3.25.0 for two more fixes it has: plaintext
+  packets injected before the TLS handshake completes are rejected, and the compressed protocol
+  (`Servers[i].compress`) no longer loses its packet order after 16 MB.
+- **semver 6.3.2** (was 6.3.1, a build-time dependency of the web app through `@babel/core`), for
+  GHSA-rfgr-cjwv-66j6.
+
+- Code scanning runs from the repository's own CodeQL workflow (`.github/workflows/codeql.yml`,
+  JavaScript/TypeScript and the workflows, the default query suite), which leaves tests, the parity
+  harnesses and `spikes/` out (`.github/codeql/codeql-config.yml`). The remaining CodeQL findings in
+  shipped code are fixed: regular expressions that could backtrack are replaced by linear code (an
+  `UPLOAD_LIMIT` quantity, `dirname()` in an imported `config.inc.php`, the advisor's messages),
+  the setup page's "switch to HTTPS" link changes only the protocol, the SQL editor's plain-text
+  lint message uses the shared tag stripper, and the DOT export escapes in one pass. `dirname('/')`
+  in an imported `config.inc.php` is now `/`, as in PHP (it was `.`).
+
+### Upstream
+
+- Synced to phpMyAdmin d65e47a25d (13 commits):
+  - ported from phpMyAdmin cfc676af18 by William Desportes: the MariaDB and MySQL knowledge base
+    (williamdes/mariadb-mysql-kbs) is 1.4.0. The documentation links of MariaDB's variables on the
+    Variables and Status pages go to MariaDB's current documentation (mariadb.com/docs/server/…)
+    instead of the old knowledge base, and the knowledge base lists 3,187 variables (was 3,059);
+  - ported from phpMyAdmin 48abf32f10 by Kamil Tekiela: the expectations of the settings'
+    documentation links (`Servers/1/` links `cfg_Servers_`) are imported as tests;
+  - translations: Czech (b56f5c0504, Adam Havránek) and the catalogue refresh (d65e47a25d,
+    phpMyAdmin bot);
+  - not ported: phpMyAdmin's error handler now returns true (9ca910ebf2), which as a side effect
+    lets an invalid "Hide databases" pattern (for example `ab(`) through the Settings validation
+    and stores it. BetterMyAdmin keeps refusing it with the pattern's error, as phpMyAdmin did
+    before (parity exception Q78);
+  - not applicable: phpMyAdmin's minimum PHP version 8.3 (90f29aa56d; the reference instance runs
+    on PHP 8.3), and refactors of phpMyAdmin's PHP with the same output: the empty version check
+    response (bf58798bb9), redundant checks of an uploaded file (daf772ba12), a type hint
+    (4361305ff4), the documentation link helper (a39317bcb3), two tests (b076953a9d, 9f22f46445),
+    and phpMyAdmin's Twig lint command (b7d6e2e4d1, recorded earlier). See
+    `tools/upstream/ledger.json`.
 
 ### Tests
 

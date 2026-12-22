@@ -870,7 +870,7 @@ SQL Server implements with this revision: `ddl` (twelve kinds: database, schema,
 
 SQL Server administration in this revision: the SQL Server activity, settings, status, maintenance and explain ports use the existing interfaces unchanged; `ExplainPort` returns the `tree` format, so the agent API's explain is on for SQL Server through the `query.explain` capability.
 
-**Revision 7** (1.6.1: single sign-on with Microsoft Entra ID, whose user principal names are often longer than a MySQL user name). The member is optional, and no engine's existing answers changed.
+**Revision 7** (2.0.0: single sign-on with Microsoft Entra ID, whose user principal names are often longer than a MySQL user name). The member is optional, and no engine's existing answers changed.
 
 | Change | Reason | In the engines, server, web |
 |---|---|---|

@@ -801,7 +801,7 @@ Server connection settings
     :type: string
     :default: NULL
 
-    .. versionadded:: 1.6.2
+    .. versionadded:: 2.0.0
 
     BetterMyAdmin only, MySQL servers. A file with the server's RSA public key
     in PEM format (or the PEM text itself), for a connection without TLS to
@@ -835,7 +835,7 @@ Server connection settings
     :type: boolean
     :default: true
 
-    .. versionadded:: 1.6.2
+    .. versionadded:: 2.0.0
 
     BetterMyAdmin only, MySQL servers. On a connection without TLS and
     without :config:option:`$cfg['Servers'][$i]['server_public_key']`, ask the

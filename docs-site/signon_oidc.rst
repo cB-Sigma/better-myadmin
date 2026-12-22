@@ -141,7 +141,7 @@ module its settings as environment variables:
 
     services:
       bettermyadmin:
-        image: ghcr.io/cb-sigma/better-myadmin:1.6.0
+        image: ghcr.io/cb-sigma/better-myadmin:2.0.0
         ports: ["127.0.0.1:8080:80"]      # behind your TLS reverse proxy
         volumes: ["bma-data:/var/lib/bettermyadmin"]
         environment:
