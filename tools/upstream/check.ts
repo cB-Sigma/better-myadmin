@@ -142,7 +142,7 @@ function main() {
   const behindPin = commitsBetween(pma, ledger.origin, pinned)
   const missing = behindPin.filter((c) => !reviewed.has(c.commit))
   // every entry names its author: ported work is credited from it (pnpm upstream:credits)
-  const noAuthor = ledger.entries.filter((e) => typeof e.author !== 'string' || e.author.trim() === '')
+  const unattributed = ledger.entries.filter((e) => typeof e.author !== 'string' || e.author.trim() === '')
 
   // 2. what is new upstream after the pin
   const pending = commitsBetween(pma, pinned, values.ref)
@@ -178,12 +178,12 @@ function main() {
       console.log(`\nledger: ${missing.length} commit(s) behind the pin have no ledger entry:`)
       for (const c of missing) console.log(`  ${c.commit.slice(0, 10)} ${c.subject}`)
     }
-    if (noAuthor.length > 0) {
-      console.log(`\nledger: ${noAuthor.length} entr(y/ies) without an author:`)
-      for (const e of noAuthor) console.log(`  ${e.commit.slice(0, 10)} ${e.subject}`)
+    if (unattributed.length > 0) {
+      console.log(`\nledger: ${unattributed.length} entr(y/ies) without an author:`)
+      for (const e of unattributed) console.log(`  ${e.commit.slice(0, 10)} ${e.subject}`)
     }
   }
-  if (values.gate && (missing.length > 0 || noAuthor.length > 0)) process.exit(1)
+  if (values.gate && (missing.length > 0 || unattributed.length > 0)) process.exit(1)
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

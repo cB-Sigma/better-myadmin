@@ -8,6 +8,7 @@ import {
   junctionOf,
   planExport,
   propertyType,
+  schemaDot,
   usableRelations,
 } from '../src/index.ts'
 import { OPTIONS, SCHEMA } from './fixture.ts'
@@ -345,6 +346,33 @@ describe('knowledge graph export, property graphs [X66]', () => {
     expect(dot).toContain('"order_line" -> "product" [label="sku, rev"];')
     expect(dot.match(/ -> /g)).toHaveLength(SCHEMA.relations.length)
     expect(planExport(SCHEMA, { ...OPTIONS, format: 'dot' }).warnings).toEqual(['DOT draws the schema only.'])
+  })
+
+  it('DOT escapes backslashes, quotes, newlines and record structure in names', () => {
+    const col = {
+      type: 'int',
+      dataType: 'int',
+      nullable: false,
+      comment: '',
+      maxLength: null,
+      precision: null,
+    }
+    const dot = schemaDot({
+      db: 'a\\"b',
+      tables: [
+        {
+          name: 'x\\y"{z}|<w>\n',
+          view: false,
+          comment: '',
+          columns: [{ ...col, name: 'c\\"' }],
+          primaryKey: [],
+          uniqueKeys: [],
+        },
+      ],
+      relations: [],
+    })
+    expect(dot).toMatch(/^digraph "a\\\\\\"b" \{/)
+    expect(dot).toContain(String.raw`"x\\y\"{z}|<w>\n" [label="{x\\y\"\{z\}\|\<w\>\n|c\\\"\ :\ int\l}"];`)
   })
 
   it('the ZIP stream: entries larger than a block, empty entries, UTF-8 names', () => {

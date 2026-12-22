@@ -41,7 +41,9 @@ export function syntaxError(
   subject?: string,
   proposals?: string[],
 ): PhpError {
-  let m = `${message.replace(/\.+$/, '')} around position ${cursor}`
+  let end = message.length
+  while (end > 0 && message[end - 1] === '.') end--
+  let m = `${message.slice(0, end)} around position ${cursor}`
   if (expression !== '') m += ` for expression \`${expression}\``
   m += '.'
   if (subject !== undefined && proposals !== undefined) {

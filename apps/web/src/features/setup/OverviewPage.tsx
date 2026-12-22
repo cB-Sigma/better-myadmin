@@ -121,7 +121,8 @@ function Overview({ data }: { data: SetupOverview }) {
                   onClick: (e: React.MouseEvent) => {
                     if (!(e.target instanceof HTMLAnchorElement)) return
                     e.preventDefault()
-                    window.location.href = `https:${window.location.href.slice(window.location.protocol.length)}`
+                    // the same host, path and query over https
+                    window.location.protocol = 'https:'
                   },
                 }
               : {})}

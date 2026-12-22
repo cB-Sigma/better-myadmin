@@ -1,8 +1,8 @@
 import type { GSchema } from '../model.ts'
 
-const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')
-/** Text inside a record label: its structure characters are escaped. */
-const rec = (s: string) => esc(s).replace(/[{}|<> ]/g, '\\$&')
+const esc = (s: string) => s.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n')
+/** Text inside a record label: its structure characters are escaped too. */
+const rec = (s: string) => s.replace(/[\\"{}|<> ]/g, '\\$&').replace(/\n/g, '\\n')
 
 /** The schema as a Graphviz digraph: a record per table (its columns), an edge per relation. */
 export function schemaDot(schema: GSchema): string {

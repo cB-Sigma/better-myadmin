@@ -184,6 +184,11 @@ describe('phpMyAdmin docker image variables', () => {
       1024 ** 3,
       null,
     ])
+    expect([iniQuantity(' 8 k\t'), iniQuantity('\t2048\n'), iniQuantity('1 2M')]).toEqual([
+      8 * 1024,
+      2048,
+      null,
+    ])
     await expect(load({ UPLOAD_LIMIT: 'lots' })).rejects.toThrow(ConfigError)
   })
 

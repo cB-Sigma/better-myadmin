@@ -157,6 +157,23 @@ line';
     })
   })
 
+  it('takes dirname() like PHP, trailing slashes and the root included', () => {
+    const cfg = cfgOf(`<?php
+      $cfg['UploadDir'] = dirname('/var/lib/pma/upload/');
+      $cfg['SaveDir'] = dirname('/var/lib/pma/save', 2);
+      $cfg['TempDir'] = dirname('/tmp');
+      $cfg['ThemePath'] = dirname('/');
+      $cfg['TranslationWarningThreshold'] = dirname('relative');
+    `)
+    expect(cfg).toStrictEqual({
+      UploadDir: '/var/lib/pma',
+      SaveDir: '/var/lib',
+      TempDir: '/',
+      ThemePath: '/',
+      TranslationWarningThreshold: '.',
+    })
+  })
+
   it('has copy-on-assign array semantics', () => {
     const cfg = cfgOf(`<?php
       $base = ['host' => 'a', 'port' => '1'];

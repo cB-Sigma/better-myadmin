@@ -1205,7 +1205,9 @@ class Interp {
         const levels = args[1] ? Math.trunc(toNum(arg(1))) : 1
         let out = p
         for (let k = 0; k < levels; k++) {
-          const idx = out.replace(/\/+$/, '').lastIndexOf('/')
+          let end = out.length
+          while (end > 0 && out[end - 1] === '/') end--
+          const idx = out.lastIndexOf('/', end - 1)
           out = idx <= 0 ? (idx === 0 ? '/' : '.') : out.slice(0, idx)
         }
         return out

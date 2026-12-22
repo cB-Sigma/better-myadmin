@@ -1,4 +1,4 @@
-import { sanitizeToFragment } from '@bettermyadmin/ui'
+import { sanitizeToFragment, stripTags } from '@bettermyadmin/ui'
 import {
   autocompletion,
   closeCompletion,
@@ -349,7 +349,7 @@ function lintFor(cfg: SqlEditorProps['lint']): Extension {
             from,
             to,
             severity: l.severity,
-            message: l.message.replace(/<[^>]+>/g, ''),
+            message: stripTags(l.message),
             // messageHTML: the linter escapes the message and wraps the token in <code>
             renderMessage: () => {
               const span = document.createElement('span')

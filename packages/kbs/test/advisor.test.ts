@@ -72,5 +72,12 @@ describe('helpers', () => {
     expect(vsprintf('%s / %d / %s', [3.5, 7n, 1e15])).toBe('3.5 / 7 / 1.0E+15')
     expect(vsprintf('%s%%', [33.333333333333336])).toBe('33.333333333333%')
     expect(vsprintf('%s and %s', [true, null])).toBe('1 and ')
+    // flags, padding, width and argnum before the conversion: still a float shown as %s
+    expect([
+      vsprintf('%05s', [1e15]),
+      vsprintf('%1$012s|%2$d', [1e15, 3]),
+      vsprintf("%'*12s", [1e15]),
+      vsprintf('%-012s|', [1e15]),
+    ]).toEqual(['1.0E+15', '000001.0E+15|3', '*****1.0E+15', '1.0E+1500000|'])
   })
 })

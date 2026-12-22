@@ -73,12 +73,15 @@ function notNullClause(t: TableObject, c: Column): string {
   return ` CONSTRAINT ${qi(k.name)} NOT NULL${k.noInherit ? ' NO INHERIT' : ''}`
 }
 
+/** `s` as a regular expression that matches it literally. */
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 /** Whether a definition written by the server names a column. */
 export function mentions(text: string | null, column: string): boolean {
   if (text === null) return false
   const quoted = qi(column)
   if (quoted !== column) return text.includes(quoted)
-  return new RegExp(`(^|[^\\w$"])${column.replace(/[$]/g, '\\$')}($|[^\\w$"])`).test(text)
+  return new RegExp(`(^|[^\\w$"])${escapeRegExp(column)}($|[^\\w$"])`).test(text)
 }
 
 const definitionOf = (o: DbObject): string | null => {

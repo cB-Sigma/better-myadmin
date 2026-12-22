@@ -158,7 +158,7 @@ export function byTime(tr: Gettext, num0: number, precision: number): string {
 export function vsprintf(format: string, params: PhpValue[]): string {
   const specs: string[] = []
   let next = 0
-  for (const m of format.matchAll(/%(?:(\d+)\$)?[-+ 0]*(?:'.)?\d*(?:\.\d+)?l?([a-zA-Z%])/g)) {
+  for (const m of format.matchAll(/%(?:(\d+)\$)?[-+ 0]*(?:'.)?(?:[1-9]\d*)?(?:\.\d+)?l?([a-zA-Z%])/g)) {
     if (m[2] === '%') continue
     const idx = m[1] !== undefined ? Number(m[1]) - 1 : next++
     specs[idx] = m[2]!

@@ -160,7 +160,7 @@ const list = (v: string | undefined) => (v ?? '').split(',').map((s) => s.trim()
 
 /** PHP's ini quantity (upload_max_filesize): an integer with an optional K, M or G suffix */
 export function iniQuantity(raw: string): number | null {
-  const m = /^\s*(\d+)\s*([kmg]?)\s*$/i.exec(raw)
+  const m = /^(\d+)\s*([kmg]?)$/i.exec(raw.trim())
   if (m === null) return null
   const exp = { '': 0, k: 1, m: 2, g: 3 }[(m[2] ?? '').toLowerCase() as '' | 'k' | 'm' | 'g']
   return Number(m[1]) * 1024 ** exp
