@@ -15,6 +15,7 @@ const ROOT = {
   port: Number(process.env.BMA_TEST_PORT ?? 3306),
   user: process.env.BMA_TEST_USER ?? 'root',
   password: process.env.BMA_TEST_PASSWORD ?? 'root',
+  allowPublicKeyRetrieval: true,
 }
 const WAIT_S = Number(process.env.BMA_INT_LOCK_WAIT ?? 1800)
 

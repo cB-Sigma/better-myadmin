@@ -4,6 +4,7 @@ import mysql from 'mysql2/promise'
 import { Conn } from './connection.ts'
 import type { MysqlHost } from './host.ts'
 import { type Credentials, connectionOptions } from './pool-manager.ts'
+import { connecting } from './public-key.ts'
 
 /** A connection outside the login's pools, and what closes it. */
 export interface StandaloneConn {
@@ -27,7 +28,7 @@ export async function openStandalone(
   const pool = mysql.createPool({ ...connectionOptions(server, creds), connectionLimit: 1 })
   let conn: Conn
   try {
-    conn = new Conn(await pool.getConnection(), log, host)
+    conn = new Conn(await connecting(pool.getConnection()), log, host)
   } catch (e) {
     await pool.end().catch(() => {})
     throw e
@@ -50,6 +51,9 @@ export async function testConnection(o: {
     user: o.user,
     password: o.password,
     connectTimeout: 10_000,
+    // mysqli asks a server for its RSA public key when the login needs it (caching_sha2_password
+    // without TLS); the form has no setting that could say otherwise
+    allowPublicKeyRetrieval: true,
     ...(o.socket !== '' && (o.host === '' || o.host === 'localhost')
       ? { socketPath: o.socket }
       : { host: o.host === '' ? 'localhost' : o.host, port: o.port === '' ? 3306 : Number(o.port) }),

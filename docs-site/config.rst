@@ -291,6 +291,9 @@ they concern what PHP and the web server do for it. Besides those below,
 BetterMyAdmin adds :config:option:`$cfg['Servers'][$i]['SignonPage']`,
 :config:option:`$cfg['Servers'][$i]['max_connections']`,
 :config:option:`$cfg['Servers'][$i]['neutral_api']`,
+:config:option:`$cfg['Servers'][$i]['server_public_key']` and
+:config:option:`$cfg['Servers'][$i]['allow_public_key_retrieval']` (MySQL servers
+reached without TLS),
 :config:option:`$cfg['Servers'][$i]['engine']` (with
 :config:option:`$cfg['Servers'][$i]['maintenance_db']`,
 :config:option:`$cfg['Servers'][$i]['ssl_mode']`,
@@ -793,6 +796,75 @@ Server connection settings
         :config:option:`$cfg['Servers'][$i]['ssl_ciphers']`,
         :config:option:`$cfg['Servers'][$i]['ssl_verify']`
 
+.. config:option:: $cfg['Servers'][$i]['server_public_key']
+
+    :type: string
+    :default: NULL
+
+    .. versionadded:: 1.6.2
+
+    BetterMyAdmin only, MySQL servers. A file with the server's RSA public key
+    in PEM format (or the PEM text itself), for a connection without TLS to
+    accounts of the ``caching_sha2_password`` plugin, the default of MySQL 8.0
+    and later, or of ``sha256_password``. The password is encrypted with this
+    key and the server is not asked for its key. It is not read for a
+    connection with :config:option:`$cfg['Servers'][$i]['ssl']` or through a
+    :config:option:`$cfg['Servers'][$i]['socket']`, and it is not used for
+    another host typed at the login
+    (:config:option:`$cfg['AllowArbitraryServer']`).
+
+    The key is the file the server's ``caching_sha2_password_public_key_path``
+    names (``public_key.pem`` in its data directory), or what this statement
+    prints on a connection you trust:
+
+    .. code-block:: mysql
+
+        SHOW STATUS LIKE 'Caching_sha2_password_rsa_public_key';
+
+    A key that cannot be read, or is not an RSA key, fails the connection
+    (error 2061); the server is not asked instead.
+
+    .. seealso::
+
+        :ref:`ssl-public-key`,
+        :config:option:`$cfg['Servers'][$i]['allow_public_key_retrieval']`,
+        :config:option:`$cfg['Servers'][$i]['ssl']`
+
+.. config:option:: $cfg['Servers'][$i]['allow_public_key_retrieval']
+
+    :type: boolean
+    :default: true
+
+    .. versionadded:: 1.6.2
+
+    BetterMyAdmin only, MySQL servers. On a connection without TLS and
+    without :config:option:`$cfg['Servers'][$i]['server_public_key']`, ask the
+    server for its RSA public key when a login needs it, as PHP's mysqlnd does
+    for phpMyAdmin.
+
+    With ``false`` the server is never asked. A login that needs the key then
+    fails with error 2061 (``Authentication plugin 'caching_sha2_password'
+    reported error: Authentication requires secure connection``) until the
+    connection uses TLS or the key is named. The server asks for it only while
+    it has no cached entry for the account: the first login after the server
+    started, after ``FLUSH PRIVILEGES`` and after a changed password. Other
+    logins keep working, which makes the failures look intermittent.
+
+    .. warning::
+
+        The key the server sends cannot be verified. Whoever can change what
+        passes between BetterMyAdmin and the database server can answer with
+        a key of their own and read the password. Use TLS
+        (:config:option:`$cfg['Servers'][$i]['ssl']`) for a server that is
+        not reached over a network you trust; where TLS is not possible, name
+        the key and set this to ``false``.
+
+    .. seealso::
+
+        :ref:`ssl-public-key`,
+        :config:option:`$cfg['Servers'][$i]['server_public_key']`,
+        :config:option:`$cfg['Servers'][$i]['ssl']`
+
 .. config:option:: $cfg['Servers'][$i]['connect_type']
 
     :type: string
@@ -914,6 +986,12 @@ Server connection settings
             "control_ssl_ca": "../server-ca.pem"
           }]
         }
+
+    The control connection has the server's
+    :config:option:`$cfg['Servers'][$i]['server_public_key']` and
+    :config:option:`$cfg['Servers'][$i]['allow_public_key_retrieval']` when it
+    goes to the same host; ``control_server_public_key`` and
+    ``control_allow_public_key_retrieval`` set its own.
 
     .. seealso::
 

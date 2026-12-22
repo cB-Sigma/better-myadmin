@@ -47,6 +47,7 @@ export async function admin(...statements: string[]): Promise<Array<Array<string
     port: MYSQL.port,
     user: MYSQL.user,
     password: MYSQL.password,
+    allowPublicKeyRetrieval: true,
     multipleStatements: false,
   })
   try {

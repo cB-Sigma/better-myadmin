@@ -14,6 +14,7 @@ export const ROOT = {
   port: Number(process.env.BMA_TEST_PORT ?? 3306),
   user: 'root',
   password: process.env.BMA_TEST_PASSWORD ?? 'root',
+  allowPublicKeyRetrieval: true,
 }
 export const PMA_URL = process.env.BMA_PARITY_PMA_URL ?? 'http://127.0.0.1:8081'
 export const PMA_USER = 'm3srv_pma'

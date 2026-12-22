@@ -87,6 +87,8 @@ Values are coerced according to the directive's type:
 | `MaxUploadSize` | 512 MiB | upload limit (phpMyAdmin uses PHP's `upload_max_filesize`) |
 | `ConnectionPool.{idleTimeout,maxTotal,waitTimeout}` | `10, 50, 30` | MySQL connections kept between requests: idle seconds, cap for the whole process, seconds a request waits at the cap (X24) |
 | `Servers[i].max_connections` | `4` | mysql2 pool size |
+| `Servers[i].server_public_key` | `null` | MySQL without TLS: a file with the server's RSA public key (or the PEM itself), for `caching_sha2_password` / `sha256_password` accounts; `control_server_public_key` for the control link |
+| `Servers[i].allow_public_key_retrieval` | `true` | MySQL without TLS: ask the server for that key when none is named, as mysqlnd does (a man in the middle can answer); `false` refuses; `control_allow_public_key_retrieval` for the control link |
 | `Servers[i].engine` | `'mysql'` | the database engine of the server: `'mysql'` (MySQL and MariaDB) or `'postgresql'` (experimental) ([multi-engine design](../../docs/architecture/18-multi-engine.md)) |
 | `Servers[i].maintenance_db` | `'postgres'` | PostgreSQL: the database that server-wide pages and the login connect to |
 | `Servers[i].ssl_mode` | `''` | PostgreSQL: `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full` (libpq's sslmode); empty derives it from `ssl` and `ssl_verify` |

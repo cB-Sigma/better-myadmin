@@ -119,7 +119,7 @@ Each also has a BetterMyAdmin name, which is the one to use in new setups (the
      - ``1``: TLS to the MySQL server
    * - ``BMA_SSL_VERIFY``
      - ``PMA_SSL_VERIFY``
-     - verify the server's certificate
+     - verify the server's certificate (the default; ``0`` turns it off)
    * - ``BMA_SSL_CA``
      - ``PMA_SSL_CA``
      - CA certificate file
@@ -180,6 +180,15 @@ Each also has a BetterMyAdmin name, which is the one to use in new setups (the
    * - ``BMA_ENGINE``, ``BMA_ENGINES``
      - (none)
      - the database engine of the server of ``BMA_HOST``, or of each server of ``BMA_HOSTS``, comma-separated: ``mysql`` (the default), ``postgresql`` (see :ref:`postgresql`) or ``mssql`` (SQL Server; its other settings, such as ``trust_server_certificate``, go in ``BMA__Servers__<n>__…`` variables or a configuration file). A SQLite server has no host: use ``BMA_SQLITE_DIRECTORY``
+   * - ``BMA_SERVER_PUBLIC_KEY``, ``BMA_SERVER_PUBLIC_KEYS``
+     - (none)
+     - a file with the RSA public key of the MySQL server of ``BMA_HOST``, or of each server of ``BMA_HOSTS``, comma-separated, for connections without TLS (:ref:`ssl-public-key`)
+   * - ``BMA_SERVER_PUBLIC_KEY_BASE64``, ``BMA_SERVER_PUBLIC_KEYS_BASE64``
+     - (none)
+     - the key itself, base64 (written to ``BMA_SSL_DIR``)
+   * - ``BMA_ALLOW_PUBLIC_KEY_RETRIEVAL``, ``BMA_ALLOW_PUBLIC_KEY_RETRIEVALS``
+     - (none)
+     - ``0``: never ask a MySQL server for its RSA public key; a login that needs it fails unless TLS or the key is configured (:ref:`ssl-public-key`)
    * - ``BMA_SQLITE_DIRECTORY``
      - (none)
      - a directory mounted into the container whose SQLite files become one more server, after those of ``BMA_HOST(S)`` (without them, no ``db`` server is assumed); see :ref:`sqlite-docker`
@@ -1010,9 +1019,59 @@ are several configuration options involved in the SSL setup:
     This configuration disables server certificate verification. Use with
     caution.
 
-With Docker, the ``PMA_SSL``, ``PMA_SSL_VERIFY``, ``PMA_SSL_CA``,
-``PMA_SSL_KEY`` and ``PMA_SSL_CERT`` variables set these (see
-:ref:`docker-vars`).
+With Docker, the ``BMA_SSL``, ``BMA_SSL_VERIFY``, ``BMA_SSL_CA``,
+``BMA_SSL_KEY`` and ``BMA_SSL_CERT`` variables set these (see
+:ref:`docker-vars`). ``BMA_SSL_VERIFY=0`` turns the verification of the
+server's certificate off; the phpMyAdmin image reads only ``1`` there, which
+is the default.
+
+.. _ssl-public-key:
+
+Passwords on a connection without SSL (MySQL 8.0 and later)
+-----------------------------------------------------------
+
+Accounts of MySQL 8.0 and later use the ``caching_sha2_password`` plugin
+unless they were created with another. Over SSL, or through a socket, the
+password is sent as it is, inside a connection nobody else can read. On a
+plain TCP connection the server asks for the password encrypted with its RSA
+public key whenever it has no cached entry for the account: on the first login
+after the server started, after ``FLUSH PRIVILEGES`` and after the password
+changed. The client has to get that key from somewhere:
+
+* By default BetterMyAdmin asks the server for it on the same connection, as
+  PHP's mysqlnd does for phpMyAdmin, so a server that works with phpMyAdmin
+  works unchanged. Nothing verifies the key that comes back. Someone who can
+  change what passes between BetterMyAdmin and the database server (not
+  merely read it) can answer with their own key, decrypt what the client
+  sends and learn the password.
+* :config:option:`$cfg['Servers'][$i]['server_public_key']` names the key:
+  the password is encrypted with it and nothing is asked from the server.
+* :config:option:`$cfg['Servers'][$i]['allow_public_key_retrieval']` set to
+  ``false`` forbids asking. A login that needs the key then fails with error
+  2061, which says so, until SSL or the key is configured.
+
+SSL is the proper fix: it also protects everything else on the connection
+(the statements, the data, a password typed in ``ALTER USER``), and with
+:config:option:`$cfg['Servers'][$i]['ssl_verify']` it authenticates the
+server. Naming the key protects the password only. Keep the default for a
+database server on the same host or on a network you trust (a Docker
+network, a private link), as for
+:config:option:`$cfg['MysqlSslWarningSafeHosts']`.
+
+.. code-block:: json
+
+    {
+      "Servers": [{
+        "host": "db.example.com",
+        "server_public_key": "/etc/bettermyadmin/db-public-key.pem",
+        "allow_public_key_retrieval": false
+      }]
+    }
+
+With Docker, ``BMA_SERVER_PUBLIC_KEY`` is the file,
+``BMA_SERVER_PUBLIC_KEY_BASE64`` the key itself and
+``BMA_ALLOW_PUBLIC_KEY_RETRIEVAL=0`` forbids asking (see :ref:`docker-vars`).
+MariaDB's default plugin (``mysql_native_password``) never needs the key.
 
 When the database server is using a local connection or private network and SSL can not be configured
 you can use :config:option:`$cfg['MysqlSslWarningSafeHosts']` to explicitly list the hostnames that are considered secure.
@@ -1027,7 +1086,9 @@ you can use :config:option:`$cfg['MysqlSslWarningSafeHosts']` to explicitly list
     :config:option:`$cfg['Servers'][$i]['ssl_ca']`,
     :config:option:`$cfg['Servers'][$i]['ssl_ca_path']`,
     :config:option:`$cfg['Servers'][$i]['ssl_ciphers']`,
-    :config:option:`$cfg['Servers'][$i]['ssl_verify']`
+    :config:option:`$cfg['Servers'][$i]['ssl_verify']`,
+    :config:option:`$cfg['Servers'][$i]['server_public_key']`,
+    :config:option:`$cfg['Servers'][$i]['allow_public_key_retrieval']`
 
 Known issues
 ++++++++++++

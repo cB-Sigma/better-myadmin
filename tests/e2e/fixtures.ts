@@ -5,6 +5,7 @@ export const MYSQL = {
   port: Number(process.env.BMA_TEST_PORT ?? 3306),
   user: process.env.BMA_TEST_USER ?? 'root',
   password: process.env.BMA_TEST_PASSWORD ?? 'root',
+  allowPublicKeyRetrieval: true,
 }
 
 /**

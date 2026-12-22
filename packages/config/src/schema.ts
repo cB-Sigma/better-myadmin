@@ -184,6 +184,14 @@ export const serverNode = group({
   ssl_ca_path: nstr(),
   ssl_ciphers: nstr(),
   ssl_verify: bool(true),
+  // BetterMyAdmin, MySQL servers only (the engine's connectionSettings), read for a TCP connection
+  // without TLS when the account's plugin is caching_sha2_password or sha256_password: the password
+  // is then encrypted with the server's RSA public key. `server_public_key` is that key (a PEM
+  // file, or the PEM itself); without it the key is asked from the server, as mysqlnd does, which
+  // someone in the path of the connection can answer with a key of their own:
+  // `allow_public_key_retrieval: false` refuses to ask.
+  server_public_key: nstr({ bma: true }),
+  allow_public_key_retrieval: bool(true, { bma: true }),
   compress: bool(false),
   // Control connection (pma: Server.php::setControlHost etc. accept the legacy aliases)
   controlhost: str('', { aliases: ['control_host'] }),
@@ -198,6 +206,8 @@ export const serverNode = group({
   control_ssl_ca_path: nstr(),
   control_ssl_ciphers: nstr(),
   control_ssl_verify: nbool(),
+  control_server_public_key: nstr({ bma: true }),
+  control_allow_public_key_retrieval: nbool({ bma: true }),
   control_compress: nbool(),
   control_hide_connection_errors: nbool(),
   // Authentication

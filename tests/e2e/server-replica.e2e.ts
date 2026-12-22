@@ -14,6 +14,7 @@ const ROOT = {
   port: Number(process.env.BMA_TEST_PORT ?? 3306),
   user: 'root',
   password: process.env.BMA_TEST_PASSWORD ?? 'root',
+  allowPublicKeyRetrieval: true,
 }
 const REPLICA = {
   ...ROOT,
@@ -26,6 +27,7 @@ const SOURCE = {
   port: Number(process.env.BMA_PARITY_REPLICA_SOURCE_PORT ?? ROOT.port),
   user: 'bma_repl',
   password: 'bma_repl',
+  allowPublicKeyRetrieval: true,
 }
 const port = Number(process.env.BMA_E2E_PORT ?? 8099)
 test.use({ baseURL: `http://127.0.0.1:${Number(process.env.BMA_E2E_REPLICA_PORT ?? port + 1)}` })

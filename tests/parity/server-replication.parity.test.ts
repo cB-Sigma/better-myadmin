@@ -42,6 +42,7 @@ const SOURCE = {
   port: Number(process.env.BMA_PARITY_REPLICA_SOURCE_PORT ?? ROOT.port),
   user: 'bma_repl',
   password: 'bma_repl',
+  allowPublicKeyRetrieval: true,
 }
 const OURS = {
   host: process.env.BMA_PARITY_REPLICA_SOURCE_HOST_OURS ?? ROOT.host,

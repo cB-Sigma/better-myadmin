@@ -10,6 +10,7 @@ import { type BudgetedPool, ConnectionBudget, isIdle } from './budget.ts'
 import { Conn, type ServerInfo, driverOf } from './connection.ts'
 import { ControlConnections } from './control.ts'
 import { type MysqlHost, type SharedLink, configuredServer } from './host.ts'
+import { connecting, publicKeyOptions } from './public-key.ts'
 
 export interface Credentials {
   user: string
@@ -73,6 +74,11 @@ export function connectionOptions(configured: ServerConfig, creds: Credentials):
     if (ca.length > 0) ssl.ca = ca
     if (server.ssl_ciphers) ssl.ciphers = server.ssl_ciphers
     opts.ssl = ssl
+  } else if (opts.socketPath === undefined) {
+    // nobody but the two ends reads TLS or a socket: only a plain TCP connection needs the key.
+    // A key that was named is the configured host's, not that of a host typed at the login.
+    const ownHost = creds.host === undefined || creds.host === server.host
+    Object.assign(opts, publicKeyOptions(ownHost ? server : { ...server, server_public_key: null }))
   }
   return opts
 }
@@ -225,7 +231,7 @@ export class PoolManager {
   /** Opens a single throw-away connection, used to verify credentials at login. */
   async probe(serverIndex: number, creds: Credentials): Promise<{ version: string; versionComment: string }> {
     const server = this.server(serverIndex)
-    const conn = await mysql.createConnection(connectionOptions(server, creds))
+    const conn = await connecting(mysql.createConnection(connectionOptions(server, creds)))
     try {
       const [rows] = await conn.query({ sql: 'SELECT @@version, @@version_comment', rowsAsArray: true })
       const row = (rows as string[][])[0] ?? []
@@ -331,10 +337,11 @@ export class PoolManager {
     entry.lastUsed = Date.now()
     const pool = entry.pool
     const limit = this.server(serverIndex).max_connections ?? 4
-    const raw: PoolConnection = await this.budget.getConnection(entry, () => pool.getConnection(), {
-      limit,
-      mayWait: !holdsAny,
-    })
+    const raw: PoolConnection = await this.budget.getConnection(
+      entry,
+      () => connecting(pool.getConnection()),
+      { limit, mayWait: !holdsAny },
+    )
     const conn = new Conn(raw, log, this.host)
     // a connection whose session state may differ from a fresh one's is closed, not reused
     const release = raw.release.bind(raw)
@@ -375,7 +382,7 @@ export class PoolManager {
     threadId: number,
     creds: Credentials,
   ): Promise<void> {
-    const conn = await mysql.createConnection(connectionOptions(this.server(serverIndex), creds))
+    const conn = await connecting(mysql.createConnection(connectionOptions(this.server(serverIndex), creds)))
     try {
       await conn.query(`KILL QUERY ${Math.trunc(threadId)}`)
     } finally {

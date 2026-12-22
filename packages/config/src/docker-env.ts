@@ -10,6 +10,8 @@
  *                                              -> one more server: SQLite over a mounted directory
  *   PMA_USER, PMA_PASSWORD                     -> auth_type config + user / password (else cookie)
  *   PMA_SSL(S), PMA_SSL_VERIFY / _VERIFIES, PMA_SSL_CA(S) / _KEY(S) / _CERT(S) [_BASE64], PMA_SSL_DIR
+ *   BMA_SERVER_PUBLIC_KEY(S) [_BASE64], BMA_ALLOW_PUBLIC_KEY_RETRIEVAL(S) (BetterMyAdmin only)
+ *                                              -> Servers[i].server_public_key, .allow_public_key_retrieval
  *   PMA_PMADB, PMA_CONTROLHOST, PMA_CONTROLPORT, PMA_CONTROLUSER, PMA_CONTROLPASS
  *   PMA_ARBITRARY=1 -> AllowArbitraryServer, PMA_ABSOLUTE_URI -> PmaAbsoluteUri
  *   PMA_QUERYHISTORYDB, PMA_QUERYHISTORYMAX, PMA_UPLOADDIR, PMA_SAVEDIR, MAX_EXECUTION_TIME,
@@ -249,6 +251,9 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
     ['PMA_SSL_KEYS_BASE64', 'PMA_SSL_KEYS', 'phpmyadmin-ssl-CERT', 'cert'],
     // pma: the image saves these under the KEY prefix
     ['PMA_SSL_CERTS_BASE64', 'PMA_SSL_CERTS', 'phpmyadmin-ssl-KEY', 'key'],
+    // BetterMyAdmin's own: the RSA public key of a MySQL server
+    ['BMA_SERVER_PUBLIC_KEY_BASE64', 'BMA_SERVER_PUBLIC_KEY', 'server-public-key', 'pem'],
+    ['BMA_SERVER_PUBLIC_KEYS_BASE64', 'BMA_SERVER_PUBLIC_KEYS', 'server-public-key', 'pem'],
   ]
   for (const [from, to, prefix, ext] of base64Files) {
     const b64 = env[from]
@@ -278,6 +283,8 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
   let cas: Array<string | undefined> = []
   let keys: Array<string | undefined> = []
   let certs: Array<string | undefined> = []
+  let publicKeys: Array<string | undefined> = []
+  let retrievals: Array<string | undefined> = []
   let hostVar = 'BMA_DOCKER'
   if (!empty(env.PMA_HOST)) {
     hosts = [env.PMA_HOST as string]
@@ -288,6 +295,8 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
     cas = [env.PMA_SSL_CA]
     keys = [env.PMA_SSL_KEY]
     certs = [env.PMA_SSL_CERT]
+    publicKeys = [env.BMA_SERVER_PUBLIC_KEY]
+    retrievals = [env.BMA_ALLOW_PUBLIC_KEY_RETRIEVAL]
     hostVar = 'PMA_HOST'
   } else if (!empty(env.PMA_HOSTS)) {
     hosts = list(env.PMA_HOSTS)
@@ -298,6 +307,8 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
     cas = list(env.PMA_SSL_CAS)
     keys = list(env.PMA_SSL_KEYS)
     certs = list(env.PMA_SSL_CERTS)
+    publicKeys = list(env.BMA_SERVER_PUBLIC_KEYS)
+    retrievals = list(env.BMA_ALLOW_PUBLIC_KEY_RETRIEVALS)
     hostVar = 'PMA_HOSTS'
   }
   // BetterMyAdmin's own (the phpMyAdmin image has one engine): BMA_ENGINE for the one server of
@@ -315,11 +326,19 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
     const i = String(n + 1)
     const s = (k: string, v: unknown, from: string) => set(['Servers', i, k], v, from)
     if (ssls[n] === '1') s('ssl', true, 'PMA_SSL')
+    // the phpMyAdmin image reads `1` only, which is the default: `0` could not turn the check off
     if (verifies[n] === '1') s('ssl_verify', true, 'PMA_SSL_VERIFY')
+    else if (verifies[n] === '0') s('ssl_verify', false, 'PMA_SSL_VERIFY')
     // an empty path (a shorter comma list) is no file
     if (cas[n] !== undefined && cas[n] !== '') s('ssl_ca', cas[n], 'PMA_SSL_CA')
     if (keys[n] !== undefined && keys[n] !== '') s('ssl_key', keys[n], 'PMA_SSL_KEY')
     if (certs[n] !== undefined && certs[n] !== '') s('ssl_cert', certs[n], 'PMA_SSL_CERT')
+    // BetterMyAdmin only: the RSA public key of a MySQL server, and whether it may be asked from
+    // the server when none is named (a connection without TLS)
+    if (publicKeys[n] !== undefined && publicKeys[n] !== '')
+      s('server_public_key', publicKeys[n], 'BMA_SERVER_PUBLIC_KEY')
+    if (retrievals[n] === '0') s('allow_public_key_retrieval', false, 'BMA_ALLOW_PUBLIC_KEY_RETRIEVAL')
+    else if (retrievals[n] === '1') s('allow_public_key_retrieval', true, 'BMA_ALLOW_PUBLIC_KEY_RETRIEVAL')
     s('host', host, hostVar)
     if (verbose[n] !== undefined) s('verbose', verbose[n], 'PMA_VERBOSE')
     if (ports[n] !== undefined) s('port', ports[n], 'PMA_PORT')

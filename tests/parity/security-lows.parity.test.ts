@@ -18,6 +18,7 @@ const ROOT = {
   port: Number(process.env.BMA_TEST_PORT ?? 3306),
   user: 'root',
   password: process.env.BMA_TEST_PASSWORD ?? 'root',
+  allowPublicKeyRetrieval: true,
 }
 const PMADB = 'm1seclow_pmadb'
 const CTL = 'm1seclow_ctl'

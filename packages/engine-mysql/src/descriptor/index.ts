@@ -68,8 +68,22 @@ export const mysqlDescriptor: EngineDescriptor = Object.freeze({
   defaultPort: 3306,
   rootAccounts: ['root'],
   // host, port, socket, ssl*, compress and the rest are phpMyAdmin's own Servers[i] directives
-  // (packages/config): the engine reads them by name and declares no extra ones
-  connectionSettings: [],
+  // (packages/config): the engine reads them by name. Its own are the two that say where the
+  // server's RSA public key comes from (server/connection/public-key.ts)
+  connectionSettings: [
+    {
+      name: 'server_public_key',
+      type: 'string' as const,
+      default: '',
+      doc: "A file with the server's RSA public key (PEM), for accounts of the caching_sha2_password or sha256_password plugin on a connection without TLS: the password is encrypted with it, and the server is not asked for its key.",
+    },
+    {
+      name: 'allow_public_key_retrieval',
+      type: 'boolean' as const,
+      default: true,
+      doc: "On a connection without TLS and without server_public_key, ask the server for its RSA public key when the login needs it. The answer cannot be verified: someone in the path of the connection can give a key of their own and read the password. false refuses, and such a login fails until TLS or the server's key is configured.",
+    },
+  ],
   languages: [{ id: MYSQL_SQL, label: 'SQL', editor: 'sql-mysql' as const }],
   staticCapabilities: MYSQL_STATIC_CAPABILITIES,
   quoteIdentifier: (name: string) => backquote(name),
