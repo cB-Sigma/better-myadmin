@@ -2,6 +2,13 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.0.1 (unreleased)
+
+### Changed
+
+- The CodeQL workflow added in 2.0.0 is removed: the organisation enforces GitHub's default setup
+  for code scanning, which rejects the results of a workflow of the repository's own.
+
 ## 2.0.0 (2026-12-22)
 
 BetterMyAdmin 2.0 is the first release announced with all four engines: MySQL and MariaDB, and
