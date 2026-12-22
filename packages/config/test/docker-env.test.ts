@@ -221,6 +221,21 @@ describe('phpMyAdmin docker image variables', () => {
     expect(JSON.stringify(issues)).not.toContain(secret)
   })
 
+  it('BMA_SSL_VERIFY=0 turns the certificate check off; 1 and unset keep it on', async () => {
+    const verify = async (env: Record<string, string>) =>
+      (await load({ PMA_HOST: 'db', PMA_SSL: '1', ...env })).config.Servers[1]?.ssl_verify
+    expect(await verify({})).toBe(true)
+    expect(await verify({ BMA_SSL_VERIFY: '1' })).toBe(true)
+    expect(await verify({ BMA_SSL_VERIFY: '0' })).toBe(false)
+    expect(await verify({ PMA_SSL_VERIFY: '0' })).toBe(false)
+    const many = { BMA_HOSTS: 'a,b,c', BMA_SSLS: '1,1,1', BMA_SSL_VERIFIES: '0,1' }
+    const { config } = await load(many)
+    expect([1, 2, 3].map((i) => config.Servers[i]?.ssl_verify)).toEqual([false, true, true])
+    expect(parseDockerEnv({ BMA_HOST: 'db', BMA_SSL_VERIFY: '0' }).origins.get('Servers.1.ssl_verify')).toBe(
+      'env BMA_SSL_VERIFY',
+    )
+  })
+
   it('the config file overrides the image variables, BMA__ variables override both', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bma-docker-file-'))
     const file = join(dir, 'bettermyadmin.config.json')

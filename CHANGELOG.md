@@ -4,6 +4,12 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 
 ## 1.6.2 (unreleased)
 
+### Fixed
+
+- Container image: `BMA_SSL_VERIFY=0` (and `PMA_SSL_VERIFY=0`, `BMA_SSL_VERIFIES`) had no effect.
+  Only `1` was read, as in the phpMyAdmin image, and that is the default, so the verification of
+  the server's certificate could not be turned off with the variable. `0` now turns it off.
+
 ### Upstream
 
 - Synced to phpMyAdmin d65e47a25d (13 commits):

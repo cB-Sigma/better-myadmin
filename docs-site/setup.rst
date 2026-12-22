@@ -119,7 +119,7 @@ Each also has a BetterMyAdmin name, which is the one to use in new setups (the
      - ``1``: TLS to the MySQL server
    * - ``BMA_SSL_VERIFY``
      - ``PMA_SSL_VERIFY``
-     - verify the server's certificate
+     - verify the server's certificate (the default; ``0`` turns it off)
    * - ``BMA_SSL_CA``
      - ``PMA_SSL_CA``
      - CA certificate file
@@ -1010,9 +1010,11 @@ are several configuration options involved in the SSL setup:
     This configuration disables server certificate verification. Use with
     caution.
 
-With Docker, the ``PMA_SSL``, ``PMA_SSL_VERIFY``, ``PMA_SSL_CA``,
-``PMA_SSL_KEY`` and ``PMA_SSL_CERT`` variables set these (see
-:ref:`docker-vars`).
+With Docker, the ``BMA_SSL``, ``BMA_SSL_VERIFY``, ``BMA_SSL_CA``,
+``BMA_SSL_KEY`` and ``BMA_SSL_CERT`` variables set these (see
+:ref:`docker-vars`). ``BMA_SSL_VERIFY=0`` turns the verification of the
+server's certificate off; the phpMyAdmin image reads only ``1`` there, which
+is the default.
 
 When the database server is using a local connection or private network and SSL can not be configured
 you can use :config:option:`$cfg['MysqlSslWarningSafeHosts']` to explicitly list the hostnames that are considered secure.

@@ -315,7 +315,9 @@ export function parseDockerEnv(input: Env): DockerEnvLayer {
     const i = String(n + 1)
     const s = (k: string, v: unknown, from: string) => set(['Servers', i, k], v, from)
     if (ssls[n] === '1') s('ssl', true, 'PMA_SSL')
+    // the phpMyAdmin image reads `1` only, which is the default: `0` could not turn the check off
     if (verifies[n] === '1') s('ssl_verify', true, 'PMA_SSL_VERIFY')
+    else if (verifies[n] === '0') s('ssl_verify', false, 'PMA_SSL_VERIFY')
     // an empty path (a shorter comma list) is no file
     if (cas[n] !== undefined && cas[n] !== '') s('ssl_ca', cas[n], 'PMA_SSL_CA')
     if (keys[n] !== undefined && keys[n] !== '') s('ssl_key', keys[n], 'PMA_SSL_KEY')
