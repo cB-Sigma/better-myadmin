@@ -10,6 +10,11 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   Only `1` was read, as in the phpMyAdmin image, and that is the default, so the verification of
   the server's certificate could not be turned off with the variable. `0` now turns it off.
 
+### Security
+
+- **semver 6.3.2** (was 6.3.1, a build-time dependency of the web app through `@babel/core`), for
+  GHSA-rfgr-cjwv-66j6.
+
 ### Upstream
 
 - Synced to phpMyAdmin d65e47a25d (13 commits):

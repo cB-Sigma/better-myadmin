@@ -13,6 +13,7 @@ overrides:
   '@tanstack/router-plugin>zod': 4.6.7
   '@tanstack/router-utils>diff': 8.0.4
   '@tailwindcss/oxide>tar': 8.0.4
+  semver@^6.3.1: 6.3.2
   long: link:./packages/long
   '@azure/identity': link:./packages/azure-identity
   '@azure/keyvault-keys': link:./packages/azure-keyvault-keys
@@ -3178,8 +3179,8 @@ packages:
     resolution: {integrity: sha512-SMguiTnYrhpLdk3PwfzHeotrcwi8bNV4iemL9tx9poR/yeaMYwB9VzR1w7b57DuWpuqR8n6oZboi0hj3AxZxQg==}
     hasBin: true
 
-  semver@6.3.1:
-    resolution: {integrity: sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==}
+  semver@6.3.2:
+    resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
     hasBin: true
 
   setimmediate@1.0.5:
@@ -3521,7 +3522,7 @@ snapshots:
       debug: 4.4.3
       gensync: 1.0.0-beta.2
       json5: 2.2.3
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -3539,7 +3540,7 @@ snapshots:
       '@babel/helper-validator-option': 7.29.7
       browserslist: 4.29.3
       lru-cache: 5.1.1
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-globals@7.29.7': {}
 
@@ -5698,7 +5699,7 @@ snapshots:
     dependencies:
       commander: 6.2.1
 
-  semver@6.3.1: {}
+  semver@6.3.2: {}
 
   setimmediate@1.0.5: {}
 
