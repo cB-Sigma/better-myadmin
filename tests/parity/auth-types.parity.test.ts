@@ -20,6 +20,7 @@ const ROOT = {
   port: Number(process.env.BMA_TEST_PORT ?? 3306),
   user: 'root',
   password: process.env.BMA_TEST_PASSWORD ?? 'root',
+  allowPublicKeyRetrieval: true,
 }
 const ROLES = ['cfg', 'http', 'sso', 'ck'] as const
 const user = (tool: 'pa' | 'pb', role: (typeof ROLES)[number]) => `f01a_${tool}_${role}`

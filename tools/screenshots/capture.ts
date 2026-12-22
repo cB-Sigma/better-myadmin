@@ -27,6 +27,7 @@ const MYSQL = {
   port: Number(process.env.BMA_TEST_PORT ?? 3306),
   user: process.env.BMA_TEST_USER ?? 'root',
   password: process.env.BMA_TEST_PASSWORD ?? 'root',
+  allowPublicKeyRetrieval: true,
 }
 // mysql2 ships with the server (apps/server)
 const mysql = createRequire(join(repo, 'apps/server/package.json'))('mysql2/promise') as {

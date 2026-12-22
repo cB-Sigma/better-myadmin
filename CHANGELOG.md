@@ -4,6 +4,24 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 
 ## 1.6.2 (unreleased)
 
+### New
+
+- **`Servers[i].server_public_key` and `Servers[i].allow_public_key_retrieval`** (MySQL servers
+  reached over TCP without TLS; `control_server_public_key` and
+  `control_allow_public_key_retrieval` for the control link). A `caching_sha2_password` account,
+  the default of MySQL 8.0 and later, sends its password encrypted with the server's RSA public
+  key whenever the server has no cached entry for it: on the first login after a restart, after
+  `FLUSH PRIVILEGES` and after a changed password. mysql2 3.26 refuses to ask the server for
+  that key unless told otherwise, because the answer cannot be verified and someone in the path of
+  the connection can give a key of their own and read the password. BetterMyAdmin keeps asking by
+  default, as PHP's mysqlnd does for phpMyAdmin, so existing installations work unchanged;
+  `server_public_key` names the key instead (a PEM file or the PEM itself), and
+  `allow_public_key_retrieval: false` forbids asking: such a login then fails with error 2061,
+  which names the settings. In the container image: `BMA_SERVER_PUBLIC_KEY`,
+  `BMA_SERVER_PUBLIC_KEY_BASE64` and `BMA_ALLOW_PUBLIC_KEY_RETRIEVAL=0` (and their per-server
+  forms). TLS (`ssl`) remains the proper fix; the documentation says why ("Passwords on a
+  connection without SSL").
+
 ### Fixed
 
 - Container image: `BMA_SSL_VERIFY=0` (and `PMA_SSL_VERIFY=0`, `BMA_SSL_VERIFIES`) had no effect.
@@ -12,6 +30,14 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 
 ### Security
 
+- **mysql2 3.26.1** (was 3.24.6), for GHSA-f763-mv98-7rv9: the driver's client-side formatting of
+  values (`?` placeholders, `escape`, `format`) escaped with backslashes also in a session whose
+  `sql_mode` has `NO_BACKSLASH_ESCAPES`, where `\'` ends the string. BetterMyAdmin does not use
+  that formatting: its statements are complete texts written with its own escaping, which follows
+  the mode, or are prepared on the server. An integration test now sends the same hostile values
+  all three ways in such a session. 3.26.1 rather than 3.25.0 for two more fixes it has: plaintext
+  packets injected before the TLS handshake completes are rejected, and the compressed protocol
+  (`Servers[i].compress`) no longer loses its packet order after 16 MB.
 - **semver 6.3.2** (was 6.3.1, a build-time dependency of the web app through `@babel/core`), for
   GHSA-rfgr-cjwv-66j6.
 

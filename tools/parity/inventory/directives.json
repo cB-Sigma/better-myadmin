@@ -3,7 +3,7 @@
     "generated": "by `pnpm parity:inventory` from the phpMyAdmin reference checkout; do not edit",
     "referenceCommit": "d65e47a25d2f0d50946384fd577c1c5cb77774e0",
     "source": "packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php)",
-    "count": 495
+    "count": 499
   },
   "items": [
     {
@@ -2767,6 +2767,14 @@
       "inPma": true
     },
     {
+      "key": "Servers/*/allow_public_key_retrieval",
+      "source": "schema",
+      "type": "boolean",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
       "key": "Servers/*/AllowDeny/order",
       "source": "schema",
       "type": "enum",
@@ -2863,6 +2871,14 @@
       "inPma": true
     },
     {
+      "key": "Servers/*/control_allow_public_key_retrieval",
+      "source": "schema",
+      "type": "nullable-boolean",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
+    },
+    {
       "key": "Servers/*/control_compress",
       "source": "schema",
       "type": "nullable-boolean",
@@ -2877,6 +2893,14 @@
       "bma": false,
       "userPref": false,
       "inPma": true
+    },
+    {
+      "key": "Servers/*/control_server_public_key",
+      "source": "schema",
+      "type": "nullable-string",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
     },
     {
       "key": "Servers/*/control_socket",
@@ -3205,6 +3229,14 @@
       "bma": false,
       "userPref": false,
       "inPma": true
+    },
+    {
+      "key": "Servers/*/server_public_key",
+      "source": "schema",
+      "type": "nullable-string",
+      "bma": true,
+      "userPref": false,
+      "inPma": false
     },
     {
       "key": "Servers/*/SessionTimeZone",

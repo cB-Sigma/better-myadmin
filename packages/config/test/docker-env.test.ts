@@ -236,6 +236,46 @@ describe('phpMyAdmin docker image variables', () => {
     )
   })
 
+  it("BMA_SERVER_PUBLIC_KEY names a MySQL server's RSA public key; _BASE64 is the key itself", async () => {
+    const named = { BMA_HOST: 'db', BMA_SERVER_PUBLIC_KEY: '/run/secrets/mysql-public-key.pem' }
+    expect((await load(named)).config.Servers[1]?.server_public_key).toBe('/run/secrets/mysql-public-key.pem')
+    expect(parseDockerEnv(named).origins.get('Servers.1.server_public_key')).toBe('env BMA_SERVER_PUBLIC_KEY')
+    expect((await load({ BMA_HOST: 'db' })).config.Servers[1]?.server_public_key).toBe(null)
+
+    const dir = mkdtempSync(join(tmpdir(), 'bma-docker-pubkey-'))
+    const pem = '-----BEGIN PUBLIC KEY-----\nMIIB\n-----END PUBLIC KEY-----\n'
+    const b64 = await load({
+      BMA_HOST: 'db',
+      BMA_SSL_DIR: dir,
+      BMA_SERVER_PUBLIC_KEY_BASE64: Buffer.from(pem).toString('base64'),
+    })
+    expect(b64.config.Servers[1]?.server_public_key).toBe(join(dir, 'server-public-key-1.pem'))
+    expect(readFileSync(join(dir, 'server-public-key-1.pem'), 'utf8')).toBe(pem)
+
+    const many = await load({
+      BMA_HOSTS: 'a,b,c',
+      BMA_SSL_DIR: dir,
+      BMA_SERVER_PUBLIC_KEYS_BASE64: `${Buffer.from('A').toString('base64')},${Buffer.from('B').toString('base64')}`,
+    })
+    expect([1, 2, 3].map((i) => many.config.Servers[i]?.server_public_key)).toEqual([
+      join(dir, 'server-public-key-1.pem'),
+      join(dir, 'server-public-key-2.pem'),
+      null,
+    ])
+    const paths = await load({ BMA_HOSTS: 'a,b', BMA_SERVER_PUBLIC_KEYS: ',/keys/b.pem' })
+    expect([1, 2].map((i) => paths.config.Servers[i]?.server_public_key)).toEqual([null, '/keys/b.pem'])
+  })
+
+  it('BMA_ALLOW_PUBLIC_KEY_RETRIEVAL=0 forbids asking the server for its key (allowed by default)', async () => {
+    const allow = async (env: Record<string, string>) =>
+      (await load({ BMA_HOST: 'db', ...env })).config.Servers[1]?.allow_public_key_retrieval
+    expect(await allow({})).toBe(true)
+    expect(await allow({ BMA_ALLOW_PUBLIC_KEY_RETRIEVAL: '1' })).toBe(true)
+    expect(await allow({ BMA_ALLOW_PUBLIC_KEY_RETRIEVAL: '0' })).toBe(false)
+    const { config } = await load({ BMA_HOSTS: 'a,b,c', BMA_ALLOW_PUBLIC_KEY_RETRIEVALS: '1,0' })
+    expect([1, 2, 3].map((i) => config.Servers[i]?.allow_public_key_retrieval)).toEqual([true, false, true])
+  })
+
   it('the config file overrides the image variables, BMA__ variables override both', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bma-docker-file-'))
     const file = join(dir, 'bettermyadmin.config.json')

@@ -13,6 +13,7 @@ const ROOT = {
   port: Number(process.env.BMA_TEST_PORT ?? 3306),
   user: 'root',
   password: 'root',
+  allowPublicKeyRetrieval: true,
 }
 const PATHS = [
   '/api/servers/1/databases/f04_dl',

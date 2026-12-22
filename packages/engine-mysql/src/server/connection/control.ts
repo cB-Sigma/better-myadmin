@@ -5,12 +5,13 @@ import mysql, { type FieldPacket, type PoolConnection, type ResultSetHeader } fr
 import { type BudgetedPool, type ConnectionBudget, isIdle } from './budget.ts'
 import { type MysqlHost, type SharedLink, configuredServer, isDriverError } from './host.ts'
 import { type Credentials, UNLIMITED, connectionOptions, idleOptions } from './pool-manager.ts'
+import { connecting } from './public-key.ts'
 import { afterQuery } from './query-hook.ts'
 
 /**
  * Connection parameters of the control link: control user/password, `controlhost` (else the
- * server host), the server's port/socket/SSL/compression only when the host is the same, then
- * `controlport` and every `control_*` override.
+ * server host), the server's port/socket/SSL/compression (and its RSA public key settings) only
+ * when the host is the same, then `controlport` and every `control_*` override.
  *
  * pma: src/Config.php::getConnectionParams (ConnectionType::ControlUser)
  */
@@ -30,6 +31,8 @@ export function controlServer(server: ServerConfig): { server: ServerConfig; cre
     ssl_ca_path: same ? server.ssl_ca_path : null,
     ssl_ciphers: same ? server.ssl_ciphers : null,
     ssl_verify: same ? server.ssl_verify : true,
+    server_public_key: same ? server.server_public_key : null,
+    allow_public_key_retrieval: same ? server.allow_public_key_retrieval : true,
     hide_connection_errors: same ? server.hide_connection_errors : false,
   }
   if (server.controlport !== '') out.port = server.controlport
@@ -42,6 +45,9 @@ export function controlServer(server: ServerConfig): { server: ServerConfig; cre
   if (server.control_ssl_ca_path !== null) out.ssl_ca_path = server.control_ssl_ca_path
   if (server.control_ssl_ciphers !== null) out.ssl_ciphers = server.control_ssl_ciphers
   if (server.control_ssl_verify !== null) out.ssl_verify = server.control_ssl_verify
+  if (server.control_server_public_key !== null) out.server_public_key = server.control_server_public_key
+  if (server.control_allow_public_key_retrieval !== null)
+    out.allow_public_key_retrieval = server.control_allow_public_key_retrieval
   if (server.control_hide_connection_errors !== null)
     out.hide_connection_errors = server.control_hide_connection_errors
   return { server: out, creds: { user: server.controluser, password: server.controlpass } }
@@ -266,13 +272,14 @@ export class ControlConnections {
     if (s.controluser !== '') {
       const { server, creds } = controlServer(s)
       let entry = this.#shared.get(serverIndex)
-      if (entry === undefined) {
-        entry = this.#pool(server, creds)
-        this.#shared.set(serverIndex, entry)
-      }
       try {
+        // inside the try: a public key that cannot be read is a failed connection, not a failed request
+        if (entry === undefined) {
+          entry = this.#pool(server, creds)
+          this.#shared.set(serverIndex, entry)
+        }
         const pool = entry.pool
-        const raw = await this.#budget.getConnection(entry, () => pool.getConnection(), {
+        const raw = await this.#budget.getConnection(entry, () => connecting(pool.getConnection()), {
           limit: CONTROL_LIMIT * 4,
           mayWait: !holdsAny,
         })
@@ -288,7 +295,7 @@ export class ControlConnections {
                 ? e.message
                 : String(e)
         this.#shared.delete(serverIndex)
-        await this.#end(entry)
+        if (entry !== undefined) await this.#end(entry)
       }
     }
     const key = `${sessionId}\u0000${serverIndex}\u0000${user.user}`
@@ -298,7 +305,7 @@ export class ControlConnections {
       this.#perSession.set(key, entry)
     }
     const pool = entry.pool
-    const raw = await this.#budget.getConnection(entry, () => pool.getConnection(), {
+    const raw = await this.#budget.getConnection(entry, () => connecting(pool.getConnection()), {
       limit: CONTROL_LIMIT,
       mayWait: !holdsAny,
     })

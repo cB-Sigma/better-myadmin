@@ -21,7 +21,7 @@
     "@bettermyadmin/mysql-types": "workspace:*",
     "@bettermyadmin/sql-gen": "workspace:*",
     "@bettermyadmin/sql-lexer": "workspace:*",
-    "mysql2": "3.24.6"
+    "mysql2": "3.26.1"
   },
   "devDependencies": {
     "@types/node": "22.15.3",

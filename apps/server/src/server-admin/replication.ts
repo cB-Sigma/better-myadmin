@@ -322,6 +322,9 @@ async function primaryPosition(
     socket: '',
     ssl: false,
     compress: false,
+    // the configured server's RSA public key is not the primary's; whether a server may be asked
+    // for its key stays what the configuration says
+    server_public_key: null,
   }
   const link = await openStandalone(
     server,

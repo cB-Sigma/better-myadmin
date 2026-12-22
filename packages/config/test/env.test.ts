@@ -77,6 +77,17 @@ describe('env overrides (BMA__ double-underscore paths)', () => {
     ).toBe('pma__bookmark')
     expect((await load({ BMA__Servers__1__ssl_ca: '/ca.pem' })).config.Servers[1]?.ssl_ca).toBe('/ca.pem')
     expect((await load({ BMA__Servers__1__control_ssl: 'null' })).config.Servers[1]?.control_ssl).toBe(null)
+    const key = await load({
+      BMA__Servers__1__server_public_key: '/keys/mysql.pem',
+      BMA__Servers__1__allow_public_key_retrieval: 'false',
+      BMA__Servers__1__control_allow_public_key_retrieval: '0',
+    })
+    expect(key.config.Servers[1]).toMatchObject({
+      server_public_key: '/keys/mysql.pem',
+      allow_public_key_retrieval: false,
+      control_server_public_key: null,
+      control_allow_public_key_retrieval: false,
+    })
     expect((await load({ BMA__Import__ldi_local_option: 'auto' })).config.Import.ldi_local_option).toBe(
       'auto',
     )

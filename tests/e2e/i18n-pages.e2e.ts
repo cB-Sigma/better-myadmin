@@ -13,6 +13,7 @@ const ROOT = {
   port: Number(process.env.BMA_TEST_PORT ?? 3306),
   user: 'root',
   password: process.env.BMA_TEST_PASSWORD ?? 'root',
+  allowPublicKeyRetrieval: true,
   multipleStatements: true,
 }
 // per e2e server port: runs of other checkouts on the same MySQL drop and recreate their own account

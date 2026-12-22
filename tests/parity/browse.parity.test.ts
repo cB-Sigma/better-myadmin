@@ -22,6 +22,7 @@ const ROOT = {
   port: Number(process.env.BMA_TEST_PORT ?? 3306),
   user: 'root',
   password: process.env.BMA_TEST_PASSWORD ?? 'root',
+  allowPublicKeyRetrieval: true,
 }
 const U = { pma: 'f02_up', bma: 'f02_ub' }
 const DB = { pma: 'f02_dbp', bma: 'f02_dbb' }
