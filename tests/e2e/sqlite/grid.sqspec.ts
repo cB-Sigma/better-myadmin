@@ -1,5 +1,14 @@
 import { type Page, expect, test } from '@playwright/test'
-import { databaseOf, open, removeDatabase, script, tablePage, watchFailures } from './console-fixtures.ts'
+import { gridSettled, saveCellsAtOnce } from '../engine-grid.ts'
+import {
+  databaseOf,
+  open,
+  removeDatabase,
+  runSql,
+  script,
+  tablePage,
+  watchFailures,
+} from './console-fixtures.ts'
 
 /**
  * The edit grid and the insert form on SQLite: a column's declared type is advice, so a value that
@@ -18,19 +27,25 @@ const badge = (page: Page, row: number, column: string) =>
 const editor = (page: Page) => page.getByTestId('engine-cell-editor')
 const valueBox = (page: Page) => editor(page).locator('textarea, input:not([type="checkbox"])').first()
 
-/** Types a value into a cell, stored as the chosen class when one is given. */
-async function edit(page: Page, row: number, column: string, value: string, kind?: string) {
+/**
+ * Types a value into a cell, stored as the chosen class when one is given. Enter saves the cell
+ * (`SaveCellsAtOnce` is off, the default); with `staged` the setting is on and the cell waits.
+ */
+async function edit(page: Page, row: number, column: string, value: string, kind?: string, staged = false) {
   await cell(page, row, column).dblclick()
   if (kind !== undefined)
     await editor(page).getByTestId('engine-cell-kind-choice').selectOption({ label: kind })
   await valueBox(page).fill(value)
   await valueBox(page).press('Enter')
-  await expect(cell(page, row, column)).toHaveAttribute('data-pending', 'true')
+  if (staged) await expect(cell(page, row, column)).toHaveAttribute('data-pending', 'true')
+  else await stored(page)
 }
 
-async function save(page: Page) {
-  await page.getByTestId('engine-save').click()
+/** The save Enter started is done and the rows were read again: nothing is left unsaved. */
+async function stored(page: Page) {
+  await gridSettled(page)
   await expect(page.getByTestId('engine-pending')).toHaveCount(0)
+  await expect(page.getByTestId('engine-row-error')).toHaveCount(0)
 }
 
 test.describe.configure({ mode: 'serial' })
@@ -52,6 +67,8 @@ test.beforeAll(() => {
      INSERT INTO keyless VALUES ('apple', 3), ('pear', 5), ('plum', 7);
      CREATE TABLE keyed (code TEXT PRIMARY KEY, qty INTEGER) WITHOUT ROWID;
      INSERT INTO keyed VALUES ('a', 1), ('b', 2), ('c', 3);
+     CREATE TABLE auto (id INTEGER PRIMARY KEY, name TEXT NOT NULL, qty INTEGER CHECK (qty >= 0));
+     INSERT INTO auto VALUES (1, 'one', 10), (2, 'two', 20), (3, 'three', 30);
      CREATE VIEW loose_view AS SELECT id, n FROM loose;
      CREATE VIRTUAL TABLE notes USING fts5(body);
      INSERT INTO notes VALUES ('a note to find');`,
@@ -59,6 +76,12 @@ test.beforeAll(() => {
 })
 
 test.afterAll(() => removeDatabase(DB))
+
+// each test starts with the default: a cell is saved as it is committed
+test.beforeEach(async ({ page }) => {
+  await open(page)
+  await saveCellsAtOnce(page, false)
+})
 
 test('a value stored as another class than its column says so', async ({ page }) => {
   const bad = watchFailures(page)
@@ -110,14 +133,14 @@ test('the editor stores a value as the class that was chosen', async ({ page }) 
   await expect(editor(page).getByTestId('engine-cell-invalid')).toBeVisible()
   await valueBox(page).fill('cafe01')
   await valueBox(page).press('Enter')
-  await expect(cell(page, 0, 'r')).toHaveAttribute('data-pending', 'true')
+  await stored(page)
   // automatic: the column's type decides, so a number typed into an integer column is an integer
   await edit(page, 1, 'n', '10', 'automatic')
   // NULL
   await cell(page, 1, 'b').dblclick()
   await editor(page).getByTestId('engine-cell-null').check()
   await editor(page).getByTestId('engine-cell-null').press('Enter')
-  await save(page)
+  await stored(page)
 
   await expect(cell(page, 0, 'n')).toContainText('eleven')
   await expect(badge(page, 0, 'n')).toHaveText('text')
@@ -143,11 +166,12 @@ test('a STRICT table keeps its types', async ({ page }) => {
   await expect(editor(page).getByTestId('engine-cell-kind-choice')).toHaveCount(0)
   await valueBox(page).fill('not a number')
   await valueBox(page).press('Enter')
-  await page.getByTestId('engine-save').click()
-  // the engine refuses, and the row says so
+  // the engine refuses, and the row says so; the typed value stays in its cell, not stored
   await expect(page.getByTestId('engine-row-error')).toContainText(
     /cannot store TEXT value in INTEGER column/i,
   )
+  await expect(cell(page, 0, 'n')).toHaveAttribute('data-refused', 'true')
+  await expect(cell(page, 0, 'n')).toHaveText('not a number')
   await expect(page.getByTestId('engine-pending')).toBeVisible()
   if (shots) await page.screenshot({ path: `${shots}/sqlite-grid-strict.png`, fullPage: true })
   await page.reload()
@@ -158,7 +182,6 @@ test('a STRICT table keeps its types', async ({ page }) => {
   await valueBox(page).press('Escape')
   await edit(page, 0, 'a', '15', 'integer')
   await edit(page, 0, 'n', '100')
-  await save(page)
   // a column that takes anything says what it holds when that is not text
   await expect(cell(page, 0, 'a')).toContainText('15')
   await expect(badge(page, 0, 'a')).toHaveText('integer')
@@ -176,7 +199,6 @@ test('64-bit integers are whole in the grid and in the insert form', async ({ pa
   // the row is found by its whole key, and the typed number is stored whole
   await edit(page, 1, 'v', '9223372036854775806')
   await edit(page, 0, 'v', '-9223372036854775807')
-  await save(page)
   await expect(cell(page, 1, 'v')).toHaveText('9223372036854775806')
   await expect(cell(page, 0, 'v')).toHaveText('-9223372036854775807')
   await expect(cell(page, 1, 'note')).toHaveText('largest')
@@ -242,10 +264,12 @@ for (const [table, where, first] of [
 ] as const) {
   test(`a row another connection changed is not written over (${table})`, async ({ page }) => {
     await open(page)
+    // two edits that are saved together: the setting that collects them until Save
+    await saveCellsAtOnce(page, true)
     await page.goto(`${tablePage(DB, table)}?sort=${first}`)
     await expect(grid(page).locator('tbody tr[data-row]')).toHaveCount(3)
-    await edit(page, 1, 'qty', '50')
-    await edit(page, 2, 'qty', '70')
+    await edit(page, 1, 'qty', '50', undefined, true)
+    await edit(page, 2, 'qty', '70', undefined, true)
     // another program changes (keyless) or removes and puts back (keyed) the row meanwhile
     script(
       DB,
@@ -273,8 +297,9 @@ for (const [table, where, first] of [
     // nothing of the set was stored
     await expect(cell(page, 2, 'qty')).toHaveText(table === 'keyless' ? '7' : '3')
     // on the rows as they are now the edit is stored
-    await edit(page, 1, 'qty', '51')
-    await save(page)
+    await edit(page, 1, 'qty', '51', undefined, true)
+    await page.getByTestId('engine-save').click()
+    await expect(page.getByTestId('engine-pending')).toHaveCount(0)
     await expect(cell(page, 1, 'qty')).toHaveText('51')
   })
 }
@@ -296,4 +321,187 @@ test('views and virtual tables are only read', async ({ page }) => {
   }
   if (shots) await page.screenshot({ path: `${shots}/sqlite-grid-browse-only.png`, fullPage: true })
   expect(bad).toEqual([])
+})
+
+test.describe('when an edit is saved (SaveCellsAtOnce)', () => {
+  const rows = (page: Page) => grid(page).locator('tbody tr[data-row]')
+  const sentChanges = (page: Page) => {
+    const sent: { changes: { op: string; id?: string }[] }[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && /\/changes$/.test(new URL(r.url()).pathname)) sent.push(r.postDataJSON())
+    })
+    return sent
+  }
+
+  test('by default Enter saves the cell: no Save bar, the value is there after a reload', async ({
+    page,
+  }) => {
+    const bad = watchFailures(page)
+    const sent = sentChanges(page)
+    await page.goto(`${tablePage(DB, 'auto')}?sort=id`)
+    await expect(rows(page)).toHaveCount(3)
+    await cell(page, 0, 'name').dblclick()
+    await valueBox(page).fill('uno')
+    await valueBox(page).press('Enter')
+    // a cell of another row is typed while the first is on its way: the saves go one after another
+    await cell(page, 1, 'qty').dblclick()
+    await valueBox(page).fill('21')
+    await valueBox(page).press('Enter')
+    await stored(page)
+    await expect(page.getByTestId('engine-save')).toHaveCount(0)
+    await expect(grid(page).locator('td[data-pending]')).toHaveCount(0)
+    await expect(cell(page, 0, 'name')).toHaveText('uno')
+    await expect(cell(page, 1, 'qty')).toHaveText('21')
+    // each cell was its own request, of its record's update alone
+    expect(sent.map((s) => s.changes.map((c) => c.op))).toEqual([['update'], ['update']])
+    // leaving the editor with a changed value saves as Enter does; an unchanged one sends nothing
+    await cell(page, 2, 'qty').dblclick()
+    await valueBox(page).fill('31')
+    await page.getByTestId('engine-count').click()
+    await stored(page)
+    await cell(page, 2, 'name').dblclick()
+    await valueBox(page).press('Enter')
+    await stored(page)
+    expect(sent).toHaveLength(3)
+    if (shots) await page.screenshot({ path: `${shots}/sqlite-grid-saved-at-once.png`, fullPage: true })
+    await page.reload()
+    await expect(cell(page, 0, 'name')).toHaveText('uno')
+    await expect(cell(page, 1, 'qty')).toHaveText('21')
+    await expect(cell(page, 2, 'qty')).toHaveText('31')
+    expect(await runSql(page, DB, 'SELECT name, qty FROM auto ORDER BY id')).toEqual([
+      ['uno', '10'],
+      ['two', '21'],
+      ['three', '31'],
+    ])
+    expect(bad).toEqual([])
+  })
+
+  test('a refused cell keeps the typed value with the error, to save again or discard', async ({ page }) => {
+    await page.goto(`${tablePage(DB, 'auto')}?sort=id`)
+    await expect(rows(page)).toHaveCount(3)
+    // a CHECK constraint: the server refuses
+    await cell(page, 1, 'qty').dblclick()
+    await valueBox(page).fill('-5')
+    await valueBox(page).press('Enter')
+    const error = page.getByTestId('engine-row-error')
+    await expect(error).toContainText(/CHECK constraint failed/)
+    await expect(grid(page).locator('tr[data-row="1"] + tr')).toHaveAttribute(
+      'data-testid',
+      'engine-row-error',
+    )
+    // the typed value is still in the cell, marked as not stored, and counted as unsaved
+    await expect(cell(page, 1, 'qty')).toHaveText('-5')
+    await expect(cell(page, 1, 'qty')).toHaveAttribute('data-refused', 'true')
+    await expect(page.getByTestId('engine-pending')).toContainText('1 unsaved row')
+    expect(await runSql(page, DB, 'SELECT qty FROM auto WHERE id = 2')).toEqual([['21']])
+    if (shots) await page.screenshot({ path: `${shots}/sqlite-grid-refused-at-once.png`, fullPage: true })
+
+    // another row is saved meanwhile: the refused one keeps its value and its error
+    await cell(page, 0, 'qty').dblclick()
+    await valueBox(page).fill('11')
+    await valueBox(page).press('Enter')
+    await gridSettled(page)
+    await expect(cell(page, 0, 'qty')).toHaveText('11')
+    await expect(cell(page, 0, 'qty')).not.toHaveAttribute('data-pending', 'true')
+    await expect(error).toHaveCount(1)
+    await expect(cell(page, 1, 'qty')).toHaveText('-5')
+    await expect(cell(page, 1, 'qty')).toHaveAttribute('data-refused', 'true')
+
+    // typing a value the server takes saves the row, and the error goes
+    await edit(page, 1, 'qty', '22')
+    await expect(cell(page, 1, 'qty')).toHaveText('22')
+
+    // Discard gives a refused edit up: the cell shows what is stored
+    await cell(page, 2, 'qty').dblclick()
+    await valueBox(page).fill('-1')
+    await valueBox(page).press('Enter')
+    await expect(error).toHaveCount(1)
+    await page.getByRole('button', { name: 'Discard' }).click()
+    await expect(error).toHaveCount(0)
+    await expect(page.getByTestId('engine-pending')).toHaveCount(0)
+    await expect(cell(page, 2, 'qty')).toHaveText('31')
+    await page.reload()
+    await expect(cell(page, 0, 'qty')).toHaveText('11')
+    await expect(cell(page, 1, 'qty')).toHaveText('22')
+    await expect(cell(page, 2, 'qty')).toHaveText('31')
+  })
+
+  test('a new row waits for Save while cells are saved at once; a delete asks and writes', async ({
+    page,
+  }) => {
+    await page.goto(`${tablePage(DB, 'auto')}?sort=id`)
+    await expect(rows(page)).toHaveCount(3)
+    await page.getByTestId('engine-add-row').click()
+    const fresh = grid(page).locator('tr[data-new-row="0"]')
+    await fresh.locator('td[data-column="name"]').dblclick()
+    await valueBox(page).fill('four')
+    await valueBox(page).press('Enter')
+    await expect(page.getByTestId('engine-pending')).toContainText('1 unsaved row')
+    expect(await runSql(page, DB, 'SELECT count(*) FROM auto')).toEqual([['3']])
+    // a cell of a stored row is saved and the rows are read again: the new row is still there
+    await cell(page, 0, 'qty').dblclick()
+    await valueBox(page).fill('12')
+    await valueBox(page).press('Enter')
+    await gridSettled(page)
+    await expect(cell(page, 0, 'qty')).toHaveText('12')
+    await expect(cell(page, 0, 'qty')).not.toHaveAttribute('data-pending', 'true')
+    await expect(fresh.locator('td[data-column="name"]')).toHaveText('four')
+    await expect(page.getByTestId('engine-pending')).toContainText('1 unsaved row')
+    await page.getByTestId('engine-save').click()
+    await expect(page.getByTestId('engine-pending')).toHaveCount(0)
+    await expect(rows(page)).toHaveCount(4)
+    await expect(cell(page, 3, 'name')).toHaveText('four')
+    // ticked rows are deleted after the question, at once
+    await grid(page).locator('tr[data-row="3"] input[type="checkbox"]').check()
+    await page.getByTestId('engine-delete-rows').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'OK' }).click()
+    await expect(rows(page)).toHaveCount(3)
+    expect(await runSql(page, DB, 'SELECT count(*) FROM auto')).toEqual([['3']])
+  })
+
+  test('a row another connection changed is not written over by a cell saved at once', async ({ page }) => {
+    await page.goto(`${tablePage(DB, 'keyless')}?sort=name`)
+    await expect(rows(page)).toHaveCount(3)
+    script(DB, "UPDATE keyless SET qty = 8 WHERE name = 'plum'")
+    await cell(page, 2, 'qty').dblclick()
+    await valueBox(page).fill('71')
+    await valueBox(page).press('Enter')
+    const conflict = page.getByTestId('engine-row-conflict')
+    await expect(conflict).toContainText('since you opened it')
+    await expect(cell(page, 2, 'qty')).toHaveText('71')
+    await expect(cell(page, 2, 'qty')).toHaveAttribute('data-refused', 'true')
+    await conflict.getByTestId('engine-conflict-reload').click()
+    await expect(conflict).toHaveCount(0)
+    await expect(page.getByTestId('engine-pending')).toHaveCount(0)
+    await expect(cell(page, 2, 'qty')).toHaveText('8')
+    await edit(page, 2, 'qty', '72')
+    await expect(cell(page, 2, 'qty')).toHaveText('72')
+  })
+
+  test('with the setting on, edits wait: unsaved counter, Preview SQL, Discard, Save', async ({ page }) => {
+    const sent = sentChanges(page)
+    await saveCellsAtOnce(page, true)
+    await page.goto(`${tablePage(DB, 'auto')}?sort=id`)
+    await expect(rows(page)).toHaveCount(3)
+    await edit(page, 0, 'name', 'eins', undefined, true)
+    await edit(page, 1, 'name', 'zwei', undefined, true)
+    await expect(page.getByTestId('engine-pending')).toContainText('2 unsaved rows')
+    expect(sent).toEqual([])
+    expect(await runSql(page, DB, 'SELECT name FROM auto WHERE id = 1')).toEqual([['uno']])
+    await page.getByTestId('engine-preview').click()
+    await expect(page.getByTestId('preview-sql')).toContainText('UPDATE')
+    await page.locator('#previewSQLCloseButton').click()
+    await page.getByRole('button', { name: 'Discard' }).click()
+    await expect(page.getByTestId('engine-pending')).toHaveCount(0)
+    await expect(cell(page, 0, 'name')).toHaveText('uno')
+    await edit(page, 0, 'name', 'eins', undefined, true)
+    await edit(page, 1, 'name', 'zwei', undefined, true)
+    await page.getByTestId('engine-save').click()
+    await expect(page.getByTestId('engine-pending')).toHaveCount(0)
+    // one request with both rows
+    expect(sent.map((s) => s.changes.map((c) => c.op))).toEqual([['update', 'update']])
+    await page.reload()
+    await expect(cell(page, 0, 'name')).toHaveText('eins')
+    await expect(cell(page, 1, 'name')).toHaveText('zwei')
+  })
 })

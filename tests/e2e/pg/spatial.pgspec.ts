@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Page, expect, test } from '@playwright/test'
+import { gridSettled } from '../engine-grid.ts'
 import { DB as BASE_DB, E2E_PORT, login, runSql } from './fixtures.ts'
 
 /**
@@ -136,13 +137,12 @@ test('browse edits a spatial value as text; the server refuses another reference
   await expect(editor).toHaveValue('SRID=4326;POINT(13.405 52.52)')
   await editor.fill('SRID=4326;POINT(13.4 52.5)')
   await page.keyboard.press('Enter')
-  await page.getByTestId('engine-save').click()
+  await gridSettled(page)
   await expect(cell(page, 2, 'geom')).toHaveText('SRID=4326;POINT(13.4 52.5)')
 
   await cell(page, 2, 'geom').dblclick()
   await editor.fill('SRID=3857;POINT(1 2)')
   await page.keyboard.press('Enter')
-  await page.getByTestId('engine-save').click()
   await expect(page.getByTestId('engine-row-error')).toContainText('SRID')
   await page.reload()
   await expect(cell(page, 2, 'geom')).toHaveText('SRID=4326;POINT(13.4 52.5)')
@@ -225,7 +225,7 @@ test('a grid cell opens the geometry editor, which writes in the reference syste
   // the editor is still open with the drawn value: nothing was stored on the way
   await expect(editor.locator('textarea, input').first()).toHaveValue('SRID=4326;POINT(2.35 48.8566)')
   await page.keyboard.press('Enter')
-  await page.getByTestId('engine-save').click()
+  await gridSettled(page)
   await expect(cell(page, 1, 'geom')).toHaveText('SRID=4326;POINT(2.35 48.8566)')
   // a value with Z is typed, not drawn
   await cell(page, 1, 'any_shape').dblclick()

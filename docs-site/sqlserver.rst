@@ -110,7 +110,9 @@ What you can do
   An identity column is left to the server unless you tick it to give a value
   (``SET IDENTITY_INSERT``). A table with a ``rowversion`` column is changed
   only if the row was not changed meanwhile; otherwise the row says so and
-  offers to reload it or to save anyway.
+  offers to reload it or to save anyway. A cell is saved when you press
+  Enter, unless :config:option:`$cfg['SaveCellsAtOnce']` collects the edits
+  until **Save** (see *Editing* in :doc:`postgresql`).
 * The SQL page with T-SQL highlighting and completion. A script is cut at
   ``GO`` lines as sqlcmd does (``GO 5`` runs a batch five times); each batch
   has a panel with **Results**, every result set in a grid of its own, and

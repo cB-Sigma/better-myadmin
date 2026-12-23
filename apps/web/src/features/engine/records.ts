@@ -227,6 +227,89 @@ export function buildChanges(p: PendingChanges): { changes: Change[]; origins: C
   return { changes, origins }
 }
 
+/**
+ * Whether the grid collects edits until Save (`$cfg['SaveCellsAtOnce']`, which the user's
+ * preferences can set) instead of saving each cell as it is committed. Anything but `true` is the
+ * default: each cell is saved at once, as in the grid of a MySQL server.
+ */
+export const editsAreStaged = (saveCellsAtOnce: unknown): boolean => saveCellsAtOnce === true
+
+/** The row of the grid a change came from: a record by its identity, a new row by its place. */
+export const rowKeyOf = (o: ChangeOrigin): string => (o.kind === 'insert' ? `new:${o.index}` : `id:${o.id}`)
+
+/**
+ * The change set of one record's edited cells alone: what a grid that saves each cell at once
+ * sends when a cell is committed. Empty when nothing of the record is pending.
+ */
+export function buildRecordUpdate(
+  id: string,
+  updates: PendingChanges['updates'],
+  version?: string,
+): { changes: Change[]; origins: ChangeOrigin[] } {
+  const cells = updates.get(id)
+  if (cells === undefined || cells.size === 0) return { changes: [], origins: [] }
+  return buildChanges({
+    updates: new Map([[id, cells]]),
+    inserts: [],
+    deletes: [],
+    ...(version !== undefined ? { versions: new Map([[id, version]]) } : {}),
+  })
+}
+
+/** What a grid holds of rows whose change is not stored: the edits, and what the server refused. */
+export interface HeldRows {
+  updates: ReadonlyMap<string, ReadonlyMap<string, Cell>>
+  /** By row key (`rowKeyOf`). */
+  errors: ReadonlyMap<string, EngineError>
+  conflicts: { rows: ReadonlySet<string>; versioned: ReadonlySet<string>; deletes: readonly string[] }
+}
+
+/**
+ * What stays of the held rows when the records were read again while cells are saved at once: an
+ * edit the server refused stays on its record as long as the record is there, so one row's save
+ * and the reload after it do not take another row's refused edit away. New rows (`new:` keys) are
+ * not records of the page and stay. A record that is gone takes its edit, error and conflict along.
+ */
+export function heldAfterReload<T extends HeldRows>(held: T, ids: ReadonlySet<string>) {
+  const keyStays = (key: string) => key.startsWith('new:') || (key.startsWith('id:') && ids.has(key.slice(3)))
+  return {
+    updates: new Map([...held.updates].filter(([id, cells]) => ids.has(id) && cells.size > 0)),
+    errors: new Map([...held.errors].filter(([key]) => keyStays(key))),
+    conflicts: {
+      rows: new Set([...held.conflicts.rows].filter(keyStays)),
+      versioned: new Set([...held.conflicts.versioned].filter(keyStays)),
+      deletes: held.conflicts.deletes.filter((id) => ids.has(id)),
+    },
+  }
+}
+
+/** The held rows without those of the given keys: their change was stored, or given up. */
+export function heldWithout(held: HeldRows, keys: ReadonlySet<string>) {
+  const out = (key: string) => keys.has(key)
+  return {
+    updates: new Map([...held.updates].filter(([id]) => !out(`id:${id}`))),
+    errors: new Map([...held.errors].filter(([key]) => !out(key))),
+    conflicts: {
+      rows: new Set([...held.conflicts.rows].filter((k) => !out(k))),
+      versioned: new Set([...held.conflicts.versioned].filter((k) => !out(k))),
+      deletes: held.conflicts.deletes.filter((id) => !out(`id:${id}`)),
+    },
+  }
+}
+
+/**
+ * Runs tasks one after another in the order they were given, whatever each one's outcome: the
+ * saves of a grid go to the server one at a time, each after the reload the one before it caused.
+ */
+export function serialRunner(): <T>(task: () => Promise<T>) => Promise<T> {
+  let last: Promise<unknown> = Promise.resolve()
+  return <T>(task: () => Promise<T>): Promise<T> => {
+    const next = last.then(task, task)
+    last = next.catch(() => undefined)
+    return next
+  }
+}
+
 /** The statements of a preview as one text, each ended, with its parameters as a comment. */
 export function previewText(
   statements: readonly { text: string; params?: readonly Cell[] | undefined }[],

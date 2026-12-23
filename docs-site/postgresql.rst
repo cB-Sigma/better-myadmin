@@ -219,10 +219,18 @@ that has not been analysed recently.
 *Editing.* A double click edits a cell: a choice for booleans and
 enumerations, text otherwise, and NULL for a column that allows it. "Add
 row" adds a line whose untouched cells take their defaults, and ticked rows
-can be deleted. Nothing is written until **Save**; **Preview SQL** shows the
-statements first. When the server refuses a change, its message, SQLSTATE,
-detail and hint are shown under the row concerned and nothing of that save
-is kept.
+can be deleted after a confirmation. As on a MySQL server, a cell is saved
+when you press Enter or leave it with a changed value. When the server
+refuses a change, its message, SQLSTATE, detail and hint are shown under the
+row concerned and nothing of that save is stored: the cell keeps what you
+typed, marked as not saved, until you type a value the server takes, press
+**Save** to try again, or **Discard** it. A new row needs several values, so
+it waits until you press **Save**. To collect all edits and write them
+together, turn on *Grid editing: save all edited cells at once* in Settings,
+Main panel, Browse mode (:config:option:`$cfg['SaveCellsAtOnce']`): nothing
+is then written until **Save**, and **Preview SQL** shows the statements
+first. The same holds for SQLite and SQL Server, and for a result of the SQL
+page that can be edited.
 
 *Tables without a key.* A table that has neither a primary key nor a unique
 index can still be edited. Its rows are addressed by where they are stored

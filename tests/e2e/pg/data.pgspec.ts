@@ -256,7 +256,6 @@ test('columns are hidden, shown and reordered, and stay so after a reload', asyn
   await page.keyboard.press('Control+a')
   await page.keyboard.type('Renamed')
   await page.keyboard.press('Enter')
-  await page.getByTestId('engine-save').click()
   await expect(cell(page, 0, 'name')).toHaveText('Renamed')
   expect(await scalar(page, 'SELECT name FROM shop.customers WHERE id = 1', DBD)).toBe('Renamed')
   // everything back

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { type Page, expect, test } from '@playwright/test'
+import { gridSettled } from '../engine-grid.ts'
 import { DB as BASE_DB, E2E_PORT, FIXTURE, FIXTURE_MORE, PG, login, runSql } from './fixtures.ts'
 
 /**
@@ -170,23 +171,21 @@ test('query results: saved edits are put in place from what the server stored', 
   page.on('request', (r) => {
     if (r.url().endsWith('/execute')) executes.push(r.postData() ?? '')
   })
-  await resultCell(page, 2, 'name').dblclick()
-  await page.getByTestId('engine-cell-editor').locator('textarea, input').first().fill('Stored In Place')
-  await page.keyboard.press('Enter')
+  // Enter saves a cell of a result as it does on the Browse page. A change that breaks a CHECK
+  // is not stored: its row says so and keeps what was typed, until it is given up
   await resultCell(page, 4, 'name').dblclick()
   await page.getByTestId('engine-cell-editor').locator('textarea, input').first().fill('')
   await page.keyboard.press('Enter')
-  await page.getByTestId('engine-save').click()
-  // the second change breaks a CHECK: nothing is stored, the rows stay as they were typed
   await expect(page.getByTestId('engine-row-error')).toContainText('customers_name_check')
+  await expect(resultCell(page, 4, 'name')).toHaveAttribute('data-refused', 'true')
   await page.getByRole('button', { name: 'Discard' }).click()
   await expect(page.getByTestId('engine-row-error')).toHaveCount(0)
-  await expect(resultCell(page, 2, 'name')).toHaveText('Customer 28')
+  await expect(resultCell(page, 4, 'name')).toHaveText('Customer 30')
 
   await resultCell(page, 2, 'name').dblclick()
   await page.getByTestId('engine-cell-editor').locator('textarea, input').first().fill('Stored In Place')
   await page.keyboard.press('Enter')
-  await page.getByTestId('engine-save').click()
+  await gridSettled(page, 'engine-result-grid')
   await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   await expect(resultCell(page, 2, 'name')).toHaveText('Stored In Place')
   await expect(resultCell(page, 2, 'email')).toHaveText('c28@example.org')
@@ -197,7 +196,7 @@ test('query results: saved edits are put in place from what the server stored', 
   await resultCell(page, 2, 'name').dblclick()
   await page.getByTestId('engine-cell-editor').locator('textarea, input').first().fill('Stored Twice')
   await page.keyboard.press('Enter')
-  await page.getByTestId('engine-save').click()
+  await gridSettled(page, 'engine-result-grid')
   await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   await expect(resultCell(page, 2, 'name')).toHaveText('Stored Twice')
   await page.goto(`${shop}/t/customers/browse?pos=25`)

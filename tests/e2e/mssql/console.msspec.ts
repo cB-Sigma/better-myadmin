@@ -96,6 +96,8 @@ test('a script of batches: GO and GO n, every result in its grid, the messages i
   await expect(grids.nth(1).locator('th[data-column]')).toHaveText([/^n/, /^total/])
   await expect(grids.nth(1).locator('tr[data-row="0"] td[data-column="total"]')).toHaveText('15')
   // a batch is not edited where it is shown
+  await grids.nth(0).locator('tr[data-row="1"] td[data-column]').first().dblclick()
+  await expect(page.getByTestId('engine-cell-editor')).toHaveCount(0)
   await expect(first.getByTestId('engine-save')).toHaveCount(0)
   if (shots) await page.screenshot({ path: `${shots}/mssql-console-results.png`, fullPage: true })
 

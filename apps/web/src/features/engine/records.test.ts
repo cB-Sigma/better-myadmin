@@ -1,13 +1,17 @@
-import type { InsertFormField, TypeInfo } from '@bettermyadmin/engine-api'
+import { type Cell, type InsertFormField, type TypeInfo, engineError } from '@bettermyadmin/engine-api'
 import { describe, expect, it } from 'vitest'
 import { BYTES_KIND } from '../../lib/engine/grid.ts'
 import {
   InvalidEntryError,
   buildChanges,
   buildFilter,
+  buildRecordUpdate,
+  editsAreStaged,
   emptyBrowseState,
   errorMarks,
   formatBrowseState,
+  heldAfterReload,
+  heldWithout,
   hexDump,
   initialEntry,
   insertChange,
@@ -19,6 +23,8 @@ import {
   parseBrowseState,
   prettyJson,
   previewText,
+  rowKeyOf,
+  serialRunner,
 } from './records.ts'
 
 const OPS: TypeInfo['operators'] = [
@@ -468,5 +474,133 @@ describe('the marks of a batch that said its failures in order', () => {
       messages: [{ kind: 'error', text: 'boom', scriptLine: null }],
     }
     expect(errorMarks(script, [batch])).toEqual([{ from: at(3), to: script.length - 5, message: 'boom' }])
+  })
+})
+
+describe('when the grid saves an edit (SaveCellsAtOnce)', () => {
+  const refused = engineError({
+    engine: 'postgresql',
+    kind: 'constraint',
+    message: 'violates check',
+    code: '23514',
+  })
+  const cells = (o: Record<string, Cell>) => new Map<string, Cell>(Object.entries(o))
+
+  it('collects edits only when the setting is on: the default saves each cell at once', () => {
+    expect(editsAreStaged(true)).toBe(true)
+    expect(editsAreStaged(false)).toBe(false)
+    // not answered yet, or not a boolean: the default
+    expect(editsAreStaged(undefined)).toBe(false)
+    expect(editsAreStaged('true')).toBe(false)
+  })
+
+  it('sends one record alone: its edited cells as one update, with the version it was read in', () => {
+    const updates = new Map([
+      ['a', cells({ name: 'x', email: null })],
+      ['b', cells({ name: 'y' })],
+      ['c', cells({})],
+    ])
+    expect(buildRecordUpdate('a', updates, '0x01')).toEqual({
+      changes: [
+        {
+          op: 'update',
+          id: 'a',
+          set: [
+            { field: ['name'], value: 'x' },
+            { field: ['email'], value: null },
+          ],
+          version: '0x01',
+        },
+      ],
+      origins: [{ kind: 'update', id: 'a' }],
+    })
+    // no version: the record is changed whatever it is now (none kept, or "save anyway")
+    expect(buildRecordUpdate('b', updates).changes).toEqual([
+      { op: 'update', id: 'b', set: [{ field: ['name'], value: 'y' }] },
+    ])
+    // nothing of the record is pending: nothing is sent
+    expect(buildRecordUpdate('c', updates).changes).toEqual([])
+    expect(buildRecordUpdate('gone', updates).changes).toEqual([])
+  })
+
+  it('names the row of a change', () => {
+    expect(rowKeyOf({ kind: 'update', id: 'a' })).toBe('id:a')
+    expect(rowKeyOf({ kind: 'delete', id: 'a' })).toBe('id:a')
+    expect(rowKeyOf({ kind: 'insert', index: 2 })).toBe('new:2')
+  })
+
+  const held = {
+    updates: new Map([
+      ['a', cells({ name: '' })],
+      ['b', cells({ qty: '7' })],
+      ['c', cells({})],
+    ]),
+    errors: new Map([
+      ['id:a', refused],
+      ['id:b', refused],
+      ['new:0', refused],
+    ]),
+    conflicts: { rows: new Set(['id:b']), versioned: new Set(['id:b']), deletes: ['b', 'z'] },
+  }
+
+  it('keeps a refused edit on its record when the rows are read again after another row was saved', () => {
+    const kept = heldAfterReload(held, new Set(['a', 'x']))
+    // a is still shown: its typed value and its error stay. b is gone, with all it held
+    expect([...kept.updates.keys()]).toEqual(['a'])
+    expect(kept.updates.get('a')?.get('name')).toBe('')
+    // a new row is not a record of the page: what the server said of it stays
+    expect([...kept.errors.keys()]).toEqual(['id:a', 'new:0'])
+    expect(kept.conflicts).toEqual({ rows: new Set(), versioned: new Set(), deletes: [] })
+    // every record still there: everything stays, but a row with no edited cell
+    const all = heldAfterReload(held, new Set(['a', 'b', 'c', 'z']))
+    expect([...all.updates.keys()]).toEqual(['a', 'b'])
+    expect(all.errors.size).toBe(3)
+    expect(all.conflicts).toEqual({
+      rows: new Set(['id:b']),
+      versioned: new Set(['id:b']),
+      deletes: ['b', 'z'],
+    })
+  })
+
+  it('lets go of the rows that were stored or given up, and of nothing else', () => {
+    const rest = heldWithout(held, new Set(['id:b']))
+    expect([...rest.updates.keys()]).toEqual(['a', 'c'])
+    expect([...rest.errors.keys()]).toEqual(['id:a', 'new:0'])
+    expect(rest.conflicts).toEqual({ rows: new Set(), versioned: new Set(), deletes: ['z'] })
+    expect(heldWithout(held, new Set()).updates.size).toBe(3)
+    // the given state is not changed
+    expect(held.updates.size).toBe(3)
+    expect(held.errors.size).toBe(3)
+  })
+
+  it('runs saves one at a time, in the order asked, also after one failed', async () => {
+    const run = serialRunner()
+    const log: string[] = []
+    let release: () => void = () => {}
+    const first = run(async () => {
+      log.push('1 starts')
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      log.push('1 ends')
+      return 1
+    })
+    const second = run(async () => {
+      log.push('2 starts')
+      throw new Error('refused')
+    })
+    const third = run(async () => {
+      log.push('3 starts')
+      return 3
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    // the second waits for the first, however long it takes
+    expect(log).toEqual(['1 starts'])
+    release()
+    await expect(first).resolves.toBe(1)
+    await expect(second).rejects.toThrow('refused')
+    await expect(third).resolves.toBe(3)
+    expect(log).toEqual(['1 starts', '1 ends', '2 starts', '3 starts'])
   })
 })

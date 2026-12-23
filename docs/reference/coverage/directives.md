@@ -34,7 +34,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `CSPAllow` | apps/server/src/http/headers.ts:16 |  |
 | ✅ | `DBG/demo` | apps/server/src/routes/meta.ts:20<br>apps/server/src/setup/service.ts:55<br>apps/server/src/setup/service.ts:119<br>apps/web/src/features/shell/DemoBanner.tsx:15<br>apps/web/src/features/shell/session/DemoNotice.tsx:7 |  |
 | ✅ | `DefaultConnectionCollation` | apps/server/src/routes/shell.ts:87<br>apps/server/src/server-admin/context.ts:59<br>packages/engine-mysql/src/server/connection/pool-manager.ts:254<br>packages/engine-mysql/src/server/connection/pool-manager.ts:301 |  |
-| ✅ | `DefaultLang` | apps/server/src/setup/service.ts:79<br>apps/web/src/features/setup/OverviewPage.tsx:193<br>apps/web/src/features/setup/OverviewPage.tsx:195<br>apps/web/src/features/setup/OverviewPage.tsx:196<br>apps/server/src/i18n.ts:13 |  |
+| ✅ | `DefaultLang` | apps/server/src/setup/service.ts:79<br>apps/web/src/features/setup/OverviewPage.tsx:194<br>apps/web/src/features/setup/OverviewPage.tsx:196<br>apps/web/src/features/setup/OverviewPage.tsx:197<br>apps/server/src/i18n.ts:13 |  |
 | ✅ | `DefaultTabServer` | apps/server/src/navigation/service.ts:70<br>apps/web/src/features/shell/Breadcrumb.tsx:42 |  |
 | ✅ | `DefaultTabTable` | apps/server/src/browse/special-links.ts:144<br>apps/server/src/navigation/nodes.ts:707<br>apps/server/src/privileges/service.ts:226<br>apps/web/src/features/shell/Breadcrumb.tsx:56<br>apps/web/src/routes/s/$server/db/$db/t/$table/index.tsx:13 |  |
 | ✅ | `DefaultTransformations/Inline/1` | packages/transformations/src/index.ts:773 | read under a computed name — defaults.<Plugin> (TransformationsPlugin::getOptions) |
@@ -73,7 +73,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `ProxyUser` | apps/server/src/util/http-request.ts:33<br>apps/server/src/util/http-request.ts:35 |  |
 | ✅ | `QueryHistoryDB` | apps/server/src/metadata/service.ts:334<br>apps/server/src/routes/user-store.ts:196<br>packages/metadata/src/history.ts:39<br>packages/metadata/src/history.ts:50 |  |
 | ✅ | `SendErrorReports` | apps/server/src/routes/telemetry.ts:60<br>apps/web/src/features/shell/layout/ShellLayout.tsx:208 | X19 |
-| ✅ | `ServerDefault` | apps/server/src/setup/service.ts:80<br>apps/web/src/features/setup/OverviewPage.tsx:207<br>apps/web/src/features/setup/OverviewPage.tsx:209<br>apps/web/src/features/setup/OverviewPage.tsx:210<br>apps/server/src/app.ts:226 |  |
+| ✅ | `ServerDefault` | apps/server/src/setup/service.ts:80<br>apps/web/src/features/setup/OverviewPage.tsx:208<br>apps/web/src/features/setup/OverviewPage.tsx:210<br>apps/web/src/features/setup/OverviewPage.tsx:211<br>apps/server/src/app.ts:226 |  |
 | ✅ | `Servers/*/AllowDeny/order` | apps/server/src/auth/login.ts:33<br>apps/server/src/auth/login.ts:34 |  |
 | ✅ | `Servers/*/AllowDeny/rules` | apps/server/src/auth/login.ts:37 |  |
 | ✅ | `Servers/*/AllowNoPassword` | apps/server/src/setup/checks.ts:158<br>apps/server/src/auth/login.ts:44<br>apps/server/src/privileges/privileges.ts:432<br>apps/server/src/shell/password.ts:88 |  |
@@ -148,7 +148,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `RowActionLinks` | apps/server/src/browse/grid.ts:865<br>apps/web/src/features/browse/GridTable.tsx:168<br>apps/web/src/features/browse/GridTable.tsx:837 |  |
 | ✅ | `RowActionLinksWithoutUnique` | apps/server/src/browse/grid.ts:318 |  |
 | ✅ | `RowActionType` | packages/ui/src/components/icon.tsx:43<br>apps/server/src/browse/grid.ts:866<br>apps/web/src/features/browse/GridTable.tsx:682<br>apps/web/src/features/browse/GridTable.tsx:693<br>apps/web/src/features/browse/GridTable.tsx:771 |  |
-| ✅ | `SaveCellsAtOnce` | apps/server/src/browse/grid.ts:868<br>apps/web/src/features/browse/GridTable.tsx:313<br>apps/web/src/features/browse/GridTable.tsx:382 |  |
+| ✅ | `SaveCellsAtOnce` | apps/server/src/browse/grid.ts:868<br>apps/web/src/features/browse/GridTable.tsx:313<br>apps/web/src/features/browse/GridTable.tsx:382<br>apps/web/src/features/engine/RecordGrid.tsx:251 |  |
 | ✅ | `Servers/*/MaxTableUiprefs` | apps/server/src/metadata/service.ts:339 |  |
 | ✅ | `Servers/*/table_uiprefs` | packages/metadata/src/storage.ts:35<br>packages/metadata/src/storage.ts:57<br>packages/metadata/src/storage.ts:80<br>packages/metadata/src/storage.ts:102 | read under a computed name — DIRECTIVE_PARAM (Relation::fillRelationParamsWithTableNames) |
 | ✅ | `ShowAll` | apps/server/src/browse/grid.ts:607<br>apps/server/src/browse/grid.ts:875<br>apps/server/src/insert-edit/foreign.ts:22 |  |

@@ -227,7 +227,6 @@ test('transformations: a display transformation in the grid, an input transforma
   const editor = page.getByTestId('engine-cell-editor')
   await editor.locator('textarea, input[aria-label="name"]').first().fill('lower case')
   await page.keyboard.press('Enter')
-  await page.getByTestId('engine-save').click()
   await expect(page.getByText(/Validation failed for the input string lower case\./)).toBeVisible()
   await page.reload()
   await expect(cell(page, 1, 'name')).toHaveText('Customer 2')

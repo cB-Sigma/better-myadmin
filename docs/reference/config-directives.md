@@ -298,7 +298,7 @@ All of these are editable in setup (Servers > Configuration storage), where the 
 | `DisplayBinaryAsHex` | bool | `true` | **removed 4.3.0** | | - | - |
 | `GridEditing` | string | `'double-click'` | `'double-click'`, `'click'`, `'disabled'` | What triggers inline cell editing. | `DisplayResults`, JS `makegrid` | user/page |
 | `RelationalDisplay` | string | `'K'` | `'K'` (key), `'D'` (display column) | Default of the "Relational key / display column" browse option. | `DisplayResults` | user/page |
-| `SaveCellsAtOnce` | bool | `false` | | Grid editing saves all edited cells with one Save button instead of per cell. | JS `makegrid` | user/page |
+| `SaveCellsAtOnce` | bool | `false` | | Grid editing saves all edited cells with one Save button instead of per cell. Followed on every engine (the record grid of PostgreSQL, SQLite and SQL Server too). | JS `makegrid` | user/page |
 
 ## 9. Editing mode
 

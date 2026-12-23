@@ -3493,6 +3493,13 @@ Browse mode
     Defines whether or not to save all edited cells at once for grid
     editing.
 
+    BetterMyAdmin follows it on every engine. When false, a cell is saved as
+    soon as its edit is finished; a cell the server refused keeps what was
+    typed, with the error under its row, until it is saved again or discarded.
+    When true, edits are collected and written together with the grid's Save
+    button. On PostgreSQL, SQLite and SQL Server a new row typed into the grid
+    waits for Save either way.
+
 Editing mode
 ------------
 

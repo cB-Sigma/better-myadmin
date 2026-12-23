@@ -6,6 +6,16 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 
 ### Changed
 
+- **Editing a cell on PostgreSQL, SQLite and SQL Server saves it on Enter, as on MySQL.** The grid
+  of these engines collected every edit until **Save** in its footer; it now follows
+  `$cfg['SaveCellsAtOnce']` (Settings, Main panel, Browse mode: "Grid editing: save all edited
+  cells at once") like the MySQL grid. With the setting off, the default, a cell is saved when you
+  press Enter or leave it with a changed value, on the Browse page and in an editable result of
+  the SQL page. A cell the server refuses keeps what you typed, marked, with the server's message
+  under its row, until you type a value it takes, press **Save** to try again or **Discard** it;
+  a row someone else changed still offers to reload or to save anyway. A new row waits for
+  **Save**, and deleting asks and then deletes, as before. Turn the setting on to get the earlier
+  behaviour back: nothing is written until **Save**, with **Preview SQL** first.
 - The CodeQL workflow added in 2.0.0 is removed: the organisation enforces GitHub's default setup
   for code scanning, which rejects the results of a workflow of the repository's own.
 

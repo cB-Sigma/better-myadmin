@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Page, expect, test } from '@playwright/test'
+import { gridSettled } from '../engine-grid.ts'
 import { adminPage, dbName, scalar } from './admin-fixtures.ts'
 import { login, runSql } from './fixtures.ts'
 
@@ -174,8 +175,8 @@ test('the grid replaces a bytea value from a file and saves a value to a file', 
   expect([...readFileSync(await saved.path())]).toEqual([0, 255, 65])
   // a file longer than the grid types as hexadecimal digits is stored as it is
   await editor.getByTestId('value-upload').setInputFiles(path)
-  await expect(cell(page, 0, 'body')).toHaveAttribute('data-pending', 'true')
-  await page.getByTestId('engine-save').click()
+  // the file is the cell's new value: it is saved as a typed one is
+  await gridSettled(page)
   await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   expect(
     await scalar(
@@ -188,7 +189,7 @@ test('the grid replaces a bytea value from a file and saves a value to a file', 
   await cell(page, 0, 'day').dblclick()
   await page.getByTestId('engine-cell-editor').getByTestId('value-picker').fill('2027-01-31')
   await page.getByTestId('engine-cell-editor').locator('input[aria-label="day"]').press('Enter')
-  await page.getByTestId('engine-save').click()
+  await gridSettled(page)
   await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   expect(await scalar(page, 'SELECT day::text FROM shop.files WHERE id = 1', DBT)).toBe('2027-01-31')
 })

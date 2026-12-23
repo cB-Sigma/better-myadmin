@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test'
+import { gridSettled, saveCellsAtOnce } from '../engine-grid.ts'
 import { DB, DROP, E2E_PORT, FIXTURE, MSSQL, login, runSql } from './fixtures.ts'
 
 /**
@@ -228,10 +229,11 @@ test('browse: long values open whole in the viewer', async ({ page }) => {
   await page.keyboard.press('Escape')
 })
 
-test('browse: edit in place with a preview, a refusal on its row, insert and delete rows', async ({
+test('browse, edits collected until Save (SaveCellsAtOnce on): a preview, a refusal on its row, insert and delete rows', async ({
   page,
 }) => {
   await login(page)
+  await saveCellsAtOnce(page, true)
   await page.goto(`${shop}/t/customers?sort=id`)
   const editor = page.getByTestId('engine-cell-editor')
   await cell(page, 0, 'name').dblclick()
@@ -288,6 +290,41 @@ test('browse: edit in place with a preview, a refusal on its row, insert and del
   await page.getByTestId('engine-delete-rows').click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'OK' }).click()
   await expect(page.getByTestId('engine-count')).toContainText('60')
+  await saveCellsAtOnce(page, false)
+})
+
+test('browse: by default a cell is saved on Enter, as on a MySQL server', async ({ page }) => {
+  await login(page)
+  await saveCellsAtOnce(page, false)
+  await page.goto(`${shop}/t/customers?sort=id`)
+  const editor = page.getByTestId('engine-cell-editor')
+  const name = editor.locator('textarea, input[aria-label="name"]').first()
+  await cell(page, 3, 'name').dblclick()
+  await name.fill('Saved On Enter')
+  await page.keyboard.press('Enter')
+  await gridSettled(page)
+  await expect(page.getByTestId('engine-pending')).toHaveCount(0)
+  await expect(grid(page).locator('td[data-pending]')).toHaveCount(0)
+  await page.reload()
+  await expect(cell(page, 3, 'name')).toHaveText('Saved On Enter')
+
+  // what the server refuses stays in its cell, with the server's number under the row
+  await cell(page, 5, 'name').dblclick()
+  await name.fill('')
+  await page.keyboard.press('Enter')
+  const error = page.getByTestId('engine-row-error')
+  await expect(error).toContainText('customers_name_check')
+  await expect(error).toContainText('547')
+  await expect(cell(page, 5, 'name')).toHaveAttribute('data-refused', 'true')
+  await expect(page.getByTestId('engine-pending')).toContainText('1 unsaved row')
+  await cell(page, 5, 'name').dblclick()
+  await name.fill('Fixed Name')
+  await page.keyboard.press('Enter')
+  await gridSettled(page)
+  await expect(error).toHaveCount(0)
+  await expect(page.getByTestId('engine-pending')).toHaveCount(0)
+  await page.reload()
+  await expect(cell(page, 5, 'name')).toHaveText('Fixed Name')
 })
 
 test('a table without a key says so and its rows are still edited', async ({ page }) => {
@@ -297,7 +334,7 @@ test('a table without a key says so and its rows are still edited', async ({ pag
   await cell(page, 0, 'what').dblclick()
   await page.getByTestId('engine-cell-editor').locator('textarea, input').first().fill('started')
   await page.keyboard.press('Enter')
-  await page.getByTestId('engine-save').click()
+  await gridSettled(page)
   await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   await expect(cell(page, 0, 'what')).toHaveText('started')
   await expect(page.getByTestId('engine-count')).toContainText('3')

@@ -20,6 +20,7 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp, Copy, Expand, Lock, Pencil, Trash2 } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { useConfig } from '../../lib/config.ts'
 import { engineApi } from '../../lib/engine/api.ts'
 import {
   BYTES_KIND,
@@ -47,11 +48,17 @@ import {
   type ChangeOrigin,
   type SortKey,
   buildChanges,
+  buildRecordUpdate,
+  editsAreStaged,
+  heldAfterReload,
+  heldWithout,
   hexDump,
   isStaleConflict,
   isVersionConflict,
   prettyJson,
   previewText,
+  rowKeyOf,
+  serialRunner,
 } from './records.ts'
 import { cellExportText, copyText, resultCsv, resultJson, resultTsv, saveTextFile } from './resultExport.ts'
 import { editorInput, editorOutput, editorTakes } from './spatial/spatialEdit.ts'
@@ -136,6 +143,25 @@ export interface AppliedChanges {
 
 const NS = (ref: ObjectRef): ObjectRef => ({ server: ref.server, path: ref.path.slice(0, -1) })
 
+/** The rows of a grid whose change is not stored: their edits and what the server said of them. */
+interface Held {
+  /** Edited cells by record identity, then column name. */
+  updates: ReadonlyMap<string, ReadonlyMap<string, Cell>>
+  errors: ReadonlyMap<string, EngineError>
+  // rows whose change the server refused because the record is not the version that was read, and
+  // the deletes of that request (they are not pending: the request is what is sent again)
+  // `versioned`: those of them whose change carried a version, and can be sent again without it
+  conflicts: { rows: ReadonlySet<string>; versioned: ReadonlySet<string>; deletes: readonly string[] }
+}
+const NOTHING_HELD: Held = {
+  updates: new Map(),
+  errors: new Map(),
+  conflicts: { rows: new Set(), versioned: new Set(), deletes: [] },
+}
+
+/** The next turn of the event loop: by then a page that read its records again has shown them. */
+const shown = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
 /** Bytes are typed in the grid as hexadecimal digits up to this many; longer ones are replaced, not edited. */
 const TYPED_BYTES_MAX = 4096
 
@@ -143,8 +169,17 @@ const TYPED_BYTES_MAX = 4096
  * Records as a grid (docs/architecture/18-multi-engine.md#records): every cell by its
  * representation, long and structured values in a viewer that fetches the whole value, and — when
  * the container allows — editing in place: a double click edits a cell, a new row is typed into
- * the last line, ticked rows are deleted. Nothing is written until Save; what will be written can
- * be previewed, and what the server refuses is shown on the row it refused.
+ * the last line, ticked rows are deleted.
+ *
+ * When an edit is written follows `$cfg['SaveCellsAtOnce']`, as in the grid of a MySQL server. By
+ * default (false) a cell is saved as it is committed: the record's update is sent alone, in one
+ * transaction, and the page reads its records again. Saves go to the server one at a time, and no
+ * edit starts on a row whose save or reload is under way. A cell the server refused keeps the
+ * typed value, marked, with the refusal under its row; it is saved again by committing a cell of
+ * the row or with Save, or given up with Discard. A new row is not a cell of a record: it waits
+ * for Save, as it needs several values before it can be stored. With the setting on, every edit
+ * waits for Save; what will be written can be previewed. Deleting asks and then writes at once
+ * either way.
  */
 export function RecordGrid({
   columns,
@@ -212,19 +247,29 @@ export function RecordGrid({
   }, [cols, view])
   const [dragged, setDragged] = useState<string | null>(null)
   const confirm = useConfirm()
-  const [updates, setUpdates] = useState<Map<string, Map<string, Cell>>>(new Map())
+  // edits wait for Save, or (the default) each cell is saved as it is committed
+  const staged = editsAreStaged(useConfig().SaveCellsAtOnce)
+  const [updates, setUpdates] = useState<Held['updates']>(NOTHING_HELD.updates)
   const [inserts, setInserts] = useState<Map<string, Cell>[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [editing, setEditing] = useState<{ row: string; col: number; initial: Cell } | null>(null)
-  const [errors, setErrors] = useState<Map<string, EngineError>>(new Map())
-  // rows whose change the server refused because the record is not the version that was read, and
-  // the deletes of that request (they are not pending: the request is what is sent again)
-  // `versioned`: those of them whose change carried a version, and can be sent again without it
-  const [conflicts, setConflicts] = useState<{
-    rows: Set<string>
-    versioned: Set<string>
-    deletes: readonly string[]
-  }>({ rows: new Set(), versioned: new Set(), deletes: [] })
+  const [errors, setErrors] = useState<Held['errors']>(NOTHING_HELD.errors)
+  const [conflicts, setConflicts] = useState<Held['conflicts']>(NOTHING_HELD.conflicts)
+  // the same three as they are now, for a save that was waiting its turn when they changed
+  const held = useRef<Held>(NOTHING_HELD)
+  const putHeld = (next: Partial<Held>) => {
+    held.current = { ...held.current, ...next }
+    if (next.updates !== undefined) setUpdates(next.updates)
+    if (next.errors !== undefined) setErrors(next.errors)
+    if (next.conflicts !== undefined) setConflicts(next.conflicts)
+  }
+  const recordsRef = useRef(records)
+  recordsRef.current = records
+  // the records whose own save, and the reload after it, are waiting or under way
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set())
+  const savingRef = useRef(new Set<string>())
+  // every request that writes goes through this: one at a time, in the order they were asked
+  const [serial] = useState(serialRunner)
   // the request the server could not take because the database was locked: made again on request
   const retry = useRef<(() => void) | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
@@ -232,25 +277,41 @@ export function RecordGrid({
   const [preview, setPreview] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  // a new page of records starts clean
+  // which grid this is: another container, or other columns, is another grid
+  const gridKey = JSON.stringify([container, columns.map((c) => c.name)])
+  const lastGrid = useRef(gridKey)
+  // a new page of records starts clean. Where cells are saved at once the records are also read
+  // again after each save: what another row still holds (a refused edit, a new row) stays
   // biome-ignore lint/correctness/useExhaustiveDependencies: the records are the trigger
   useEffect(() => {
-    setUpdates(new Map())
-    setInserts([])
-    setSelected(new Set())
-    setEditing(null)
-    setErrors(new Map())
-    setConflicts({ rows: new Set(), versioned: new Set(), deletes: [] })
-    setFailure(null)
+    const sameGrid = lastGrid.current === gridKey
+    lastGrid.current = gridKey
+    if (staged || !sameGrid) {
+      putHeld(NOTHING_HELD)
+      setInserts([])
+      setSelected(new Set())
+      setEditing(null)
+      setFailure(null)
+      return
+    }
+    const ids = new Set(records.flatMap((r) => (r.id === null ? [] : [r.id])))
+    const stays = (rowKey: string) =>
+      rowKey.startsWith('new:') || (rowKey.startsWith('id:') && ids.has(rowKey.slice(3)))
+    putHeld(heldAfterReload(held.current, ids))
+    setSelected((prev) => new Set([...prev].filter((id) => ids.has(id))))
+    setEditing((prev) => (prev !== null && stays(prev.row) ? prev : null))
   }, [records])
 
   const writable = container !== null
-  const pendingCount = [...updates.values()].filter((m) => m.size > 0).length + inserts.length
+  // a row whose save is under way is not unsaved yet: it is counted when the server refused it
+  const pendingCount = [...updates].filter(([id, m]) => m.size > 0 && !saving.has(id)).length + inserts.length
+  const waiting = busy || saving.size > 0
   const editableCol = (c: NeutralColumn) => writable && c.editor !== null
 
   const startEdit = async (record: GridRecord, rowKey: string, c: NeutralColumn) => {
     // while a save and the reload after it are under way the rows are about to be replaced
-    if (busy) return
+    const replaced = () => busy || (record.id !== null && savingRef.current.has(record.id))
+    if (replaced()) return
     if (!can.update || !editableCol(c) || record.id === null || container === null) return
     const pending = updates.get(record.id)?.get(c.name)
     let initial: Cell = pending !== undefined ? pending : (record.values[c.index] ?? null)
@@ -278,6 +339,7 @@ export function RecordGrid({
         showMessage(errorParts(e).message, null, 'error')
         return
       }
+      if (replaced()) return
     }
     if (typeof initial !== 'string' && initial !== null) {
       // a value of another kind than the column's type is typed where the field takes such values
@@ -307,14 +369,15 @@ export function RecordGrid({
       const id = record.id
       const original = record.values[c.index] ?? null
       const cut = (record.truncated ?? []).some((p) => p.length === 1 && p[0] === c.name)
-      setUpdates((prev) => {
-        const next = new Map(prev)
-        const cells = new Map(next.get(id) ?? [])
-        if (!cut && sameCell(value, original)) cells.delete(c.name)
-        else cells.set(c.name, value)
-        next.set(id, cells)
-        return next
-      })
+      const cells = new Map(held.current.updates.get(id) ?? [])
+      if (!cut && sameCell(value, original)) cells.delete(c.name)
+      else cells.set(c.name, value)
+      putHeld({ updates: new Map(held.current.updates).set(id, cells) })
+      if (staged) return
+      // saved at once: the record's update goes now. A row that was refused goes again with it
+      if (cells.size > 0) saveRecord(id)
+      // every cell is what is stored again: nothing is left that the server refused
+      else putHeld(heldWithout(held.current, new Set([`id:${id}`])))
     } else if (insertIndex !== null) {
       setInserts((prev) => prev.map((m, i) => (i === insertIndex ? new Map(m).set(c.name, value) : m)))
     }
@@ -323,23 +386,28 @@ export function RecordGrid({
   /** `overwrite`: records changed whatever their version is now (the user chose to after a conflict). */
   const requestOf = (deletes: readonly string[] = [], overwrite: ReadonlySet<string> = new Set()) => {
     const versions = new Map<string, string>()
-    for (const r of records)
+    for (const r of recordsRef.current)
       if (r.id !== null && r.version !== undefined && !overwrite.has(r.id)) versions.set(r.id, r.version)
     return buildChanges({
-      updates: deletes.length > 0 ? new Map() : updates,
+      updates: deletes.length > 0 ? new Map() : held.current.updates,
       inserts: deletes.length > 0 ? [] : inserts,
       deletes,
       versions,
     })
   }
 
-  const rowKeyOf = (o: ChangeOrigin) => (o.kind === 'insert' ? `new:${o.index}` : `id:${o.id}`)
-
-  const apply = async (deletes: readonly string[] = [], overwrite: ReadonlySet<string> = new Set()) => {
-    if (container === null) return
-    const { changes, origins } = requestOf(deletes, overwrite)
-    if (changes.length === 0) return
-    setBusy(true)
+  /**
+   * Sends a change set and puts what the server said on the rows. `row`: the set is that record's
+   * update alone (a cell saved at once), and only that row's state is touched; null: the set is
+   * what Save or a delete sends, and its answer replaces what the rows said before.
+   */
+  const send = async (
+    { changes, origins }: ReturnType<typeof buildChanges>,
+    again: () => void,
+    deletes: readonly string[],
+    row: string | null,
+  ) => {
+    if (container === null || changes.length === 0) return
     setFailure(null)
     try {
       const r = await engineApi.applyChanges(
@@ -358,9 +426,24 @@ export function RecordGrid({
           versioned.add(rowKeyOf(origin))
         } else if (isStaleConflict(changes[i], res)) stale.add(rowKeyOf(origin))
       })
-      setErrors(refused)
-      setConflicts({ rows: stale, versioned, deletes })
-      retry.current = () => void apply(deletes, overwrite)
+      if (row === null) putHeld({ errors: refused, conflicts: { rows: stale, versioned, deletes } })
+      else {
+        // what the other rows said stays; the conflict of a delete does not: its request is another
+        const now = held.current
+        const rest = heldWithout(
+          now,
+          new Set([`id:${row}`, ...(now.conflicts.deletes.length > 0 ? now.conflicts.rows : [])]),
+        )
+        putHeld({
+          errors: new Map([...rest.errors, ...refused]),
+          conflicts: {
+            rows: new Set([...rest.conflicts.rows, ...stale]),
+            versioned: new Set([...rest.conflicts.versioned, ...versioned]),
+            deletes: [],
+          },
+        })
+      }
+      retry.current = again
       if (r.ok) {
         const affected = r.results.reduce((n, res) => n + res.affected, 0)
         showMessage(
@@ -369,19 +452,61 @@ export function RecordGrid({
           'success',
         )
         await onApplied?.({ response: r, origins })
-        // everything was stored: nothing is pending, whether or not the reload brought other records
-        setUpdates(new Map())
-        setInserts([])
+        if (row !== null) {
+          // the row is stored: it holds nothing. What other rows hold is not this save's
+          await shown()
+          const rest = heldWithout(held.current, new Set([`id:${row}`]))
+          putHeld({ updates: rest.updates, errors: rest.errors, conflicts: rest.conflicts })
+        } else if (staged || deletes.length === 0) {
+          // everything was stored: nothing is pending, whether or not the reload brought other records
+          putHeld({ updates: new Map() })
+          setInserts([])
+        }
+        // rows deleted while cells are saved at once: what other rows hold was not part of it
       } else if (r.atomicity === 'each' && r.results.some((res) => res.error === undefined)) {
         // some were stored: the page shows them, the refusals stay on their rows until then
         await onApplied?.({ response: r, origins })
       }
     } catch (e) {
-      retry.current = () => void apply(deletes, overwrite)
+      retry.current = again
       setFailure(e)
-    } finally {
-      setBusy(false)
     }
+  }
+
+  /** Save, or a delete: everything pending, or the deletes alone, in one request. */
+  const apply = (deletes: readonly string[] = [], overwrite: ReadonlySet<string> = new Set()) =>
+    serial(async () => {
+      setBusy(true)
+      try {
+        await send(requestOf(deletes, overwrite), () => void apply(deletes, overwrite), deletes, null)
+      } finally {
+        setBusy(false)
+      }
+    })
+
+  /**
+   * A cell saved at once: the record's edited cells as one update, after the saves asked before
+   * it. Until it and the reload after it are done, no edit starts on the row.
+   */
+  const saveRecord = (id: string, overwrite = false) => {
+    if (savingRef.current.has(id)) return
+    savingRef.current.add(id)
+    setSaving(new Set(savingRef.current))
+    void serial(async () => {
+      try {
+        // the version as the record is now: a save before this one may have read the rows again
+        const version = overwrite ? undefined : recordsRef.current.find((r) => r.id === id)?.version
+        await send(
+          buildRecordUpdate(id, held.current.updates, version),
+          () => saveRecord(id, overwrite),
+          [],
+          id,
+        )
+      } finally {
+        savingRef.current.delete(id)
+        setSaving(new Set(savingRef.current))
+      }
+    })
   }
 
   const showPreview = async (deletes: readonly string[] = []) => {
@@ -450,23 +575,31 @@ export function RecordGrid({
     }
   }
 
-  /** After a conflict: the rows as they are now. What is pending goes, it was typed over old values. */
-  const reload = async () => {
-    if (onReload === undefined) return
-    setBusy(true)
-    try {
-      await onReload()
-      discard()
-    } finally {
-      setBusy(false)
-    }
-  }
+  /**
+   * After a conflict: the rows as they are now. What is pending goes, it was typed over old values;
+   * where cells are saved at once that is the rows of the conflict, and what others hold stays.
+   */
+  const reload = () =>
+    serial(async () => {
+      if (onReload === undefined) return
+      setBusy(true)
+      try {
+        await onReload()
+        if (staged) discard()
+        else {
+          await shown()
+          const rest = heldWithout(held.current, held.current.conflicts.rows)
+          putHeld({ updates: rest.updates, errors: rest.errors, conflicts: rest.conflicts })
+          setFailure(null)
+        }
+      } finally {
+        setBusy(false)
+      }
+    })
 
   const discard = () => {
-    setUpdates(new Map())
+    putHeld(NOTHING_HELD)
     setInserts([])
-    setErrors(new Map())
-    setConflicts({ rows: new Set(), versioned: new Set(), deletes: [] })
     setFailure(null)
     setEditing(null)
   }
@@ -493,12 +626,12 @@ export function RecordGrid({
   const span = shownCols.length + (selectable ? 1 : 0) + 1
 
   return (
-    <div data-testid={testId} aria-busy={busy}>
+    <div data-testid={testId} aria-busy={waiting}>
       {failure !== null && (
         <EngineErrorBox
           error={failure}
           className="mb-2"
-          retrying={busy}
+          retrying={waiting}
           onRetry={retry.current !== null ? () => retry.current?.() : undefined}
         />
       )}
@@ -613,20 +746,23 @@ export function RecordGrid({
                   key={rowKey}
                   error={error}
                   span={span}
-                  busy={busy}
+                  busy={waiting}
                   onRetry={() => retry.current?.()}
                   conflict={
                     conflicts.rows.has(rowKey) && record.id !== null
                       ? {
                           deleting: conflicts.deletes.length > 0,
-                          busy,
+                          busy: waiting,
                           ...(onReload !== undefined ? { onReload: () => void reload() } : {}),
                           // the same change without the version; a change that carried none is
                           // addressed by what the record was, and has nothing to leave out
                           ...(conflicts.versioned.has(rowKey)
                             ? {
                                 onOverwrite: () =>
-                                  void apply(conflicts.deletes, new Set([record.id as string])),
+                                  // a cell saved at once is its row's own request
+                                  staged || conflicts.deletes.length > 0
+                                    ? void apply(conflicts.deletes, new Set([record.id as string]))
+                                    : saveRecord(record.id as string, true),
                               }
                             : {}),
                         }
@@ -636,6 +772,7 @@ export function RecordGrid({
                   <tr
                     data-row={ri}
                     data-dirty={cells !== undefined && cells.size > 0 ? 'true' : undefined}
+                    aria-busy={record.id !== null && saving.has(record.id) ? true : undefined}
                     className={record.id !== null && selected.has(record.id) ? 'bg-bg-inset!' : ''}
                   >
                     {selectable && (
@@ -689,7 +826,7 @@ export function RecordGrid({
                               className="delete_row_anchor inline-flex cursor-pointer text-error hover:opacity-80"
                               title={t('Delete')}
                               aria-label={t('Delete')}
-                              disabled={busy}
+                              disabled={waiting}
                               onClick={() => void remove([record.id as string])}
                               data-testid="engine-row-delete"
                             >
@@ -732,6 +869,8 @@ export function RecordGrid({
                           key={c.index}
                           data-column={c.name}
                           data-pending={pending !== undefined ? 'true' : undefined}
+                          // the server refused the row's change: the typed value is not stored
+                          data-refused={pending !== undefined && error !== undefined ? 'true' : undefined}
                           // the server sent only the beginning of the value
                           data-cut={view.partial ? 'true' : undefined}
                           title={
@@ -744,6 +883,9 @@ export function RecordGrid({
                             'group relative max-w-[28rem] align-top',
                             c.align === 'end' ? 'text-end tabular-nums' : '',
                             pending !== undefined ? 'bg-warning-bg!' : '',
+                            pending !== undefined && error !== undefined
+                              ? 'outline outline-1 -outline-offset-1 outline-error'
+                              : '',
                             canEdit ? 'cursor-cell' : '',
                           ].join(' ')}
                           onDoubleClick={() => void startEdit(record, rowKey, c)}
@@ -802,7 +944,7 @@ export function RecordGrid({
                   key={rowKey}
                   error={error}
                   span={span}
-                  busy={busy}
+                  busy={waiting}
                   onRetry={() => retry.current?.()}
                 >
                   <tr data-new-row={ii} className="bg-bg-inset!">
@@ -881,7 +1023,7 @@ export function RecordGrid({
               {onCopySelected !== undefined && can.insert && (
                 <Button
                   size="sm"
-                  disabled={selected.size === 0 || busy}
+                  disabled={selected.size === 0 || waiting}
                   onClick={() =>
                     onCopySelected(
                       records.flatMap((r) => (r.id !== null && selected.has(r.id) ? [r.id] : [])),
@@ -929,7 +1071,7 @@ export function RecordGrid({
               <Button
                 size="sm"
                 variant="destructive"
-                disabled={selected.size === 0 || busy}
+                disabled={selected.size === 0 || waiting}
                 onClick={() => void removeSelected()}
                 data-testid="engine-delete-rows"
               >
@@ -960,7 +1102,7 @@ export function RecordGrid({
               >
                 {t('Preview SQL')}
               </Button>
-              <Button size="sm" onClick={discard} disabled={busy}>
+              <Button size="sm" onClick={discard} disabled={waiting}>
                 {/* i18n-new: throws away the unsaved edits of the grid */}
                 {t('Discard')}
               </Button>
@@ -968,7 +1110,7 @@ export function RecordGrid({
                 size="sm"
                 variant="primary"
                 onClick={() => void apply()}
-                disabled={busy}
+                disabled={waiting}
                 data-testid="engine-save"
               >
                 {t('Save')}
@@ -1137,7 +1279,8 @@ const BOOL = [
 
 /**
  * The editor of one cell: by the column's representation a choice (booleans, enumerations) or a
- * text. Enter stores it in the grid's pending changes, Escape gives up; a nullable column has NULL.
+ * text. Enter hands the value to the grid (which saves it, or holds it until Save), Escape gives
+ * up; a nullable column has NULL.
  */
 export function CellEditor({
   column,

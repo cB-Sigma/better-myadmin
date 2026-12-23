@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test'
+import { gridSettled, saveCellsAtOnce } from '../engine-grid.ts'
 import { databaseOf, dropDatabase, login, runSql, watchFailures, withAdmin } from './console-fixtures.ts'
 
 /**
@@ -13,11 +14,16 @@ const grid = (page: Page) => page.getByTestId('engine-grid-table')
 const cell = (page: Page, row: number, column: string) =>
   grid(page).locator(`tr[data-row="${row}"] td[data-column="${column}"]`)
 
-async function edit(page: Page, row: number, column: string, value: string) {
+/**
+ * Types a value into a cell. Enter saves it (`SaveCellsAtOnce` is off, the default); with `staged`
+ * the setting is on and the cell waits for Save.
+ */
+async function edit(page: Page, row: number, column: string, value: string, staged = false) {
   await cell(page, row, column).dblclick()
   await page.getByTestId('engine-cell-editor').locator('textarea, input').first().fill(value)
   await page.keyboard.press('Enter')
-  await expect(cell(page, row, column)).toHaveAttribute('data-pending', 'true')
+  if (staged) await expect(cell(page, row, column)).toHaveAttribute('data-pending', 'true')
+  else await gridSettled(page)
 }
 
 test.describe.configure({ mode: 'serial' })
@@ -56,7 +62,6 @@ test('an edit is saved on the version that was read, again and again', async ({ 
     if (r.method() === 'POST' && /\/changes$/.test(new URL(r.url()).pathname)) sent = r.postDataJSON()
   })
   await edit(page, 0, 'qty', '30')
-  await page.getByTestId('engine-save').click()
   await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   await expect(cell(page, 0, 'qty')).toHaveText('30')
   // the change went with the row's version
@@ -66,7 +71,6 @@ test('an edit is saved on the version that was read, again and again', async ({ 
   // the row was read again with its new version: the next edit of it is not a conflict
   await expect(cell(page, 0, 'rv')).not.toHaveText(before)
   await edit(page, 0, 'qty', '31')
-  await page.getByTestId('engine-save').click()
   await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   await expect(cell(page, 0, 'qty')).toHaveText('31')
   await expect(page.getByTestId('engine-row-conflict')).toHaveCount(0)
@@ -77,9 +81,11 @@ test('a row someone else changed is not written over: the row says so, and the r
   page,
 }) => {
   await login(page)
+  // two edits that are saved together: the setting that collects them until Save
+  await saveCellsAtOnce(page, true)
   await page.goto(`${stock}?sort=id`)
-  await edit(page, 1, 'name', 'my pear')
-  await edit(page, 2, 'qty', '70')
+  await edit(page, 1, 'name', 'my pear', true)
+  await edit(page, 2, 'qty', '70', true)
   // someone else changes the same row meanwhile
   await runSql(page, "UPDATE dbo.stock SET name = N'their pear', qty = 50 WHERE id = 2", DB)
   await page.getByTestId('engine-save').click()
@@ -104,18 +110,60 @@ test('a row someone else changed is not written over: the row says so, and the r
   // the other pending edit went with the reload
   await expect(cell(page, 2, 'qty')).toHaveText('7')
   // on the rows as they are now the edit is stored
-  await edit(page, 1, 'name', 'our pear')
+  await edit(page, 1, 'name', 'our pear', true)
   await page.getByTestId('engine-save').click()
   await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   await expect(cell(page, 1, 'name')).toHaveText('our pear')
+  await saveCellsAtOnce(page, false)
+})
+
+test('a cell saved on Enter is not written over a row someone else changed either', async ({ page }) => {
+  await login(page)
+  await saveCellsAtOnce(page, false)
+  await page.goto(`${stock}?sort=id`)
+  await expect(cell(page, 0, 'name')).toHaveText('apple')
+  await runSql(page, 'UPDATE dbo.stock SET qty = 300 WHERE id = 1', DB)
+  await edit(page, 0, 'name', 'my apple')
+  const conflict = page.getByTestId('engine-row-conflict')
+  await expect(conflict).toHaveCount(1)
+  await expect(conflict).toContainText('your edit was not saved')
+  // the typed value stays in its cell, not stored
+  await expect(cell(page, 0, 'name')).toHaveText('my apple')
+  await expect(cell(page, 0, 'name')).toHaveAttribute('data-refused', 'true')
+  await expect(page.getByTestId('engine-pending')).toContainText('1 unsaved row')
+  // another row is saved meanwhile; the conflict and the typed value stay
+  await edit(page, 3, 'qty', '90')
+  await expect(cell(page, 3, 'qty')).toHaveText('90')
+  await expect(conflict).toHaveCount(1)
+  await expect(cell(page, 0, 'name')).toHaveText('my apple')
+  await conflict.getByTestId('engine-conflict-reload').click()
+  await expect(conflict).toHaveCount(0)
+  await expect(page.getByTestId('engine-pending')).toHaveCount(0)
+  await expect(cell(page, 0, 'name')).toHaveText('apple')
+  await expect(cell(page, 0, 'qty')).toHaveText('300')
+  // what the server refuses otherwise: a text longer than the column takes
+  const long = 'x'.repeat(60)
+  await edit(page, 0, 'name', long)
+  await expect(page.getByTestId('engine-row-error')).toHaveCount(1)
+  await expect(cell(page, 0, 'name')).toHaveText(long)
+  await expect(cell(page, 0, 'name')).toHaveAttribute('data-refused', 'true')
+  // the long value reaches under the note of the save before: a click puts the note away
+  for (const note of await page.locator('.ajax_notification').all()) await note.click().catch(() => undefined)
+  await edit(page, 0, 'name', 'apple pie')
+  await expect(page.getByTestId('engine-row-error')).toHaveCount(0)
+  await expect(page.getByTestId('engine-pending')).toHaveCount(0)
+  await page.reload()
+  await expect(cell(page, 0, 'name')).toHaveText('apple pie')
+  await expect(cell(page, 3, 'qty')).toHaveText('90')
 })
 
 test('after a conflict the typed values can be saved anyway', async ({ page }) => {
   await login(page)
   await page.goto(`${stock}?sort=id`)
-  await edit(page, 2, 'qty', '77')
+  await expect(cell(page, 2, 'name')).toHaveText('plum')
   await runSql(page, "UPDATE dbo.stock SET name = N'their plum' WHERE id = 3", DB)
-  await page.getByTestId('engine-save').click()
+  // Enter sends the cell with the version the row was read in
+  await edit(page, 2, 'qty', '77')
   await expect(page.getByTestId('engine-row-conflict')).toHaveCount(1)
   await page.getByTestId('engine-conflict-overwrite').click()
   await expect(page.getByTestId('engine-row-conflict')).toHaveCount(0)
@@ -148,9 +196,9 @@ test('a table without a version column is edited as ever', async ({ page }) => {
   page.on('request', (r) => {
     if (r.method() === 'POST' && /\/changes$/.test(new URL(r.url()).pathname)) sent = r.postDataJSON()
   })
-  await edit(page, 0, 'name', 'uno')
+  await expect(cell(page, 0, 'name')).toHaveText('one')
   await runSql(page, "UPDATE dbo.plain SET name = N'eins' WHERE id = 1", DB)
-  await page.getByTestId('engine-save').click()
+  await edit(page, 0, 'name', 'uno')
   await expect(page.getByTestId('engine-pending')).toHaveCount(0)
   // no version to compare: the last writer wins, as before
   await expect(cell(page, 0, 'name')).toHaveText('uno')

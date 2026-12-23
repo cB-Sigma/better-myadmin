@@ -57,7 +57,7 @@ All in `src/Config/Settings.php` unless stated.
 | `LimitChars` | `50` | Truncate non-numeric/non-binary cell text to N chars + `...` in "Partial texts" mode (`Results::getPartialText`); also truncates column comments in headers, FK display values, sorted-column first/last message. Sent to JS as `CommonParams LimitChars`. |
 | `ShowBrowseComments` | `true` | Show column comments under header names (`Results::getTableCommentsArray`, `comment_for_row.twig`). |
 | `GridEditing` | `'double-click'` | `'click'`, `'double-click'`, `'disabled'` → class `click1`/`click2` on cells (`Results::getTableBody`, `getRowValues`; `makegrid.ts::initGridEdit`). |
-| `SaveCellsAtOnce` | `false` | Post each edited cell immediately vs. collect edits and show "Save edited data" button (`table.twig` hidden input `.save_cells_at_once`; `makegrid.ts::saveOrPostEditedCell`). |
+| `SaveCellsAtOnce` | `false` | Post each edited cell immediately vs. collect edits and show "Save edited data" button (`table.twig` hidden input `.save_cells_at_once`; `makegrid.ts::saveOrPostEditedCell`). BetterMyAdmin: the record grid of the other engines follows it too (`docs/architecture/18-multi-engine.md`, "Editing"). |
 | `RelationalDisplay` | `'K'` | Default for Options → Relational key (`K`) / Display column (`D`) (`Results::setConfigParamsForDisplayTable`). Session value wins over later config changes. |
 | `ProtectBinary` | `'blob'` | `false`/`'blob'`/`'noblob'`/`'all'`; disables grid editing of binary cells (`Results::getDataCellForNonNumericColumns`). |
 | `DisplayBinaryAsHex` | — | **Removed in 4.3.0** (`docs/config.rst`). Not present in `Settings.php`. Replaced by Options → "Show binary contents"/"Show BLOB contents". |

@@ -136,6 +136,10 @@ editor and the insert form have **Store as** to choose the class written;
 does. A database another connection holds locked is "busy": nothing was done,
 and the SQL page offers **Try again**.
 
+A cell of the grid is saved when you press Enter, unless
+:config:option:`$cfg['SaveCellsAtOnce']` collects the edits until **Save**
+(see *Editing* in :doc:`postgresql`).
+
 BetterMyAdmin opens the files with the SQLite that Node.js carries and needs
 nothing else installed. A SQLite server needs Node.js 22.20 or later (the
 other engines run on 22.5 or later): Node 22.16 to 22.19 have the module but
