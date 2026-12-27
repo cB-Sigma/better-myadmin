@@ -1,9 +1,9 @@
-# Imported from phpMyAdmin d65e47a25d2f0d50946384fd577c1c5cb77774e0 resources/po/sv.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 5ae9073ce2515f2427aff6c736907cd0e340bcb1 resources/po/sv.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-20 00:21+0000\nPO-Revision-Date: 2026-11-24 14:51+0000\nLast-Translator: Daniel Nylander <yeagersthlm2@users.noreply.hosted.weblate.org>\nLanguage-Team: Swedish <https://hosted.weblate.org/projects/phpmyadmin/master/sv/>\nLanguage: sv\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 2026.12.dev0\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-27 00:23+0000\nPO-Revision-Date: 2026-12-26 09:00+0000\nLast-Translator: Daniel Nylander <yeagersthlm2@users.noreply.hosted.weblate.org>\nLanguage-Team: Swedish <https://hosted.weblate.org/projects/phpmyadmin/master/sv/>\nLanguage: sv\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 2027.1.0.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Javascript måste vara aktiverat efter detta!"
@@ -235,7 +235,7 @@ msgid "Attributes"
 msgstr "Attribut"
 
 msgid "Null"
-msgstr "nolläge"
+msgstr "NULL"
 
 msgid "Adjust privileges"
 msgstr "Ändra privilegier"
@@ -748,6 +748,9 @@ msgstr "Fallande"
 msgid "Add as"
 msgstr "Lägg till som"
 
+msgid "Op"
+msgstr "Öppen"
+
 msgid "Text"
 msgstr "Text"
 
@@ -1026,6 +1029,9 @@ msgstr "Avmarkera alla"
 
 msgid "Inside column:"
 msgstr "Inuti kolumnen:"
+
+msgid "Search results for \"%s\" %s:"
+msgstr "Sökresultat för ”%s” %s:"
 
 msgid "%1$s match in <strong>%2$s</strong>"
 msgid_plural "%1$s matches in <strong>%2$s</strong>"
@@ -1353,6 +1359,9 @@ msgstr "Konvertera till Kana"
 msgid "Error"
 msgstr "Fel"
 
+msgid "Backtrace"
+msgstr "Stackspårning"
+
 msgid "This report automatically includes data about the error and information about relevant configuration settings. It will be sent to the phpMyAdmin team for debugging the error."
 msgstr "Den här rapporten innehåller automatiskt data om felet och information om relevanta konfigurationsinställningar. Den skickas till phpMyAdmin-teamet för felsökning av felet."
 
@@ -1423,6 +1432,9 @@ msgstr "Händelseredigerare"
 
 msgid "Export event"
 msgstr "Exportera händelse"
+
+msgid "The event scheduler is disabled."
+msgstr "Händelseschemaläggaren är avaktiverad."
 
 msgid "Select a template"
 msgstr "Välj Mall"
@@ -3688,7 +3700,7 @@ msgid "table-specific"
 msgstr "tabellspecifik"
 
 msgid "Foreign key constraints"
-msgstr "Begränsningar av främmande nyckel"
+msgstr "Villkor för främmande nycklar"
 
 msgid "Actions"
 msgstr "Åtgärder"
@@ -3703,7 +3715,7 @@ msgid "Only columns with index will be displayed. You can define an index below.
 msgstr "Endast kolumner med index visas. Du kan definiera ett index nedan."
 
 msgid "Foreign key constraint"
-msgstr "Begränsning av främmande nyckel"
+msgstr "Villkor för främmande nyckel"
 
 msgid "+ Add constraint"
 msgstr "+ Lägg till villkor"
@@ -4247,7 +4259,7 @@ msgid "Many temporary tables are being written to disk instead of being kept in 
 msgstr "Många temporära tabeller skrivs till disken istället för att lagras i minnet."
 
 msgid "Increasing {max_heap_table_size} and {tmp_table_size} might help. However some temporary tables are always being written to disk, independent of the value of these variables. To eliminate these you will have to rewrite your queries to avoid those conditions (Within a temporary table: Presence of a BLOB or TEXT column or presence of a column bigger than 512 bytes) as mentioned in the beginning of an <a href=\"https://www.facebook.com/note.php?note_id=10150111255065841&comments\">Article by the Pythian Group</a>"
-msgstr "Att öka {max_heap_table_size:} och {tmp_table_size:} kan hjälpa. Men vissa temporära tabeller skrivs alltid till disk, oberoende av värdet på dessa variabler. För att eliminera dessa måste du skriva om dina frågor för att undvika dessa villkor (Inom en temporär tabell: Förekomst av en BLOB- eller TEXT-kolumn eller förekomsten av en kolumn större än 512 byte) som nämns i början av en artikel av Pythian group: <a href=\"https://www.facebook.com/note.php?note_id=10150111255065841&comments\">"
+msgstr "Det kan hjälpa att öka {max_heap_table_size} och {tmp_table_size}. Vissa temporära tabeller skrivs dock alltid till disk, oavsett värdet på dessa variabler. För att undvika detta måste du skriva om frågorna så att villkoren inte uppfylls (en temporär tabell innehåller en BLOB- eller TEXT-kolumn eller en kolumn som är större än 512 byte). Se början av <a href=\"https://www.facebook.com/note.php?note_id=10150111255065841&comments\">artikeln av Pythian Group</a>"
 
 msgid "%s%% of all temporary tables are being written to disk, this value should be below 25%%"
 msgstr "%s%% av alla temporära tabeller skrivna till disk, detta värde bör vara mindre än 25%%"
@@ -4256,7 +4268,7 @@ msgid "Temp disk rate"
 msgstr "Temporär diskanvändning"
 
 msgid "Increasing {max_heap_table_size} and {tmp_table_size} might help. However some temporary tables are always being written to disk, independent of the value of these variables. To eliminate these you will have to rewrite your queries to avoid those conditions (Within a temporary table: Presence of a BLOB or TEXT column or presence of a column bigger than 512 bytes) as mentioned in the <a href=\"https://dev.mysql.com/doc/refman/8.0/en/internal-temporary-tables.html\">MySQL Documentation</a>"
-msgstr "Att öka {max_heap_table_size} och {tmp_table_size} kan hjälpa. Men vissa temporära tabeller skrivs alltid till disk, oberoende av vilka värden dessa variabler har. För att eliminera dessa måste du skriva om dina frågor för att undvika dessa villkor (Inom en temporär tabell: Förekomst av en BLOB- eller TEXT-kolumn eller förekomsten av en kolumn större än 512 byte) som nämns i <a href=\"https://dev.mysql.com/doc/refman/8.0/en/internal-temporary-tables.html\">MySQL-dokumentationen</a>"
+msgstr "Det kan hjälpa att öka {max_heap_table_size} och {tmp_table_size}. Vissa temporära tabeller skrivs dock alltid till disk, oavsett värdet på dessa variabler. För att undvika detta måste du skriva om frågorna så att villkoren inte uppfylls (en temporär tabell innehåller en BLOB- eller TEXT-kolumn eller en kolumn som är större än 512 byte). Se början av <a href=\"https://dev.mysql.com/doc/refman/8.0/en/internal-temporary-tables.html\">MySQL-dokumentationen</a>"
 
 msgid "Rate of temporary tables being written to disk: %s, this value should be less than 1 per hour"
 msgstr "Andelen temporära tabeller som skrivs till disk: %s, detta värde bör vara mindre än 1 per timme"
@@ -4553,7 +4565,7 @@ msgid "The query cache is considerably fragmented."
 msgstr "Frågecachen är avsevärt fragmenterad."
 
 msgid "Severe fragmentation is likely to (further) increase Qcache_lowmem_prunes. This might be caused by many Query cache low memory prunes due to {query_cache_size} being too small. For a immediate but short lived fix you can flush the query cache (might lock the query cache for a long time). Carefully adjusting {query_cache_min_res_unit} to a lower value might help too, e.g. you can set it to the average size of your queries in the cache using this formula: (query_cache_size - qcache_free_memory) / qcache_queries_in_cache"
-msgstr "Kraftig fragmentering kommer sannolikt öka Qcache_lowmem_prunes. Detta kan bero på många låga Query cache prune på grund av att query_cache_size är för liten. För en omedelbar, men kortlivad fix du kan rensa frågecache (kan låsa frågecachen under lång tid). Justera försiktigt {query_cache_min_res_unit} till ett lägre värde kan hjälpa, Du kan t.ex. sätta den till den genomsnittliga storleken på dina frågor i cachen med följande formel: (query_cache_size - qcache_free_memory) / qcache_queries_in_cache"
+msgstr "Kraftig fragmentering kan öka Qcache_lowmem_prunes ytterligare. Det kan bero på att {query_cache_size} är för liten, vilket gör att många poster rensas ur frågecachen på grund av minnesbrist. Som en kortsiktig lösning kan du tömma frågecachen (den kan då låsas under en längre tid). Det kan också hjälpa att försiktigt sänka {query_cache_min_res_unit}, till exempel till frågornas genomsnittliga storlek i cachen enligt formeln (query_cache_size - qcache_free_memory) / qcache_queries_in_cache"
 
 msgid "The cache is currently fragmented by %s%% , with 100%% fragmentation meaning that the query cache is an alternating pattern of free and used blocks. This value should be below 20%%."
 msgstr "Cachen är för närvarande fragmenterad med %s%% , med 100%% fragmentering vilket innebär att frågecachen har ett växlande mönster av lediga och använda block. Detta värde bör vara under 20%%."
@@ -4624,6 +4636,10 @@ msgstr "Spanska (modern)"
 msgctxt "Collation"
 msgid "Cyrillic"
 msgstr "Kyrillisk"
+
+msgctxt "Collation"
+msgid "Latin"
+msgstr "Latin"
 
 msgctxt "Collation variant"
 msgid "case-insensitive"
@@ -4742,6 +4758,10 @@ msgid "Thai"
 msgstr "Thailändsk"
 
 msgctxt "Collation"
+msgid "Bosnian"
+msgstr "Bosniska"
+
+msgctxt "Collation"
 msgid "Bulgarian"
 msgstr "Bulgarisk"
 
@@ -4766,6 +4786,10 @@ msgid "Estonian"
 msgstr "Estnisk"
 
 msgctxt "Collation"
+msgid "Galician"
+msgstr "Galiciska"
+
+msgctxt "Collation"
 msgid "Hungarian"
 msgstr "Ungersk"
 
@@ -4786,8 +4810,20 @@ msgid "Lithuanian"
 msgstr "Litauisk"
 
 msgctxt "Collation"
+msgid "Mongolian"
+msgstr "Mongoliska"
+
+msgctxt "Collation"
 msgid "Burmese"
 msgstr "Burmesisk"
+
+msgctxt "Collation"
+msgid "Norwegian Bokmål"
+msgstr "Norskt bokmål"
+
+msgctxt "Collation"
+msgid "Norwegian Nynorsk"
+msgstr "Norsk nynorska"
 
 msgctxt "Collation"
 msgid "Persian"
@@ -4800,6 +4836,10 @@ msgstr "Polsk"
 msgctxt "Collation"
 msgid "Romanian"
 msgstr "Rumänsk"
+
+msgctxt "Collation"
+msgid "Serbian"
+msgstr "Serbiska"
 
 msgctxt "Collation"
 msgid "Sinhalese"
@@ -6602,6 +6642,9 @@ msgstr "Visar raderna %1$s - %2$s."
 msgid "There already exists a page named \"%s\" please rename it to something else."
 msgstr "Det finns redan en sida med namnet ”%s”. Byt namn till något annat."
 
+msgid "No database selected."
+msgstr "Ingen databas har valts."
+
 msgid "Could not load export plugins, please check your installation!"
 msgstr "Kunde inte läsa in insticksprogram för export. Kontrollera din installation!"
 
@@ -6728,6 +6771,12 @@ msgstr "Konfigurationsfilen behöver en giltig nyckel för cookie-kryptering. En
 msgid "The cookie encryption key in the configuration file is longer than necessary. It should only be %d bytes long. Please refer to the [doc@cfg_blowfish_secret]documentation[/doc]."
 msgstr "Cookiekrypteringsnyckeln i konfigurationsfilen är längre än nödvändigt. Den bör bara vara %d byte lång. Se [doc@cfg_blowfish_secret]dokumentationen[/doc]."
 
+msgid "The configuration file needs a valid key for URL query encryption. A temporary key was automatically generated for you. Please refer to the [doc@cfg_URLQueryEncryptionSecretKey]documentation[/doc]."
+msgstr "Konfigurationsfilen behöver en giltig nyckel för kryptering av URL-frågesträngen. En tillfällig nyckel skapades automatiskt. Se [doc@cfg_URLQueryEncryptionSecretKey]dokumentationen[/doc]."
+
+msgid "The URL query encryption key in the configuration file is longer than necessary. It should only be %d bytes long. Please refer to the [doc@cfg_URLQueryEncryptionSecretKey]documentation[/doc]."
+msgstr "Nyckeln för kryptering av URL-frågesträngen i konfigurationsfilen är längre än nödvändigt. Den ska bara vara %d byte lång. Se [doc@cfg_URLQueryEncryptionSecretKey]dokumentationen[/doc]."
+
 msgid "Directory [code]config[/code], which is used by the setup script, still exists in your phpMyAdmin directory. It is strongly recommended to remove it once phpMyAdmin has been configured. Otherwise the security of your server may be compromised by unauthorized people downloading your configuration."
 msgstr "Katalogen [code]config[/code], som används av installationsskriptet, finns fortfarande i din phpMyAdmin-katalog. Det rekommenderas kraftigt att ta bort den när phpMyAdmin har konfigurerats. I annat fall kan din servers säkerhet hotas av obehöriga som laddar ner din konfiguration."
 
@@ -6760,6 +6809,9 @@ msgstr "Bokmärket har tagits bort."
 
 msgid "No data was received to import. Either no file name was submitted, or the file size exceeded the maximum size permitted by your PHP configuration. See [doc@faq1-16]FAQ 1.16[/doc]."
 msgstr "Inga data att importera mottogs. Antingen angavs inget filnamn eller så översteg filens storlek den maximalt tillåtna storleken i din PHP-konfiguration. Se [doc@faq1-16]FAQ 1.16[/doc]."
+
+msgid "The server does not support the character set %s."
+msgstr "Servern stöder inte teckenuppsättningen %s."
 
 msgid "Import has been successfully finished, %d query executed."
 msgid_plural "Import has been successfully finished, %d queries executed."
@@ -6918,6 +6970,12 @@ msgstr "Y-värden"
 
 msgid "Please enter the SQL query first."
 msgstr "Skriv in SQL-frågan först."
+
+msgid "Nothing selected"
+msgstr "Inget valt"
+
+msgid "Enter an option"
+msgstr "Ange ett alternativ"
 
 msgid "The host name is empty!"
 msgstr "Värdnamnet är tomt!"
@@ -7302,7 +7360,7 @@ msgid "Add primary key"
 msgstr "Lägg till primär nyckel"
 
 msgid "Primary key added."
-msgstr "En primär nyckel har lagts till för %s."
+msgstr "En primärnyckel har lagts till."
 
 msgid "Taking you to next step…"
 msgstr "Tar dig till nästa steg…"
@@ -7351,6 +7409,12 @@ msgstr "RADERA kolumner %s från tabellen %s"
 
 msgid "Create the following table"
 msgstr "Skapa följande tabell"
+
+msgid "Enter new table name"
+msgstr "Ange ett nytt tabellnamn"
+
+msgid "Enter column name"
+msgstr "Ange ett kolumnnamn"
 
 msgid "Third step of normalization (3NF)"
 msgstr "Tredje steget i normalisering (3NF)"
@@ -7405,6 +7469,9 @@ msgstr "Klicka på en datapunkt för att visa och eventuellt redigera dataraden.
 
 msgid "The plot can be resized by dragging it along the bottom right corner."
 msgstr "Kan ändra storlek genom att dra den längs nedre högra hörnet."
+
+msgid "Zoom search instructions"
+msgstr "Instruktioner för zoomsökning"
 
 msgid "Select two columns"
 msgstr "Välj två kolumner"
@@ -8721,6 +8788,9 @@ msgstr "%s totalt"
 msgid "Link not found!"
 msgstr "Länken hittades inte!"
 
+msgid "The text could not be converted from %s to %s."
+msgstr "Texten kunde inte konverteras från %s till %s."
+
 msgid "Data home directory"
 msgstr "Hemkatalog för data"
 
@@ -8867,6 +8937,9 @@ msgstr "Rapport"
 
 msgid "Event %1$s has been created."
 msgstr "Händelsen %1$s har skapats."
+
+msgid "Event not found."
+msgstr "Händelsen hittades inte."
 
 msgid "Sorry, we failed to restore the dropped event."
 msgstr "Tyvärr kunde vi inte återställa tappade händelsen."
@@ -9032,7 +9105,7 @@ msgid "Ignoring unsupported language code."
 msgstr "Ignorera kod från icke-supportrade språk."
 
 msgid "The database name must be a non-empty string."
-msgstr "Databasnamnet måste vara en icke-tom sträng."
+msgstr "Databasnamnet får inte vara tomt."
 
 msgid "The database name cannot be longer than %d characters."
 msgstr "Databasnamnet får inte vara längre än %d tecken."
@@ -9041,7 +9114,7 @@ msgid "The database name cannot end with a space character."
 msgstr "Databasnamnet får inte sluta med ett blanksteg."
 
 msgid "The table name must be a non-empty string."
-msgstr "Tabellnamnet måste vara en icke-tom sträng."
+msgstr "Tabellnamnet får inte vara tomt."
 
 msgid "The table name cannot be longer than %d characters."
 msgstr "Tabellnamnet får inte vara längre än %d tecken."
@@ -9057,6 +9130,9 @@ msgstr "Triggernamnet får inte vara längre än %d tecken."
 
 msgid "The trigger name cannot end with a space character."
 msgstr "Triggernamnet får inte sluta med ett blanksteg."
+
+msgid "The file is not valid in the character set %s."
+msgstr "Filen är inte giltig i teckenuppsättningen %s."
 
 msgid "Only INSERT, UPDATE, DELETE, REPLACE and SET (without options like GLOBAL) SQL queries containing transactional engine tables can be rolled back."
 msgstr "Endast SQL-frågor med INSERT, UPDATE, DELETE, REPLACE och SET (utan alternativ som GLOBAL) som innehåller tabeller med transaktionsmotor kan återställas."
@@ -10274,6 +10350,9 @@ msgstr "Version %1$s är skapad, spårning för %2$s är aktiv."
 
 msgid "Trigger %1$s has been created."
 msgstr "Triggern %1$s har skapats."
+
+msgid "Trigger not found."
+msgstr "Utlösaren hittades inte."
 
 msgid "Sorry, we failed to restore the dropped trigger."
 msgstr "Tyvärr lyckades vi inte återställa den släppta triggern."

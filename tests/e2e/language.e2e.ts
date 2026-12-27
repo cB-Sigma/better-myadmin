@@ -14,7 +14,8 @@ test('switching the language on the login page, RTL flips the layout [p01-728b8d
   const select = page.locator('#languageSelect')
   await expect(select).toHaveValue('en')
   await expect(select.locator('option[value="de"]')).toHaveText('Deutsch - German')
-  await expect(select.locator('option')).toHaveCount(49)
+  await expect(select.locator('option[value="km"]')).toHaveText('ខ្មែរ - Khmer')
+  await expect(select.locator('option')).toHaveCount(50)
 
   // German
   await select.selectOption('de')

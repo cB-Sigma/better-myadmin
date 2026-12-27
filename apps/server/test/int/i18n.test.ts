@@ -32,7 +32,8 @@ describe('GET /api/i18n — LanguageManager::selectLanguage', () => {
     const r = await t.req('GET', '/api/i18n')
     expect(r.json).toMatchObject({ key: 'en', code: 'en', dir: 'ltr', warning: null })
     const langs = r.json.languages as Array<{ key: string; name: string }>
-    expect(langs.length).toBe(49)
+    // English and the 49 catalogues a release ships (Khmer since phpMyAdmin 1433a64502)
+    expect(langs.length).toBe(50)
     expect(langs.slice(0, 3).map((l) => l.name)).toEqual([
       'Shqip - Albanian',
       'العربية - Arabic',
@@ -40,6 +41,7 @@ describe('GET /api/i18n — LanguageManager::selectLanguage', () => {
     ])
     expect(langs.find((l) => l.key === 'de')?.name).toBe('Deutsch - German')
     expect(langs.find((l) => l.key === 'pt_br')?.name).toBe('Português (Brasil) - Portuguese (Brazil)')
+    expect(langs.find((l) => l.key === 'km')?.name).toBe('ខ្មែរ - Khmer')
     await t.close()
   })
 

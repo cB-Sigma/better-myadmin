@@ -1,5 +1,5 @@
 {
-  "_generated": {"by": "generate-fixtures.php", "pma": "d65e47a25d", "escape": "php-port"},
+  "_generated": {"by": "generate-fixtures.php", "pma": "5ae9073ce2", "escape": "php-port"},
   "locales": {
     "de": {
       "pluralForms": " nplurals=2; plural=n != 1;",
@@ -2239,7 +2239,7 @@
         ["Collation", "Turkish", "トルコ語"],
         ["Collation", "Swedish", "スウェーデン語"],
         ["Collation", "Thai", "タイ語"],
-        ["Collation", "Bosnian", "Bosnian"],
+        ["Collation", "Bosnian", "ボスニア語"],
         ["Collation", "Bulgarian", "ブルガリア語"],
         ["Collation", "Croatian", "クロアチア語"],
         ["Collation", "Danish", "デンマーク語"],
@@ -7846,9 +7846,10 @@
     "ia": [2437, "edb875ec60b9dde280d73fbcd5518ddb"],
     "id": [3433, "39ae8b92f42b4416688b59c29da1ef7d"],
     "it": [3361, "ae6b5311da840ae2941ff939bccfbaed"],
-    "ja": [3410, "1b7e5a869adabc64119ff5b0f3798e83"],
+    "ja": [3427, "e91141c732c5a18485cc26ba0adaa21e"],
     "ka": [1962, "bab1d015a6e14eb094fbe8aadf48f3ae"],
     "kk": [2987, "26f2f876a08b688e53327641438181a6"],
+    "km": [2943, "c888facb72fbf1acc2a8f8f36adff82f"],
     "ko": [3432, "d329ecd12079494ab87f138d42b1e5f9"],
     "lo": [3422, "6790d24fec970cb33a198a2be58caedc"],
     "lv": [1598, "df3427a453fbe2e9dc6029c771bd7bae"],
@@ -7863,7 +7864,7 @@
     "sk": [2358, "c26ee14c03de086b47e46055408e34a5"],
     "sl": [3409, "8465470ad5cd7b824cbc52c2dfd1f9cc"],
     "sq": [2884, "bbc480c46bec6c7871056f59668ea9f1"],
-    "sv": [3423, "cb983281bc0fe6e41b3496ca351c7e04"],
+    "sv": [3447, "5e96066d5fef3ea79641897c96ffe6c6"],
     "ta": [3447, "b299c3c3a163de50f5d7e575cbd73df2"],
     "th": [3408, "e2e5b64ec021e99d357f6fc3de43d43a"],
     "tr": [3447, "56db9394434b0c40d7d62d21aff31786"],

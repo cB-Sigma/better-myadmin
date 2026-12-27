@@ -15,7 +15,7 @@ const LANGS = ['ar', 'ja'] as const
 
 let ref: PmaInstance | undefined
 test.beforeAll(async () => {
-  // compiling 48 catalogues takes a while
+  // compiling 49 catalogues takes a while
   test.setTimeout(300_000)
   ref = await startPmaInstance(
     `$cfg['blowfish_secret'] = 'uip-i18n-reference-0123456789abcdef!';

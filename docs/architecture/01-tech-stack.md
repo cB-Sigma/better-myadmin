@@ -116,7 +116,7 @@ phpMyAdmin builds export output in memory or with `CompressOnFly`, and fights PH
 
 ## D13: Lingui with phpMyAdmin's PO catalogues
 
-phpMyAdmin has 3,426 source msgids, 96 catalogues and 97 languages in its language table; a release ships the 48 catalogues that are at least 40 % translated. We import the `.po` files directly (same msgids, same plural selection as motranslator), so translations carry over on day one, and we keep the English source strings identical where the UI text is identical. This is also a parity tool: if a UI string isn't in the catalogue, we probably invented a feature.
+phpMyAdmin has 3,447 source msgids, 97 catalogues and 97 languages in its language table; a release ships the 49 catalogues that are at least 40 % translated. We import the `.po` files directly (same msgids, same plural selection as motranslator), so translations carry over on day one, and we keep the English source strings identical where the UI text is identical. This is also a parity tool: if a UI string isn't in the catalogue, we probably invented a feature.
 
 ## D14: Testing against a MySQL/MariaDB matrix with golden files from phpMyAdmin
 

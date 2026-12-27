@@ -1,7 +1,7 @@
-# Imported from phpMyAdmin d65e47a25d2f0d50946384fd577c1c5cb77774e0 resources/po/ja.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 5ae9073ce2515f2427aff6c736907cd0e340bcb1 resources/po/ja.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-20 00:21+0000\nPO-Revision-Date: 2026-04-27 16:31+0000\nLast-Translator: Sandra Swift <nolamiller1203+weblate@gmail.com>\nLanguage-Team: Japanese <https://hosted.weblate.org/projects/phpmyadmin/master/ja/>\nLanguage: ja\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\nX-Generator: Weblate 5.17.1-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-27 00:23+0000\nPO-Revision-Date: 2026-12-26 09:00+0000\nLast-Translator: Fujiwara Software <fujisoft@users.noreply.hosted.weblate.org>\nLanguage-Team: Japanese <https://hosted.weblate.org/projects/phpmyadmin/master/ja/>\nLanguage: ja\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\nX-Generator: Weblate 2027.1.0.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Javascript を有効にしてください！"
@@ -1022,6 +1022,9 @@ msgstr "全選択解除"
 msgid "Inside column:"
 msgstr "検索するカラム:"
 
+msgid "Search results for \"%s\" %s:"
+msgstr "\"%s\" の検索結果 %s:"
+
 msgid "%1$s match in <strong>%2$s</strong>"
 msgid_plural "%1$s matches in <strong>%2$s</strong>"
 msgstr[0] "%1$s 件の一致 (テーブル <strong>%2$s</strong>)"
@@ -1345,6 +1348,9 @@ msgstr "全角カナに変換する"
 msgid "Error"
 msgstr "エラー"
 
+msgid "Backtrace"
+msgstr "バックトレース"
+
 msgid "This report automatically includes data about the error and information about relevant configuration settings. It will be sent to the phpMyAdmin team for debugging the error."
 msgstr "この報告には、エラーに関するデータと関連する構成設定に関する情報が自動的に含まれます。 エラーをデバッグするためにphpMyAdminチームに送信されます。"
 
@@ -1415,6 +1421,9 @@ msgstr "イベントエディタ"
 
 msgid "Export event"
 msgstr "イベントのエクスポート"
+
+msgid "The event scheduler is disabled."
+msgstr "イベントスケジューラが無効になっています。"
 
 msgid "Select a template"
 msgstr "テンプレートを選択してください"
@@ -2224,6 +2233,9 @@ msgstr "ストレージエンジン"
 msgid "Description"
 msgstr "説明"
 
+msgid "Buffer pool usage"
+msgstr "バッファプールの使用量"
+
 msgid "Free pages"
 msgstr "フリーページ数"
 
@@ -2244,6 +2256,9 @@ msgstr "ラッチされているページ"
 
 msgid "%s pages"
 msgstr "%s ページ"
+
+msgid "Buffer pool activity"
+msgstr "バッファプールの利用状況"
 
 msgid "Read requests"
 msgstr "読み込みリクエスト数"
@@ -4723,6 +4738,10 @@ msgid "Thai"
 msgstr "タイ語"
 
 msgctxt "Collation"
+msgid "Bosnian"
+msgstr "ボスニア語"
+
+msgctxt "Collation"
 msgid "Bulgarian"
 msgstr "ブルガリア語"
 
@@ -6579,6 +6598,9 @@ msgstr "%1$s から %2$s の行の表示。"
 msgid "There already exists a page named \"%s\" please rename it to something else."
 msgstr "\"%s\" という名前のページが既にあるので、他の名前に変更してください。"
 
+msgid "No database selected."
+msgstr "データベースが選択されていません。"
+
 msgid "Could not load export plugins, please check your installation!"
 msgstr "エクスポートプラグインをロードできません。正しくインストールされているか確認してください!"
 
@@ -6702,6 +6724,12 @@ msgstr "クッキーの暗号化のために、構成ファイルに有効なキ
 msgid "The cookie encryption key in the configuration file is longer than necessary. It should only be %d bytes long. Please refer to the [doc@cfg_blowfish_secret]documentation[/doc]."
 msgstr "構成ファイル内にあるクッキーの暗号化キーが必要以上に長いです。必要なのは %d バイトだけです。[doc@cfg_blowfish_secret]ドキュメント[/doc]を参照してください。"
 
+msgid "The configuration file needs a valid key for URL query encryption. A temporary key was automatically generated for you. Please refer to the [doc@cfg_URLQueryEncryptionSecretKey]documentation[/doc]."
+msgstr "URLクエリの暗号化のために、構成ファイルに有効なキーが必要です。一時的なキーが自動的に作成されました。[doc@cfg_URLQueryEncryptionSecretKey]ドキュメント[/doc]を参照してください。"
+
+msgid "The URL query encryption key in the configuration file is longer than necessary. It should only be %d bytes long. Please refer to the [doc@cfg_URLQueryEncryptionSecretKey]documentation[/doc]."
+msgstr "構成ファイル内にあるURLクエリの暗号化キーが必要以上に長いです。必要なのは %d バイトだけです。[doc@cfg_URLQueryEncryptionSecretKey]ドキュメント[/doc]を参照してください。"
+
 msgid "Directory [code]config[/code], which is used by the setup script, still exists in your phpMyAdmin directory. It is strongly recommended to remove it once phpMyAdmin has been configured. Otherwise the security of your server may be compromised by unauthorized people downloading your configuration."
 msgstr "セットアップスクリプトで使用される [code]config[/code] ディレクトリが phpMyAdmin ディレクトリに存在しています。phpMyAdmin を設定し終えたら削除することを強くお勧めします。削除しない場合、誰でも認証なしでサーバの設定をダウンロードすることができるため、サーバのセキュリティが低下します。"
 
@@ -6734,6 +6762,9 @@ msgstr "ブックマークを削除しました。"
 
 msgid "No data was received to import. Either no file name was submitted, or the file size exceeded the maximum size permitted by your PHP configuration. See [doc@faq1-16]FAQ 1.16[/doc]."
 msgstr "インポートするデータを受信できませんでした。ファイル名が送信されていないか、ファイルサイズが PHP の設定で許可された最大値を超えています。[doc@faq1-16]FAQ 1.16[/doc] をご覧ください。"
+
+msgid "The server does not support the character set %s."
+msgstr "このサーバは文字セット %s をサポートしていません。"
 
 msgid "Import has been successfully finished, %d query executed."
 msgid_plural "Import has been successfully finished, %d queries executed."
@@ -6807,6 +6838,9 @@ msgstr "保存していない編集がありますが、このページを離れ
 
 msgid "You are trying to reduce the number of rows, but have already entered data in those rows which will be lost. Do you wish to continue?"
 msgstr "行数を減らす処理で対象の行にはデータが存在しています。処理を行うと対象行のデータが失われますが、続行しますか？"
+
+msgid "Do you really want to revoke the selected user(s) ?"
+msgstr "選択されたユーザを本当に無効にしますか？"
 
 msgid "Do you really want to delete this central column?"
 msgstr "この主要カラムを削除してよろしいですか？"
@@ -6888,6 +6922,12 @@ msgstr "Y軸の値"
 
 msgid "Please enter the SQL query first."
 msgstr "SQLクエリを最初に入力してください。"
+
+msgid "Nothing selected"
+msgstr "選択なし"
+
+msgid "Enter an option"
+msgstr "オプションを入力"
 
 msgid "The host name is empty!"
 msgstr "ホスト名が空です!"
@@ -7321,6 +7361,12 @@ msgstr "カラム '%s' をテーブル '%s' から削除"
 
 msgid "Create the following table"
 msgstr "以下のテーブルを作成します"
+
+msgid "Enter new table name"
+msgstr "新しいテーブル名を入力"
+
+msgid "Enter column name"
+msgstr "カラム名を入力"
 
 msgid "Third step of normalization (3NF)"
 msgstr "第３正規化(3NF)"
@@ -8831,6 +8877,9 @@ msgstr "レポート"
 msgid "Event %1$s has been created."
 msgstr "イベント %1$s を作成しました。"
 
+msgid "Event not found."
+msgstr "イベントが見つかりません。"
+
 msgid "Sorry, we failed to restore the dropped event."
 msgstr "申し訳ありませんが、削除されたイベントの復元に失敗しました。"
 
@@ -8953,6 +9002,9 @@ msgstr "password_hash() PHP 関数"
 
 msgid "Skip Explain SQL"
 msgstr "SQL の EXPLAIN 解析をスキップ"
+
+msgid "Skip Analyze SQL"
+msgstr "SQL の分析をスキップ"
 
 msgid "Without PHP code"
 msgstr "PHP コードを省略"

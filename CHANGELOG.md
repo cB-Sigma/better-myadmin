@@ -19,6 +19,18 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 - The CodeQL workflow added in 2.0.0 is removed: the organisation enforces GitHub's default setup
   for code scanning, which rejects the results of a workflow of the repository's own.
 
+### Upstream
+
+- Synced to phpMyAdmin 5ae9073ce2 (9 commits, all translations):
+  - translations: Khmer (1433a64502, SeyhaLite), now 85 % translated, so like a phpMyAdmin
+    release BetterMyAdmin offers it in the language selector ("ខ្មែរ - Khmer"; 49 languages, was
+    48); Japanese (4d479c26f6, Fujiwara Software), Swedish (29b8e48da0 and efdfac8d64, Daniel
+    Nylander), Tajik (418a9fea94, 53136fd2bb and a7cd2a8d25, ibragimov; still too little translated
+    to be offered) and the catalogue refresh (6caeeb722f, phpMyAdmin bot);
+  - not applicable: a Khmer correction (fecb654bce, liviuconcioiu) that Weblate's merge 5ae9073ce2
+    did not keep, so phpMyAdmin at the pin does not have it either. See
+    `tools/upstream/ledger.json`.
+
 ## 2.0.0 (2026-12-22)
 
 BetterMyAdmin 2.0 is the first release announced with all four engines: MySQL and MariaDB, and

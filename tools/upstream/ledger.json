@@ -2529,6 +2529,78 @@
       "status": "ported",
       "areas": ["i18n"],
       "notes": "sync d65e47a25d: po refresh of every catalogue (3,447 template messages, no new ones; the .pot references follow the current source lines); imported with pnpm i18n:import, i18n fixtures regenerated."
+    },
+    {
+      "commit": "418a9fea940cf9788c613609db57c452c2ba82cb",
+      "subject": "Translated using Weblate (Tajik)",
+      "author": "ibragimov",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 5ae9073ce2: Tajik translation in resources/po/tg.po (34 -> 38 translated messages); imported with pnpm i18n:import (1 %, still below the 40 % shipping threshold, so not shipped, as in phpMyAdmin)."
+    },
+    {
+      "commit": "53136fd2bbd7cdab208b3e82d3395ffc66fd5808",
+      "subject": "Translated using Weblate (Tajik)",
+      "author": "ibragimov",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 5ae9073ce2: Tajik translation in resources/po/tg.po (38 -> 82 translated messages); imported with pnpm i18n:import (still below the 40 % shipping threshold)."
+    },
+    {
+      "commit": "a7cd2a8d255b6eb75cf1f44507b39a04d57d8ab9",
+      "subject": "Translated using Weblate (Tajik)",
+      "author": "ibragimov",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 5ae9073ce2: Tajik translation in resources/po/tg.po (82 -> 134 translated messages, 3 %); imported with pnpm i18n:import (still below the 40 % shipping threshold)."
+    },
+    {
+      "commit": "1433a645025454a0edc22e0098aa0dba500adbf4",
+      "subject": "Translated using Weblate (Khmer (Central))",
+      "author": "SeyhaLite",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 5ae9073ce2: Khmer translation in resources/po/km.po (176 -> 2,943 translated messages, 5 % -> 85 %). Khmer crosses the 40 % shipping threshold (bin/remove-incomplete-mo), so a phpMyAdmin release now ships resources/locale/km: pnpm i18n:import writes the new packages/i18n/po/km.po (with the upstream file's translators' notices) and adds km to shippedLocales (49 shipped catalogues, was 48), so the language selector offers \"ខ្មែរ - Khmer\" (LanguageManager's km entry, MySQL lc_messages none). The i18n fixtures follow (a gettext digest for km, km in the available languages and the language list of languages.json); the feature and architecture docs say 49 shipped catalogues."
+    },
+    {
+      "commit": "4d479c26f67c4d3721be8e0d55017a423e2667d9",
+      "subject": "Translated using Weblate (Japanese)",
+      "author": "Fujiwara Software",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 5ae9073ce2: Japanese translation in resources/po/ja.po (3,410 -> 3,427 translated messages, 98 % -> 99 %; e.g. the collation description \"Bosnian\" is now \"ボスニア語\", which the gettext fixture records); imported with pnpm i18n:import, i18n fixtures regenerated."
+    },
+    {
+      "commit": "29b8e48da06a6416fb97a894f1f12c96d8178987",
+      "subject": "Translated using Weblate (Swedish)",
+      "author": "Daniel Nylander",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 5ae9073ce2: Swedish translation in resources/po/sv.po (3,423 -> 3,447 translated messages, sv 100 %); imported with pnpm i18n:import, i18n fixtures regenerated."
+    },
+    {
+      "commit": "6caeeb722f1ff089aba79f2eb3ba0e5e5b50f847",
+      "subject": "Update po files",
+      "author": "phpMyAdmin bot",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 5ae9073ce2: po refresh of every catalogue (3,447 template messages, no new ones; new POT-Creation-Date, km.po rewrapped, no translation changes); imported with pnpm i18n:import, i18n fixtures regenerated."
+    },
+    {
+      "commit": "fecb654bceca74f773bf466c27b828c68376d98e",
+      "subject": "Translated using Weblate (Khmer (Central))",
+      "author": "liviuconcioiu",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync 5ae9073ce2: Marks two Khmer translations fuzzy and adds their placeholders (\"Create version %1$s\", \"Select \\\"%s\\\"\"). Weblate's merge 5ae9073ce2 (the pin) resolved resources/po/km.po to the po refresh 6caeeb722f, so the pinned tree does not contain this change: both entries are still translated without the placeholder, as phpMyAdmin at the pin shows them, and BetterMyAdmin's km.po follows the pin. Nothing to import; a later Weblate commit that brings the change back is imported then."
+    },
+    {
+      "commit": "efdfac8d64539cce1d43b05ed3d0cb3a6f467de6",
+      "subject": "Translated using Weblate (Swedish)",
+      "author": "Daniel Nylander",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 5ae9073ce2: Swedish wording in resources/po/sv.po (\"Null\" -> \"NULL\", \"Villkor för främmande nycklar\" for foreign key constraints, \"Databasnamnet/Tabellnamnet får inte vara tomt.\"); kept by the merge 5ae9073ce2 and imported with pnpm i18n:import, i18n fixtures regenerated."
     }
   ]
 }
