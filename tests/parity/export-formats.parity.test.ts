@@ -128,9 +128,9 @@ const cases: Array<{ name: string; form: () => Pairs; changes: Changes; odf?: tr
   { name: 'codegen C#', form: () => tableForm, changes: custom('codegen') },
   { name: 'codegen XML', form: () => dbForm, changes: custom('codegen', { codegen_format: '1' }) },
   { name: 'toon', form: () => dbForm, changes: custom('toon') },
-  // phpMyAdmin's ODS export dies with a TypeError on a TIME it cannot strtotime() ('-838:59:59',
-  // '838:59:59': rows 1 and 4 of `types`) and on a NULL geometry (bin2hex(null)), so the ODS
-  // cases leave those cells out (BetterMyAdmin writes PT00H00M00S and 0x there)
+  // phpMyAdmin's ODS export dies with a TypeError on a NULL geometry (bin2hex(null)), so the ODS
+  // cases leave those cells out (BetterMyAdmin writes 0x there). TIME cells beyond a time of day
+  // ('-838:59:59', '838:59:59': rows 1 and 4 of `types`) are durations since phpMyAdmin 723240a952
   {
     name: 'ods defaults',
     form: () => dbForm,
@@ -144,7 +144,7 @@ const cases: Array<{ name: string; form: () => Pairs; changes: Changes; odf?: tr
       ods_columns: 'y',
       ods_null: 'nil',
       sql_query:
-        'SELECT id, ti, si, mi, bi, zf, `dec`, fl, dbl, bt, bo, d, dt, ts, tm, yr, ch, vc, bn, vb, tt, tx, mt, lt, tb, bl, mb, lb, en, st, js FROM types WHERE id IN (2, 3)',
+        'SELECT id, ti, si, mi, bi, zf, `dec`, fl, dbl, bt, bo, d, dt, ts, tm, yr, ch, vc, bn, vb, tt, tx, mt, lt, tb, bl, mb, lb, en, st, js FROM types',
     }),
     odf: true,
   },

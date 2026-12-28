@@ -56,8 +56,9 @@ export async function siteVerify(
   fetchImpl: typeof fetch = fetch,
 ): Promise<string[]> {
   const params = new URLSearchParams({ secret, response })
-  // http_build_query of Core::getIp()'s false is `remoteip=0`
-  params.set('remoteip', remoteIp === false ? '0' : remoteIp)
+  // no address (Core::getIp() false) is passed as null, which RequestParameters leaves out
+  // (phpMyAdmin 5118ea7591; before it, http_build_query sent false as `remoteip=0`)
+  if (remoteIp !== false) params.set('remoteip', remoteIp)
   params.set('version', CLIENT_VERSION)
   let body: string
   try {
@@ -87,7 +88,10 @@ export async function siteVerify(
   return ['unknown-error']
 }
 
-/** readCredentials: the posted response is required and must verify. */
+/**
+ * readCredentials: the posted response is required (any non-empty string, '0' included, since
+ * phpMyAdmin 5118ea7591 replaced empty()) and must verify.
+ */
 export async function verifyCaptcha(
   cfg: AppConfig,
   response: string | undefined,
@@ -96,7 +100,7 @@ export async function verifyCaptcha(
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   if (!captchaEnabled(cfg)) return
-  if (response === undefined || phpEmpty(response)) {
+  if (response === undefined || response === '') {
     throw new LoginFailure(
       'form',
       tr.gettext('Missing Captcha verification, maybe it has been blocked by adblock?'),

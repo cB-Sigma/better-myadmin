@@ -340,6 +340,11 @@ describe('captcha', () => {
     expect(((await login('tok')).json.error as { message: string }).message).toBe(
       'Entered captcha is wrong, try again!',
     )
+    // '0' is a response like any other (phpMyAdmin 5118ea7591: no more empty())
+    expect(((await login('0')).json.error as { message: string }).message).toBe(
+      'Entered captcha is wrong, try again!',
+    )
+    expect(new URLSearchParams(posted.at(-1)).get('response')).toBe('0')
     answer = '<html>'
     expect(((await login('tok')).json.error as { message: string }).message).toBe(
       'Failed to connect to the reCAPTCHA service!',
@@ -353,6 +358,9 @@ describe('captcha', () => {
       response: 'tok',
       version: 'php_1.3.1',
     })
+    // no client address here (no socket): the request leaves remoteip out, as ReCaptcha::verify
+    // does for the null phpMyAdmin passes since 5118ea7591 / 4af123e60b
+    expect(last.has('remoteip')).toBe(false)
   })
 })
 

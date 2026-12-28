@@ -95,6 +95,16 @@ describe('ReCaptcha::verify', () => {
     expect(await v('not json')).toEqual(['invalid-json'])
     expect(await v(new Error('down'))).toEqual(['connection-failed'])
   })
+  it('sends remoteip only when the client address is known (phpMyAdmin 5118ea7591)', async () => {
+    const bodies: string[] = []
+    const record = (async (_url: string, init: { body: string }) => {
+      bodies.push(init.body)
+      return new Response('{"success":true}')
+    }) as unknown as typeof fetch
+    await siteVerify('http://x', 's', 'r', false, record)
+    await siteVerify('http://x', 's', 'r', '192.0.2.1', record)
+    expect(bodies.map((b) => new URLSearchParams(b).get('remoteip'))).toEqual([null, '192.0.2.1'])
+  })
 })
 
 describe('page gate scope', () => {

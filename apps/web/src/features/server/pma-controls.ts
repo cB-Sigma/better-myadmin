@@ -241,10 +241,6 @@ export const pmaControls = {
     file: 'DatabasesPage.tsx',
     match: 'api.dropDatabases(server, names)',
   },
-  'js:server/databases.ts#alert:strFormEmpty': {
-    file: 'DatabasesPage.tsx',
-    match: "window.alert(t('Missing value in the form!'))",
-  },
   'js:server/databases.ts#click:#dropDatabaseModalDropButton': {
     file: 'DatabasesPage.tsx',
     match: 'drop.mutate(confirm)',

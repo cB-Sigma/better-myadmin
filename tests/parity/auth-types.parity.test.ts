@@ -341,4 +341,39 @@ describe.skipIf(!available)('parity: auth types (src/Plugins/Auth/*, postConnect
       await t.close()
     }
   })
+
+  it('[p01-c1d562] cookie: a second render of the login form keeps the first form valid', async () => {
+    // phpMyAdmin 1fff356aa5: showing the form no longer regenerates the session, so a prefetch or
+    // another tab does not invalidate a form already on screen (its set_session and token)
+    const tokenOf = (h: string) => h.match(/name="token" value="([^"]+)"/)?.[1] ?? ''
+    const sessionOf = (h: string) => h.match(/name="set_session" value="([^"]+)"/)?.[1] ?? ''
+    const pc = new PmaClient(inst.url)
+    const first = await pc.getPage('/index.php?route=/', { server: '4' })
+    const second = await pc.getPage('/index.php?route=/', { server: '4' })
+    expect(sessionOf(second)).toBe(sessionOf(first))
+    const home = await pc.postPage('/index.php?route=/', {
+      token: tokenOf(first),
+      set_session: sessionOf(first),
+      pma_username: user('pa', 'ck'),
+      pma_password: user('pa', 'ck'),
+      server: '4',
+    })
+    expect(home).not.toMatch(/id="login_form"/)
+    // ours: the login state (the form's CSRF token) asked for twice, then the login with the first
+    const t = testApp(testConfig({}, server))
+    try {
+      const s1 = await t.req('GET', '/api/auth/state')
+      const s2 = await t.req('GET', '/api/auth/state')
+      expect(s2.json.csrfToken).toBe(s1.json.csrfToken)
+      const r = await t.req(
+        'POST',
+        '/api/auth/login',
+        { server: 1, username: user('pb', 'ck'), password: user('pb', 'ck') },
+        { 'X-BMA-Token': s1.json.csrfToken as string },
+      )
+      expect(r.status).toBe(200)
+    } finally {
+      await t.close()
+    }
+  })
 })

@@ -54,14 +54,22 @@ function nextDialog(page: Page): Promise<string> {
   })
 }
 
-test('databases: empty name alert, create, sort links, check all, drop', async ({ page }) => {
+test('databases: empty name refused, create, sort links, check all, drop', async ({ page }) => {
   await login(page)
   await page.goto('/s/1/databases')
-  // strFormEmpty: the HTML5 `required` is the first guard, the script's check the second
-  await page.locator('#text_create_db').evaluate((el) => el.removeAttribute('required'))
-  const alert = nextDialog(page)
+  // the HTML5 `required` keeps an empty name from being submitted (phpMyAdmin 7446eb541d dropped
+  // the script's strFormEmpty alert behind it)
+  await page.locator('#text_create_db').fill('')
+  const posts: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/databases$/.test(r.url())) posts.push(r.url())
+  })
   await page.locator('#buttonGo').click()
-  expect(await alert).toBe('Missing value in the form!')
+  expect(
+    await page.locator('#text_create_db').evaluate((el) => (el as HTMLInputElement).validity.valueMissing),
+  ).toBe(true)
+  await expect(page.locator('#text_create_db:invalid')).toHaveCount(1)
+  expect(posts).toEqual([])
 
   // submit #create_database_form.ajax → POST, then the new database's structure page (dbStructUrl)
   await page.locator('#text_create_db').fill(`${DB}_new`)

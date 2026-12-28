@@ -109,9 +109,9 @@ test('two-factor: configure the application backend, then the login asks for the
   const secret =
     (await page
       .locator('strong')
-      .filter({ hasText: /^[A-Z2-7]{16}$/ })
+      .filter({ hasText: /^[A-Z2-7]{32}$/ })
       .textContent()) ?? ''
-  expect(secret).toMatch(/^[A-Z2-7]{16}$/)
+  expect(secret).toMatch(/^[A-Z2-7]{32}$/)
   await expect(page.getByRole('img', { name: 'QR code' })).toBeVisible()
   await page.locator('input[name="2fa_code"]').fill(oathTotp(secret, Math.floor(Date.now() / 30000)))
   await page.getByRole('button', { name: 'Enable two-factor authentication' }).click()

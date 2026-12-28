@@ -221,12 +221,10 @@ describe.skipIf(!pmaReachable)('parity: central columns', () => {
     )
   })
 
-  it('NOT NULL on edit fails like phpMyAdmin (boolean concatenated into the UPDATE)', async () => {
-    const r = await both(
-      h,
+  it('NOT NULL on edit stores col_isNull = 0 (phpMyAdmin b44a9304a7; it was a syntax error)', async () => {
+    const r = await centralStep(
       () =>
-        h.pma.postJson('/database/central-columns', [
-          ['db', P],
+        centralPost([
           ['edit_save', 'save'],
           ['orig_col_name', 'extra3'],
           ['col_name', 'extra3'],
@@ -239,21 +237,11 @@ describe.skipIf(!pmaReachable)('parity: central columns', () => {
           ['col_attribute', ''],
         ]),
       () => centralReq({ action: 'edit', origName: 'extra3', column: { name: 'extra3', type: 'INT' } }),
-      { pma: 'pma', bma: 'pma' },
     )
-    // MySQL does not log a statement it cannot parse: compare the answers
-    expect(JSON.stringify(r.p).replaceAll('&#039;', "'")).toContain(
-      '#1064 - You have an error in your SQL syntax',
-    )
-    // the server's own wording of where it stopped (MySQL: "near ', col_collation = …", MariaDB:
-    // "near ' col_collation = …"): the same in both answers
-    const near = (s: string) => /near '(.{0,20})/.exec(s)?.[1]
-    const pmaNear = near(JSON.parse(JSON.stringify(r.p).replaceAll('&#039;', "'")).message ?? '')
-    expect(pmaNear).toMatch(/^,? col_collation = /)
-    const ours = (r.b.json as { message: { text: string } }).message.text
-    expect(ours).toMatch(/^#1064 - You have an error in your SQL syntax/)
-    expect(near(ours)).toBe(pmaNear)
-    expect((r.b.json as { ok: boolean }).ok).toBe(false)
+    expect(JSON.stringify(r.p)).not.toContain('#1064')
+    expect(((r.b as { json: unknown }).json as { ok: boolean }).ok).toBe(true)
+    const c = await central()
+    expect(c.p.find((x) => x.col_name === 'extra3')?.col_isNull).toBe(0)
   })
 
   it('populate, add one column of a table, delete (with a missing one)', async () => {

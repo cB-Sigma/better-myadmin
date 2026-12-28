@@ -2,6 +2,48 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.0.2 (unreleased)
+
+### Changed
+
+- **Two-factor authentication: a new authentication app secret has 32 characters** (was 16), like
+  the one phpMyAdmin generates with the pragmarx/google2fa 9 it installs. Secrets already set up
+  keep working.
+
+### Fixed
+
+- **Central columns: changing a column to NOT NULL works.** Editing a column of the central list
+  (inline or through the multi-edit form) with Null unticked failed with a syntax error
+  (`col_isNull = ,`), as in phpMyAdmin; it now stores the column as NOT NULL.
+- **OpenDocument Spreadsheet export of TIME values beyond a time of day.** A TIME such as
+  `838:59:59` or `-01:00:00` is now written as that duration (`PT838H59M59S`, `-PT01H00M00S`)
+  instead of `PT00H00M00S`, and fractional seconds are kept.
+- **Login captcha:** a response of `0` is sent to the verification service instead of being
+  reported as missing, and when the client address is unknown the verification request leaves
+  `remoteip` out instead of sending `0`.
+
+### Upstream
+
+- Synced to phpMyAdmin b64dae098b (63 commits, many of them fixes of the 5.2 branch merged into
+  master and Kamil Tekiela's clean-up of phpMyAdmin's TypeScript):
+  - ported from phpMyAdmin 723240a952 by Kamil Tekiela: the ODS export of TIME values (above);
+  - ported from phpMyAdmin b44a9304a7 by Kamil Tekiela: NOT NULL in the central columns (above);
+  - ported from phpMyAdmin 5118ea7591 and bd10a70add by Rowan Merewood: the captcha response and
+    the missing client address (above), with the test of 4af123e60b by William Desportes;
+  - ported from phpMyAdmin 7446eb541d by Kamil Tekiela: the create-database form leaves the empty
+    name to the browser's required check (the script's own alert behind it could not be reached);
+  - translations: Khmer corrections (231366aba3, William Desportes; cce80edb05, Clément Ferrier):
+    four wrong translations are withdrawn, so those messages show in English;
+  - already behaving like the fix: the login form no longer regenerates the session each time it
+    is shown (1fff356aa5, Arturo DERGAL - YorkHost; BetterMyAdmin never did), the 2FA QR code is
+    an image again (3f6ecade36, Victor Solano; ours is drawn as SVG), a temporary import file is
+    deleted once (c4d3a8dc0b, Jerry Martinez), and the table search operator change
+    (940c0eb0a1, Kamil Tekiela); new or stricter parity cases cover the first two;
+  - not applicable: the other script clean-ups, type hints, test, CI and release-script commits,
+    the composer audit exceptions for slim/psr7 and twig/twig (23eb564047, d4fee644e0; no PHP
+    runs in BetterMyAdmin), and the 5.2 branch translations, which the merge into master did not
+    carry into its catalogues. See `tools/upstream/ledger.json`.
+
 ## 2.0.1 (2026-12-27)
 
 ### Changed

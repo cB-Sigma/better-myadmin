@@ -1,7 +1,7 @@
 {
   "_meta": {
     "generated": "by `pnpm parity:baseline`; the ratchet `pnpm parity:check` compares against",
-    "referenceCommit": "5ae9073ce2515f2427aff6c736907cd0e340bcb1"
+    "referenceCommit": "b64dae098b88cfbf95d70dba8ab991ed01da20bb"
   },
   "kinds": {
     "routes": {
@@ -5242,9 +5242,9 @@
       ]
     },
     "js": {
-      "total": 964,
-      "implemented": 951,
-      "covered": 964,
+      "total": 963,
+      "implemented": 950,
+      "covered": 963,
       "coverage": 1,
       "implementedKeys": [
         "js:codemirror/addon/lint/sql-lint.ts#ajax:POST /lint",
@@ -5893,7 +5893,6 @@
         "js:server/databases.ts#ajax:GET <dbStructUrl>",
         "js:server/databases.ts#ajax:POST <$form.attr('action')>",
         "js:server/databases.ts#ajax:POST <parts[0]>",
-        "js:server/databases.ts#alert:strFormEmpty",
         "js:server/databases.ts#click:#dropDatabaseModalDropButton",
         "js:server/databases.ts#submit:#create_database_form.ajax",
         "js:server/databases.ts#submit:#dbStatsForm",

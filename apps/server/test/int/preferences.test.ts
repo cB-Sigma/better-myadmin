@@ -114,7 +114,7 @@ describe('two-factor', () => {
     expect(step1.json.status).toBe('setup')
     expect(step1.json.error).toBeNull()
     const secret = (step1.json as Json).form.secret as string
-    expect(secret).toMatch(/^[A-Z2-7]{16}$/)
+    expect(secret).toMatch(/^[A-Z2-7]{32}$/)
     const wrong = await t.req('POST', '/api/servers/1/preferences/two-factor/configure', {
       backend: 'application',
       fields: { '2fa_code': '000000' },

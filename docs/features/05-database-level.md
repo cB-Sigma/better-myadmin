@@ -209,7 +209,7 @@ Hidden inputs `views[]=name` are emitted for each view so the server can disting
 
 **JS** (`server/databases.ts`): submitting `#dbStatsForm` collects checked `selected_dbs[]`, marks rows `.removeMe`, builds question `strDropDatabaseStrongWarning + "Do you really want to execute DROP DATABASE `a`;<br>DROP DATABASE `b`;"`, shows the modal; Drop → POST `/server/databases/destroy` with the serialised form; on success shows message, decrements `#filter-rows-count`, removes rows, re-sorts tbody by `.name`, refreshes main content if the page emptied, `Navigation.reload()`. No selection → warning `strNoDatabasesSelected` for 2 s.
 
-Creating: `#create_database_form` submit (alerts `strFormEmpty` if empty) POSTs to `/server/databases/create`; on success shows message, increments counter, `Navigation.reload()`, then GETs `data.url` (the DefaultTabDatabase page for the new db) through `AJAX.responseHandler`.
+Creating: `#create_database_form` submit (an empty name is kept back by the input's HTML5 `required`; upstream 7446eb541d removed the script's `strFormEmpty` alert behind it) POSTs to `/server/databases/create`; on success shows message, increments counter, `Navigation.reload()`, then GETs `data.url` (the DefaultTabDatabase page for the new db) through `AJAX.responseHandler`.
 
 **Server-side SQL:**
 
@@ -556,7 +556,7 @@ Media types/extensions: PDF `application/pdf` `.pdf`; SVG, Dia, EPS per their pl
 - `delete_save` → `col_name` is a URL-encoded string (`selected_fld[]=…`) parsed with `parse_str` → `deleteColumnsFromList(db, selected, false)`.
 - Finally `main(pos, total_rows, db)` renders the list and sets message "Showing rows %1$s - %2$s." (or the operation's message).
 
-**Storage SQL** (`Database\CentralColumns`, control connection): list `SELECT * FROM pmadb.central_columns WHERE db_name='db' LIMIT from, num`; count `SELECT count(db_name) …`; insert `INSERT INTO … VALUES ('db','col','type','length','collation','0|1','extra,attribute','default')` (note: `col_extra` stores `extra,attribute` joined by a comma; `handleColumnExtra` splits it back into `col_extra`/`col_attribute`); update `UPDATE … SET col_type, col_name, col_length, col_isNull, col_collation, col_extra='extra,attribute', col_default WHERE db_name AND col_name=orig`; delete `DELETE FROM … WHERE db_name='db' AND col_name IN (…)`. `syncUniqueColumns` (from Structure bulk action or Add column) reads real column definitions (`getColumns`/`getColumn`) and inserts those not already present; existing ones produce notice "Could not add %1$s as they already exist in central list!" + "Please remove them first from central list if you want to update above columns"; failures "Could not add columns!". `deleteColumnsFromList` notices "Couldn't remove Column(s) %1$s as they don't exist in central columns list!". `makeConsistentWithList(db, tables)`: for each table builds `ALTER TABLE `t` MODIFY `col` type(len) attribute NULL|NOT NULL extra [DEFAULT …]` for every column that exists in the central list and is not referenced by a child FK (`checkChildForeignReferences … isEditable`). Missing pmadb → "The configuration storage is not ready for the central list of columns feature.".
+**Storage SQL** (`Database\CentralColumns`, control connection): list `SELECT * FROM pmadb.central_columns WHERE db_name='db' LIMIT from, num`; count `SELECT count(db_name) …`; insert `INSERT INTO … VALUES ('db','col','type','length','collation','0|1','extra,attribute','default')` (note: `col_extra` stores `extra,attribute` joined by a comma; `handleColumnExtra` splits it back into `col_extra`/`col_attribute`); update `UPDATE … SET col_type, col_name, col_length, col_isNull (`0`/`1`; before upstream b44a9304a7 the boolean was concatenated, so NOT NULL gave `col_isNull = ,` and a syntax error), col_collation, col_extra='extra,attribute', col_default WHERE db_name AND col_name=orig`; delete `DELETE FROM … WHERE db_name='db' AND col_name IN (…)`. `syncUniqueColumns` (from Structure bulk action or Add column) reads real column definitions (`getColumns`/`getColumn`) and inserts those not already present; existing ones produce notice "Could not add %1$s as they already exist in central list!" + "Please remove them first from central list if you want to update above columns"; failures "Could not add columns!". `deleteColumnsFromList` notices "Couldn't remove Column(s) %1$s as they don't exist in central columns list!". `makeConsistentWithList(db, tables)`: for each table builds `ALTER TABLE `t` MODIFY `col` type(len) attribute NULL|NOT NULL extra [DEFAULT …]` for every column that exists in the central list and is not referenced by a child FK (`checkChildForeignReferences … isEditable`). Missing pmadb → "The configuration storage is not ready for the central list of columns feature.".
 
 **Layout** (`central_columns/main.twig`):
 
@@ -670,9 +670,9 @@ Query (multi-table)
 - [x] Copy query disabled while editor empty; Submit query rejects empty (`strEmptyQuery`) and renders results inline with pagination links disabled. <!-- parity:test --> `p05-cd1b8a` [database-checklist.e2e.ts:295](../../tests/e2e/database-checklist.e2e.ts#L295) +1
 
 Privileges
-- [x] Non-admin users see "No Privileges"; grant/create-less users get a notice. <!-- parity:test --> `p05-2e6a47` [database-checklist.test.ts:457](../../apps/server/test/int/database-checklist.test.ts#L457)
-- [x] Type column distinguishes global / database-specific / wildcard / routine; multi-entry accounts use rowspan. <!-- parity:test --> `p05-5f98bb` [database-checklist.test.ts:443](../../apps/server/test/int/database-checklist.test.ts#L443)
-- [x] Edit link only for grant users; Export per user and bulk; "Add user account" pre-targets this DB. <!-- parity:test --> `p05-0c928d` [database-checklist.test.ts:457](../../apps/server/test/int/database-checklist.test.ts#L457)
+- [x] Non-admin users see "No Privileges"; grant/create-less users get a notice. <!-- parity:test --> `p05-2e6a47` [database-checklist.test.ts:475](../../apps/server/test/int/database-checklist.test.ts#L475)
+- [x] Type column distinguishes global / database-specific / wildcard / routine; multi-entry accounts use rowspan. <!-- parity:test --> `p05-5f98bb` [database-checklist.test.ts:461](../../apps/server/test/int/database-checklist.test.ts#L461)
+- [x] Edit link only for grant users; Export per user and bulk; "Add user account" pre-targets this DB. <!-- parity:test --> `p05-0c928d` [database-checklist.test.ts:475](../../apps/server/test/int/database-checklist.test.ts#L475)
 
 Routines
 - [x] Pagination by `MaxRoutineList=250`; out-of-range `pos` redirects to the last page. <!-- parity:test --> `p05-e92f6e` [database-checklist.test.ts:346](../../apps/server/test/int/database-checklist.test.ts#L346)
@@ -699,11 +699,11 @@ Triggers (db scope)
 - [x] Extra "Table" column linking to the table-scoped list; new rows inserted live. <!-- parity:test --> `p05-6d51f6` [database-checklist.e2e.ts:282](../../tests/e2e/database-checklist.e2e.ts#L282) +1
 
 Tracking (db scope)
-- [x] Tab only when `Tracker::isActive()`; tracked vs untracked tables listed separately. <!-- parity:test --> `p05-edc4ef` [database-admin.parity.test.ts:366](../../tests/parity/database-admin.parity.test.ts#L366)
+- [x] Tab only when `Tracker::isActive()`; tracked vs untracked tables listed separately. <!-- parity:test --> `p05-edc4ef` [database-admin.parity.test.ts:354](../../tests/parity/database-admin.parity.test.ts#L354)
 - [x] Untracked list excludes deactivated-but-tracked tables (they appear as tracked, "not active"). <!-- parity:test --> `p05-579ebb` [database-checklist.test.ts:205](../../apps/server/test/int/database-checklist.test.ts#L205)
-- [x] Status toggle hits `/table/tracking` activate/deactivate; Delete tracking removes all versions for the table. <!-- parity:test --> `p05-e6492b` [database-admin.parity.test.ts:389](../../tests/parity/database-admin.parity.test.ts#L389)
+- [x] Status toggle hits `/table/tracking` activate/deactivate; Delete tracking removes all versions for the table. <!-- parity:test --> `p05-e6492b` [database-admin.parity.test.ts:377](../../tests/parity/database-admin.parity.test.ts#L377)
 - [x] Bulk "Track table" shows the create-version form (version 1) with statement checkboxes pre-checked from `tracking_default_statements`; bulk delete confirms. <!-- parity:test --> `p05-e898ae` [database-checklist.test.ts:211](../../apps/server/test/int/database-checklist.test.ts#L211)
-- [x] Database-level DDL log shown as "Database Log" when present; empty DB shows create-table form. <!-- parity:test --> `p05-504fe5` [database-admin.parity.test.ts:366](../../tests/parity/database-admin.parity.test.ts#L366)
+- [x] Database-level DDL log shown as "Database Log" when present; empty DB shows create-table form. <!-- parity:test --> `p05-504fe5` [database-admin.parity.test.ts:354](../../tests/parity/database-admin.parity.test.ts#L354)
 - [x] Tables sorted client-side (tablesorter), version numeric. <!-- parity:test --> `p05-6d5ef9` [database-checklist.e2e.ts:467](../../tests/e2e/database-checklist.e2e.ts#L467)
 
 Designer
@@ -730,7 +730,7 @@ Central columns
 - [x] Sync from Structure reports already-existing columns; Make consistent skips FK-referenced columns. <!-- parity:test --> `p05-36e33d` [database-admin.parity.test.ts:109](../../tests/parity/database-admin.parity.test.ts#L109) +1
 
 Data dictionary
-- [x] Shows DB comment, per-table comments, primary markers, relations (when configured), MIME types (when configured), indexes with rowspans; print buttons top and bottom. <!-- parity:test --> `p05-8e2280` [database-admin.parity.test.ts:422](../../tests/parity/database-admin.parity.test.ts#L422)
+- [x] Shows DB comment, per-table comments, primary markers, relations (when configured), MIME types (when configured), indexes with rowspans; print buttons top and bottom. <!-- parity:test --> `p05-8e2280` [database-admin.parity.test.ts:410](../../tests/parity/database-admin.parity.test.ts#L410)
 
 ---
 

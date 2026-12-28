@@ -12,8 +12,11 @@ const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 const PERIOD = 30
 const DIGITS = 6
 
-/** Google2FA::generateSecretKey(16) */
-export function generateSecretKey(length = 16): string {
+/**
+ * Google2FA::generateSecretKey(): 32 base32 characters, google2fa 9's default (8 made 16); the
+ * reference installs google2fa 9 since phpMyAdmin e63c9c357f.
+ */
+export function generateSecretKey(length = 32): string {
   let out = ''
   for (let i = 0; i < length; i++) out += BASE32[randomInt(32)]
   return out

@@ -112,7 +112,7 @@ for ($y = 0; $y < $m->getHeight(); $y++) { $r = ''; for ($x = 0; $x < $m->getWid
   return r.stdout.trim().split('\n')
 }
 
-/** Google2FA::getQRCodeUrl and the inline SVG's path of getQRCodeInline */
+/** Google2FA::getQRCodeUrl and the SVG path of getQRCodeInline (v4: a data URI) */
 function google2fa(company: string, holder: string, secret: string): { url: string; path: string } {
   const r = spawnSync(
     PHP,
@@ -120,7 +120,9 @@ function google2fa(company: string, holder: string, secret: string): { url: stri
       '-r',
       `require $argv[1];
 $g = new PragmaRX\\Google2FAQRCode\\Google2FA();
-preg_match('/<path[^>]* d="([^"]*)"/', $g->getQRCodeInline($argv[2], $argv[3], $argv[4]), $m);
+$svg = $g->getQRCodeInline($argv[2], $argv[3], $argv[4]);
+if (str_starts_with($svg, 'data:')) $svg = base64_decode(substr($svg, strpos($svg, ',') + 1));
+preg_match('/<path[^>]* d="([^"]*)"/', $svg, $m);
 echo json_encode(['url' => $g->getQRCodeUrl($argv[2], $argv[3], $argv[4]), 'path' => $m[1]]);`,
       vendor as string,
       company,
@@ -192,19 +194,23 @@ describe.skipIf(vendor === null)('parity: two-factor authentication (application
         (await bmaReq('POST', '/api/servers/1/preferences/two-factor/configure', { backend: 'application' }))
           .json,
     )
-    pmaSecret = /Secret\/key:\s*(?:<[^>]*>\s*)*([A-Z2-7]{16})/.exec(pr)?.[1] ?? ''
-    expect(pmaSecret).toMatch(/^[A-Z2-7]{16}$/)
+    pmaSecret = /Secret\/key:\s*(?:<[^>]*>\s*)*([A-Z2-7]{32})/.exec(pr)?.[1] ?? ''
+    expect(pmaSecret).toMatch(/^[A-Z2-7]{32}$/)
     expect(br).toMatchObject({ status: 'setup', backend: 'application', error: null })
     bmaSecret = br.form.secret as string
-    expect(bmaSecret).toMatch(/^[A-Z2-7]{16}$/)
+    expect(bmaSecret).toMatch(/^[A-Z2-7]{32}$/)
     expect(visibleText(pr)).toContain(`Secret/key: ${pmaSecret}`)
 
     // phpMyAdmin labels the QR code with HTTP_HOST (port included) and draws Bacon's matrix
     const pmaHost = new URL(inst.url).host
     const ref = google2fa(`phpMyAdmin (${pmaHost})`, P.user, pmaSecret)
-    // ?? null: the regex capture is undefined when there is no <path>; ref.path is null in the same
-    // case, so align the two "no path" values (they are otherwise compared byte-exact)
-    expect(/<path[^>]* d="([^"]*)"/.exec(pr)?.[1] ?? null).toBe(ref.path)
+    // the setup page shows the QR code as an <img> of the SVG data URI (phpMyAdmin 3f6ecade36; before
+    // it, without imagick, the data URI was printed as text)
+    const img = /<img src="data:image\/svg\+xml;base64,([^"]+)">/.exec(pr)?.[1]
+    expect(img).toBeDefined()
+    const svg = Buffer.from(img as string, 'base64').toString('utf8')
+    expect(ref.path).toMatch(/^M/)
+    expect(/<path[^>]* d="([^"]*)"/.exec(svg)?.[1]).toBe(ref.path)
     // ours: the same URL with BetterMyAdmin as the issuer (X57) for our host and user, and the same modules
     const ours = google2fa(`BetterMyAdmin (${BMA_HOST})`, B.user, bmaSecret)
     expect(br.form.otpauth).toBe(ours.url)

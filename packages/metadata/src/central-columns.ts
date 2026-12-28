@@ -259,9 +259,9 @@ export async function deleteColumnsFromList(
 }
 
 /**
- * CentralColumns::updateOneColumn: INSERT when `origColName` is '' (a new column), else UPDATE.
- * phpMyAdmin concatenates the boolean `col_isNull` into the UPDATE, so NOT NULL gives
- * `col_isNull = ,` and the update fails with a syntax error; kept as is.
+ * CentralColumns::updateOneColumn: INSERT when `origColName` is '' (a new column), else UPDATE,
+ * which writes `col_isNull` as 0 or 1 (phpMyAdmin b44a9304a7; before it, NOT NULL gave
+ * `col_isNull = ,` and the update failed with a syntax error).
  */
 export async function updateOneColumn(
   conn: MetaConn | null,
@@ -297,7 +297,7 @@ export async function updateOneColumn(
         )
       : `UPDATE ${t} SET col_type = ${q(v.colType)}, col_name = ${q(v.colName)}, col_length = ${q(
           v.colLength,
-        )}, col_isNull = ${v.colIsNull ? '1' : ''}, col_collation = ${q(v.collation)}, col_extra = '${[
+        )}, col_isNull = ${v.colIsNull ? '1' : '0'}, col_collation = ${q(v.collation)}, col_extra = '${[
           v.colExtra,
           v.colAttribute,
         ].join(

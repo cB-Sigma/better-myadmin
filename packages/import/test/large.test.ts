@@ -66,6 +66,9 @@ describe('ImportFile.open: from disk, in chunks', () => {
     expect(readAll(f).text).toBe(SQL)
     f.close()
     expect(tempCopies()).toEqual(before)
+    // a second close removes nothing more and does not fail (phpMyAdmin c4d3a8dc0b: File::cleanUp
+    // forgets the temporary file once it is deleted)
+    expect(() => f.close()).not.toThrow()
   })
 
   it('bzip2 (several blocks) the same way', async () => {

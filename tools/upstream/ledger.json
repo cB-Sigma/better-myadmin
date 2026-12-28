@@ -2601,6 +2601,516 @@
       "status": "ported",
       "areas": ["i18n"],
       "notes": "sync 5ae9073ce2: Swedish wording in resources/po/sv.po (\"Null\" -> \"NULL\", \"Villkor för främmande nycklar\" for foreign key constraints, \"Databasnamnet/Tabellnamnet får inte vara tomt.\"); kept by the merge 5ae9073ce2 and imported with pnpm i18n:import, i18n fixtures regenerated."
+    },
+    {
+      "commit": "e041077cbcbf0a7d19af975ed8710337e8d78371",
+      "subject": "Remove unused arg_separator variables",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/01-shell-navigation-auth", "features/09-sql-editor-query-pipeline"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): drops arg_separator variables nothing read (navigation event-loader, sql.ts). No behaviour change; our URLs are built by the router, not with arg_separator."
+    },
+    {
+      "commit": "24ceeafdd104692e73c63a4b0a35942ac362ae79",
+      "subject": "Remove unused db_name from designer query builder",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/05-database-level"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): the designer query builder no longer carries db_name attributes (database_tables.twig, main.twig #ok_add_object_db_name): they were never read, the builder always works in the current database. Our designer (DesignerPage.tsx) keeps the database in its state; nothing to change."
+    },
+    {
+      "commit": "43129a2086c50fb6481ec8dedcb8919619116ec7",
+      "subject": "Remove unused id parameter from DesignerMove.canvasClick()",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/05-database-level"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): unused id parameter of DesignerMove.canvasClick(). No behaviour change."
+    },
+    {
+      "commit": "1cdd3f7c927969265154e36f3704e1d34348b1c9",
+      "subject": "Remove unused isNew parameter from editorDialog()",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/05-database-level", "unclassified"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): unused isNew parameter of the routines/events/triggers editorDialog(). No behaviour change."
+    },
+    {
+      "commit": "1e2416ee2532289d0d9fa9bb37968a100681aa67",
+      "subject": "Remove unused field parameter from hideEditCell()",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/09-sql-editor-query-pipeline"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): unused field parameter of makegrid hideEditCell(). No behaviour change."
+    },
+    {
+      "commit": "0eb3e8513f2a76caf69a1c0f453bcb6d3d39c1ac",
+      "subject": "Remove leftover placeholder variables from DesignerObjects",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/05-database-level"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): leftover placeholder variables of DesignerObjects. No behaviour change."
+    },
+    {
+      "commit": "177740940586fc1e2d022c1bff62afdf40fcd1c3",
+      "subject": "Remove unused imports in relation.ts and databases.ts",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/06-server-level", "features/04-table-level"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): unused imports in table/relation.ts and server/databases.ts. No behaviour change."
+    },
+    {
+      "commit": "6db43ffbc5e289f538b1da525c87eac00f8c3217",
+      "subject": "Remove unused event handler parameters",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/09-sql-editor-query-pipeline", "features/06-server-level"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): unused event handler parameters (sql.ts, server status monitor). No behaviour change."
+    },
+    {
+      "commit": "0cfd92725f3b228c4bb86e4e028ac26c2610e148",
+      "subject": "Remove Internet Explorer fallback from clearSelection()",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/01-shell-navigation-auth"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): clearSelection() drops the Internet Explorer document.selection fallback; window.getSelection().removeAllRanges() is what every supported browser ran already. No behaviour change."
+    },
+    {
+      "commit": "b951b516c1ffd471445467db4f14e249389002ec",
+      "subject": "Remove unused Array.max() and Array.min() globals",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/04-table-level"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): the Array.max() / Array.min() globals of zoom_search.ts are removed; nothing called them. No behaviour change."
+    },
+    {
+      "commit": "940c0eb0a1f8f797181762949aee66bedc49969e",
+      "subject": "Replace removed jQuery size() with length in changeValueFieldType()",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/04-table-level"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): changeValueFieldType() called jQuery size(), removed in jQuery 3, so changing the operator of a table or zoom search row threw a TypeError before verifyAfterSearchFieldChange() ran: the LIKE operators did not switch the value validation off and IN / BETWEEN did not switch to the list rule on the operator change. Now they do. Our search criteria (apps/web/src/features/table/search/criteria.tsx searchFieldError) already apply the operator's rule whenever the operator or the value changes: no validation for the LIKE family, validationFunctionForMultipleInt for IN / NOT IN / BETWEEN / NOT BETWEEN, validationFunctionForInt otherwise (criteria.test.ts). Already the fixed behaviour."
+    },
+    {
+      "commit": "34f34d043d9f7730e4e9871d9f7b4479d35c3581",
+      "subject": "Remove unused width calculation from the enum editor",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/01-shell-navigation-auth"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): the ENUM/SET editor computed a dialog width it never used. No behaviour change."
+    },
+    {
+      "commit": "7446eb541da642f82096825287fffdc6e8ab9033",
+      "subject": "Remove the fallback for browsers without the HTML5 required attribute",
+      "author": "Kamil Tekiela",
+      "status": "ported",
+      "areas": ["features/06-server-level"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): the create-database form drops its script check for an empty name (alert strFormEmpty): the new_db input is required, so the browser never submits it empty. Ported: DatabasesPage.tsx drops the same unreachable window.alert (and its pma-controls mapping; the js inventory no longer has js:server/databases.ts#alert:strFormEmpty), the e2e test (tests/e2e/server-behaviours.e2e.ts) now checks that the required input keeps an empty name from being posted instead of removing the attribute to reach the alert; docs/features/05-database-level.md updated."
+    },
+    {
+      "commit": "a42bd945c7af6bdf263c8bb7a4e869a023a295ea",
+      "subject": "Remove the always null token from the grid",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/09-sql-editor-query-pipeline"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): makegrid drops the always-null token from its save request; the AJAX prefilter adds the session token to every request. Our grid sends the CSRF header on every request. No behaviour change."
+    },
+    {
+      "commit": "f3dcc4e582c5a87f74e270e4c66c0228e889706d",
+      "subject": "Remove @test-module annotations",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/01-shell-navigation-auth", "unclassified", "features/09-sql-editor-query-pipeline"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): @test-module doc comments removed from ajax.ts, common.ts and sql.ts. No behaviour change."
+    },
+    {
+      "commit": "7f73409e12ec7ebb985d870f0afa9c47985dea4e",
+      "subject": "Remove the check for the Presto based Opera from confirmLink()",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["unclassified", "features/01-shell-navigation-auth"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): confirmLink() no longer skips the confirmation in Presto-based Opera (window.opera). No supported browser had it; our confirmations never had the exception."
+    },
+    {
+      "commit": "22f8c50b4e629f2704db3f51762a2b3b6eb941e4",
+      "subject": "Remove odd and even row restriping from routines, events and triggers",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/05-database-level", "unclassified"],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): routines, events and triggers lists stop re-assigning odd/even classes after an add or a drop: the tables use Bootstrap table-striped (CSS nth-child), so the visible striping is unchanged; and when the last row is dropped the row itself is removed (the tr.even, tr.odd selector had left it in the hidden table, so it came back with the next item added). Our lists (apps/web/src/features/database/programs.tsx) stripe with odd:/even: CSS and re-render from the list data, so neither the striping nor the stale row applies."
+    },
+    {
+      "commit": "1dcbfeb0a9aa5bbdf719aac720ed17861e13493f",
+      "subject": "Remove AJAX.source",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": [
+        "features/05-database-level",
+        "features/01-shell-navigation-auth",
+        "unclassified",
+        "features/09-sql-editor-query-pipeline",
+        "features/04-table-level"
+      ],
+      "notes": "sync b64dae098b: Kamil Tekiela's TypeScript clean-up merged by b64dae098b (#20660): AJAX.source removed: nothing had read it since MicroHistory went, except requestHandler(), which now reads $(this).getPostData() directly. No behaviour change."
+    },
+    {
+      "commit": "1fff356aa5e64c0bf5efb3d607f452c1dfb48856",
+      "subject": "Do not regenerate session on every login form render",
+      "author": "Arturo DERGAL - YorkHost",
+      "status": "not-applicable",
+      "areas": ["features/01-shell-navigation-auth"],
+      "notes": "sync b64dae098b: QA_5_2 fix (libraries/classes/Plugins/AuthenticationPlugin.php), merged into master src/Plugins/AuthenticationPlugin.php by e06616bc6f: authenticate() called Session::secure() before every login form render, so a second unauthenticated request (a prefetch, /messages, another tab) regenerated the session and the form already on screen failed with a mismatched set_session; now a token is generated only when the session has none, and the session is still regenerated on a successful login. BetterMyAdmin never regenerated the session to show the login form (GET /api/auth/state keeps the session and its CSRF token; regenerate() runs on login and logout only), so it already behaves like the fix. New parity case \"cookie: a second render of the login form keeps the first form valid\" (tests/parity/auth-types.parity.test.ts) logs in with the first of two forms on both tools; docs/features/01-shell-navigation-auth.md (pipeline) updated."
+    },
+    {
+      "commit": "723240a9525be9bc360479cde92257e574431259",
+      "subject": "Fix ODS export of TIME",
+      "author": "Kamil Tekiela",
+      "status": "ported",
+      "areas": ["tooling", "features/07-export-import", "tests"],
+      "notes": "sync b64dae098b: ExportOds writes a TIME cell from the value's own digits (/^(-?)(\\d+):(\\d{2}):(\\d{2}(?:\\.\\d+)?)$/ -> [-]PT<h>H<mm>M<ss>S) instead of date() of strtotime(), which failed with a TypeError for a TIME outside a time of day (838:59:59, -01:00:00); a value that does not match is a string cell. Ported in packages/export/src/plugins/opendocument.ts (odsTimeValue; we wrote PT00H00M00S where phpMyAdmin died, and the time of day for others); ExportOdsTest::providerForTestExportDataTime imported as unit cases (packages/export/test/engine.test.ts). The ODS parity case \"ods columns, null, every type\" now exports every row of `types` (rows 1 and 4 hold -838:59:59 and 838:59:59; they were left out because of the TypeError); docs/features/07-export-import.md updated."
+    },
+    {
+      "commit": "e73a8728f35067149bf103bfb2cb7f0661100959",
+      "subject": "Refactor testCheckSavedErrors",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: PHPUnit refactor of ErrorHandlerTest::testCheckSavedErrors; no expectation we import."
+    },
+    {
+      "commit": "3f6ecade361ef6dfec4b1f8e08d2ea03619900d5",
+      "subject": "Fix #20694 - show the 2FA QR code as an image again",
+      "author": "Victor Solano",
+      "status": "not-applicable",
+      "areas": ["features/01-shell-navigation-auth", "tests"],
+      "notes": "sync b64dae098b: Fix #20694: with pragmarx/google2fa-qrcode v4 getQRCodeInline() returns a data URI for the SVG backend too, so without imagick the 2FA setup page printed the base64 text; application_configure.twig now always renders <img src=\"{{ image }}\">. Our setup draws the QR code itself as an SVG element from the same Bacon matrix (TwoFactorForm.tsx QrCode), so it was always an image. The two-factor parity case now decodes the data URI of phpMyAdmin's <img> and checks its path against Google2FA's. Its side Composer project (tests/parity/lib/pma-2fa-vendor.ts) had stayed at google2fa-qrcode 3.0.1 / google2fa 8.0.3 although phpMyAdmin's composer.lock has had 4.0.0 / 9.1.0 since e63c9c357f (whose entry says the cases passed against the new libraries: they ran against the old ones); it now installs the composer.lock versions and reinstalls a cache of other versions. With google2fa 9 phpMyAdmin's Application secret is 32 base32 characters (generateSecretKey()'s new default, 16 before): ported, apps/server/src/preferences/totp.ts generateSecretKey() makes 32, the parity, int (preferences.test.ts) and e2e (preferences.e2e.ts, pg/shell.pgspec.ts) tests expect 32; docs/features/01-shell-navigation-auth.md and 08-settings-preferences-pmadb.md updated."
+    },
+    {
+      "commit": "c4d3a8dc0b94ea2d8ccf659af69cd460f786b226",
+      "subject": "Prevent repeated deletion of temporary import files",
+      "author": "Jerry Martinez",
+      "status": "not-applicable",
+      "areas": ["features/07-export-import", "tests"],
+      "notes": "sync b64dae098b: QA_5_2 fix merged into master src/File.php by e06616bc6f: File::cleanUp() clears isTemp after unlinking, so close() followed by __destruct() does not unlink the temporary import file twice. Our ImportFile.close() forgets its source after the first close (packages/import/src/file.ts), so a second close does nothing; the gzip case of packages/import/test/large.test.ts now closes twice, like the new FileTest case."
+    },
+    {
+      "commit": "81d552d0c0cf87f770f895d73b22fad75857b630",
+      "subject": "Translated using Weblate (Czech)",
+      "author": "Adam Havránek",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync b64dae098b: QA_5_2 Czech translation (po/cs.po of the 5.2 tree), merged into master by e06616bc6f; the merge leaves master's resources/po unchanged, so the pinned tree does not contain it."
+    },
+    {
+      "commit": "c857b1f7bfe489a129e13f554a39a276fe76a1a1",
+      "subject": "Remove Util::generateRandom()",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/01-shell-navigation-auth", "unclassified", "tests"],
+      "notes": "sync b64dae098b: Util::generateRandom() removed: the session token is bin2hex() of 16 random bytes and the HMAC secrets are 16 random bytes from Random\\Randomizer (they were 16 printable ASCII characters), and the \"Failed to generate random CSRF token!\" check goes. Our session id, CSRF token and HMAC secret come from crypto random bytes (apps/server/src/session/manager.ts); the signon HMAC secret is ours too. Nothing to change."
+    },
+    {
+      "commit": "5734f20a00790bcf04634d43fc070d533c6a7b70",
+      "subject": "Change type hint in expandUserString",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tooling", "unclassified"],
+      "notes": "sync b64dae098b: Type hint of Util::expandUserString()'s $updates (array<string, string>). No behaviour change."
+    },
+    {
+      "commit": "b4fc11f1f05d2b0c9329198c7cadfef2646397e2",
+      "subject": "Update Infection in CI",
+      "author": "Maurício Meneghini Fauth",
+      "status": "not-applicable",
+      "areas": ["tooling", "tests"],
+      "notes": "sync b64dae098b: CI: Infection update (infection.json5). Tooling."
+    },
+    {
+      "commit": "23eb564047b01988742f83f0efe7e47dda281522",
+      "subject": "Ignore slim/psr7 security advisories",
+      "author": "Liviu-Mihail Concioiu",
+      "status": "not-applicable",
+      "areas": ["dependencies"],
+      "notes": "sync b64dae098b: QA_5_2 composer.json: composer audit ignores the slim/psr7 advisories (5.2 release tooling; master composer.json unchanged). BetterMyAdmin does not run slim/psr7 or any PHP at runtime: not applicable."
+    },
+    {
+      "commit": "4f6110058930555c73278e82b5b10d65b7ea8c02",
+      "subject": "scripts: add a --php-version option to create-release.sh",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync b64dae098b: QA_5_2 release script (scripts/create-release.sh --php-version). Tooling."
+    },
+    {
+      "commit": "b86500c6730f299b8d4f44b1f9085bc9eec3a717",
+      "subject": "scripts: clean the vendor files of the newer slim/psr7 and brick/math",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync b64dae098b: QA_5_2 release script: vendor clean-up of the newer slim/psr7 and brick/math. Tooling."
+    },
+    {
+      "commit": "d4fee644e0df069bcb52788deba751ca679ce298",
+      "subject": "Ignore twig/twig security advisories",
+      "author": "Liviu-Mihail Concioiu",
+      "status": "not-applicable",
+      "areas": ["dependencies"],
+      "notes": "sync b64dae098b: QA_5_2 composer.json: composer audit ignores the twig/twig advisories (5.2 release tooling; master composer.json unchanged). BetterMyAdmin does not use Twig at runtime: not applicable."
+    },
+    {
+      "commit": "c449469837c909b9aed8342ef1a2467678d2f261",
+      "subject": "Fix flaky Selenium\\Database\\ProceduresTest",
+      "author": "Clément FERRIER",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: QA_5_2 Selenium test fix (ProceduresTest). Tests only."
+    },
+    {
+      "commit": "de52eaad13fabde8663584c675b7390363390e67",
+      "subject": "Fix create-release.sh when brick/math has no CHANGELOG.md",
+      "author": "Clément FERRIER",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync b64dae098b: QA_5_2 release script fix (brick/math without CHANGELOG.md). Tooling."
+    },
+    {
+      "commit": "cd6ec57ab6fe86b1a136c49568d1f0e54e1d0422",
+      "subject": "Improve testGetList",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: BookmarkTest::testGetList asserts the listed bookmark; no new expectation of the bookmark list we mirror."
+    },
+    {
+      "commit": "687bb66c11016c5421642f095976a667ddc7c9fd",
+      "subject": "Improve CharsetsTest",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: CharsetsTest asserts the charset and collation lists in full (DbiDummy results). Our lists come from the same server queries and are compared with phpMyAdmin by the server-databases / server-info parity cases and the collation fixtures (regenerated, unchanged)."
+    },
+    {
+      "commit": "83e0cb059cfc13bb3f40307934d5a831cdc8ea9a",
+      "subject": "Improve PluginsTest",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: PluginsTest asserts the export, import and schema plugin classes in their order. The order (alphabetical by display text) is what docs/features/07 records and the export/import parity cases compare in the format selects; unchanged."
+    },
+    {
+      "commit": "4a31136b488d6053b6953a34043c726e7cd8fdcd",
+      "subject": "Fix flaky Selenium\\Table\\StructureTest::testChangeColumn",
+      "author": "Clément FERRIER",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: QA_5_2 Selenium test fix (Table StructureTest). Tests only."
+    },
+    {
+      "commit": "51e867ab8c66af2ccc3fc416d6b4e8fb83331dca",
+      "subject": "Fix flaky Selenium\\SqlQueryTest",
+      "author": "Clément FERRIER",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: QA_5_2 Selenium test fix (SqlQueryTest). Tests only."
+    },
+    {
+      "commit": "4ce84527bd52baba9c81dd3ab0f9d232d756b5e1",
+      "subject": "Update phpstan-baseline.neon",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync b64dae098b: PHPStan baseline. Tooling."
+    },
+    {
+      "commit": "fe757f82ffcecf21af372eb48a632e09d19341a1",
+      "subject": "Wait for the confirmation modal before clicking its button",
+      "author": "Clément FERRIER",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: End-to-end tests wait for the confirmation modal before clicking its button. Tests only."
+    },
+    {
+      "commit": "ac2e1ec6f124451e61b4bc66b905cdadc4f04f22",
+      "subject": "Fix the PHP 7.2 tests and the PHPStan baseline",
+      "author": "Clément FERRIER",
+      "status": "not-applicable",
+      "areas": ["tooling", "tests"],
+      "notes": "sync b64dae098b: QA_5_2 PHP 7.2 test and PHPStan baseline fix. Tooling."
+    },
+    {
+      "commit": "5e3cb155fe98c3a78ee1d6e19d510c21c681272d",
+      "subject": "Translated using Weblate (Khmer (Central))",
+      "author": "SeyhaLite",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync b64dae098b: QA_5_2 Khmer translation (po/km.po of the 5.2 tree), merged into master by e06616bc6f; the merge leaves master's resources/po unchanged, so the pinned tree does not contain it."
+    },
+    {
+      "commit": "6e9c31fe0773db87f398ceb172689c8a90e82d0b",
+      "subject": "Translated using Weblate (Japanese)",
+      "author": "Fujiwara Software",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync b64dae098b: QA_5_2 Japanese translation (po/ja.po of the 5.2 tree), merged into master by e06616bc6f; the merge leaves master's resources/po unchanged, so the pinned tree does not contain it."
+    },
+    {
+      "commit": "ffbf09d2e39d52ee4625d4228cf29ad17762efea",
+      "subject": "Translated using Weblate (Swedish)",
+      "author": "Daniel Nylander",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync b64dae098b: QA_5_2 Swedish translation (po/sv.po of the 5.2 tree), merged into master by e06616bc6f; the merge leaves master's resources/po unchanged, so the pinned tree does not contain it."
+    },
+    {
+      "commit": "13ac7fbede3701aca854e833fb14b3c79b7ba3b3",
+      "subject": "Translated using Weblate (Swedish)",
+      "author": "Daniel Nylander",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync b64dae098b: QA_5_2 Swedish translation (po/sv.po of the 5.2 tree), merged into master by e06616bc6f; the merge leaves master's resources/po unchanged, so the pinned tree does not contain it."
+    },
+    {
+      "commit": "b44a9304a7da571e741885116ae2d78e27f6a1ac",
+      "subject": "Add forgotten int cast",
+      "author": "Kamil Tekiela",
+      "status": "ported",
+      "areas": ["features/05-database-level"],
+      "notes": "sync b64dae098b: CentralColumns::updateOneColumn casts col_isNull to int: the boolean had been concatenated into the UPDATE, so editing a central column to NOT NULL gave `col_isNull = ,` and failed with #1064. We had kept the bug (packages/metadata/src/central-columns.ts); the UPDATE now writes 0 / 1. The parity case \"NOT NULL on edit\" (tests/parity/database-admin.parity.test.ts) now compares the control-user writes and the stored rows (col_isNull 0) instead of the two syntax errors, and the int test database-checklist.test.ts edits a column to NOT NULL; docs/features/05-database-level.md updated."
+    },
+    {
+      "commit": "4ded2e83cc0f84f6b78202c24c259245bee322fa",
+      "subject": "Fix type hints for sprintf",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tooling", "unclassified"],
+      "notes": "sync b64dae098b: Type hints for sprintf (Message params list<...>, TwigLintCommand). No behaviour change."
+    },
+    {
+      "commit": "9834f24d060275284213ce3bab735a0a3ea7c29c",
+      "subject": "Fix script timeouts in the end-to-end tests when a page is replaced",
+      "author": "Clément FERRIER",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: End-to-end test harness: script timeouts when a page is replaced. Tests only."
+    },
+    {
+      "commit": "0db37886bd7e2bcfcfb6dcb6306fbd38d4185a4d",
+      "subject": "Update create-release.sh",
+      "author": "Liviu-Mihail Concioiu",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync b64dae098b: Release script (bin/internal/create-release.sh). Tooling."
+    },
+    {
+      "commit": "486078bd07e897166c32a49928b3ec56f0053712",
+      "subject": "Translated using Weblate (Khmer (Central))",
+      "author": "liviuconcioiu",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync b64dae098b: QA_5_2 Khmer translation (po/km.po of the 5.2 tree), merged into master by e06616bc6f; the merge leaves master's resources/po unchanged, so the pinned tree does not contain it."
+    },
+    {
+      "commit": "8731e9f38b7d6ffb7d8d373dc1df50dd772ee682",
+      "subject": "Translated using Weblate (Swedish)",
+      "author": "Daniel Nylander",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync b64dae098b: QA_5_2 Swedish translation (po/sv.po of the 5.2 tree), merged into master by e06616bc6f; the merge leaves master's resources/po unchanged, so the pinned tree does not contain it."
+    },
+    {
+      "commit": "231366aba3284626833e99c16a9393261fb29401",
+      "subject": "Translated using Weblate (Khmer (Central))",
+      "author": "William Desportes",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync b64dae098b: Khmer corrections in resources/po/km.po: the wrong \"កំណែចុងក្រោយ\" (latest version) given to \"Create version %1$s\", \"Create relationship\", \"Delete version\" and \"Delete user group\" is replaced or cleared, \"Create version %1$s\" and \"Select \\\"%s\\\"\" become fuzzy (the change fecb654bce had made and the merge 5ae9073ce2 dropped). Imported with pnpm i18n:import: those four messages are no longer shipped in km (85 %, still shipped), so they fall back to English like in a phpMyAdmin release; i18n fixtures regenerated."
+    },
+    {
+      "commit": "e78b265e4befb3bdbbdce8506a47bea2f2f2a9a9",
+      "subject": "Translated using Weblate (Khmer (Central))",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync b64dae098b: QA_5_2 Khmer translation (po/km.po of the 5.2 tree; master's counterpart is 231366aba3), merged by e06616bc6f, which leaves master's resources/po unchanged."
+    },
+    {
+      "commit": "60a94a42dd8d17fcc492bf0e1103d34be97c2b55",
+      "subject": "Test Charset::fromServer with both server column orders",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: CharsetTest: Charset::fromServer() reads the row by column name, for SHOW CHARACTER SET's order and the information_schema query's. Ours reads the same aliased names (apps/server/src/server-admin/charsets.ts, shell/home.ts, table/read.ts): nothing to change."
+    },
+    {
+      "commit": "20124b5aa1a7c0ac4e0c3ba1f7bea3400b4f5012",
+      "subject": "Mention Weblate in CONTRIBUTING.md",
+      "author": "Clément FERRIER",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync b64dae098b: QA_5_2 CONTRIBUTING.md mentions Weblate. Docs of the upstream project; docs/credits.rst unchanged."
+    },
+    {
+      "commit": "5118ea7591a88212cc2f4a468b0e52e264dec49e",
+      "subject": "Fix TypeError in AuthenticationCookie::readCredentials() with google/recaptcha 2.x",
+      "author": "Rowan Merewood",
+      "status": "ported",
+      "areas": ["tooling", "features/01-shell-navigation-auth", "tests"],
+      "notes": "sync b64dae098b: AuthenticationCookie::readCredentials with google/recaptcha 2.x: the posted response must be a non-empty string (no more empty(), so \"0\" is a response and is verified; an array is \"missing\") and Core::getIp()'s false is passed as null. With the vendored google/recaptcha 1.3.1 a null remote IP leaves remoteip out of the siteverify request (it had sent remoteip=0). Ported in apps/server/src/auth/captcha.ts (verifyCaptcha, siteVerify); tests: auth-plugins.test.ts (remoteip only when the address is known) and the captcha int test (a \"0\" token is verified, no remoteip without a client address); docs/features/01-shell-navigation-auth.md updated."
+    },
+    {
+      "commit": "cce80edb05d16ae1fef7590cadfe3c3e9983512a",
+      "subject": "Translated using Weblate (Khmer (Central))",
+      "author": "Clément Ferrier",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync b64dae098b: Khmer: \"Create version %1$s\" fuzzy again in resources/po/km.po (Weblate's follow-up of 231366aba3, the pin's last po change); imported with pnpm i18n:import together with 231366aba3."
+    },
+    {
+      "commit": "c126981a296119848978559e8b30cb3bcfda4f6c",
+      "subject": "Translated using Weblate (Khmer (Central))",
+      "author": "Clément Ferrier",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync b64dae098b: QA_5_2 Khmer translation (po/km.po of the 5.2 tree; master's counterpart is cce80edb05), merged by e06616bc6f, which leaves master's resources/po unchanged."
+    },
+    {
+      "commit": "4af123e60be9e3720ba1ebcd7e374da7af011a1a",
+      "subject": "Test the captcha check when REMOTE_ADDR is missing",
+      "author": "William Desportes",
+      "status": "ported",
+      "areas": ["tooling", "tests"],
+      "notes": "sync b64dae098b: Test of the captcha check without REMOTE_ADDR (readCredentials must not hand Core::getIp()'s false to ReCaptcha::verify). Imported: the captcha int test (apps/server/test/int/auth-types.test.ts) logs in without a client address and checks that the verify request carries no remoteip, and auth-plugins.test.ts checks siteVerify with and without an address (see 5118ea7591)."
+    },
+    {
+      "commit": "bd10a70add882947ed755d162164865e791944dc",
+      "subject": "Fix TypeError in AuthenticationCookie::readCredentials() with google/recaptcha 2.x",
+      "author": "Rowan Merewood",
+      "status": "ported",
+      "areas": ["tooling", "features/01-shell-navigation-auth", "tests"],
+      "notes": "sync b64dae098b: The same change as 5118ea7591 (#20747, merged twice: 95756b18f0 and 87d1129b3d); ported with it."
+    },
+    {
+      "commit": "6411e5ab6fb8a389b9131a9a0aef337cdaa1d849",
+      "subject": "Fix script timeouts in the end-to-end tests when a page is replaced",
+      "author": "Clément FERRIER",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: End-to-end test harness: script timeouts when a page is replaced (master version of 9834f24d06). Tests only."
+    },
+    {
+      "commit": "48965fec0ca1cee3bad1cf1a4eff84b0e6d77ca5",
+      "subject": "Use RequiresPhpExtension for the captcha test",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync b64dae098b: PHPUnit: RequiresPhpExtension for the captcha test. Tests only."
+    },
+    {
+      "commit": "f25f593d1402fb6bc7ecf7d9ff99bba9129fd4bf",
+      "subject": "Drop the removed --only-covered option from the mutation workflow",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync b64dae098b: CI: mutation workflow drops --only-covered. Tooling."
     }
   ]
 }

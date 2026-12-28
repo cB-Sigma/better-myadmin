@@ -419,13 +419,31 @@ describe('central columns', () => {
           `SELECT col_extra FROM phpmyadmin.pma__central_columns WHERE db_name = '${DB}' AND col_name = 'cc_u'`,
         )) as unknown as [Array<{ col_extra: string }>]
       )[0][0]?.col_extra
-    // (isNull: NOT NULL makes phpMyAdmin's UPDATE invalid, see the central columns parity test)
     const col = { name: 'cc_u', type: 'INT', attribute: 'UNSIGNED', autoIncrement: true, isNull: true }
     await app.req('POST', `${base}/central-columns`, { action: 'add-new', column: col })
     // a new column takes its attribute from the type only (CentralColumns::getInsertQuery)
     expect(await extra()).toBe('auto_increment,')
     await app.req('POST', `${base}/central-columns`, { action: 'edit', origName: 'cc_u', column: col })
     expect(await extra()).toBe('auto_increment,UNSIGNED')
+  })
+
+  it('an edit to NOT NULL stores col_isNull 0 (phpMyAdmin b44a9304a7)', async () => {
+    const isNull = async () =>
+      (
+        (await root.query(
+          `SELECT col_isNull FROM phpmyadmin.pma__central_columns WHERE db_name = '${DB}' AND col_name = 'cc_n'`,
+        )) as unknown as [Array<{ col_isNull: number }>]
+      )[0][0]?.col_isNull
+    const col = { name: 'cc_n', type: 'INT', isNull: true }
+    await app.req('POST', `${base}/central-columns`, { action: 'add-new', column: col })
+    expect(await isNull()).toBe(1)
+    const r = await app.req('POST', `${base}/central-columns`, {
+      action: 'edit',
+      origName: 'cc_n',
+      column: { ...col, isNull: false },
+    })
+    expect(J(r).ok).toBe(true)
+    expect(await isNull()).toBe(0)
   })
 })
 

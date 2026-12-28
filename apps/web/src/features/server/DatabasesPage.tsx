@@ -139,11 +139,9 @@ export function DatabasesPage({
                 className="flex flex-wrap items-center gap-2"
                 onSubmit={(e) => {
                   e.preventDefault()
+                  // the name input is `required`: the browser does not submit an empty one
+                  // (phpMyAdmin 7446eb541d removed the script's own strFormEmpty alert)
                   const name = nameRef.current?.value ?? ''
-                  if (name === '') {
-                    window.alert(t('Missing value in the form!'))
-                    return
-                  }
                   create.mutate({ name, collation: collationRef.current?.value ?? '' })
                 }}
               >

@@ -17,15 +17,15 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `blowfish_secret` | apps/server/src/setup/checks.ts:85<br>apps/server/src/setup/checks.ts:105<br>apps/server/src/setup/checks.ts:166<br>apps/server/src/setup/config-generator.ts:69<br>apps/server/src/auth/signon-page.ts:168 |  |
 | ✅ | `CaptchaApi` | apps/server/src/auth/captcha.ts:22<br>apps/server/src/auth/captcha.ts:33 |  |
 | ✅ | `CaptchaCsp` | apps/server/src/auth/captcha.ts:43 |  |
-| ✅ | `CaptchaLoginPrivateKey` | apps/server/src/auth/captcha.ts:25<br>apps/server/src/auth/captcha.ts:106 |  |
+| ✅ | `CaptchaLoginPrivateKey` | apps/server/src/auth/captcha.ts:25<br>apps/server/src/auth/captcha.ts:110 |  |
 | ✅ | `CaptchaLoginPublicKey` | apps/server/src/auth/captcha.ts:26<br>apps/server/src/auth/captcha.ts:36 |  |
 | ✅ | `CaptchaMethod` | apps/server/src/auth/captcha.ts:37 |  |
 | ✅ | `CaptchaRequestParam` | apps/server/src/auth/captcha.ts:23<br>apps/server/src/auth/captcha.ts:34 |  |
 | ✅ | `CaptchaResponseParam` | apps/server/src/auth/captcha.ts:24<br>apps/server/src/auth/captcha.ts:35 |  |
-| ✅ | `CaptchaSiteVerifyURL` | apps/server/src/auth/captcha.ts:105 |  |
+| ✅ | `CaptchaSiteVerifyURL` | apps/server/src/auth/captcha.ts:109 |  |
 | ✅ | `CheckConfigurationPermissions` | apps/server/src/http/config-permissions.ts:23 |  |
 | ✅ | `CodemirrorEnable` | apps/server/src/database/designer.ts:232<br>apps/server/src/database/events.ts:91<br>apps/server/src/database/multi-table.ts:26<br>apps/server/src/database/routines.ts:105<br>apps/server/src/database/triggers.ts:34 |  |
-| ✅ | `Confirm` | apps/web/src/features/database/CentralColumnsPage.tsx:619<br>apps/web/src/features/database/TrackingPage.tsx:109<br>apps/web/src/features/server/DatabasesPage.tsx:414<br>packages/ui/src/components/confirm-dialog.tsx:96<br>apps/server/src/browse/grid.ts:873 |  |
+| ✅ | `Confirm` | apps/web/src/features/database/CentralColumnsPage.tsx:619<br>apps/web/src/features/database/TrackingPage.tsx:109<br>apps/web/src/features/server/DatabasesPage.tsx:412<br>packages/ui/src/components/confirm-dialog.tsx:96<br>apps/server/src/browse/grid.ts:873 |  |
 | ✅ | `Console/EnterExecutes` | apps/server/src/routes/console.ts:19<br>apps/web/src/features/console/Console.tsx:387<br>apps/web/src/features/console/Console.tsx:533<br>apps/web/src/features/console/OptionsCard.tsx:8<br>apps/web/src/features/console/OptionsCard.tsx:72 | read under a computed name — settings.Console, read by key in the console (Console.setConfig) |
 | ✅ | `Console/Mode` | apps/server/src/routes/console.ts:23<br>apps/server/src/routes/console.ts:41<br>apps/web/src/features/console/Console.tsx:107<br>apps/web/src/features/console/Console.tsx:250<br>apps/web/src/features/console/Console.tsx:257 | read under a computed name — settings.Console, read by key in the console (Console.setConfig) |
 | ✅ | `Console/StartHistory` | apps/server/src/routes/console.ts:16<br>apps/web/src/features/console/Console.tsx:188<br>apps/web/src/features/console/Console.tsx:199<br>apps/web/src/features/console/OptionsCard.tsx:6<br>apps/web/src/features/console/OptionsCard.tsx:69 | read under a computed name — settings.Console, read by key in the console (Console.setConfig) |
@@ -296,14 +296,14 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Export/mediawiki_headers` | packages/export/src/plugins/text.ts:59<br>packages/export/src/plugins/text.ts:163 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/mediawiki_structure_or_data` | packages/export/src/plugins/text.ts:53<br>packages/export/src/plugins/text.ts:158<br>packages/export/src/plugins/text.ts:159 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/method` | apps/server/src/export/page.ts:216<br>apps/server/src/export/page.ts:217 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/ods_columns` | packages/export/src/plugins/opendocument.ts:123<br>packages/export/src/plugins/opendocument.ts:195 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/ods_null` | packages/export/src/plugins/opendocument.ts:122<br>packages/export/src/plugins/opendocument.ts:196 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/odt_columns` | packages/export/src/plugins/opendocument.ts:235<br>packages/export/src/plugins/opendocument.ts:442 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/odt_comments` | packages/export/src/plugins/opendocument.ts:228<br>packages/export/src/plugins/opendocument.ts:445 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/odt_mime` | packages/export/src/plugins/opendocument.ts:230<br>packages/export/src/plugins/opendocument.ts:444 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/odt_null` | packages/export/src/plugins/opendocument.ts:236<br>packages/export/src/plugins/opendocument.ts:446 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/odt_relation` | packages/export/src/plugins/opendocument.ts:227<br>packages/export/src/plugins/opendocument.ts:443 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/odt_structure_or_data` | packages/export/src/plugins/opendocument.ts:222<br>packages/export/src/plugins/opendocument.ts:438<br>packages/export/src/plugins/opendocument.ts:439 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/ods_columns` | packages/export/src/plugins/opendocument.ts:132<br>packages/export/src/plugins/opendocument.ts:206 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/ods_null` | packages/export/src/plugins/opendocument.ts:131<br>packages/export/src/plugins/opendocument.ts:207 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/odt_columns` | packages/export/src/plugins/opendocument.ts:246<br>packages/export/src/plugins/opendocument.ts:453 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/odt_comments` | packages/export/src/plugins/opendocument.ts:239<br>packages/export/src/plugins/opendocument.ts:456 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/odt_mime` | packages/export/src/plugins/opendocument.ts:241<br>packages/export/src/plugins/opendocument.ts:455 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/odt_null` | packages/export/src/plugins/opendocument.ts:247<br>packages/export/src/plugins/opendocument.ts:457 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/odt_relation` | packages/export/src/plugins/opendocument.ts:238<br>packages/export/src/plugins/opendocument.ts:454 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/odt_structure_or_data` | packages/export/src/plugins/opendocument.ts:233<br>packages/export/src/plugins/opendocument.ts:449<br>packages/export/src/plugins/opendocument.ts:450 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/onserver` | apps/server/src/export/page.ts:224 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/onserver_overwrite` | apps/server/src/export/page.ts:225 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/pdf_report_title` | packages/export/src/plugins/pdf.ts:394<br>packages/export/src/plugins/pdf.ts:483 | read under a computed name — option or page-setting name (Plugins::getDefault) |
@@ -484,7 +484,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `environment` | apps/server/src/app.ts:93 |  |
 | ✅ | `Export/excel_structure_or_data` | packages/export/src/plugins/csv.ts:191<br>packages/export/src/plugins/csv.ts:243<br>packages/export/src/plugins/csv.ts:244 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `Export/json_structure_or_data` | packages/export/src/plugins/json.ts:35<br>packages/export/src/plugins/json.ts:146<br>packages/export/src/plugins/json.ts:147 | read under a computed name — option or page-setting name (Plugins::getDefault) |
-| ✅ | `Export/ods_structure_or_data` | packages/export/src/plugins/opendocument.ts:124<br>packages/export/src/plugins/opendocument.ts:191<br>packages/export/src/plugins/opendocument.ts:192 | read under a computed name — option or page-setting name (Plugins::getDefault) |
+| ✅ | `Export/ods_structure_or_data` | packages/export/src/plugins/opendocument.ts:133<br>packages/export/src/plugins/opendocument.ts:202<br>packages/export/src/plugins/opendocument.ts:203 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ➖ | `Export/xml_export_struc` |  | n/a: phpMyAdmin reads it nowhere (Settings only; ExportXml uses xml_structure_or_data) |
 | ✅ | `Export/yaml_structure_or_data` | packages/export/src/plugins/simple.ts:25<br>packages/export/src/plugins/simple.ts:82<br>packages/export/src/plugins/simple.ts:83 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `GD2Available` | apps/web/src/features/transformations/registry.tsx:82 |  |

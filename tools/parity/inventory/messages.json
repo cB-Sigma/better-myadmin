@@ -1,7 +1,7 @@
 {
   "_meta": {
     "generated": "by `pnpm parity:inventory` from the phpMyAdmin reference checkout; do not edit",
-    "referenceCommit": "5ae9073ce2515f2427aff6c736907cd0e340bcb1",
+    "referenceCommit": "b64dae098b88cfbf95d70dba8ab991ed01da20bb",
     "source": "resources/po/phpmyadmin.pot ∪ uses found by tools/parity/php/messages.php (Twig AST, PHP tokens, JS Messages keys)",
     "count": 3447
   },
@@ -31,6 +31,7 @@
       "plural": null,
       "refs": [
         "src/Controllers/JavaScriptMessagesController.php:174",
+        "src/Util.php:382",
         "src/Util.php:385"
       ]
     },
@@ -54,6 +55,7 @@
         "resources/js/import.ts:229",
         "resources/js/import.ts:251",
         "src/Controllers/JavaScriptMessagesController.php:176",
+        "src/Util.php:380",
         "src/Util.php:383"
       ]
     },
@@ -401,6 +403,7 @@
       "plural": null,
       "refs": [
         "src/Plugins/Transformations/Abs/DateFormatTransformationsPlugin.php:129",
+        "src/Util.php:519",
         "src/Util.php:522"
       ]
     },
@@ -419,8 +422,8 @@
       "context": null,
       "plural": null,
       "refs": [
+        "resources/js/sql.ts:1117",
         "resources/js/sql.ts:1123",
-        "resources/js/sql.ts:1129",
         "src/Controllers/JavaScriptMessagesController.php:387"
       ]
     },
@@ -440,7 +443,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/designer/move.ts:1991",
+        "resources/js/designer/move.ts:1989",
         "src/Controllers/JavaScriptMessagesController.php:539"
       ]
     },
@@ -490,6 +493,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Util.php:603",
         "src/Util.php:606"
       ]
     },
@@ -1331,6 +1335,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "resources/templates/database/designer/main.twig:1087",
         "resources/templates/database/designer/main.twig:1088"
       ]
     },
@@ -1354,8 +1359,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:2405",
-        "resources/js/modules/functions.ts:2455",
+        "resources/js/modules/functions.ts:2391",
+        "resources/js/modules/functions.ts:2433",
         "src/Controllers/JavaScriptMessagesController.php:376"
       ]
     },
@@ -1391,7 +1396,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:2855",
+        "resources/js/modules/functions.ts:2833",
         "resources/templates/table/index_form.twig:254",
         "src/Controllers/JavaScriptMessagesController.php:124"
       ]
@@ -1477,6 +1482,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "resources/templates/database/designer/database_tables.twig:109",
         "resources/templates/database/designer/database_tables.twig:111"
       ]
     },
@@ -1633,7 +1639,7 @@
       "refs": [
         "resources/js/modules/indexes.ts:383",
         "resources/js/modules/indexes.ts:521",
-        "resources/js/modules/indexes.ts:706",
+        "resources/js/modules/indexes.ts:705",
         "src/Controllers/JavaScriptMessagesController.php:120"
       ]
     },
@@ -1764,7 +1770,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/structure.ts:147",
+        "resources/js/database/structure.ts:146",
         "src/Controllers/JavaScriptMessagesController.php:659"
       ]
     },
@@ -1939,7 +1945,7 @@
       "plural": null,
       "refs": [
         "resources/js/server/status/monitor.ts:2184",
-        "resources/js/sql.ts:1053",
+        "resources/js/sql.ts:1048",
         "src/Controllers/JavaScriptMessagesController.php:300"
       ]
     },
@@ -1960,6 +1966,7 @@
       "plural": null,
       "refs": [
         "resources/templates/database/designer/main.twig:508",
+        "resources/templates/database/designer/main.twig:913",
         "resources/templates/database/designer/main.twig:914"
       ]
     },
@@ -2577,6 +2584,7 @@
       "context": "AM/PM indication in time",
       "plural": null,
       "refs": [
+        "src/Util.php:530",
         "src/Util.php:533"
       ]
     },
@@ -2586,6 +2594,7 @@
       "context": "AM/PM indication in time",
       "plural": null,
       "refs": [
+        "src/Util.php:528",
         "src/Util.php:531"
       ]
     },
@@ -2951,6 +2960,8 @@
         "src/Config/ConfigFile.php:555",
         "src/Display/Results.php:1363",
         "src/Display/Results.php:1369",
+        "src/Util.php:1608",
+        "src/Util.php:1625",
         "src/Util.php:1637",
         "src/Util.php:1654"
       ]
@@ -3021,6 +3032,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Plugins/TwoFactor/Application.php:126",
         "src/Plugins/TwoFactor/Application.php:128"
       ]
     },
@@ -3031,6 +3043,7 @@
       "plural": null,
       "refs": [
         "resources/templates/login/twofactor/application.twig:2",
+        "resources/templates/login/twofactor/application_configure.twig:12",
         "resources/templates/login/twofactor/application_configure.twig:16"
       ]
     },
@@ -3220,6 +3233,7 @@
         "resources/js/modules/functions/adjustTotals.ts:10",
         "resources/js/modules/functions/chartByteFormatter.ts:7",
         "src/Controllers/JavaScriptMessagesController.php:208",
+        "src/Util.php:300",
         "src/Util.php:303"
       ]
     },
@@ -3312,6 +3326,7 @@
         "resources/templates/server/binlog/index.twig:3",
         "src/Menu.php:494",
         "src/Server/Status/Data.php:119",
+        "src/Util.php:1369",
         "src/Util.php:1372"
       ]
     },
@@ -3500,7 +3515,9 @@
         "src/Config/ConfigFile.php:605",
         "src/Menu.php:207",
         "src/Navigation/Nodes/NodeTable.php:243",
+        "src/Util.php:1059",
         "src/Util.php:1062",
+        "src/Util.php:1393",
         "src/Util.php:1396"
       ]
     },
@@ -3510,7 +3527,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/sql.ts:1212",
+        "resources/js/sql.ts:1205",
         "resources/templates/sql/relational_column_dropdown.twig:3",
         "resources/templates/table/insert/column_row.twig:48",
         "resources/templates/table/search/input_box.twig:21",
@@ -3796,23 +3813,32 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1127",
+        "resources/js/modules/functions.ts:1113",
         "resources/js/modules/indexes.ts:573",
         "resources/js/modules/page_settings.ts:18",
         "resources/js/normalization.ts:576",
         "resources/js/normalization.ts:660",
         "resources/js/normalization.ts:749",
         "resources/templates/database/central_columns/main.twig:275",
+        "resources/templates/database/designer/main.twig:1060",
         "resources/templates/database/designer/main.twig:1061",
+        "resources/templates/database/designer/main.twig:1094",
         "resources/templates/database/designer/main.twig:1095",
+        "resources/templates/database/designer/main.twig:1099",
         "resources/templates/database/designer/main.twig:1100",
+        "resources/templates/database/designer/main.twig:1109",
         "resources/templates/database/designer/main.twig:1110",
+        "resources/templates/database/designer/main.twig:1115",
         "resources/templates/database/designer/main.twig:1116",
         "resources/templates/database/designer/main.twig:337",
         "resources/templates/database/designer/main.twig:388",
+        "resources/templates/database/designer/main.twig:665",
         "resources/templates/database/designer/main.twig:666",
+        "resources/templates/database/designer/main.twig:731",
         "resources/templates/database/designer/main.twig:732",
+        "resources/templates/database/designer/main.twig:870",
         "resources/templates/database/designer/main.twig:871",
+        "resources/templates/database/designer/main.twig:955",
         "resources/templates/database/designer/main.twig:956",
         "resources/templates/database/structure/bulk_action_modal.twig:11",
         "resources/templates/database/structure/bulk_action_modal.twig:7",
@@ -3854,7 +3880,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:372"
+        "src/File.php:372",
+        "src/File.php:376"
       ]
     },
     {
@@ -3872,7 +3899,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:392"
+        "src/File.php:392",
+        "src/File.php:396"
       ]
     },
     {
@@ -3934,6 +3962,7 @@
       "refs": [
         "resources/templates/database/structure/check_all_tables.twig:32",
         "src/Menu.php:409",
+        "src/Util.php:1390",
         "src/Util.php:1393"
       ]
     },
@@ -4155,6 +4184,7 @@
       "plural": null,
       "refs": [
         "src/Menu.php:512",
+        "src/Util.php:1372",
         "src/Util.php:1375"
       ]
     },
@@ -4589,8 +4619,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:1845",
-        "resources/js/makegrid.ts:1846",
+        "resources/js/makegrid.ts:1841",
+        "resources/js/makegrid.ts:1842",
         "src/Controllers/JavaScriptMessagesController.php:558"
       ]
     },
@@ -4602,7 +4632,7 @@
       "refs": [
         "resources/js/modules/ajax-message.ts:112",
         "resources/js/modules/ajax-message.ts:113",
-        "resources/js/modules/functions.ts:1551",
+        "resources/js/modules/functions.ts:1537",
         "src/Controllers/JavaScriptMessagesController.php:341"
       ]
     },
@@ -4612,7 +4642,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:2750",
+        "resources/js/makegrid.ts:2746",
         "src/Controllers/JavaScriptMessagesController.php:556"
       ]
     },
@@ -4622,7 +4652,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:2748",
+        "resources/js/makegrid.ts:2744",
         "src/Controllers/JavaScriptMessagesController.php:550"
       ]
     },
@@ -4663,16 +4693,18 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1672",
-        "resources/js/modules/functions.ts:1677",
-        "resources/js/modules/functions.ts:2544",
-        "resources/js/modules/functions.ts:2552",
+        "resources/js/modules/functions.ts:1658",
+        "resources/js/modules/functions.ts:1663",
+        "resources/js/modules/functions.ts:2522",
+        "resources/js/modules/functions.ts:2530",
         "resources/js/modules/indexes.ts:568",
         "resources/js/modules/page_settings.ts:13",
-        "resources/js/sql.ts:1213",
+        "resources/js/sql.ts:1206",
         "resources/templates/columns_definitions/column_definitions_form.twig:174",
         "resources/templates/columns_definitions/column_definitions_form.twig:179",
+        "resources/templates/database/designer/main.twig:1126",
         "resources/templates/database/designer/main.twig:1127",
+        "resources/templates/database/designer/main.twig:1136",
         "resources/templates/database/designer/main.twig:1137",
         "resources/templates/database/routines/index.twig:100",
         "resources/templates/database/routines/index.twig:104",
@@ -5483,7 +5515,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/indexes.ts:699",
+        "resources/js/modules/indexes.ts:698",
         "src/Controllers/JavaScriptMessagesController.php:129"
       ]
     },
@@ -5542,7 +5574,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:1777",
+        "resources/js/makegrid.ts:1773",
         "src/Controllers/JavaScriptMessagesController.php:637"
       ]
     },
@@ -5552,7 +5584,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:1775",
+        "resources/js/makegrid.ts:1771",
         "src/Controllers/JavaScriptMessagesController.php:636"
       ]
     },
@@ -5598,7 +5630,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:2543",
+        "resources/js/modules/functions.ts:2521",
         "src/Controllers/JavaScriptMessagesController.php:393"
       ]
     },
@@ -6002,7 +6034,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1671",
+        "resources/js/modules/functions.ts:1657",
         "resources/templates/server/databases/index.twig:321",
         "src/Controllers/JavaScriptMessagesController.php:342"
       ]
@@ -6419,7 +6451,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/structure.ts:153",
+        "resources/js/database/structure.ts:152",
         "resources/templates/database/structure/check_all_tables.twig:28",
         "src/Controllers/JavaScriptMessagesController.php:661"
       ]
@@ -6430,7 +6462,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/structure.ts:144",
+        "resources/js/database/structure.ts:143",
         "src/Controllers/JavaScriptMessagesController.php:658"
       ]
     },
@@ -6440,7 +6472,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1554",
+        "resources/js/modules/functions.ts:1540",
         "resources/templates/display/results/table.twig:353",
         "resources/templates/display/results/table.twig:356",
         "src/Controllers/JavaScriptMessagesController.php:471",
@@ -6463,9 +6495,9 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1500",
-        "resources/js/modules/functions.ts:1517",
-        "resources/js/sql.ts:668",
+        "resources/js/modules/functions.ts:1486",
+        "resources/js/modules/functions.ts:1503",
+        "resources/js/sql.ts:665",
         "src/Controllers/JavaScriptMessagesController.php:639"
       ]
     },
@@ -7476,7 +7508,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/table/zoom_search.ts:441",
+        "resources/js/table/zoom_search.ts:421",
         "src/Controllers/JavaScriptMessagesController.php:467"
       ]
     },
@@ -7770,6 +7802,7 @@
         "src/Config/Descriptions.php:726",
         "src/Config/Descriptions.php:737",
         "src/Menu.php:440",
+        "src/Util.php:1362",
         "src/Util.php:1365"
       ]
     },
@@ -8277,7 +8310,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/table/tracking.ts:102",
+        "resources/js/table/tracking.ts:99",
         "src/Controllers/JavaScriptMessagesController.php:67"
       ]
     },
@@ -8386,7 +8419,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/tracking.ts:89",
+        "resources/js/database/tracking.ts:86",
         "src/Controllers/JavaScriptMessagesController.php:63"
       ]
     },
@@ -8396,7 +8429,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/table/tracking.ts:85",
+        "resources/js/table/tracking.ts:83",
         "src/Controllers/JavaScriptMessagesController.php:65"
       ]
     },
@@ -8473,7 +8506,7 @@
       "plural": null,
       "refs": [
         "resources/js/database/tracking.ts:58",
-        "resources/js/database/tracking.ts:91",
+        "resources/js/database/tracking.ts:88",
         "src/Controllers/JavaScriptMessagesController.php:68"
       ]
     },
@@ -8533,6 +8566,8 @@
         "src/Config/ConfigFile.php:555",
         "src/Display/Results.php:1358",
         "src/Display/Results.php:1374",
+        "src/Util.php:1613",
+        "src/Util.php:1630",
         "src/Util.php:1642",
         "src/Util.php:1659"
       ]
@@ -8557,6 +8592,7 @@
       "plural": null,
       "refs": [
         "src/Menu.php:402",
+        "src/Util.php:1389",
         "src/Util.php:1392"
       ]
     },
@@ -9294,9 +9330,9 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/routines.ts:436",
-        "resources/js/events.ts:412",
-        "resources/js/triggers.ts:422",
+        "resources/js/database/routines.ts:400",
+        "resources/js/events.ts:376",
+        "resources/js/triggers.ts:386",
         "src/Controllers/JavaScriptMessagesController.php:79"
       ]
     },
@@ -9316,7 +9352,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/central_columns.ts:135",
+        "resources/js/database/central_columns.ts:133",
         "src/Controllers/JavaScriptMessagesController.php:78"
       ]
     },
@@ -9336,8 +9372,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/table/operations.ts:269",
-        "resources/js/table/structure.ts:455",
+        "resources/js/table/operations.ts:268",
+        "resources/js/table/structure.ts:452",
         "src/Controllers/JavaScriptMessagesController.php:80",
         "src/Controllers/JavaScriptMessagesController.php:81"
       ]
@@ -9349,21 +9385,21 @@
       "plural": null,
       "refs": [
         "resources/js/database/operations.ts:161",
-        "resources/js/database/structure.ts:237",
-        "resources/js/database/structure.ts:287",
-        "resources/js/database/structure.ts:290",
-        "resources/js/modules/functions.ts:1708",
-        "resources/js/modules/functions.ts:509",
-        "resources/js/modules/functions.ts:513",
-        "resources/js/modules/functions.ts:537",
-        "resources/js/modules/functions.ts:566",
-        "resources/js/server/databases.ts:47",
+        "resources/js/database/structure.ts:235",
+        "resources/js/database/structure.ts:285",
+        "resources/js/database/structure.ts:288",
+        "resources/js/modules/functions.ts:1694",
+        "resources/js/modules/functions.ts:495",
+        "resources/js/modules/functions.ts:499",
+        "resources/js/modules/functions.ts:523",
+        "resources/js/modules/functions.ts:552",
+        "resources/js/server/databases.ts:46",
         "resources/js/server/privileges.ts:244",
-        "resources/js/sql.ts:530",
-        "resources/js/table/operations.ts:288",
-        "resources/js/table/operations.ts:321",
+        "resources/js/sql.ts:528",
+        "resources/js/table/operations.ts:287",
+        "resources/js/table/operations.ts:320",
         "resources/js/table/operations.ts:45",
-        "resources/js/table/relation.ts:256",
+        "resources/js/table/relation.ts:255",
         "resources/js/table/structure.ts:203",
         "resources/js/table/structure.ts:280",
         "src/Controllers/JavaScriptMessagesController.php:55"
@@ -9388,7 +9424,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/table/structure.ts:473",
+        "resources/js/table/structure.ts:470",
         "src/Controllers/JavaScriptMessagesController.php:85"
       ]
     },
@@ -9418,7 +9454,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/sql.ts:1002",
+        "resources/js/sql.ts:997",
         "src/Controllers/JavaScriptMessagesController.php:565",
         "src/Controllers/JavaScriptMessagesController.php:566"
       ]
@@ -9429,8 +9465,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/table/operations.ts:273",
-        "resources/js/table/structure.ts:459",
+        "resources/js/table/operations.ts:272",
+        "resources/js/table/structure.ts:456",
         "src/Controllers/JavaScriptMessagesController.php:84"
       ]
     },
@@ -9504,7 +9540,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:745",
+        "resources/js/modules/functions.ts:731",
         "src/Controllers/JavaScriptMessagesController.php:119"
       ]
     },
@@ -9564,7 +9600,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:2751",
+        "resources/js/makegrid.ts:2747",
         "src/Controllers/JavaScriptMessagesController.php:557"
       ]
     },
@@ -9594,7 +9630,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:1730",
+        "resources/js/makegrid.ts:1726",
         "src/Controllers/JavaScriptMessagesController.php:549"
       ]
     },
@@ -9709,7 +9745,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/table/relation.ts:259",
+        "resources/js/table/relation.ts:258",
         "src/Controllers/JavaScriptMessagesController.php:70"
       ]
     },
@@ -9719,7 +9755,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/indexes.ts:645",
+        "resources/js/modules/indexes.ts:644",
         "src/Controllers/JavaScriptMessagesController.php:69"
       ]
     },
@@ -9911,7 +9947,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/indexes.ts:710",
+        "resources/js/modules/indexes.ts:709",
         "src/Controllers/JavaScriptMessagesController.php:121"
       ]
     },
@@ -9972,7 +10008,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1554",
+        "resources/js/modules/functions.ts:1540",
         "src/Controllers/JavaScriptMessagesController.php:385"
       ]
     },
@@ -10082,6 +10118,7 @@
         "resources/js/modules/functions/adjustTotals.ts:16",
         "resources/js/modules/functions/chartByteFormatter.ts:13",
         "src/Controllers/JavaScriptMessagesController.php:214",
+        "src/Util.php:312",
         "src/Util.php:315"
       ]
     },
@@ -10272,7 +10309,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1076",
+        "resources/js/modules/functions.ts:1062",
         "resources/templates/database/structure/drop_form.twig:15",
         "resources/templates/database/structure/empty_form.twig:15",
         "resources/templates/import.twig:154",
@@ -10572,6 +10609,7 @@
       "plural": null,
       "refs": [
         "src/Menu.php:517",
+        "src/Util.php:1374",
         "src/Util.php:1377"
       ]
     },
@@ -10612,7 +10650,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:2398",
+        "resources/js/modules/functions.ts:2384",
         "src/Controllers/JavaScriptMessagesController.php:375"
       ]
     },
@@ -10742,7 +10780,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Plugins/Auth/AuthenticationCookie.php:270"
+        "src/Plugins/Auth/AuthenticationCookie.php:270",
+        "src/Plugins/Auth/AuthenticationCookie.php:272"
       ]
     },
     {
@@ -10805,7 +10844,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/ajax.ts:958",
+        "resources/js/modules/ajax.ts:951",
         "src/Controllers/JavaScriptMessagesController.php:329"
       ]
     },
@@ -10825,20 +10864,20 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/central_columns.ts:199",
-        "resources/js/database/structure.ts:254",
-        "resources/js/database/structure.ts:308",
-        "resources/js/modules/ajax.ts:967",
-        "resources/js/modules/functions.ts:1400",
-        "resources/js/modules/functions.ts:2714",
-        "resources/js/modules/functions.ts:2723",
-        "resources/js/modules/indexes.ts:681",
-        "resources/js/sql.ts:1081",
-        "resources/js/table/relation.ts:266",
+        "resources/js/database/central_columns.ts:197",
+        "resources/js/database/structure.ts:252",
+        "resources/js/database/structure.ts:306",
+        "resources/js/modules/ajax.ts:960",
+        "resources/js/modules/functions.ts:1386",
+        "resources/js/modules/functions.ts:2692",
+        "resources/js/modules/functions.ts:2701",
+        "resources/js/modules/indexes.ts:680",
+        "resources/js/sql.ts:1076",
+        "resources/js/table/relation.ts:265",
         "resources/js/table/select.ts:400",
         "resources/js/table/structure.ts:251",
-        "resources/js/table/structure.ts:352",
-        "resources/js/table/structure.ts:361",
+        "resources/js/table/structure.ts:351",
+        "resources/js/table/structure.ts:360",
         "src/Controllers/JavaScriptMessagesController.php:328",
         "src/Controllers/Sql/EnumValuesController.php:38",
         "src/Controllers/Sql/SetValuesController.php:41"
@@ -10912,8 +10951,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:360",
-        "src/File.php:361"
+        "src/File.php:361",
+        "src/File.php:364"
       ]
     },
     {
@@ -10967,7 +11006,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/ajax.ts:961",
+        "resources/js/modules/ajax.ts:954",
         "src/Controllers/JavaScriptMessagesController.php:330"
       ]
     },
@@ -10995,7 +11034,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:383"
+        "src/File.php:383",
+        "src/File.php:387"
       ]
     },
     {
@@ -11194,6 +11234,7 @@
         "src/Navigation/Nodes/NodeEventContainer.php:25",
         "src/Plugins/Export/ExportSql.php:978",
         "src/Plugins/Export/ExportXml.php:92",
+        "src/Util.php:1386",
         "src/Util.php:1389"
       ]
     },
@@ -11230,9 +11271,11 @@
       "context": null,
       "plural": null,
       "refs": [
+        "resources/templates/database/designer/main.twig:1035",
         "resources/templates/database/designer/main.twig:1036",
         "resources/templates/database/designer/main.twig:472",
         "resources/templates/database/designer/main.twig:637",
+        "resources/templates/database/designer/main.twig:842",
         "resources/templates/database/designer/main.twig:843"
       ]
     },
@@ -11474,8 +11517,11 @@
         "src/Menu.php:347",
         "src/Menu.php:469",
         "src/Server/Privileges.php:1272",
+        "src/Util.php:1366",
         "src/Util.php:1369",
+        "src/Util.php:1381",
         "src/Util.php:1384",
+        "src/Util.php:1398",
         "src/Util.php:1401"
       ]
     },
@@ -11829,7 +11875,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:383",
+        "resources/js/modules/functions.ts:370",
         "src/Controllers/JavaScriptMessagesController.php:664"
       ]
     },
@@ -11928,7 +11974,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Plugins/Auth/AuthenticationCookie.php:268"
+        "src/Plugins/Auth/AuthenticationCookie.php:268",
+        "src/Plugins/Auth/AuthenticationCookie.php:270"
       ]
     },
     {
@@ -11976,7 +12023,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:233"
+        "src/File.php:233",
+        "src/File.php:237"
       ]
     },
     {
@@ -12061,7 +12109,9 @@
       "plural": null,
       "refs": [
         "src/File.php:325",
-        "src/File.php:418"
+        "src/File.php:329",
+        "src/File.php:418",
+        "src/File.php:422"
       ]
     },
     {
@@ -12079,7 +12129,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:318"
+        "src/File.php:318",
+        "src/File.php:322"
       ]
     },
     {
@@ -12124,7 +12175,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:236"
+        "src/File.php:236",
+        "src/File.php:240"
       ]
     },
     {
@@ -12142,7 +12194,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:180"
+        "src/File.php:180",
+        "src/File.php:184"
       ]
     },
     {
@@ -12583,7 +12636,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/sql.ts:282",
+        "resources/js/sql.ts:280",
         "src/Controllers/JavaScriptMessagesController.php:312"
       ]
     },
@@ -12802,7 +12855,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:466",
+        "resources/js/modules/functions.ts:453",
         "resources/templates/server/replication/primary_add_replica_user.twig:73",
         "src/Controllers/JavaScriptMessagesController.php:583"
       ]
@@ -12813,8 +12866,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:460",
-        "resources/js/modules/functions.ts:484",
+        "resources/js/modules/functions.ts:447",
+        "resources/js/modules/functions.ts:471",
         "src/Controllers/JavaScriptMessagesController.php:582"
       ]
     },
@@ -12903,6 +12956,7 @@
         "resources/js/modules/functions/adjustTotals.ts:13",
         "resources/js/modules/functions/chartByteFormatter.ts:10",
         "src/Controllers/JavaScriptMessagesController.php:211",
+        "src/Util.php:306",
         "src/Util.php:309"
       ]
     },
@@ -12979,12 +13033,13 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1126",
+        "resources/js/modules/functions.ts:1112",
         "resources/js/modules/indexes.ts:572",
         "resources/js/normalization.ts:354",
         "resources/js/normalization.ts:405",
         "resources/js/normalization.ts:761",
         "resources/templates/columns_definitions/column_definitions_form.twig:41",
+        "resources/templates/database/designer/main.twig:1098",
         "resources/templates/database/designer/main.twig:1099",
         "resources/templates/database/operations/index.twig:186",
         "resources/templates/database/operations/index.twig:20",
@@ -13086,7 +13141,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:2156",
+        "resources/js/makegrid.ts:2152",
         "src/Controllers/JavaScriptMessagesController.php:579"
       ]
     },
@@ -13114,7 +13169,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:392",
+        "resources/js/modules/functions.ts:379",
         "src/Controllers/JavaScriptMessagesController.php:667"
       ]
     },
@@ -13426,9 +13481,9 @@
         "resources/js/database/search.ts:198",
         "resources/js/database/search.ts:93",
         "resources/js/database/search.ts:96",
-        "resources/js/sql.ts:697",
-        "resources/js/sql.ts:707",
-        "resources/js/sql.ts:714",
+        "resources/js/sql.ts:694",
+        "resources/js/sql.ts:704",
+        "resources/js/sql.ts:711",
         "src/Controllers/JavaScriptMessagesController.php:382"
       ]
     },
@@ -13442,8 +13497,8 @@
         "resources/js/database/search.ts:117",
         "resources/js/table/select.ts:82",
         "resources/js/table/select.ts:85",
-        "resources/js/table/zoom_search.ts:272",
-        "resources/js/table/zoom_search.ts:275",
+        "resources/js/table/zoom_search.ts:252",
+        "resources/js/table/zoom_search.ts:255",
         "src/Controllers/JavaScriptMessagesController.php:439"
       ]
     },
@@ -14024,8 +14079,11 @@
         "src/Menu.php:250",
         "src/Menu.php:357",
         "src/Menu.php:474",
+        "src/Util.php:1367",
         "src/Util.php:1370",
+        "src/Util.php:1382",
         "src/Util.php:1385",
+        "src/Util.php:1399",
         "src/Util.php:1402"
       ]
     },
@@ -14522,7 +14580,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/ajax.ts:213",
+        "resources/js/modules/ajax.ts:207",
         "src/Controllers/JavaScriptMessagesController.php:507",
         "src/Controllers/JavaScriptMessagesController.php:508"
       ]
@@ -14655,7 +14713,9 @@
         "src/Config/ConfigFile.php:603",
         "src/Menu.php:234",
         "src/Navigation/Nodes/NodeTable.php:241",
+        "src/Util.php:1058",
         "src/Util.php:1061",
+        "src/Util.php:1397",
         "src/Util.php:1400"
       ]
     },
@@ -14841,7 +14901,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Plugins/AuthenticationPluginFactory.php:39"
+        "src/Plugins/AuthenticationPluginFactory.php:39",
+        "src/Plugins/AuthenticationPluginFactory.php:42"
       ]
     },
     {
@@ -15065,7 +15126,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/ajax.ts:963",
+        "resources/js/modules/ajax.ts:956",
         "src/Controllers/JavaScriptMessagesController.php:331",
         "src/Controllers/JavaScriptMessagesController.php:332"
       ]
@@ -15205,6 +15266,7 @@
         "resources/js/server/status/monitor.ts:916",
         "resources/templates/server/status/monitor/index.twig:181",
         "src/Controllers/JavaScriptMessagesController.php:209",
+        "src/Util.php:302",
         "src/Util.php:305"
       ]
     },
@@ -15809,8 +15871,11 @@
       "plural": null,
       "refs": [
         "resources/templates/columns_definitions/column_definitions_form.twig:173",
+        "resources/templates/database/designer/main.twig:1093",
         "resources/templates/database/designer/main.twig:1094",
+        "resources/templates/database/designer/main.twig:1108",
         "resources/templates/database/designer/main.twig:1109",
+        "resources/templates/database/designer/main.twig:1125",
         "resources/templates/database/designer/main.twig:1126",
         "resources/templates/export.twig:81",
         "resources/templates/export_modal.twig:5",
@@ -15838,21 +15903,21 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/central_columns.ts:213",
-        "resources/js/database/routines.ts:352",
-        "resources/js/events.ts:328",
+        "resources/js/database/central_columns.ts:211",
+        "resources/js/database/routines.ts:333",
+        "resources/js/events.ts:309",
         "resources/js/modules/ajax-message.ts:104",
         "resources/js/modules/ajax-message.ts:117",
         "resources/js/modules/ajax-message.ts:65",
         "resources/js/modules/ajax-message.ts:87",
-        "resources/js/modules/ajax.ts:440",
-        "resources/js/modules/functions.ts:2730",
+        "resources/js/modules/ajax.ts:433",
+        "resources/js/modules/functions.ts:2708",
         "resources/js/modules/indexes.ts:567",
         "resources/js/normalization.ts:816",
         "resources/js/server/privileges.ts:31",
-        "resources/js/sql.ts:1217",
-        "resources/js/table/structure.ts:368",
-        "resources/js/triggers.ts:338",
+        "resources/js/sql.ts:1210",
+        "resources/js/table/structure.ts:367",
+        "resources/js/triggers.ts:319",
         "resources/templates/database/routines/index.twig:119",
         "resources/templates/database/routines/index.twig:84",
         "resources/templates/events/index.twig:121",
@@ -16340,6 +16405,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Util.php:124",
         "src/Util.php:127"
       ]
     },
@@ -16663,6 +16729,7 @@
         "resources/js/server/status/monitor.ts:926",
         "resources/templates/server/status/monitor/index.twig:182",
         "src/Controllers/JavaScriptMessagesController.php:210",
+        "src/Util.php:304",
         "src/Util.php:307"
       ]
     },
@@ -16816,7 +16883,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:230"
+        "src/File.php:230",
+        "src/File.php:234"
       ]
     },
     {
@@ -16825,7 +16893,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Plugins/Auth/AuthenticationCookie.php:233"
+        "src/Plugins/Auth/AuthenticationCookie.php:233",
+        "src/Plugins/Auth/AuthenticationCookie.php:234"
       ]
     },
     {
@@ -16866,22 +16935,21 @@
         "resources/js/database/operations.ts:47",
         "resources/js/database/operations.ts:97",
         "resources/js/database/routines.ts:49",
+        "resources/js/database/routines.ts:582",
+        "resources/js/database/routines.ts:604",
+        "resources/js/database/routines.ts:618",
         "resources/js/database/routines.ts:62",
-        "resources/js/database/routines.ts:637",
-        "resources/js/database/routines.ts:659",
-        "resources/js/database/routines.ts:673",
         "resources/js/events.ts:38",
+        "resources/js/events.ts:459",
+        "resources/js/events.ts:468",
         "resources/js/events.ts:51",
-        "resources/js/events.ts:514",
-        "resources/js/events.ts:523",
         "resources/js/modules/console.ts:1142",
-        "resources/js/modules/functions.ts:625",
-        "resources/js/modules/functions.ts:762",
-        "resources/js/modules/functions.ts:771",
+        "resources/js/modules/functions.ts:611",
+        "resources/js/modules/functions.ts:748",
+        "resources/js/modules/functions.ts:757",
         "resources/js/modules/indexes.ts:478",
-        "resources/js/server/databases.ts:106",
-        "resources/js/sql.ts:1028",
-        "resources/js/sql.ts:557",
+        "resources/js/sql.ts:1023",
+        "resources/js/sql.ts:555",
         "resources/js/triggers.ts:38",
         "resources/js/triggers.ts:51",
         "src/Controllers/JavaScriptMessagesController.php:115"
@@ -17457,6 +17525,7 @@
       "plural": null,
       "refs": [
         "resources/templates/database/designer/main.twig:499",
+        "resources/templates/database/designer/main.twig:716",
         "resources/templates/database/designer/main.twig:717"
       ]
     },
@@ -17549,6 +17618,7 @@
         "resources/templates/database/central_columns/main.twig:362",
         "resources/templates/database/data_dictionary/index.twig:48",
         "resources/templates/database/data_dictionary/index.twig:92",
+        "resources/templates/database/designer/main.twig:1114",
         "resources/templates/database/designer/main.twig:1115",
         "resources/templates/database/privileges/index.twig:69",
         "resources/templates/database/structure/drop_form.twig:21",
@@ -17657,7 +17727,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:2527",
+        "resources/js/modules/functions.ts:2505",
         "src/Controllers/JavaScriptMessagesController.php:395",
         "src/Controllers/JavaScriptMessagesController.php:396"
       ]
@@ -17705,7 +17775,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/server/databases.ts:35",
+        "resources/js/server/databases.ts:34",
         "src/Controllers/Database/DesignerController.php:172",
         "src/Controllers/Database/ExportController.php:56",
         "src/Controllers/Database/ImportController.php:46",
@@ -17847,7 +17917,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1029",
+        "resources/js/modules/functions.ts:1015",
         "src/Controllers/JavaScriptMessagesController.php:313"
       ]
     },
@@ -18809,13 +18879,18 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1676",
+        "resources/js/modules/functions.ts:1662",
         "resources/templates/console/display.twig:162",
+        "resources/templates/database/designer/main.twig:1058",
         "resources/templates/database/designer/main.twig:1059",
         "resources/templates/database/designer/main.twig:335",
+        "resources/templates/database/designer/main.twig:663",
         "resources/templates/database/designer/main.twig:664",
+        "resources/templates/database/designer/main.twig:727",
         "resources/templates/database/designer/main.twig:728",
+        "resources/templates/database/designer/main.twig:866",
         "resources/templates/database/designer/main.twig:867",
+        "resources/templates/database/designer/main.twig:951",
         "resources/templates/database/designer/main.twig:952",
         "resources/templates/modals/preview_sql_confirmation.twig:14",
         "resources/templates/table/structure/display_structure.twig:367",
@@ -19070,8 +19145,11 @@
         "src/Menu.php:268",
         "src/Menu.php:278",
         "src/Menu.php:362",
+        "src/Util.php:1060",
         "src/Util.php:1063",
+        "src/Util.php:1383",
         "src/Util.php:1386",
+        "src/Util.php:1401",
         "src/Util.php:1404"
       ]
     },
@@ -19081,11 +19159,15 @@
       "context": null,
       "plural": null,
       "refs": [
+        "resources/templates/database/designer/main.twig:1006",
         "resources/templates/database/designer/main.twig:1007",
         "resources/templates/database/designer/main.twig:514",
         "resources/templates/database/designer/main.twig:578",
+        "resources/templates/database/designer/main.twig:782",
         "resources/templates/database/designer/main.twig:783",
+        "resources/templates/database/designer/main.twig:813",
         "resources/templates/database/designer/main.twig:814",
+        "resources/templates/database/designer/main.twig:921",
         "resources/templates/database/designer/main.twig:922",
         "resources/templates/table/search/index.twig:41",
         "resources/templates/table/zoom_search/index.twig:39"
@@ -19140,6 +19222,7 @@
       "refs": [
         "resources/templates/console/display.twig:175",
         "resources/templates/console/display.twig:25",
+        "resources/templates/database/designer/database_tables.twig:113",
         "resources/templates/database/designer/database_tables.twig:116",
         "resources/templates/database/routines/editor_form.twig:58",
         "resources/templates/table/structure/display_table_stats.twig:94",
@@ -19253,7 +19336,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:2713",
+        "resources/js/makegrid.ts:2709",
         "src/Controllers/JavaScriptMessagesController.php:568"
       ]
     },
@@ -20088,6 +20171,7 @@
         "resources/js/modules/functions/adjustTotals.ts:15",
         "resources/js/modules/functions/chartByteFormatter.ts:12",
         "src/Controllers/JavaScriptMessagesController.php:213",
+        "src/Util.php:310",
         "src/Util.php:313"
       ]
     },
@@ -20097,8 +20181,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:2518",
-        "resources/js/modules/functions.ts:2597",
+        "resources/js/modules/functions.ts:2496",
+        "resources/js/modules/functions.ts:2575",
         "src/Controllers/JavaScriptMessagesController.php:392",
         "src/Normalization.php:956"
       ]
@@ -20292,7 +20376,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:1598",
+        "resources/js/makegrid.ts:1594",
         "src/Controllers/JavaScriptMessagesController.php:564"
       ]
     },
@@ -20302,7 +20386,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:719",
+        "resources/js/modules/functions.ts:705",
         "src/Controllers/JavaScriptMessagesController.php:118"
       ]
     },
@@ -20322,7 +20406,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:680",
+        "resources/js/modules/functions.ts:666",
         "resources/js/table/change.ts:200",
         "resources/js/table/change.ts:214",
         "resources/js/table/change.ts:535",
@@ -20606,6 +20690,7 @@
       "refs": [
         "resources/templates/server/plugins/index.twig:4",
         "src/Menu.php:522",
+        "src/Util.php:1373",
         "src/Util.php:1376"
       ]
     },
@@ -20739,7 +20824,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:2153",
+        "resources/js/makegrid.ts:2149",
         "src/Controllers/JavaScriptMessagesController.php:544"
       ]
     },
@@ -20749,8 +20834,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1391",
-        "resources/js/modules/functions.ts:1420",
+        "resources/js/modules/functions.ts:1377",
+        "resources/js/modules/functions.ts:1406",
         "resources/templates/columns_definitions/column_definitions_form.twig:154",
         "resources/templates/modals/index_dialog_modal.twig:11",
         "resources/templates/modals/index_dialog_modal.twig:21",
@@ -20933,7 +21018,9 @@
         "src/Controllers/Server/PrivilegesController.php:446",
         "src/Menu.php:257",
         "src/Menu.php:369",
+        "src/Util.php:1384",
         "src/Util.php:1387",
+        "src/Util.php:1400",
         "src/Util.php:1403"
       ]
     },
@@ -21005,12 +21092,12 @@
       "refs": [
         "resources/js/database/operations.ts:168",
         "resources/js/database/routines.ts:193",
-        "resources/js/database/routines.ts:376",
-        "resources/js/database/routines.ts:441",
-        "resources/js/database/routines.ts:817",
-        "resources/js/database/routines.ts:870",
-        "resources/js/database/structure.ts:241",
-        "resources/js/database/structure.ts:296",
+        "resources/js/database/routines.ts:357",
+        "resources/js/database/routines.ts:405",
+        "resources/js/database/routines.ts:762",
+        "resources/js/database/routines.ts:815",
+        "resources/js/database/structure.ts:239",
+        "resources/js/database/structure.ts:294",
         "resources/js/designer/move.ts:1039",
         "resources/js/designer/move.ts:1322",
         "resources/js/designer/move.ts:1349",
@@ -21019,27 +21106,27 @@
         "resources/js/designer/move.ts:831",
         "resources/js/designer/move.ts:956",
         "resources/js/events.ts:173",
-        "resources/js/events.ts:352",
-        "resources/js/events.ts:417",
+        "resources/js/events.ts:333",
+        "resources/js/events.ts:381",
         "resources/js/modules/ajax-message.ts:105",
         "resources/js/modules/ajax-message.ts:22",
         "resources/js/modules/ajax-message.ts:88",
-        "resources/js/modules/functions.ts:1815",
-        "resources/js/modules/functions.ts:1898",
-        "resources/js/modules/functions.ts:2111",
-        "resources/js/modules/functions.ts:2740",
+        "resources/js/modules/functions.ts:1801",
+        "resources/js/modules/functions.ts:1884",
+        "resources/js/modules/functions.ts:2097",
+        "resources/js/modules/functions.ts:2718",
         "resources/js/modules/indexes.ts:604",
-        "resources/js/server/databases.ts:112",
-        "resources/js/server/databases.ts:56",
+        "resources/js/server/databases.ts:101",
+        "resources/js/server/databases.ts:55",
         "resources/js/server/variables.ts:49",
         "resources/js/table/operations.ts:263",
-        "resources/js/table/operations.ts:292",
-        "resources/js/table/operations.ts:326",
+        "resources/js/table/operations.ts:291",
+        "resources/js/table/operations.ts:325",
         "resources/js/table/operations.ts:48",
         "resources/js/table/structure.ts:82",
         "resources/js/triggers.ts:184",
-        "resources/js/triggers.ts:362",
-        "resources/js/triggers.ts:427",
+        "resources/js/triggers.ts:343",
+        "resources/js/triggers.ts:391",
         "src/Controllers/JavaScriptMessagesController.php:326"
       ]
     },
@@ -21118,7 +21205,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Plugins/TwoFactor/Application.php:136",
+        "src/Plugins/TwoFactor/Application.php:134",
         "src/Plugins/TwoFactor/Application.php:137"
       ]
     },
@@ -21184,6 +21271,7 @@
         "src/Plugins/Export/ExportExcel.php:77",
         "src/Plugins/Export/ExportHtmlword.php:90",
         "src/Plugins/Export/ExportOds.php:69",
+        "src/Plugins/Export/ExportOds.php:70",
         "src/Plugins/Export/ExportOdt.php:125",
         "src/Plugins/Export/ExportTexytext.php:84"
       ]
@@ -21225,6 +21313,7 @@
       "refs": [
         "resources/templates/server/status/monitor/index.twig:273",
         "src/Menu.php:339",
+        "src/Util.php:1380",
         "src/Util.php:1383"
       ]
     },
@@ -22198,7 +22287,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/indexes.ts:726",
+        "resources/js/modules/indexes.ts:725",
         "src/Controllers/JavaScriptMessagesController.php:123"
       ]
     },
@@ -22218,6 +22307,7 @@
       "plural": null,
       "refs": [
         "resources/templates/database/designer/main.twig:493",
+        "resources/templates/database/designer/main.twig:708",
         "resources/templates/database/designer/main.twig:709"
       ]
     },
@@ -22341,6 +22431,7 @@
         "src/Plugins/Export/ExportHtmlword.php:85",
         "src/Plugins/Export/ExportLatex.php:201",
         "src/Plugins/Export/ExportOds.php:64",
+        "src/Plugins/Export/ExportOds.php:65",
         "src/Plugins/Export/ExportOdt.php:130",
         "src/Plugins/Export/ExportTexytext.php:89"
       ]
@@ -22360,7 +22451,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/structure.ts:150",
+        "resources/js/database/structure.ts:149",
         "src/Controllers/JavaScriptMessagesController.php:660"
       ]
     },
@@ -22459,6 +22550,7 @@
         "resources/templates/server/replication/index.twig:5",
         "src/Menu.php:501",
         "src/Server/Status/Data.php:124",
+        "src/Util.php:1370",
         "src/Util.php:1373"
       ]
     },
@@ -22533,7 +22625,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/ajax.ts:293",
+        "resources/js/modules/ajax.ts:287",
         "src/Controllers/JavaScriptMessagesController.php:325"
       ]
     },
@@ -22924,6 +23016,7 @@
       "refs": [
         "resources/templates/database/routines/index.twig:4",
         "src/Menu.php:375",
+        "src/Util.php:1385",
         "src/Util.php:1388"
       ]
     },
@@ -23326,8 +23419,11 @@
         "src/Menu.php:223",
         "src/Menu.php:331",
         "src/Navigation/Nodes/NodeTable.php:240",
+        "src/Util.php:1057",
         "src/Util.php:1060",
+        "src/Util.php:1379",
         "src/Util.php:1382",
+        "src/Util.php:1396",
         "src/Util.php:1399"
       ]
     },
@@ -23355,7 +23451,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:2525",
+        "resources/js/modules/functions.ts:2503",
         "src/Controllers/JavaScriptMessagesController.php:394"
       ]
     },
@@ -23434,7 +23530,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/templates/login/twofactor/application_configure.twig:13"
+        "resources/templates/login/twofactor/application_configure.twig:13",
+        "resources/templates/login/twofactor/application_configure.twig:9"
       ]
     },
     {
@@ -23480,7 +23577,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:2534",
+        "resources/js/modules/functions.ts:2512",
         "src/Controllers/JavaScriptMessagesController.php:399"
       ]
     },
@@ -23499,6 +23596,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "resources/templates/database/designer/database_tables.twig:45",
         "resources/templates/database/designer/database_tables.twig:46"
       ]
     },
@@ -23508,6 +23606,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "resources/templates/database/designer/database_tables.twig:92",
         "resources/templates/database/designer/database_tables.twig:93"
       ]
     },
@@ -24235,6 +24334,7 @@
         "resources/templates/server/status/monitor/index.twig:8",
         "src/Controllers/JavaScriptMessagesController.php:220",
         "src/Menu.php:479",
+        "src/Util.php:1368",
         "src/Util.php:1371"
       ]
     },
@@ -24326,7 +24426,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:2749",
+        "resources/js/makegrid.ts:2745",
         "src/Controllers/JavaScriptMessagesController.php:551",
         "src/Controllers/JavaScriptMessagesController.php:552"
       ]
@@ -24339,6 +24439,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:33",
         "src/Controllers/JavaScriptMessagesController.php:720",
+        "src/Util.php:497",
         "src/Util.php:500"
       ]
     },
@@ -24350,6 +24451,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:37",
         "src/Controllers/JavaScriptMessagesController.php:724",
+        "src/Util.php:501",
         "src/Util.php:504"
       ]
     },
@@ -24361,6 +24463,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:41",
         "src/Controllers/JavaScriptMessagesController.php:728",
+        "src/Util.php:505",
         "src/Util.php:508"
       ]
     },
@@ -24372,6 +24475,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:31",
         "src/Controllers/JavaScriptMessagesController.php:718",
+        "src/Util.php:495",
         "src/Util.php:498"
       ]
     },
@@ -24383,6 +24487,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:30",
         "src/Controllers/JavaScriptMessagesController.php:717",
+        "src/Util.php:494",
         "src/Util.php:497"
       ]
     },
@@ -24394,6 +24499,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:36",
         "src/Controllers/JavaScriptMessagesController.php:723",
+        "src/Util.php:500",
         "src/Util.php:503"
       ]
     },
@@ -24405,6 +24511,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:35",
         "src/Controllers/JavaScriptMessagesController.php:722",
+        "src/Util.php:499",
         "src/Util.php:502"
       ]
     },
@@ -24416,6 +24523,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:32",
         "src/Controllers/JavaScriptMessagesController.php:719",
+        "src/Util.php:496",
         "src/Util.php:499"
       ]
     },
@@ -24427,6 +24535,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:34",
         "src/Controllers/JavaScriptMessagesController.php:721",
+        "src/Util.php:498",
         "src/Util.php:501"
       ]
     },
@@ -24438,6 +24547,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:40",
         "src/Controllers/JavaScriptMessagesController.php:727",
+        "src/Util.php:504",
         "src/Util.php:507"
       ]
     },
@@ -24449,6 +24559,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:39",
         "src/Controllers/JavaScriptMessagesController.php:726",
+        "src/Util.php:503",
         "src/Util.php:506"
       ]
     },
@@ -24460,6 +24571,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:38",
         "src/Controllers/JavaScriptMessagesController.php:725",
+        "src/Util.php:502",
         "src/Util.php:505"
       ]
     },
@@ -24471,6 +24583,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:60",
         "src/Controllers/JavaScriptMessagesController.php:741",
+        "src/Util.php:513",
         "src/Util.php:516"
       ]
     },
@@ -24482,6 +24595,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:56",
         "src/Controllers/JavaScriptMessagesController.php:737",
+        "src/Util.php:509",
         "src/Util.php:512"
       ]
     },
@@ -24493,6 +24607,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:61",
         "src/Controllers/JavaScriptMessagesController.php:742",
+        "src/Util.php:514",
         "src/Util.php:517"
       ]
     },
@@ -24504,6 +24619,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:55",
         "src/Controllers/JavaScriptMessagesController.php:736",
+        "src/Util.php:508",
         "src/Util.php:511"
       ]
     },
@@ -24515,6 +24631,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:59",
         "src/Controllers/JavaScriptMessagesController.php:740",
+        "src/Util.php:512",
         "src/Util.php:515"
       ]
     },
@@ -24526,6 +24643,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:57",
         "src/Controllers/JavaScriptMessagesController.php:738",
+        "src/Util.php:510",
         "src/Util.php:513"
       ]
     },
@@ -24537,6 +24655,7 @@
       "refs": [
         "resources/js/datetimepicker.ts:58",
         "src/Controllers/JavaScriptMessagesController.php:739",
+        "src/Util.php:511",
         "src/Util.php:514"
       ]
     },
@@ -24579,7 +24698,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:1819",
+        "resources/js/makegrid.ts:1815",
         "resources/templates/display/results/table.twig:96",
         "resources/templates/server/privileges/initials_row.twig:21",
         "resources/templates/table/browse_foreigners/show_all.twig:2",
@@ -25012,7 +25131,7 @@
       "plural": null,
       "refs": [
         "resources/js/database/search.ts:94",
-        "resources/js/sql.ts:708",
+        "resources/js/sql.ts:705",
         "src/Controllers/JavaScriptMessagesController.php:383"
       ]
     },
@@ -25075,9 +25194,9 @@
         "resources/js/table/select.ts:192",
         "resources/js/table/select.ts:78",
         "resources/js/table/select.ts:83",
-        "resources/js/table/zoom_search.ts:268",
-        "resources/js/table/zoom_search.ts:273",
-        "resources/js/table/zoom_search.ts:463",
+        "resources/js/table/zoom_search.ts:248",
+        "resources/js/table/zoom_search.ts:253",
+        "resources/js/table/zoom_search.ts:443",
         "src/Controllers/JavaScriptMessagesController.php:440"
       ]
     },
@@ -25196,6 +25315,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "resources/templates/database/designer/database_tables.twig:36",
         "resources/templates/database/designer/database_tables.twig:37"
       ]
     },
@@ -25347,7 +25467,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/sql.ts:222",
+        "resources/js/sql.ts:220",
         "resources/templates/sql/query.twig:221",
         "src/Controllers/JavaScriptMessagesController.php:135"
       ]
@@ -25662,6 +25782,7 @@
       "plural": null,
       "refs": [
         "resources/templates/database/multi_table_query/form.twig:56",
+        "src/Util.php:1600",
         "src/Util.php:1629"
       ]
     },
@@ -25821,9 +25942,13 @@
         "src/Menu.php:327",
         "src/Menu.php:445",
         "src/Navigation/Nodes/NodeTable.php:242",
+        "src/Util.php:1056",
         "src/Util.php:1059",
+        "src/Util.php:1363",
         "src/Util.php:1366",
+        "src/Util.php:1378",
         "src/Util.php:1381",
+        "src/Util.php:1395",
         "src/Util.php:1398"
       ]
     },
@@ -25974,7 +26099,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/sql.ts:1051",
+        "resources/js/sql.ts:1046",
         "resources/templates/export.twig:68",
         "src/Controllers/JavaScriptMessagesController.php:136",
         "src/Html/Generator.php:752"
@@ -26199,6 +26324,7 @@
         "src/Controllers/JavaScriptMessagesController.php:280",
         "src/Menu.php:450",
         "src/Server/Status/Processes.php:110",
+        "src/Util.php:1364",
         "src/Util.php:1367"
       ]
     },
@@ -26372,7 +26498,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:395",
+        "resources/js/modules/functions.ts:382",
         "src/Controllers/JavaScriptMessagesController.php:668"
       ]
     },
@@ -26424,8 +26550,11 @@
         "src/Navigation/Nodes/NodeColumn.php:38",
         "src/Navigation/Nodes/NodeDatabase.php:59",
         "src/Navigation/Nodes/NodeTable.php:239",
+        "src/Util.php:1055",
         "src/Util.php:1058",
+        "src/Util.php:1377",
         "src/Util.php:1380",
+        "src/Util.php:1394",
         "src/Util.php:1397"
       ]
     },
@@ -26547,6 +26676,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "resources/templates/database/designer/main.twig:1137",
         "resources/templates/database/designer/main.twig:1138",
         "resources/templates/sql/query.twig:181",
         "src/Controllers/JavaScriptMessagesController.php:541"
@@ -26622,9 +26752,11 @@
       "context": null,
       "plural": null,
       "refs": [
+        "resources/templates/database/designer/main.twig:1047",
         "resources/templates/database/designer/main.twig:1048",
         "resources/templates/database/designer/main.twig:484",
         "resources/templates/database/designer/main.twig:649",
+        "resources/templates/database/designer/main.twig:854",
         "resources/templates/database/designer/main.twig:855"
       ]
     },
@@ -26673,8 +26805,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1498",
-        "resources/js/modules/functions.ts:1515",
+        "resources/js/modules/functions.ts:1484",
+        "resources/js/modules/functions.ts:1501",
         "src/Controllers/JavaScriptMessagesController.php:638"
       ]
     },
@@ -28035,7 +28167,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/routines.ts:684",
+        "resources/js/database/routines.ts:629",
         "src/Controllers/JavaScriptMessagesController.php:365"
       ]
     },
@@ -29355,8 +29487,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1975",
-        "resources/js/modules/functions.ts:1996",
+        "resources/js/modules/functions.ts:1961",
+        "resources/js/modules/functions.ts:1982",
         "src/Controllers/JavaScriptMessagesController.php:151",
         "src/Server/Privileges.php:760",
         "src/UserPassword.php:33"
@@ -29368,8 +29500,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:1976",
-        "resources/js/modules/functions.ts:1998",
+        "resources/js/modules/functions.ts:1962",
+        "resources/js/modules/functions.ts:1984",
         "src/Controllers/JavaScriptMessagesController.php:152",
         "src/Server/Privileges.php:756",
         "src/UserPassword.php:38"
@@ -29916,8 +30048,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:220",
-        "src/File.php:221"
+        "src/File.php:221",
+        "src/File.php:224"
       ]
     },
     {
@@ -29926,8 +30058,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:215",
-        "src/File.php:216"
+        "src/File.php:216",
+        "src/File.php:219"
       ]
     },
     {
@@ -29936,8 +30068,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:225",
-        "src/File.php:226"
+        "src/File.php:226",
+        "src/File.php:229"
       ]
     },
     {
@@ -30624,7 +30756,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:2155",
+        "resources/js/makegrid.ts:2151",
         "src/Controllers/JavaScriptMessagesController.php:560",
         "src/Controllers/JavaScriptMessagesController.php:561"
       ]
@@ -30780,6 +30912,7 @@
         "resources/js/modules/functions/adjustTotals.ts:14",
         "resources/js/modules/functions/chartByteFormatter.ts:11",
         "src/Controllers/JavaScriptMessagesController.php:212",
+        "src/Util.php:308",
         "src/Util.php:311"
       ]
     },
@@ -31118,7 +31251,9 @@
       "refs": [
         "src/Menu.php:284",
         "src/Menu.php:395",
+        "src/Util.php:1388",
         "src/Util.php:1391",
+        "src/Util.php:1402",
         "src/Util.php:1405"
       ]
     },
@@ -31364,7 +31499,9 @@
         "src/Plugins/Export/ExportSql.php:1834",
         "src/Plugins/Export/ExportTexytext.php:407",
         "src/Plugins/Export/ExportXml.php:112",
+        "src/Util.php:1387",
         "src/Util.php:1390",
+        "src/Util.php:1403",
         "src/Util.php:1406"
       ]
     },
@@ -31825,7 +31962,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:239"
+        "src/File.php:239",
+        "src/File.php:243"
       ]
     },
     {
@@ -32506,6 +32644,7 @@
       "context": null,
       "plural": null,
       "refs": [
+        "src/Util.php:1365",
         "src/Util.php:1368"
       ]
     },
@@ -32591,9 +32730,11 @@
       "context": null,
       "plural": null,
       "refs": [
+        "resources/templates/database/designer/main.twig:1045",
         "resources/templates/database/designer/main.twig:1046",
         "resources/templates/database/designer/main.twig:482",
         "resources/templates/database/designer/main.twig:647",
+        "resources/templates/database/designer/main.twig:852",
         "resources/templates/database/designer/main.twig:853",
         "resources/templates/database/routines/execute_form.twig:21",
         "resources/templates/server/replication/status_table.twig:17",
@@ -32640,7 +32781,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/designer/move.ts:1938",
+        "resources/js/designer/move.ts:1936",
         "src/Controllers/JavaScriptMessagesController.php:521"
       ]
     },
@@ -32659,7 +32800,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:2321",
+        "resources/js/modules/functions.ts:2307",
         "src/Controllers/JavaScriptMessagesController.php:374"
       ]
     },
@@ -32669,7 +32810,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:2323",
+        "resources/js/modules/functions.ts:2309",
         "src/Controllers/JavaScriptMessagesController.php:373"
       ]
     },
@@ -32716,7 +32857,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/sql.ts:768",
+        "resources/js/sql.ts:765",
         "src/Controllers/JavaScriptMessagesController.php:389"
       ]
     },
@@ -32732,6 +32873,7 @@
         "src/Config/ConfigFile.php:581",
         "src/Menu.php:507",
         "src/Server/Status/Data.php:186",
+        "src/Util.php:1371",
         "src/Util.php:1374"
       ]
     },
@@ -32864,7 +33006,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:386",
+        "resources/js/modules/functions.ts:373",
         "src/Controllers/JavaScriptMessagesController.php:665"
       ]
     },
@@ -33073,7 +33215,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:389",
+        "resources/js/modules/functions.ts:376",
         "src/Controllers/JavaScriptMessagesController.php:666"
       ]
     },
@@ -33674,6 +33816,7 @@
         "resources/templates/database/central_columns/main.twig:362",
         "resources/templates/database/data_dictionary/index.twig:48",
         "resources/templates/database/data_dictionary/index.twig:92",
+        "resources/templates/database/designer/main.twig:1113",
         "resources/templates/database/designer/main.twig:1114",
         "resources/templates/database/privileges/index.twig:69",
         "resources/templates/database/structure/drop_form.twig:20",
@@ -33738,7 +33881,7 @@
       "plural": null,
       "refs": [
         "resources/js/database/operations.ts:159",
-        "resources/js/server/databases.ts:46",
+        "resources/js/server/databases.ts:45",
         "resources/js/server/privileges.ts:244",
         "src/Controllers/JavaScriptMessagesController.php:56"
       ]
@@ -33749,9 +33892,9 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/structure.ts:286",
-        "resources/js/table/operations.ts:287",
-        "resources/js/table/operations.ts:319",
+        "resources/js/database/structure.ts:284",
+        "resources/js/table/operations.ts:286",
+        "resources/js/table/operations.ts:318",
         "src/Controllers/JavaScriptMessagesController.php:60"
       ]
     },
@@ -33761,7 +33904,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/database/structure.ts:236",
+        "resources/js/database/structure.ts:234",
         "resources/js/table/operations.ts:40",
         "src/Controllers/JavaScriptMessagesController.php:61"
       ]
@@ -33782,7 +33925,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Plugins/Auth/AuthenticationCookie.php:300"
+        "src/Plugins/Auth/AuthenticationCookie.php:300",
+        "src/Plugins/Auth/AuthenticationCookie.php:302"
       ]
     },
     {
@@ -33821,7 +33965,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/functions.ts:2130",
+        "resources/js/modules/functions.ts:2116",
         "resources/js/server/privileges.ts:489",
         "src/Controllers/JavaScriptMessagesController.php:153",
         "src/Controllers/JavaScriptMessagesController.php:154"
@@ -33872,8 +34016,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/File.php:444",
-        "src/File.php:445"
+        "src/File.php:445",
+        "src/File.php:448"
       ]
     },
     {
@@ -34097,7 +34241,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/makegrid.ts:2154",
+        "resources/js/makegrid.ts:2150",
         "src/Controllers/JavaScriptMessagesController.php:545",
         "src/Controllers/JavaScriptMessagesController.php:546"
       ]
@@ -34108,7 +34252,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Plugins/AuthenticationPlugin.php:327"
+        "src/Plugins/AuthenticationPlugin.php:327",
+        "src/Plugins/AuthenticationPlugin.php:332"
       ]
     },
     {
@@ -34144,7 +34289,7 @@
       "context": null,
       "plural": null,
       "refs": [
-        "resources/js/modules/ajax.ts:275",
+        "resources/js/modules/ajax.ts:269",
         "src/Controllers/JavaScriptMessagesController.php:72"
       ]
     },
@@ -34538,7 +34683,8 @@
       "context": null,
       "plural": null,
       "refs": [
-        "src/Plugins/Auth/AuthenticationCookie.php:282"
+        "src/Plugins/Auth/AuthenticationCookie.php:282",
+        "src/Plugins/Auth/AuthenticationCookie.php:284"
       ]
     },
     {

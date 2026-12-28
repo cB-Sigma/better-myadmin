@@ -8,6 +8,7 @@ import {
   encodeBytes,
   hexBytes,
   mergeAliases,
+  odsTimeValue,
   readZip,
   sanitizeFilename,
 } from '../src/index.ts'
@@ -81,5 +82,24 @@ describe('charset conversion', () => {
     expect(convertFromUtf8(Buffer.from('é 😀 ✓', 'utf8'), 'windows-1252')).toEqual(
       Buffer.from([0xe9, 0x20, 0x3a, 0x2d, 0x44, 0x20, 0x3f]),
     )
+  })
+})
+
+describe('ExportOds TIME cells', () => {
+  // tests/unit/Plugins/Export/ExportOdsTest.php::providerForTestExportDataTime (phpMyAdmin 723240a952)
+  it.each([
+    ['12:34:56', 'PT12H34M56S'],
+    ['00:00:00', 'PT00H00M00S'],
+    ['25:00:00', 'PT25H00M00S'],
+    ['838:59:59', 'PT838H59M59S'],
+    ['-01:00:00', '-PT01H00M00S'],
+    ['-838:59:59', '-PT838H59M59S'],
+    ['12:34:56.500000', 'PT12H34M56.500000S'],
+  ])('%s is the duration %s', (time, duration) => {
+    expect(odsTimeValue(time)).toBe(duration)
+  })
+  it('a value that is not a TIME is a string cell', () => {
+    expect(odsTimeValue('10:00')).toBeNull()
+    expect(odsTimeValue('01-01-2000 10:00:00')).toBeNull()
   })
 })

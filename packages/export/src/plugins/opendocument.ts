@@ -82,14 +82,23 @@ export function mysqlStrtotime(s: string, now: Date): number {
   return d.getTime() / 1000
 }
 
-function phpDate(format: 'Y-m-d' | 'PT' | 'Y-m-d\\TH:i:s', epoch: number): string {
+/**
+ * The ISO 8601 duration of a MySQL TIME value (`[-]H+:MM:SS[.frac]`, up to ±838:59:59), digits kept
+ * as they are, or null when the value is not one (the cell is then a string).
+ * pma: src/Plugins/Export/ExportOds.php::exportData (phpMyAdmin 723240a952)
+ */
+export function odsTimeValue(field: string): string | null {
+  const m = /^(-?)(\d+):(\d{2}):(\d{2}(?:\.\d+)?)$/.exec(field)
+  return m === null ? null : `${m[1]}PT${m[2]}H${m[3]}M${m[4]}S`
+}
+
+function phpDate(format: 'Y-m-d' | 'Y-m-d\\TH:i:s', epoch: number): string {
   const d = new Date(epoch * 1000)
   const y = d.getUTCFullYear()
   const Y = y < 0 ? `-${String(-y).padStart(4, '0')}` : String(y).padStart(4, '0')
   const ymd = `${Y}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`
   const hms = [p2(d.getUTCHours()), p2(d.getUTCMinutes()), p2(d.getUTCSeconds())]
   if (format === 'Y-m-d') return ymd
-  if (format === 'PT') return `PT${hms[0]}H${hms[1]}M${hms[2]}S`
   return `${ymd}T${hms.join(':')}`
 }
 
@@ -165,12 +174,14 @@ export class ExportOds extends ExportPlugin {
         let field = field0
         // export GIS types as hex (hexBytes(null) is '')
         if (f?.isMappedTypeGeometry === true) field = `0x${field === null ? '' : hexBytes(field)}`
+        // a TIME that is not `[-]H+:MM:SS[.frac]` falls through to the string cell
+        const time = f?.mappedType === 'time' && field !== null ? odsTimeValue(field) : null
         if (field === null) this.buffer += cell(htmlspecialchars(this.null))
         else if (f?.isBinary === true && f.isBlob) this.buffer += cell('')
         else if (f?.mappedType === 'date') {
           this.buffer += `<table:table-cell office:value-type="date" office:date-value="${phpDate('Y-m-d', mysqlStrtotime(field, this.ctx.now))}" table:style-name="DateCell"><text:p>${htmlspecialchars(field)}</text:p></table:table-cell>`
-        } else if (f?.mappedType === 'time') {
-          this.buffer += `<table:table-cell office:value-type="time" office:time-value="${phpDate('PT', mysqlStrtotime(field, this.ctx.now))}" table:style-name="TimeCell"><text:p>${htmlspecialchars(field)}</text:p></table:table-cell>`
+        } else if (time !== null) {
+          this.buffer += `<table:table-cell office:value-type="time" office:time-value="${time}" table:style-name="TimeCell"><text:p>${htmlspecialchars(field)}</text:p></table:table-cell>`
         } else if (f?.mappedType === 'datetime') {
           this.buffer += `<table:table-cell office:value-type="date" office:date-value="${phpDate('Y-m-d\\TH:i:s', mysqlStrtotime(field, this.ctx.now))}" table:style-name="DateTimeCell"><text:p>${htmlspecialchars(field)}</text:p></table:table-cell>`
         } else if (f?.isNumeric === true) {

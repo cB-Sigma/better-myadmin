@@ -1,5 +1,5 @@
 {
-  "_generated": {"by": "generate-fixtures.php", "pma": "5ae9073ce2", "escape": "php-port"},
+  "_generated": {"by": "generate-fixtures.php", "pma": "b64dae098b", "escape": "php-port"},
   "locales": {
     "de": {
       "pluralForms": " nplurals=2; plural=n != 1;",
@@ -7849,7 +7849,7 @@
     "ja": [3427, "e91141c732c5a18485cc26ba0adaa21e"],
     "ka": [1962, "bab1d015a6e14eb094fbe8aadf48f3ae"],
     "kk": [2987, "26f2f876a08b688e53327641438181a6"],
-    "km": [2943, "c888facb72fbf1acc2a8f8f36adff82f"],
+    "km": [2939, "cc7b907b42b778217084a46cdc2fd841"],
     "ko": [3432, "d329ecd12079494ab87f138d42b1e5f9"],
     "lo": [3422, "6790d24fec970cb33a198a2be58caedc"],
     "lv": [1598, "df3427a453fbe2e9dc6029c771bd7bae"],
