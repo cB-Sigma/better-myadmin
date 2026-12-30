@@ -1,5 +1,5 @@
 {
-  "_generated": {"by": "generate-fixtures.php", "pma": "b64dae098b", "escape": "php-port"},
+  "_generated": {"by": "generate-fixtures.php", "pma": "d091662b51", "escape": "php-port"},
   "locales": {
     "de": {
       "pluralForms": " nplurals=2; plural=n != 1;",
@@ -7834,11 +7834,11 @@
     "da": [2906, "84c227b763551a7b2215150dcb193594"],
     "de": [3401, "936300c8b6971d4032ab3ebd6973530a"],
     "el": [3141, "b3816a37ac01b7cbd4414847ee5b73fe"],
-    "en_GB": [3433, "d741fbcbf68e6ad6cef7074463c57faf"],
+    "en_GB": [3447, "6bf03ed3119d4395ed13ee30a3faf184"],
     "es": [3447, "11b178e69958aa82ceb26705a99c62b4"],
     "et": [3352, "6202150a1d6f861669fc732c7b3a474d"],
     "fi": [2103, "a24c306d147d2987f778c7d58cd461f7"],
-    "fr": [3447, "384633e4bafb2facc46d4a43913d4d36"],
+    "fr": [3447, "ef9c3bc2b3d22c3b9b9bc4c03a86b704"],
     "gl": [2321, "404d26e32dbfbafbf7de0d8d38d8ba40"],
     "he": [1506, "72fa1dac0ef533aaeae42a0ac9c9b89e"],
     "hu": [2845, "5e94d51c0c629841c5f7e65a166a2442"],

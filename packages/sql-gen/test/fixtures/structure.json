@@ -1,5 +1,5 @@
 {
-  "_generated": {"by": "generate-structure-fixtures.php", "pma": "b64dae098b", "escape": "mysqli 8.4.13 (mysqlnd 8.3.6)"},
+  "_generated": {"by": "generate-structure-fixtures.php", "pma": "d091662b51", "escape": "mysqli 8.4.13 (mysqlnd 8.3.6)"},
   "addIndex": [
     {
       "type": "INDEX",
@@ -3424,7 +3424,7 @@
         ["dup", "dup2"]
       ],
       "columnsWithPrimaryOrUnique": ["id", "code"],
-      "columnsWithAnyIndex": ["id", "name", "qty", "name", "code", "qty", "qty", "g", "(`qty` * 2)1", 7]
+      "columnsWithAnyIndex": ["id", "name", "qty", "name", "code", "qty", "qty", "g", "7"]
     },
     {
       "label": "no duplicates",
@@ -3598,7 +3598,7 @@
     {
       "label": "length 10 vs 10.0",
       "post": {"field_orig": "a", "field_name": "a", "field_type": "INT", "field_type_orig": "INT", "field_length": "10.0", "field_length_orig": "10", "field_attribute": "", "field_attribute_orig": "", "field_collation": "", "field_collation_orig": "", "field_null_orig": "NO", "field_default_type": "NONE", "field_default_type_orig": "NONE", "field_default_value": "", "field_default_value_orig": "", "field_extra_orig": "", "field_comments": "", "field_comments_orig": "", "field_virtuality": "", "field_virtuality_orig": "", "field_move_to": ""},
-      "needs": false
+      "needs": true
     },
     {
       "label": "length changed",
@@ -3688,7 +3688,7 @@
     {
       "label": "default 1e1 vs 10",
       "post": {"field_orig": "a", "field_name": "a", "field_type": "INT", "field_type_orig": "INT", "field_length": "", "field_length_orig": "", "field_attribute": "", "field_attribute_orig": "", "field_collation": "", "field_collation_orig": "", "field_null_orig": "NO", "field_default_type": "NONE", "field_default_type_orig": "NONE", "field_default_value": "1e1", "field_default_value_orig": "10", "field_extra_orig": "", "field_comments": "", "field_comments_orig": "", "field_virtuality": "", "field_virtuality_orig": "", "field_move_to": ""},
-      "needs": false
+      "needs": true
     }
   ]
 }

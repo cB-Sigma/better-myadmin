@@ -150,12 +150,17 @@ test('column form: added_fields Enter, ENUM/SET editor, NULL default, UNSIGNED n
   await page.goto(`/s/1/db/${DB}/create-table`)
   await expect(page.locator('[data-testid^=column-row-]')).toHaveCount(4)
 
-  // Enter in added_fields adds the rows (the form is not sent)
+  // Enter in added_fields adds the rows (the form is not sent); the typed rows keep their values
+  await page.getByTestId('column-row-3').getByLabel('Column', { exact: true }).fill('note')
+  await page.getByTestId('column-row-3').getByLabel('Comments').fill('column comment')
   const added = page.locator('input[name=added_fields]')
   await added.fill('2')
   await added.press('Enter')
   await expect(page.locator('[data-testid^=column-row-]')).toHaveCount(6)
   await expect(page).toHaveURL(/\/create-table$/)
+  await expect(page.getByTestId('column-row-3').getByLabel('Column', { exact: true })).toHaveValue('note')
+  await expect(page.getByTestId('column-row-3').getByLabel('Comments')).toHaveValue('column comment')
+  await expect(page.getByTestId('column-row-4').getByLabel('Comments')).toHaveValue('')
 
   // the ENUM/SET editor
   const r0 = page.getByTestId('column-row-0')

@@ -449,10 +449,14 @@ foreach ($servers as $si => $server) {
     }
 }
 
-// loose in_array with integer index lists
+// in_array with integer index lists (strict since d22074f197: an integer never matches a name)
 $addSpec($mysql, ['name' => '1', 'type' => 'INT', 'extra' => 'AUTO_INCREMENT', 'defaultType' => 'NONE', 'columnsWithIndex' => [1, 2]]);
 $addSpec($mysql, ['name' => 'abc', 'type' => 'INT', 'extra' => 'AUTO_INCREMENT', 'defaultType' => 'NONE', 'columnsWithIndex' => [0]]);
 $addSpec($mysql, ['name' => '01', 'type' => 'INT', 'extra' => 'AUTO_INCREMENT', 'defaultType' => 'NONE', 'columnsWithIndex' => [1]]);
+// Table::getColumnsWithIndex lists names as strings: numeric names compare as strings
+$addSpec($mysql, ['name' => '1', 'type' => 'INT', 'extra' => 'AUTO_INCREMENT', 'defaultType' => 'NONE', 'columnsWithIndex' => ['1', '2']]);
+$addSpec($mysql, ['name' => '01', 'type' => 'INT', 'extra' => 'AUTO_INCREMENT', 'defaultType' => 'NONE', 'columnsWithIndex' => ['1']]);
+$addSpec($mysql, ['name' => 'ids', 'type' => 'INT', 'extra' => 'AUTO_INCREMENT', 'defaultType' => 'NONE', 'columnsWithIndex' => ['1e1'], 'oldColumnName' => '10']);
 
 bma_write_fixture($out . '/field-spec.json', [
     'format' => '[vendor, version, [name, type, length, attribute, collation, null, defaultType, defaultValue, extra, comment, virtuality, expression, moveTo, columnsWithIndex, oldColumnName], spec, oldcol?, alter?]',

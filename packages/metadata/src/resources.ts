@@ -12,12 +12,19 @@ export function sqlDir(): string {
   return fileURLToPath(new URL('../resources/', import.meta.url))
 }
 
-let createTables: string | null = null
 let upgradeColumnInfo: string | null = null
 
+/**
+ * create_tables.sql, read on each call like phpMyAdmin does; '' when it is not there or cannot be
+ * read (the directory is optional, FAQ 1.44): getCreateTableSqlQueries then finds no table and
+ * fixPmaTables reports the missing file.
+ */
 export function createTablesSql(): string {
-  createTables ??= read('create_tables.sql')
-  return createTables
+  try {
+    return read('create_tables.sql')
+  } catch {
+    return ''
+  }
 }
 
 export function upgradeColumnInfoSql(): string {

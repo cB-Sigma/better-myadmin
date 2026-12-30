@@ -65,7 +65,9 @@ export function looseEquals(a: string | null | undefined, b: string | null | und
 }
 
 /**
- * Whether a posted column differs from its `_orig` snapshot (or is moved).
+ * Whether a posted column differs from its `_orig` snapshot (or is moved). The name is compared
+ * loosely (`!=`), the other values strictly (`!==`, an absent value as ''): a length of 10.0 for
+ * 10 or a default of 1e1 for 10 is a change.
  *
  * pma: src/Controllers/Table/Structure/SaveController.php::columnNeedsAlterTable
  */
@@ -83,7 +85,7 @@ export function columnNeedsAlterTable(c: ChangeColumnInput): boolean {
     [c.type, c.origValues.type],
     [c.virtuality, c.origValues.virtuality],
   ]
-  for (const [posted, orig] of pairs) if (!looseEquals(posted, orig)) return true
+  for (const [posted, orig] of pairs) if ((posted ?? '') !== orig) return true
   return php.truthy(c.moveTo ?? '')
 }
 
@@ -91,7 +93,7 @@ export interface ChangeColumnsInput {
   table: string
   columns: readonly ChangeColumnInput[]
   /** columns with a PRIMARY or UNIQUE key (A_I without one adds `, ADD PRIMARY KEY`) */
-  columnsWithPrimaryOrUnique: readonly (string | number)[]
+  columnsWithPrimaryOrUnique: readonly string[]
   /** `online_transaction` */
   onlineTransaction?: boolean
 }
@@ -149,13 +151,13 @@ export function getChangeColumnsQuery(
 export function getCollationBlobConversions(
   table: string,
   columns: readonly ChangeColumnInput[],
-  columnsWithAnyIndex: readonly (string | number)[],
+  columnsWithAnyIndex: readonly string[],
 ): Array<{ index: number; sql: string }> {
   const out: Array<{ index: number; sql: string }> = []
   columns.forEach((c, i) => {
     if (c.collation === undefined || c.collation === null) return
     if (c.collation === c.origValues.collation) return
-    if (php.looseInArray(c.orig, columnsWithAnyIndex)) return
+    if (columnsWithAnyIndex.includes(c.orig)) return
     const blobType =
       c.origValues.type === 'MEDIUMTEXT'
         ? 'MEDIUMBLOB'

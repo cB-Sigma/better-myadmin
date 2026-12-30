@@ -3111,6 +3111,126 @@
       "status": "not-applicable",
       "areas": ["tooling"],
       "notes": "sync b64dae098b: CI: mutation workflow drops --only-covered. Tooling."
+    },
+    {
+      "commit": "2b53e331cb238f68875ad1d28bacdfeb375cc27f",
+      "subject": "Fix #17713 - Show clear error when SQL setup files are missing",
+      "author": "Nicolai Ehrhardt",
+      "status": "ported",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync d091662b51: QA_5_2 fix of #17713 (libraries/classes/ConfigStorage/Relation.php): fixPmaTables with create no longer fails with a TypeError when create_tables.sql is missing, it stops with an error. QA_5_2 settled on its merge 317b2430d5 (is_file check, the text \"The SQL file %s needed to create the phpMyAdmin configuration storage is missing or does not contain valid queries to do the setup.\"), which the master merge 831e6549ff carried into src/ConfigStorage/Relation.php in place of 979029c4b1's text; ported in that final form together with 979029c4b1."
+    },
+    {
+      "commit": "979029c4b1a878e1ddacded38597b8e868aa231f",
+      "subject": "Fix #17713 - Show clear error when SQL setup files are missing",
+      "author": "Nicolai Ehrhardt",
+      "status": "ported",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync d091662b51: Fix #17713 on master as the merge 831e6549ff resolved it: getCreateTableSqlQueries returns no statement when SQL_DIR . 'create_tables.sql' is not a file (the SQL directory is optional, FAQ 1.44), and fixPmaTables(create) then stops before USE db with Message::error(\"The SQL file %s needed to create the phpMyAdmin configuration storage is missing or does not contain valid queries to do the setup.\", the file's path). Ported: packages/metadata resources.ts createTablesSql reads the file on each call and gives '' when it cannot (it threw ENOENT before, a 500 on the check-relations page), storage.ts fixPmaTables returns the error with its msgid (new message in the inventory, not yet in phpmyadmin.pot); unit cases packages/metadata/test/missing-sql.test.ts (missing file and a file without CREATE TABLE) [p08-c38bab]; docs/features/08-settings-preferences-pmadb.md."
+    },
+    {
+      "commit": "d20135b9b89fbbb9228007673b10b9c1111557af",
+      "subject": "Fix ColumnsDefinition",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tooling", "features/04-table-level", "tests"],
+      "notes": "sync d091662b51: ColumnsDefinition::displayForm passes each row its own comment and MIME values: regenerated rows (\"Add … column(s)\" on the create / add form, or a failed save) keep all five posted MIME values (the input transformation and its options were lost before) and no longer pick up the stored comment / MIME settings of a same-named column; the stored comments and MIME settings are read only for the change form. BetterMyAdmin adds rows on the client (ColumnForm withAddedRows), so typed rows keep every value and added rows start empty, and its change form already reads getMime / the comments per column (apps/server/src/table/forms.ts changeForm). Already the fixed behaviour; documented in docs/features/04-table-level.md (create-table header), with the unit and e2e checks of c25b249bb5."
+    },
+    {
+      "commit": "32dc9f7b0b1bfb1487ff5891a85c070a3c1bcc1d",
+      "subject": "Clean up StructureController",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/04-table-level", "tests"],
+      "notes": "sync d091662b51: Table StructureController / display_structure.twig: the comment column reads displayed_fields[rownum].comment instead of a parallel row_comments array, and the unused comments_map is dropped. Same output; our structure page builds each row's comment once (apps/server/src/table/structure-page.ts)."
+    },
+    {
+      "commit": "644ff4c4f4f4213225856290041472b4cab8151f",
+      "subject": "Remove unused variables from normalization",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/04-table-level", "tests"],
+      "notes": "sync d091662b51: Normalization::getHtmlForCreateNewColumn drops its db/table parameters: the new-column rows of the normalization wizard (split column, new primary key <table>_id) no longer look up stored comments and MIME settings for a same-named column, they start with an empty comment and no MIME values. BetterMyAdmin's wizard rows are emptyRow() (apps/web/src/features/table/normalization/NormalizationPage.tsx), so it already behaves like this."
+    },
+    {
+      "commit": "feb6b52c55468294c0cf3630e89c26cac7704d96",
+      "subject": "Narrow exception type",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["features/05-database-level", "features/04-table-level"],
+      "notes": "sync d091662b51: Database StructureController::createDateTime and TrackingController::validateDateTimeParam catch DateMalformedStringException (and Webmozart's InvalidArgumentException) instead of Throwable. Those are the only exceptions the guarded code throws (checked with PHP 8.3: a malformed string throws DateMalformedStringException, NUL bytes do not throw), so the fallbacks are unchanged; our parsers return null for an unparsable date and take the same fallback (apps/server/src/table/tracking.ts validateDateTimeParam, apps/server/src/database/structure.ts)."
+    },
+    {
+      "commit": "d22074f197990ee21621a9592504252545974c99",
+      "subject": "Refactor getColumnsWithIndex",
+      "author": "Kamil Tekiela",
+      "status": "ported",
+      "areas": ["tooling", "features/04-table-level"],
+      "notes": "sync d091662b51: Table::getColumnsWithIndex lists the index columns by name (strings) and leaves out the expression parts of a functional index (before: the keys of Index::getColumns, numeric names as PHP integers and an expression part as \"<expression><seq>\"); the callers (structure page Index icon, the collation BLOB conversion of SaveController, generateFieldSpec's ADD PRIMARY KEY) use strict in_array. Ported: packages/sql-gen indexes.ts getColumnsWithIndex returns string[] without expression parts, column.ts / change-columns.ts / apps/server/src/table/structure-page.ts compare with includes() (php.looseInArray and looseEqualsInt removed). Golden: regenerated structure.json (columnsWithAnyIndex now \"7\" and no \"(`qty` * 2)1\") and field-spec.json (an integer list no longer matches `1` / `01`; new string-list cases in packages/sql-gen/scripts/generate-fixtures.php); docs/features/04-table-level.md."
+    },
+    {
+      "commit": "6d36a932f9fdefd41469a2b2d059eb385d27db39",
+      "subject": "Translated using Weblate (English (United Kingdom))",
+      "author": "Andi Chandler",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync d091662b51: QA_5_2 English (United Kingdom) translation (po/en_GB.po of the 5.2 tree), merged by 831e6549ff, which leaves master's resources/po unchanged (master has the same strings from 4c73530560)."
+    },
+    {
+      "commit": "32de69aee4ac25ba0072cf23790db9ef1b65504a",
+      "subject": "Translated using Weblate (French)",
+      "author": "Clément Ferrier",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync d091662b51: QA_5_2 French translation (po/fr.po of the 5.2 tree), merged by 831e6549ff, which leaves master's resources/po unchanged (master's counterpart is b0c4cba7b5)."
+    },
+    {
+      "commit": "4c73530560fc1c10de0f24eb2a056a31380be0f5",
+      "subject": "Translated using Weblate (English (United Kingdom))",
+      "author": "Andi Chandler",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync d091662b51: English (United Kingdom) in resources/po/en_GB.po: 14 messages translated (language names, URL query key notices, character set errors, Event / Trigger not found), en_GB now 100 %. Imported with pnpm i18n:import; i18n fixtures regenerated."
+    },
+    {
+      "commit": "b0c4cba7b53458e9a1c669571c58e4d09d0445e3",
+      "subject": "Translated using Weblate (French)",
+      "author": "Clément Ferrier",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync d091662b51: French in resources/po/fr.po: two InnoDB log size advisor texts (\"cet article de blog.\"). Imported with pnpm i18n:import; i18n fixtures regenerated."
+    },
+    {
+      "commit": "633327c0183d56aced3aa90bfaa2a9d1a3cfb432",
+      "subject": "Improve tests",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync d091662b51: PHPUnit: a docblock type in DatabaseInterfaceTest and two extra assertions in FlashMessengerTest. Tests only, no behaviour or expectation change."
+    },
+    {
+      "commit": "78e011b127057aa65d6f1f92fb22cb884ec962c1",
+      "subject": "Use assertCount",
+      "author": "Kamil Tekiela",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync d091662b51: PHPUnit: assertCount in four tests. Tests only."
+    },
+    {
+      "commit": "c25b249bb57437b281a7e1d49a45a6a796ebb9b4",
+      "subject": "Add testDisplayFormKeepsPostedValuesWhenAddingColumns",
+      "author": "Kamil Tekiela",
+      "status": "ported",
+      "areas": ["tests"],
+      "notes": "sync d091662b51: PHPUnit testDisplayFormKeepsPostedValuesWhenAddingColumns (the regenerated rows of d20135b9b8 keep the posted comment and the five MIME values, the added row is empty). Imported: apps/web/src/features/table/structure/columnForm.test.ts \"Add … column(s)\" checks withAddedRows keeps the typed row (comment and MIME values) and appends empty rows, and tests/e2e/table-structure.e2e.ts checks a typed name and comment survive \"Add 2 column(s)\" on the create-table page."
+    },
+    {
+      "commit": "f23588221fa3a370cf930835bb967ead10b1c01f",
+      "subject": "Use strict comparison",
+      "author": "Kamil Tekiela",
+      "status": "ported",
+      "areas": ["tooling", "features/04-table-level"],
+      "notes": "sync d091662b51: SaveController::columnNeedsAlterTable compares attribute, collation, comments, default value / type, extra, length, null, type and virtuality with their _orig values strictly (!==, an absent key as ''), so a length 10.0 for 10 or a default 1e1 for 10 now changes the column (before, PHP's loose != saw no change and nothing was altered); the name stays a loose comparison. Ported: packages/sql-gen change-columns.ts columnNeedsAlterTable (looseEquals only for the name). Golden: regenerated structure.json flips \"length 10 vs 10.0\" and \"default 1e1 vs 10\" to needs; docs/features/04-table-level.md."
     }
   ]
 }

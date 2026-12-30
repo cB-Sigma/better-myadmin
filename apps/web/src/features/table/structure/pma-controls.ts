@@ -360,7 +360,7 @@ export const pmaControls = {
   },
   'columns_definitions/column_definitions_form.twig#submit_num_fields': {
     file: 'ColumnForm.tsx',
-    match: 'Math.max(1, addCount)',
+    match: 'withAddedRows(rows, addCount)',
   },
   'columns_definitions/column_definitions_form.twig#comment': 'ColumnForm.tsx',
   'columns_definitions/column_definitions_form.twig#tbl_collation': 'ColumnForm.tsx',

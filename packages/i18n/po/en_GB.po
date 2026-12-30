@@ -1,10 +1,10 @@
-# Imported from phpMyAdmin b64dae098b88cfbf95d70dba8ab991ed01da20bb resources/po/en_GB.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin d091662b51f9e09aedb5199ffb64d2902e837a52 resources/po/en_GB.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 # Notices from the upstream file, kept as they are:
 # Automatically generated <>, 2010.
 # Robert Readman <robert_readman@hotmail.com>, 2012.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-27 00:23+0000\nPO-Revision-Date: 2026-11-14 17:51+0000\nLast-Translator: Andi Chandler <andibing@users.noreply.hosted.weblate.org>\nLanguage-Team: English (United Kingdom) <https://hosted.weblate.org/projects/phpmyadmin/master/en_GB/>\nLanguage: en_GB\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 2026.12.dev0\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-27 00:23+0000\nPO-Revision-Date: 2026-12-28 22:52+0000\nLast-Translator: Andi Chandler <andibing@users.noreply.hosted.weblate.org>\nLanguage-Team: English (United Kingdom) <https://hosted.weblate.org/projects/phpmyadmin/master/en_GB/>\nLanguage: en_GB\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nX-Generator: Weblate 2027.1.0.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Javascript must be enabled past this point!"
@@ -4638,6 +4638,10 @@ msgctxt "Collation"
 msgid "Cyrillic"
 msgstr "Cyrillic"
 
+msgctxt "Collation"
+msgid "Latin"
+msgstr "Latin"
+
 msgctxt "Collation variant"
 msgid "case-insensitive"
 msgstr "case-insensitive"
@@ -4755,6 +4759,10 @@ msgid "Thai"
 msgstr "Thai"
 
 msgctxt "Collation"
+msgid "Bosnian"
+msgstr "Bosnian"
+
+msgctxt "Collation"
 msgid "Bulgarian"
 msgstr "Bulgarian"
 
@@ -4779,6 +4787,10 @@ msgid "Estonian"
 msgstr "Estonian"
 
 msgctxt "Collation"
+msgid "Galician"
+msgstr "Galician"
+
+msgctxt "Collation"
 msgid "Hungarian"
 msgstr "Hungarian"
 
@@ -4799,8 +4811,20 @@ msgid "Lithuanian"
 msgstr "Lithuanian"
 
 msgctxt "Collation"
+msgid "Mongolian"
+msgstr "Mongolian"
+
+msgctxt "Collation"
 msgid "Burmese"
 msgstr "Burmese"
+
+msgctxt "Collation"
+msgid "Norwegian Bokmål"
+msgstr "Norwegian Bokmål"
+
+msgctxt "Collation"
+msgid "Norwegian Nynorsk"
+msgstr "Norwegian Nynorsk"
 
 msgctxt "Collation"
 msgid "Persian"
@@ -4813,6 +4837,10 @@ msgstr "Polish"
 msgctxt "Collation"
 msgid "Romanian"
 msgstr "Romanian"
+
+msgctxt "Collation"
+msgid "Serbian"
+msgstr "Serbian"
 
 msgctxt "Collation"
 msgid "Sinhalese"
@@ -6744,6 +6772,12 @@ msgstr "The configuration file needs a valid key for cookie encryption. A tempor
 msgid "The cookie encryption key in the configuration file is longer than necessary. It should only be %d bytes long. Please refer to the [doc@cfg_blowfish_secret]documentation[/doc]."
 msgstr "The cookie encryption key in the configuration file is longer than necessary. It should only be %d bytes long. Please refer to the [doc@cfg_blowfish_secret]documentation[/doc]."
 
+msgid "The configuration file needs a valid key for URL query encryption. A temporary key was automatically generated for you. Please refer to the [doc@cfg_URLQueryEncryptionSecretKey]documentation[/doc]."
+msgstr "The configuration file needs a valid key for URL query encryption. A temporary key was automatically generated for you. Please refer to the [doc@cfg_URLQueryEncryptionSecretKey]documentation[/doc]."
+
+msgid "The URL query encryption key in the configuration file is longer than necessary. It should only be %d bytes long. Please refer to the [doc@cfg_URLQueryEncryptionSecretKey]documentation[/doc]."
+msgstr "The URL query encryption key in the configuration file is longer than necessary. It should only be %d bytes long. Please refer to the [doc@cfg_URLQueryEncryptionSecretKey]documentation[/doc]."
+
 msgid "Directory [code]config[/code], which is used by the setup script, still exists in your phpMyAdmin directory. It is strongly recommended to remove it once phpMyAdmin has been configured. Otherwise the security of your server may be compromised by unauthorized people downloading your configuration."
 msgstr "Directory [code]config[/code], which is used by the setup script, still exists in your phpMyAdmin directory. It is strongly recommended to remove it once phpMyAdmin has been configured. Otherwise the security of your server may be compromised by unauthorised people downloading your configuration."
 
@@ -6776,6 +6810,9 @@ msgstr "The bookmark has been deleted."
 
 msgid "No data was received to import. Either no file name was submitted, or the file size exceeded the maximum size permitted by your PHP configuration. See [doc@faq1-16]FAQ 1.16[/doc]."
 msgstr "No data was received to import. Either no file name was submitted, or the file size exceeded the maximum size permitted by your PHP configuration. See [doc@faq1-16]FAQ 1.16[/doc]."
+
+msgid "The server does not support the character set %s."
+msgstr "The server does not support the character set %s."
 
 msgid "Import has been successfully finished, %d query executed."
 msgid_plural "Import has been successfully finished, %d queries executed."
@@ -8752,6 +8789,9 @@ msgstr "%s total"
 msgid "Link not found!"
 msgstr "Link not found!"
 
+msgid "The text could not be converted from %s to %s."
+msgstr "The text could not be converted from %s to %s."
+
 msgid "Data home directory"
 msgstr "Data home directory"
 
@@ -8898,6 +8938,9 @@ msgstr "Report"
 
 msgid "Event %1$s has been created."
 msgstr "Event %1$s has been created."
+
+msgid "Event not found."
+msgstr "Event not found."
 
 msgid "Sorry, we failed to restore the dropped event."
 msgstr "Sorry, we failed to restore the dropped event."
@@ -9088,6 +9131,9 @@ msgstr "The trigger name cannot be longer than %d characters."
 
 msgid "The trigger name cannot end with a space character."
 msgstr "The trigger name cannot end with a space character."
+
+msgid "The file is not valid in the character set %s."
+msgstr "The file is not valid in the character set %s."
 
 msgid "Only INSERT, UPDATE, DELETE, REPLACE and SET (without options like GLOBAL) SQL queries containing transactional engine tables can be rolled back."
 msgstr "Only INSERT, UPDATE, DELETE, REPLACE and SET (without options like GLOBAL) SQL queries containing transactional engine tables can be rolled back."
@@ -10305,6 +10351,9 @@ msgstr "Version %1$s was created, tracking for %2$s is active."
 
 msgid "Trigger %1$s has been created."
 msgstr "Trigger %1$s has been created."
+
+msgid "Trigger not found."
+msgstr "Trigger not found."
 
 msgid "Sorry, we failed to restore the dropped trigger."
 msgstr "Sorry, we failed to restore the dropped trigger."

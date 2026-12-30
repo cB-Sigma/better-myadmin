@@ -3164,6 +3164,11 @@
     "section": "Micro-behaviours checklist › Two-factor",
     "text": "Disabling requires passing the current challenge; U2F pages show the deprecation alert and HTTPS warning."
   },
+  "p08-c38bab": {
+    "file": "docs/features/08-settings-preferences-pmadb.md",
+    "section": "Micro-behaviours checklist › Configuration storage",
+    "text": "Without `create_tables.sql`, or with one that has no `CREATE TABLE` statement, creating the storage stops before `USE db` with *The SQL file %s needed to create the phpMyAdmin configuration storage is missing or does not contain valid queries to do the setup.* (`%s` = the file's path); the ZeroConf probe is unaffected."
+  },
   "p08-c68812": {
     "file": "docs/features/08-settings-preferences-pmadb.md",
     "section": "Micro-behaviours checklist › Configuration storage",

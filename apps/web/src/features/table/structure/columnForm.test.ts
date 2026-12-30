@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { type ColumnRow, checkTableEditForm, emptyRow, formatEnumValues, parseEnumValues } from './ColumnForm'
+import {
+  type ColumnRow,
+  checkTableEditForm,
+  emptyRow,
+  formatEnumValues,
+  parseEnumValues,
+  withAddedRows,
+} from './ColumnForm'
 
 /** The column definition form's client logic (docs/features/04-table-level.md › Column form). */
 const row = (p: Partial<ColumnRow>): ColumnRow => ({ ...emptyRow(), ...p })
@@ -49,5 +56,32 @@ describe('the ENUM/SET editor (onloadEnumSetEditor)', () => {
     expect(parseEnumValues("'a','b\\'c','d''e','f\\\\g'")).toEqual(['a', "b'c", "d'e", 'f\\g'])
     expect(formatEnumValues(['a', "b'c", '', 'f\\g'])).toBe("'a','b''c','f\\\\g'")
     expect(parseEnumValues(formatEnumValues(['x, y', "it's"]))).toEqual(['x, y', "it's"])
+  })
+})
+
+describe('Add … column(s) (submit_num_fields)', () => {
+  // phpMyAdmin ColumnsDefinitionTest::testDisplayFormKeepsPostedValuesWhenAddingColumns
+  it('keeps the typed comment and MIME values of each row; the added rows are empty', () => {
+    const typed = row({
+      name: 'json_column',
+      type: 'TEXT',
+      comments: 'column comment',
+      mime: {
+        mimetype: 'text_plain',
+        transformation: 'Output/Text_Plain_Json.php',
+        transformationOptions: "'output'",
+        inputTransformation: 'Input/Text_Plain_JsonEditor.php',
+        inputTransformationOptions: "'input'",
+      },
+    })
+    const rows = withAddedRows([typed], 1)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toEqual(typed)
+    expect(rows[1]).toEqual(emptyRow())
+    expect(rows[1]?.comments).toBe('')
+    expect(rows[1]?.mime).toBeUndefined()
+    // at least one row is added
+    expect(withAddedRows([typed], 0)).toHaveLength(2)
+    expect(withAddedRows([typed], 3)).toHaveLength(4)
   })
 })

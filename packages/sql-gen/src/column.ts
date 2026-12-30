@@ -61,7 +61,10 @@ export interface FieldSpecInput {
   expression?: string
   /** '' (stay), '-first', or the column name to place it AFTER */
   moveTo?: string
-  /** columns having a PRIMARY or UNIQUE key; when given, AUTO_INCREMENT adds `, ADD PRIMARY KEY` if missing */
+  /**
+   * columns having a PRIMARY or UNIQUE key (getColumnsWithIndex); when given, AUTO_INCREMENT adds
+   * `, ADD PRIMARY KEY` if missing. Compared strictly: a number never matches a name.
+   */
   columnsWithIndex?: readonly (string | number)[] | null
   /** the old name (CHANGE) */
   oldColumnName?: string | null
@@ -204,7 +207,7 @@ export function generateFieldSpec(input: FieldSpecInput, ctx: DdlContext): strin
 
   if (virtuality === '' && extra !== '' && columnsWithIndex !== null) {
     const ref = oldColumnName === null ? name : oldColumnName
-    if (!php.looseInArray(ref, columnsWithIndex)) {
+    if (!columnsWithIndex.includes(ref)) {
       query += `, ADD PRIMARY KEY (${backquote(name)})`
     }
   }

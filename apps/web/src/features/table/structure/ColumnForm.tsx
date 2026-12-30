@@ -140,6 +140,15 @@ export const emptyRow = (): ColumnRow => ({
   key: 'none',
 })
 
+/**
+ * submit_num_fields: `count` (at least one) empty rows after the typed ones, which keep every value
+ * (ColumnsDefinition::displayForm with regenerate: name, type, comment and the five MIME values of
+ * each posted row; the new rows have no comment or MIME settings).
+ */
+export function withAddedRows(rows: readonly ColumnRow[], count: number): ColumnRow[] {
+  return [...rows, ...Array.from({ length: Math.max(1, count) }, emptyRow)]
+}
+
 export interface TableOptions {
   table: string
   comment: string
@@ -466,7 +475,7 @@ export function ColumnForm({
   const [busy, setBusy] = useState(false)
   const [addCount, setAddCount] = useState(defaultNumFields)
   // submit_num_fields: the form gets more column rows
-  const addFields = () => setRows([...rows, ...Array.from({ length: Math.max(1, addCount) }, emptyRow)])
+  const addFields = () => setRows(withAddedRows(rows, addCount))
 
   const update = (i: number, patch: Partial<ColumnRow>) =>
     setRows(

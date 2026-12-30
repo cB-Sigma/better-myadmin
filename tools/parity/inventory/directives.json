@@ -1,7 +1,7 @@
 {
   "_meta": {
     "generated": "by `pnpm parity:inventory` from the phpMyAdmin reference checkout; do not edit",
-    "referenceCommit": "b64dae098b88cfbf95d70dba8ab991ed01da20bb",
+    "referenceCommit": "d091662b51f9e09aedb5199ffb64d2902e837a52",
     "source": "packages/config schema leaves, cross-checked with phpMyAdmin Settings::asArray() (packages/config/scripts/dump-pma-defaults.php)",
     "count": 499
   },

@@ -21,6 +21,19 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
 - **Login captcha:** a response of `0` is sent to the verification service instead of being
   reported as missing, and when the client address is unknown the verification request leaves
   `remoteip` out instead of sending `0`.
+- **Changing a column: a value that only reads as the same number is a change.** A length of
+  `10.0` for `10`, or a default of `1e1` for `10`, was taken as unchanged, so saving the form
+  altered nothing; the column is now altered. A new name still has to differ from the old one as
+  text and as a number.
+- **Indexed columns are matched by their exact name.** The structure page's Index icon, the
+  `ADD PRIMARY KEY` that comes with AUTO_INCREMENT, and the temporary BLOB step before a collation
+  change compared column names as numbers where they looked like numbers (`01` matched an index on
+  `1`) and counted the expression of a functional index as a column; they now use the column
+  names as they are.
+- **Configuration storage: a clear error when `create_tables.sql` is missing.** Creating the
+  storage on the check-relations page without the SQL file, or with one that holds no
+  `CREATE TABLE` statement, failed with a server error; it now says that the file is missing or
+  holds no valid queries, and names its path.
 
 ### Upstream
 
@@ -43,6 +56,24 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
     the composer audit exceptions for slim/psr7 and twig/twig (23eb564047, d4fee644e0; no PHP
     runs in BetterMyAdmin), and the 5.2 branch translations, which the merge into master did not
     carry into its catalogues. See `tools/upstream/ledger.json`.
+- Synced to phpMyAdmin d091662b51 (15 commits):
+  - ported from phpMyAdmin 979029c4b1 and 2b53e331cb by Nicolai Ehrhardt, in the form the merge
+    831e6549ff gave them: the error when `create_tables.sql` is missing (above);
+  - ported from phpMyAdmin f23588221f by Kamil Tekiela: the strict comparison of a changed
+    column with its original values (above);
+  - ported from phpMyAdmin d22074f197 by Kamil Tekiela: indexed columns matched by name, without
+    the expression parts of a functional index (above);
+  - ported from phpMyAdmin c25b249bb5 by Kamil Tekiela: the test that the typed rows keep their
+    comment and MIME values when columns are added to the create-table form (unit and end-to-end
+    checks; BetterMyAdmin already kept them);
+  - translations: English (United Kingdom) (4c73530560, Andi Chandler), now complete, and French
+    (b0c4cba7b5, Clément Ferrier);
+  - already behaving like the fix: the column form's rows get their own comment and MIME values
+    (d20135b9b8, Kamil Tekiela) and the normalization wizard's new columns start empty
+    (644ff4c4f4, Kamil Tekiela);
+  - not applicable: refactors with the same output (32dc9f7b0b, feb6b52c55), PHPUnit-only changes
+    (633327c018, 78e011b127) and the 5.2 branch translations (6d36a932f9, 32de69aee4), which the
+    merge into master did not carry into its catalogues. See `tools/upstream/ledger.json`.
 
 ## 2.0.1 (2026-12-27)
 

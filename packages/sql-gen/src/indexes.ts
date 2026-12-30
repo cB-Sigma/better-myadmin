@@ -332,21 +332,21 @@ export function findDuplicateIndexes(indexes: readonly TableIndex[]): Array<[str
 }
 
 /**
- * Columns of the indexes of the given kinds, in index order (keys of Index::getColumns, numeric
- * names as PHP integers).
+ * The column names of the indexes of the given kinds, in index order; the expression parts of a
+ * functional index are left out.
  *
  * pma: src/Table/Table.php::getColumnsWithIndex
  */
 export function getColumnsWithIndex(
   indexes: readonly TableIndex[],
   choices: ReadonlyArray<TableIndex['choice']>,
-): Array<string | number> {
+): string[] {
   const order: TableIndex['choice'][] = ['PRIMARY', 'UNIQUE', 'INDEX', 'SPATIAL', 'FULLTEXT']
-  const out: Array<string | number> = []
+  const out: string[] = []
   // Index::getFromTableByChoice walks the indexes once, testing each choice
   for (const index of indexes) {
     if (!order.includes(index.choice) || !choices.includes(index.choice)) continue
-    for (const c of index.columns) out.push(/^(0|-?[1-9]\d*)$/.test(c.key) ? Number(c.key) : c.key)
+    for (const c of index.columns) if (c.expression === null) out.push(c.name)
   }
   return out
 }

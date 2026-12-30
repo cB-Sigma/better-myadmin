@@ -652,8 +652,8 @@ Import page
 - [x] Skip-queries input hidden when resuming; `skip=<offset>` hidden field + info banner shown. <!-- parity:test --> `p07-ca9144` [export-import-checklist.test.ts:300](../../apps/server/test/int/export-import-checklist.test.ts#L300) +1
 - [x] FK checks: hidden `fk_checks=0` + switch `1`; server sets/restores `FOREIGN_KEY_CHECKS`. <!-- parity:test --> `p07-abd2aa` [import.parity.test.ts:177](../../tests/parity/import.parity.test.ts#L177) +1
 - [x] Oversized upload (empty POST) → FAQ 1.16 error; no file and no text → "No data was received to import…". <!-- parity:test --> `p07-797ff9` [import.parity.test.ts:315](../../tests/parity/import.parity.test.ts#L315)
-- [x] Compression detected by magic bytes, not extension; zip is read fully into memory; bzip2/gzip streamed. <!-- parity:test --> `p07-85c45c` [import.test.ts:49](../../packages/import/test/import.test.ts#L49) +2
-- [x] BOM stripped from the first chunk; chunk size grows ×2 up to ×8 of 32 KiB, capped by `memory_limit/8`. <!-- parity:test --> `p07-78ed9c` [import.test.ts:64](../../packages/import/test/import.test.ts#L64) +1
+- [x] Compression detected by magic bytes, not extension; zip is read fully into memory; bzip2/gzip streamed. <!-- parity:test --> `p07-85c45c` [import.test.ts:49](../../packages/import/test/import.test.ts#L49)
+- [x] BOM stripped from the first chunk; chunk size grows ×2 up to ×8 of 32 KiB, capped by `memory_limit/8`. <!-- parity:test --> `p07-78ed9c` [import.test.ts:64](../../packages/import/test/import.test.ts#L64)
 - [x] First 50 statements are deferred to the `/sql` results page unless `forceExecute`; beyond that executed directly; displayed SQL dropped when too long. <!-- parity:test --> `p07-2162b4` [import.parity.test.ts:126](../../tests/parity/import.parity.test.ts#L126) +1
 - [x] Success message "Import has been successfully finished, N queries executed." + "(filename)" + created-structures list for CSV/ODS/XML/SHP/MediaWiki. <!-- parity:test --> `p07-b1fc0b` [import.parity.test.ts:189](../../tests/parity/import.parity.test.ts#L189)
 - [x] Timeout message with resubmit link carrying `timeout_passed`, `offset`, `local_import_file`; extra sentence when no progress. <!-- parity:test --> `p07-5a8804` [export-import-checklist.test.ts:300](../../apps/server/test/int/export-import-checklist.test.ts#L300) +2
@@ -669,7 +669,7 @@ Schema export
 - [x] Coordinates and table list always come from the posted canvas state (`t_x/t_y/t_tbl…`); `offline_export` when Designer tables are not configured. <!-- parity:test --> `p07-a8542e` [export-import-checklist.test.ts:251](../../apps/server/test/int/export-import-checklist.test.ts#L251)
 - [x] File name = page description when a saved page is exported online, else `<db>`. <!-- parity:test --> `p07-164735` [export-import-checklist.test.ts:238](../../apps/server/test/int/export-import-checklist.test.ts#L238)
 - [x] Only relations between selected tables are drawn; keys-only mode shows indexed columns only. <!-- parity:test --> `p07-9b4b39` [database-designer.parity.test.ts:502](../../tests/parity/database-designer.parity.test.ts#L502) +1
-- [x] PDF data dictionary pages, TOC, bookmarks, internal links; grid labels in scaled coordinates. <!-- parity:test --> `p07-076972` [schema.test.ts:206](../../packages/schema/test/schema.test.ts#L206) +1
+- [x] PDF data dictionary pages, TOC, bookmarks, internal links; grid labels in scaled coordinates. <!-- parity:test --> `p07-076972` [schema.test.ts:206](../../packages/schema/test/schema.test.ts#L206)
 
 ---
 

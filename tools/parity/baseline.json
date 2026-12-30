@@ -1,7 +1,7 @@
 {
   "_meta": {
     "generated": "by `pnpm parity:baseline`; the ratchet `pnpm parity:check` compares against",
-    "referenceCommit": "b64dae098b88cfbf95d70dba8ab991ed01da20bb"
+    "referenceCommit": "d091662b51f9e09aedb5199ffb64d2902e837a52"
   },
   "kinds": {
     "routes": {
@@ -1786,9 +1786,9 @@
       ]
     },
     "messages": {
-      "total": 3447,
-      "implemented": 3298,
-      "covered": 3446,
+      "total": 3448,
+      "implemented": 3299,
+      "covered": 3447,
       "coverage": 0.9997,
       "implementedKeys": [
         "- none -",
@@ -4632,6 +4632,7 @@
         "The size of the memory buffer InnoDB uses to cache data and indexes of its tables.",
         "The slow query log is disabled.",
         "The slow query rate should be below 5%%, your value is %s%%.",
+        "The SQL file %s needed to create the phpMyAdmin configuration storage is missing or does not contain valid queries to do the setup.",
         "The status of failsafe replication (not yet implemented).",
         "The table already exists in the designer and can not be added once more.\u0004Table %s already exists!",
         "The table name cannot be longer than %d characters.",
@@ -6215,9 +6216,9 @@
       ]
     },
     "checklist": {
-      "total": 710,
-      "implemented": 705,
-      "covered": 710,
+      "total": 711,
+      "implemented": 706,
+      "covered": 711,
       "coverage": 1,
       "implementedKeys": [
         "p01-01225d",
@@ -6849,6 +6850,7 @@
         "p08-ad6ee4",
         "p08-b1ce07",
         "p08-bce194",
+        "p08-c38bab",
         "p08-c68812",
         "p08-ca3864",
         "p08-cd4d34",

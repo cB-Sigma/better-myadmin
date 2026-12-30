@@ -4,7 +4,7 @@
 
 Every msgid of phpMyAdmin's catalogue, attributed to the templates/PHP/JS files that use it. A msgid our code never translates usually means the feature around it is missing: this is the "likely missing features" list, per area and source file (largest gaps first). Dispositions: `tools/parity/map/messages.yaml`.
 
-3446/3447 covered (100.0%): 3298 implemented, 29 exception, 119 n/a, 1 planned. [Summary](README.md).
+3447/3448 covered (100.0%): 3299 implemented, 29 exception, 119 n/a, 1 planned. [Summary](README.md).
 
 ## 01 shell navigation auth — 405/405 (100.0%) covered, 348/405 implemented
 
@@ -55,7 +55,7 @@ Every msgid of phpMyAdmin's catalogue, attributed to the templates/PHP/JS files 
 | Source file | Unused / total | Unused msgids |
 |---|---|---|
 
-## 08 settings preferences pmadb — 666/667 (99.9%) covered, 627/667 implemented
+## 08 settings preferences pmadb — 667/668 (99.9%) covered, 628/668 implemented
 
 1 msgids not used yet.
 

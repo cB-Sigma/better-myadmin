@@ -145,7 +145,7 @@ export async function buildStructurePage(
         : {}),
       extra: field.Extra.toUpperCase(),
       isPrimary: primary?.columns.some((c) => c.key === field.Field) ?? false,
-      hasIndex: php.looseInArray(field.Field, columnsWithIndex),
+      hasIndex: columnsWithIndex.includes(field.Field),
       actions: {
         primary: !(textBlob || inPrimary),
         unique: !textBlob,

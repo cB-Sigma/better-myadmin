@@ -10,7 +10,7 @@ import {
   type StorageTableDirective,
   relationParametersFromArray,
 } from './relation-parameters.ts'
-import { getCreateTableSqlQueries, upgradeColumnInfoSql } from './resources.ts'
+import { getCreateTableSqlQueries, sqlDir, upgradeColumnInfoSql } from './resources.ts'
 
 export interface StorageMessage {
   type: 'error' | 'notice' | 'success'
@@ -280,6 +280,13 @@ export class ConfigStorage {
     let createQueries: Record<string, string> = {}
     if (create) {
       createQueries = getCreateTableSqlQueries(replacements)
+      // create_tables.sql is missing or has no CREATE TABLE statement
+      if (Object.keys(createQueries).length === 0) {
+        const msgid =
+          'The SQL file %s needed to create the phpMyAdmin configuration storage is missing or does not contain valid queries to do the setup.'
+        const file = `${sqlDir()}create_tables.sql`
+        return { type: 'error', text: msgid.replace('%s', file), msgid, args: [file] }
+      }
       if (!(await this.conn.selectDb(db))) return { type: 'error', text: this.conn.lastError }
     }
     let foundOne = false

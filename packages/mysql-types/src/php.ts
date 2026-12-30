@@ -87,17 +87,6 @@ export function looseEqualsZero(value: string | Uint8Array): boolean {
   return s === '0'
 }
 
-/** PHP 8 loose comparison between a string and an int (`$s == $n`). */
-export function looseEqualsInt(s: string, n: number | bigint): boolean {
-  if (isNumericString(s)) return Number(s.trim()) === Number(n)
-  return s === String(n)
-}
-
-/** PHP 8 loose `in_array($needle, $haystack)` where needle is a string */
-export function looseInArray(needle: string, haystack: readonly (string | number)[]): boolean {
-  return haystack.some((v) => (typeof v === 'number' ? looseEqualsInt(needle, v) : v === needle))
-}
-
 /**
  * PHP 8 comparison `$s > $n` for a string and an int: numerically when the
  * string is numeric, otherwise as strings (strcmp) against the decimal form.

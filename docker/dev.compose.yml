@@ -67,7 +67,7 @@ x-postgres: &postgres
     - "./seed/pg/10-roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro"
   healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], interval: 3s, retries: 40 }
 
-x-pma-commit: &pma_commit "${PMA_COMMIT:-b64dae098b88cfbf95d70dba8ab991ed01da20bb}"
+x-pma-commit: &pma_commit "${PMA_COMMIT:-d091662b51f9e09aedb5199ffb64d2902e837a52}"
 
 services:
   redis:
