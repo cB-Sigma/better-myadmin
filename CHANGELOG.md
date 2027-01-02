@@ -2,7 +2,7 @@
 
 All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 2.0.2 (unreleased)
+## 2.0.2 (2027-01-02)
 
 ### Changed
 
