@@ -3,7 +3,7 @@ import { setCookie } from 'hono/cookie'
 import type { AppEnv } from '../app.ts'
 import { getServer } from '../config.ts'
 import { httpPageAuth, httpRealm } from './http.ts'
-import { RETURN_COOKIE, signonPagePath } from './signon-page.ts'
+import { RETURN_COOKIE, returnCookieOptions, signonPagePath } from './signon-page.ts'
 import { signonPageAuth } from './signon.ts'
 
 /** A page load of the SPA (not the API, a hashed asset, a static file or the setup script). */
@@ -62,9 +62,7 @@ export function authPageGate(): MiddlewareHandler<AppEnv> {
         const url = new URL(c.req.url)
         if (s.SignonPage !== '' && signonPagePath(s.SignonURL) !== null && url.pathname !== '/')
           setCookie(c, RETURN_COOKIE, `${url.pathname}${url.search}`, {
-            path: '/',
-            httpOnly: true,
-            sameSite: 'Lax',
+            ...returnCookieOptions(c.req),
             maxAge: 600,
           })
         return c.redirect(r.redirect, 302)

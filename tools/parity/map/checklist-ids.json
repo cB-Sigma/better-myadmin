@@ -744,6 +744,11 @@
     "section": "Micro-behaviours checklist › Bulk actions",
     "text": "Delete shows a confirmation page listing every `DELETE FROM \\`t\\` WHERE <clause>;`, with \"Enable foreign key checks\" checkbox, Yes (danger) / No; Yes executes each delete with `LIMIT 1`, then re-runs the original browse query and shows the executed DELETEs above the grid."
   },
+  "p02-a5a662": {
+    "file": "docs/features/02-browse-results-grid.md",
+    "section": "Micro-behaviours checklist › Navigation bar",
+    "text": "The navigation buttons (Begin, Previous, Next, End), the page selector and Sort by key carry the current `session_max_rows` (when the session has one), and sort links fall back to it when the query's own state is gone, so the number of rows survives paging and sorting (#20674, #20675)."
+  },
   "p02-a662d5": {
     "file": "docs/features/02-browse-results-grid.md",
     "section": "Micro-behaviours checklist › Row actions and selection",
@@ -2618,6 +2623,11 @@
     "file": "docs/features/07-export-import.md",
     "section": "Micro-behaviours checklist › SQL output",
     "text": "Keys, constraints and AUTO_INCREMENT split out into deferred `ALTER TABLE` blocks flushed at DB footer in order indexes → auto-increments → views → constraints, each with \"for dumped tables\"/\"for table\" banners; skipped for ARCHIVE engine; kept inline with `IF NOT EXISTS`."
+  },
+  "p07-1b4279": {
+    "file": "docs/features/07-export-import.md",
+    "section": "Micro-behaviours checklist › SQL output",
+    "text": "An empty (zero-length) GEOMETRY value → `''`, not `0x` (#20540)."
   },
   "p07-1c04ca": {
     "file": "docs/features/07-export-import.md",

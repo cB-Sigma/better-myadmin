@@ -161,4 +161,15 @@ describe('listEncodings (Encoding::listEncodings, upstream c916636459)', () => {
     expect(encodingSupported('ISO-2022-CN-EXT', 'iconv')).toBe(true)
     expect(listEncodings(['ISO-2022-CN-EXT', 'utf-8'], 'iconv')).toEqual(['utf-8'])
   })
+
+  // EncodingTest::testListEncodingsKeepsUppercaseMbCharsets (phpMyAdmin f90657fd40, 54c5c00d11):
+  // the configured names and order are kept, matched case-insensitively
+  it('keeps upper-case mbstring names such as SJIS (#19728)', () => {
+    expect(
+      listEncodings(
+        ['utf-8', 'SJIS', 'SJIS-win', 'gb2312', 'BIG_FIVE', 'ISO-2022-CN-EXT', 'not-an-encoding'],
+        'mbstring',
+      ),
+    ).toEqual(['utf-8', 'SJIS', 'SJIS-win', 'gb2312'])
+  })
 })

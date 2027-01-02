@@ -5,6 +5,7 @@ import { getCookie } from 'hono/cookie'
 import { serialize } from 'hono/utils/cookie'
 import type { AppDeps, AppEnv } from '../app.ts'
 import type { AppConfig, ServerConfig } from '../config.ts'
+import { isHttpsRequest } from '../http/headers.ts'
 import { requestClientIp } from './login.ts'
 import { pageHelper, signonPagePath } from './signon-context.ts'
 import type { SignonHelper } from './signon-provisioning.ts'
@@ -51,6 +52,19 @@ export interface SignonPageContext {
 
 /** The page a signon redirect interrupted (set by the page gate, cleared by the next redirect). */
 export const RETURN_COOKIE = 'bma_signon_return'
+
+/**
+ * The attributes of RETURN_COOKIE, the same when it is set and when it is removed, so a browser
+ * that matches a removal on them drops the cookie (pma: Config::getCookieOptions, #18660, #20647).
+ */
+export function returnCookieOptions(req: { url: string; header(name: string): string | undefined }) {
+  return {
+    path: '/',
+    httpOnly: true,
+    secure: isHttpsRequest(req.header('x-forwarded-proto'), req.url),
+    sameSite: 'Lax' as const,
+  }
+}
 
 /** A same-host path that is not the signon page itself, else '/'. */
 export function safeReturn(value: string | undefined, base: string): string {
@@ -181,13 +195,16 @@ export function signonPages(deps: AppDeps): MiddlewareHandler<AppEnv> {
     try {
       // the page sent the user on: the interrupted page is used up
       if (sentOn && getCookie(c, RETURN_COOKIE) !== undefined) {
-        res.headers.append('Set-Cookie', serialize(RETURN_COOKIE, '', { path: '/', maxAge: 0 }))
+        res.headers.append(
+          'Set-Cookie',
+          serialize(RETURN_COOKIE, '', { ...returnCookieOptions(c.req), maxAge: 0 }),
+        )
       } else if (!sentOn && asked !== '/') {
         // the page answered with a form or went to an identity provider first: the address the
         // request named is kept for the request that completes the sign-on
         res.headers.append(
           'Set-Cookie',
-          serialize(RETURN_COOKIE, asked, { path: '/', httpOnly: true, sameSite: 'Lax', maxAge: 600 }),
+          serialize(RETURN_COOKIE, asked, { ...returnCookieOptions(c.req), maxAge: 600 }),
         )
       }
     } catch {

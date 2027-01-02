@@ -14,7 +14,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `ArbitraryServerRegexp` | apps/server/src/auth/cookie.ts:54<br>apps/server/src/auth/cookie.ts:57 |  |
 | ✅ | `AuthLog` | apps/server/src/auth/auth-log.ts:31<br>apps/server/src/auth/auth-log.ts:42 |  |
 | ✅ | `AuthLogSuccess` | apps/server/src/auth/auth-log.ts:31<br>apps/server/src/auth/auth-log.ts:41 |  |
-| ✅ | `blowfish_secret` | apps/server/src/setup/checks.ts:85<br>apps/server/src/setup/checks.ts:105<br>apps/server/src/setup/checks.ts:166<br>apps/server/src/setup/config-generator.ts:69<br>apps/server/src/auth/signon-page.ts:168 |  |
+| ✅ | `blowfish_secret` | apps/server/src/setup/checks.ts:85<br>apps/server/src/setup/checks.ts:105<br>apps/server/src/setup/checks.ts:166<br>apps/server/src/setup/config-generator.ts:69<br>apps/server/src/auth/signon-page.ts:182 |  |
 | ✅ | `CaptchaApi` | apps/server/src/auth/captcha.ts:22<br>apps/server/src/auth/captcha.ts:33 |  |
 | ✅ | `CaptchaCsp` | apps/server/src/auth/captcha.ts:43 |  |
 | ✅ | `CaptchaLoginPrivateKey` | apps/server/src/auth/captcha.ts:25<br>apps/server/src/auth/captcha.ts:110 |  |
@@ -94,8 +94,8 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `Servers/*/SignonCookieParams/samesite` | apps/server/src/auth/signon.ts:105 |  |
 | ✅ | `Servers/*/SignonCookieParams/secure` | apps/server/src/auth/signon.ts:109 |  |
 | ✅ | `Servers/*/SignonScript` | apps/server/src/auth/signon.ts:169<br>apps/server/src/auth/signon.ts:171<br>apps/server/src/auth/signon.ts:173 |  |
-| ✅ | `Servers/*/SignonSession` | apps/server/src/preferences/validator.ts:185<br>apps/server/src/preferences/validator.ts:201<br>apps/server/src/preferences/validator.ts:202<br>apps/server/src/auth/signon-page.ts:158<br>apps/server/src/auth/signon-page.ts:172 |  |
-| ✅ | `Servers/*/SignonURL` | apps/server/src/preferences/validator.ts:186<br>apps/server/src/preferences/validator.ts:207<br>apps/server/src/preferences/validator.ts:208<br>apps/server/src/auth/signon-context.ts:69<br>apps/server/src/auth/signon-page.ts:141 |  |
+| ✅ | `Servers/*/SignonSession` | apps/server/src/preferences/validator.ts:185<br>apps/server/src/preferences/validator.ts:201<br>apps/server/src/preferences/validator.ts:202<br>apps/server/src/auth/signon-page.ts:172<br>apps/server/src/auth/signon-page.ts:186 |  |
+| ✅ | `Servers/*/SignonURL` | apps/server/src/preferences/validator.ts:186<br>apps/server/src/preferences/validator.ts:207<br>apps/server/src/preferences/validator.ts:208<br>apps/server/src/auth/signon-context.ts:69<br>apps/server/src/auth/signon-page.ts:155 |  |
 | ✅ | `Servers/*/socket` | apps/server/src/preferences/validator.ts:217<br>apps/server/src/preferences/validator.ts:252<br>apps/server/src/setup/service.ts:86<br>packages/engine-mysql/src/server/connection/control.ts:25<br>packages/engine-mysql/src/server/connection/pool-manager.ts:58 |  |
 | ✅ | `Servers/*/tracking_add_drop_database` | apps/server/src/table/tracker.ts:158 |  |
 | ✅ | `Servers/*/tracking_add_drop_table` | apps/server/src/table/tracking.ts:199 |  |
@@ -180,13 +180,14 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `ShowPropertyComments` | apps/server/src/insert-edit/form.ts:349<br>apps/server/src/routes/table-structure.ts:136<br>apps/server/src/table/structure-page.ts:107 |  |
 | ✅ | `SQLQuery/Edit` | apps/server/src/query/message.ts:119<br>apps/server/src/query/message.ts:129 | read under a computed name — cfg.SQLQuery read by key (Generator::getMessage) |
 
-## 04 table level — 5/5 (100.0%) covered, 5/5 implemented
+## 04 table level — 6/6 (100.0%) covered, 6/6 implemented
 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
 | ✅ | `DisableMultiTableMaintenance` | apps/server/src/database/structure.ts:208<br>apps/server/src/table/maintenance.ts:65 |  |
 | ✅ | `Export/sql_auto_increment` | packages/export/src/plugins/sql.ts:254<br>packages/export/src/plugins/sql.ts:1598 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `HideStructureActions` | apps/server/src/table/structure-page.ts:379<br>apps/web/src/features/table/structure/StructurePage.tsx:271 |  |
+| ✅ | `maxRowPlotLimit` | apps/web/src/features/table/search/ZoomSearchPage.tsx:259<br>apps/web/src/features/table/search/ZoomSearchPage.tsx:263<br>apps/server/src/table/search.ts:207 |  |
 | ✅ | `ReservedWordDisableWarning` | apps/server/src/routes/table-structure.ts:291<br>apps/server/src/table/structure-page.ts:383 |  |
 | ✅ | `ShowStats` | apps/server/src/database/structure.ts:191<br>apps/server/src/table/structure-page.ts:270<br>apps/server/src/table/structure-page.ts:380 |  |
 
@@ -472,7 +473,7 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ✅ | `SQLQuery/Refresh` | apps/server/src/query/message.ts:124 | read under a computed name — cfg.SQLQuery read by key (Generator::getMessage) |
 | ✅ | `SQLQuery/ShowAsPHP` | apps/server/src/query/message.ts:121 | read under a computed name — cfg.SQLQuery read by key (Generator::getMessage) |
 
-## other — 28/28 (100.0%) covered, 26/28 implemented
+## other — 27/27 (100.0%) covered, 25/27 implemented
 
 |  | Directive | Read at | Detail |
 |---|---|---|---|
@@ -488,7 +489,6 @@ Every phpMyAdmin `$cfg` directive in `packages/config` (BetterMyAdmin additions 
 | ➖ | `Export/xml_export_struc` |  | n/a: phpMyAdmin reads it nowhere (Settings only; ExportXml uses xml_structure_or_data) |
 | ✅ | `Export/yaml_structure_or_data` | packages/export/src/plugins/simple.ts:25<br>packages/export/src/plugins/simple.ts:82<br>packages/export/src/plugins/simple.ts:83 | read under a computed name — option or page-setting name (Plugins::getDefault) |
 | ✅ | `GD2Available` | apps/web/src/features/transformations/registry.tsx:82 |  |
-| ✅ | `maxRowPlotLimit` | apps/web/src/features/table/search/ZoomSearchPage.tsx:259<br>apps/web/src/features/table/search/ZoomSearchPage.tsx:263<br>apps/server/src/table/search.ts:207 |  |
 | ✅ | `MysqlMinVersion/human` | apps/server/src/auth/login.ts:73 |  |
 | 🔀 | `PersistentConnections` |  | X24 — connections are always pooled per session and server |
 | ✅ | `Servers/*/control_compress` | packages/engine-mysql/src/server/connection/control.ts:40 |  |

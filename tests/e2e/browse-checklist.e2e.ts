@@ -518,6 +518,35 @@ test('Edit / Copy / Delete: RowActionType both (the default) follows ActionLinks
   await pma.context().close()
 })
 
+test('the navigation keeps the number of rows once the query is no longer remembered (#20674, #20675) [p02-a5a662]', async ({
+  page,
+}) => {
+  await page.goto(`/s/1/db/${DB}/t/many/browse`)
+  const nav = page.locator('table.navigation').first()
+  await nav.locator('#sessionMaxRowsSelect').selectOption('50')
+  await expect(dataRows(page)).toHaveCount(50)
+  // ten other queries push this one out of the remembered grid states
+  await page.evaluate(async (db) => {
+    const token = document.cookie
+      .split('; ')
+      .find((c) => c.startsWith('bma_token='))
+      ?.slice('bma_token='.length)
+    for (let i = 0; i < 10; i++) {
+      const r = await fetch('/api/servers/1/browse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-BMA-Token': decodeURIComponent(token ?? '') },
+        body: JSON.stringify({ db, sql: `SELECT ${i} AS n` }),
+      })
+      if (!r.ok) throw new Error(`browse: ${r.status}`)
+    }
+  }, DB)
+  await nav.locator('[name="navig"][title="Next"]').click()
+  await expect(dataRows(page)).toHaveCount(10)
+  await nav.locator('[name="navig"][title="Previous"]').click()
+  await expect(dataRows(page)).toHaveCount(50)
+  await expect(nav.locator('#sessionMaxRowsSelect')).toHaveValue('50')
+})
+
 test('navigation captions per TableNavigationLinksMode (icons / text / both) [p02-b14167]', async ({
   page,
   browser,

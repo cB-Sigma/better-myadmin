@@ -316,3 +316,21 @@ no Debug SQL list at all. Kept: masking a secret is not a behaviour to copy back
   - The proxy settings are the administrator's.
   - `AllowArbitraryServer` connects to the host the user names, limited by
     `ArbitraryServerRegexp`, as in phpMyAdmin (off by default).
+
+## phpMyAdmin security fixes checked against ours
+
+Each security fix that reaches phpMyAdmin is checked during the upstream sync
+(`docs/architecture/15-upstream-sync.md`), with a regression test whether or not we were affected.
+
+### U1 Zoom search `maxPlotLimit` (phpMyAdmin b299402631, January 2027)
+
+**phpMyAdmin.** `ZoomSearchController::zoomSubmitAction` appended the POST value `maxPlotLimit`
+to `LIMIT` unchecked: a tampered request could add SQL after the limit (`1 PROCEDURE ANALYSE()`,
+`1 INTO OUTFILE …`). Fixed in 5.2.4 by casting to an integer (`getMaxPlotLimit()`).
+
+**Ours.** Not affected. `POST …/search/zoom` parses its body with `ZoomRequest`, whose
+`maxPlotLimit` is `z.number().int().min(1)`: the value that reaches the `LIMIT` is always a
+positive integer, and anything else is refused with VALIDATION before a query runs.
+
+**Test.** `security.test.ts` "U1": the injection payloads, a numeric string, an array, a fraction,
+zero, a negative number and null are refused and the table is untouched; an integer plots.

@@ -237,6 +237,12 @@ describe('signon auth', () => {
       const post = await t.req('POST', '/signon/', {})
       expect(post.res.headers.get('location')).toBe('/s/1/db/shop/structure')
       expect(t.jar.get('bma_signon_return') ?? '').toBe('')
+      // removed with the attributes it was set with (pma: Config::removeCookie, #18660, #20647)
+      const removal = post.res.headers.getSetCookie().find((h) => h.startsWith('bma_signon_return='))
+      expect(removal).toBe('bma_signon_return=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax')
+      expect(gate.res.headers.getSetCookie().find((h) => h.startsWith('bma_signon_return='))).toMatch(
+        /; Path=\/; HttpOnly; SameSite=Lax$/,
+      )
       expect((await t.req('GET', '/signon/')).text).toBe('return to /')
       // only a path on this host is returned to
       t.jar.set('bma_signon_return', '//evil.example/')

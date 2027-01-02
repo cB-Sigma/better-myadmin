@@ -3231,6 +3231,270 @@
       "status": "ported",
       "areas": ["tooling", "features/04-table-level"],
       "notes": "sync d091662b51: SaveController::columnNeedsAlterTable compares attribute, collation, comments, default value / type, extra, length, null, type and virtuality with their _orig values strictly (!==, an absent key as ''), so a length 10.0 for 10 or a default 1e1 for 10 now changes the column (before, PHP's loose != saw no change and nothing was altered); the name stays a loose comparison. Ported: packages/sql-gen change-columns.ts columnNeedsAlterTable (looseEquals only for the name). Golden: regenerated structure.json flips \"length 10 vs 10.0\" and \"default 1e1 vs 10\" to needs; docs/features/04-table-level.md."
+    },
+    {
+      "commit": "f90657fd40ce7933ba4c00cb9b5ad73567901cb0",
+      "subject": "Fix #19728 - Match available charsets case-insensitively",
+      "author": "Eyüp Can Akman",
+      "status": "not-applicable",
+      "areas": ["features/07-export-import", "tooling", "tests"],
+      "notes": "sync 45494552b2: Encoding::listEncodings() (QA_5_2) intersected the lower-cased mb_list_encodings() with AvailableCharsets case-sensitively, so SJIS / SJIS-win were dropped with the mbstring engine (#19728); it now filters AvailableCharsets case-insensitively, keeping the configured names and order. Master's listEncodings had already been rewritten (isCharsetSupported per entry) and the merge 748a7d7aa1 left src/Encoding.php unchanged. Already correct in BetterMyAdmin: packages/export/src/charset.ts listEncodings filters the configured list and encodingSupported('mbstring') matches lower-cased names. The PHPUnit expectation is imported with 54c5c00d11. docs/features/07-export-import.md notes the case-insensitive match."
+    },
+    {
+      "commit": "e5a43d56bcd18fb1a04618a3b2381b0cf82e99b7",
+      "subject": "Fix #18660 - Send SameSite when removing a cookie",
+      "author": "Michał Fox",
+      "status": "ported",
+      "areas": ["features/08-settings-preferences-pmadb", "tooling"],
+      "notes": "sync 45494552b2: Config::removeCookie (QA_5_2 setcookie with the old positional arguments) now sends SameSite like setCookie (#18660). Ported together with 526ed5bc2c and 6033a15988: BetterMyAdmin's cookies are removed with the options they are set with, except the signon return cookie bma_signon_return, which was set with Path=/, HttpOnly, SameSite=Lax and removed with Path=/ only. apps/server/src/auth/signon-page.ts returnCookieOptions() (Secure on HTTPS too) is now used by the page gate, the SignonPage's set and its removal. Test: apps/server/test/int/auth-types.test.ts \"a SignonPage returns to the page asked for\" checks the removal header; docs/features/01-shell-navigation-auth.md. The session, CSRF, language, pmaUser and OIDC / SignonSession / provisioning form cookies already spread one options object into their removal."
+    },
+    {
+      "commit": "8bd27650a8ddfa5e1abfa05fff77afb7e844bca5",
+      "subject": "Fix #20674 - sorting changes number of rows",
+      "author": "Sanket Patel",
+      "status": "ported",
+      "areas": ["features/02-browse-results-grid", "tests"],
+      "notes": "sync 45494552b2: Results: the navigation buttons (Begin/Previous/Next/End) and the page selector post session_max_rows ($_SESSION['tmpval']['max_rows']), so the number of rows is kept when the query's own remembered state (10 queries, keyed by md5 of the query) is gone, as after sorting (#20674). Ported: apps/web/src/features/browse/ResultsView.tsx Navigation go() sends maxRows with pos (column sort and Sort by key already sent it). Test: tests/e2e/browse-checklist.e2e.ts [p02-a5a662] (50 rows, ten other queries, Next then Previous keep 50); checklist item p02-a5a662 and docs/features/02-browse-results-grid.md."
+    },
+    {
+      "commit": "3341741457841024e439e653ff9e881a0874a32d",
+      "subject": "Add ChangeLog entry for #20674",
+      "author": "Sanket Patel",
+      "status": "not-applicable",
+      "areas": ["docs"],
+      "notes": "sync 45494552b2: ChangeLog entry for #20674 (ported with 8bd27650a8). Upstream ChangeLog only."
+    },
+    {
+      "commit": "ad2eb6ffc22bd5bab5b0b1452472dfa9349b8d68",
+      "subject": "Preserve NULL and empty binary values in SQL exports",
+      "author": "Zih-Hong Lin",
+      "status": "ported",
+      "areas": ["docs", "features/07-export-import", "tooling", "tests"],
+      "notes": "sync 45494552b2: ExportSql::exportData: first version of the #20540 fix (NULL and empty binary values); a143ef3664 narrowed it to empty geometry values before the merge dd83fc9c65, so the net result is a143ef3664's: an empty (zero-length) GEOMETRY value is written as '' instead of 0x. Ported with a143ef3664 in packages/export/src/plugins/sql.ts; NULL and binary handling were unchanged by the net result and stay as they were."
+    },
+    {
+      "commit": "1ff0b9013fe18c016ca909882efd0b3b88124e09",
+      "subject": "Fix HttpRequest losing the request behind a proxy without curl",
+      "author": "Clément FERRIER",
+      "status": "not-applicable",
+      "areas": ["unclassified", "tooling", "tests"],
+      "notes": "sync 45494552b2: HttpRequest: the fopen fallback (no curl) replaced its whole http context with the proxy settings behind a proxy, losing the method, body, headers, timeout and user agent (#20735); curl options built in one array. Already correct in BetterMyAdmin: apps/server/src/util/http-request.ts sends the same method, body, headers, user agent and timeout directly, through the proxy (absolute URI) and through a CONNECT tunnel; TLS verification is Node's default on every path. The PHPUnit expectations are imported with 84ce34f145. docs/features/01-shell-navigation-auth.md notes it."
+    },
+    {
+      "commit": "c7775a728bb55e7b691cad80c7a030bf77747106",
+      "subject": "Test VersionInformation without requesting phpmyadmin.net",
+      "author": "Clément FERRIER",
+      "status": "not-applicable",
+      "areas": ["unclassified", "tooling", "tests"],
+      "notes": "sync 45494552b2: VersionInformation takes an optional HttpRequest so VersionInformationTest does not request phpmyadmin.net. Test seam only, no behaviour change; our version feed fetch already takes its proxy settings and is tested without the network (apps/server/test/unit/version.test.ts, directives-server.test.ts)."
+    },
+    {
+      "commit": "37d4be7edeb2ceb306e8cade8424c85ac1000b2c",
+      "subject": "Ref  #20675 - Reuse getSessionMaxRows for navigation hidden fields",
+      "author": "William Desportes",
+      "status": "ported",
+      "areas": ["features/02-browse-results-grid", "tooling"],
+      "notes": "sync 45494552b2: Results::getSessionMaxRows() is reused for the page selector URL params (only when the session has a max_rows) and the Sort by key hidden field (#20675). Ported with 8bd27650a8: the page selector posts maxRows through the same go() (apps/web/src/features/browse/ResultsView.tsx); our Sort by key already posts the grid's maxRows (apps/server/src/browse/grid.ts sortByKey.maxRows)."
+    },
+    {
+      "commit": "10428fa16093897ca28b8ce189c39ca671191146",
+      "subject": "Ref  #20675 - Fall back to session max rows for sort links",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["features/02-browse-results-grid"],
+      "notes": "sync 45494552b2: Results::getTableHeadersForColumns: the sort links' session_max_rows falls back to the session's max_rows when the query has no remembered state (#20675). Already correct: a column sort in BetterMyAdmin posts the grid's current maxRows (ResultsView actions.sort), never a per-query lookup; docs/features/02-browse-results-grid.md describes phpMyAdmin's fallback."
+    },
+    {
+      "commit": "d3296bcc8915038d971274012e031e94f98638f2",
+      "subject": "Ref  #20675 - Add tests for getSessionMaxRows",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync 45494552b2: PHPUnit: getSessionMaxRows cases (no session, missing, 'all', number, invalid) and the page selector keeping session_max_rows. Tests of a private helper with no counterpart (our grid carries its maxRows); the page selector / navigation expectation is covered by tests/e2e/browse-checklist.e2e.ts [p02-a5a662]."
+    },
+    {
+      "commit": "259588b6ec17383178ca1a504d3b8261bcb6937c",
+      "subject": "Ref #20735 - Create HttpRequest only when fetching the latest version",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["unclassified"],
+      "notes": "sync 45494552b2: VersionInformation creates the HttpRequest only when the feed is fetched (not when the cached value is used). No observable behaviour; apps/server/src/shell/version.ts already opens a request only on a cache miss."
+    },
+    {
+      "commit": "84ce34f1453c205342e734ded089965bfec22536",
+      "subject": "Ref #20735 - Cover proxy without credentials and custom methods",
+      "author": "William Desportes",
+      "status": "ported",
+      "areas": ["tests"],
+      "notes": "sync 45494552b2: PHPUnit HttpRequestTest: a proxy without credentials and custom methods keep the request. Imported: apps/server/test/unit/directives-server.test.ts \"keeps the request through a proxy without credentials, and a POST with its body and headers\" (method, URL, body, Content-Type, User-Agent, Accept and Host kept; no Proxy-Authorization without ProxyUser)."
+    },
+    {
+      "commit": "9bb04fa82877630c2a8b1557dc11e19d57b77df8",
+      "subject": "Ref #20735 - Add ChangeLog entry",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["docs"],
+      "notes": "sync 45494552b2: ChangeLog entry for #20735. Upstream ChangeLog only."
+    },
+    {
+      "commit": "03e835a4d7ee2e66956dc366bb38763b6824909e",
+      "subject": "Add ChangeLog entries for the 5.2.4 release",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["docs"],
+      "notes": "sync 45494552b2: ChangeLog entries for the 5.2.4 release. Upstream ChangeLog only."
+    },
+    {
+      "commit": "54c5c00d11688c1a4e0ee79a170ea20c089b713f",
+      "subject": "Ref #20329 - Require mbstring and tighten charset list test",
+      "author": "William Desportes",
+      "status": "ported",
+      "areas": ["tests"],
+      "notes": "sync 45494552b2: PHPUnit EncodingTest::testListEncodingsKeepsUppercaseMbCharsets requires mbstring and asserts the exact list ['utf-8','SJIS','SJIS-win','gb2312'] of ['utf-8','SJIS','SJIS-win','gb2312','BIG_FIVE','ISO-2022-CN-EXT','not-an-encoding']. Imported: packages/export/test/recoding.test.ts \"keeps upper-case mbstring names such as SJIS (#19728)\" (passes without a code change)."
+    },
+    {
+      "commit": "bad58c858cbf94bf994fded03fac6c3e163053e2",
+      "subject": "Ref #20329 - Document AvailableCharsets mbstring filtering",
+      "author": "William Desportes",
+      "status": "ported",
+      "areas": ["docs"],
+      "notes": "sync 45494552b2: doc/config.rst AvailableCharsets: with the mbstring engine only entries mbstring accepts are shown, matched case-insensitively, in the configured order. Brought into docs-site/config.rst (our AvailableCharsets text also named only iconv)."
+    },
+    {
+      "commit": "9e71d257add02bbb983d75d53ce6661ba80f6665",
+      "subject": "Add a ChangeLog entry for #19728",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["docs"],
+      "notes": "sync 45494552b2: ChangeLog entry for #19728. Upstream ChangeLog only."
+    },
+    {
+      "commit": "a143ef3664a2e47b7ddff61956b5a2a6909a3dcc",
+      "subject": "Limit SQL export fix to empty geometry values",
+      "author": "Zih-Hong Lin",
+      "status": "ported",
+      "areas": ["features/07-export-import", "tooling", "tests"],
+      "notes": "sync 45494552b2: ExportSql::exportData: the #20540 fix limited to geometry: `isMappedTypeGeometry && $row[$j] !== ''`, so an empty geometry value falls through to '' instead of 0x (ad2eb6ffc2's NULL / binary changes were reverted). Ported: packages/export/src/plugins/sql.ts. Test: packages/export/test/sql-data.test.ts [p07-1b4279] (ExportSqlTest::testExportDataWithEmptyGeometry: ''; a non-empty geometry still 0x…, an empty binary ''); checklist p07-1b4279, docs/features/07-export-import.md."
+    },
+    {
+      "commit": "b032b79bdd1a328204747022a72ff637a6266816",
+      "subject": "Translated using Weblate (Portuguese)",
+      "author": "Horus68",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 45494552b2: Portuguese in resources/po/pt.po (3208 to 3214 compiled messages). Imported with pnpm i18n:import; i18n fixtures regenerated."
+    },
+    {
+      "commit": "82637dd7211cb1e839748c79d9191d98ad7ff984",
+      "subject": "Translated using Weblate (Portuguese)",
+      "author": "Horus68",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync 45494552b2: QA_5_2 Portuguese translation (po/pt.po of the 5.2 tree), merged by 483329542f / 45494552b2, which leave master's resources/po unchanged (master's catalogue came with b032b79bdd)."
+    },
+    {
+      "commit": "c10d92aac823587ee774f1cf50b2a17802a50ff3",
+      "subject": "Ref #20675 - Fix Psalm MixedAssignment in getSessionMaxRows test",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync 45494552b2: PHPUnit: Psalm MixedAssignment in the getSessionMaxRows test. Tests only."
+    },
+    {
+      "commit": "18e723a6989c15215b643922446bad35b6499904",
+      "subject": "Use the absolute PHP path for PHPStan on Scrutinizer",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync 45494552b2: Scrutinizer CI configuration (absolute PHP path for PHPStan). Upstream tooling only."
+    },
+    {
+      "commit": "03010320cd90e166fac2e613f74a5bdfa60a1c21",
+      "subject": "Raise the PHPStan idle timeout on Scrutinizer",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync 45494552b2: Scrutinizer CI configuration (PHPStan idle timeout). Upstream tooling only."
+    },
+    {
+      "commit": "7fea47325f8d54fe3b948622bec5801605ef37c3",
+      "subject": "Use PHP 7.2.34 on Scrutinizer",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync 45494552b2: Scrutinizer CI configuration (PHP 7.2.34). Upstream tooling only."
+    },
+    {
+      "commit": "9f31bc2e4d718d70b82038163448e943b5726780",
+      "subject": "Add Psalm to Scrutinizer alongside php-scrutinizer-run",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync 45494552b2: Scrutinizer CI configuration (Psalm next to php-scrutinizer-run). Upstream tooling only."
+    },
+    {
+      "commit": "3485c543abebed4d11d53e7b178246faa00b8635",
+      "subject": "Enable mbstring for PHP on Scrutinizer",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tooling"],
+      "notes": "sync 45494552b2: Scrutinizer CI configuration (mbstring for PHP). Upstream tooling only."
+    },
+    {
+      "commit": "526ed5bc2c6828693db08741c71709d0ef0fa6a4",
+      "subject": "Ref #20647 - Share cookie options between setCookie and removeCookie",
+      "author": "William Desportes",
+      "status": "ported",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync 45494552b2: Config::getCookieOptions() is shared by setCookie() and removeCookie() (path, secure, httponly, samesite; #20647). Ported with e5a43d56bc: returnCookieOptions() in apps/server/src/auth/signon-page.ts is the one options object of the signon return cookie, used to set and to remove it."
+    },
+    {
+      "commit": "9f87320055677e23ccd6515d3167a325799f411b",
+      "subject": "Ref #20647 - Add tests for cookie path and option helpers",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync 45494552b2: PHPUnit: tests for Config cookie path and option helpers. The removal attributes are checked in apps/server/test/int/auth-types.test.ts (see e5a43d56bc)."
+    },
+    {
+      "commit": "6033a15988cad68ec65f6d7e2311e654b2cdb77a",
+      "subject": "Ref #20647 - Pass the httponly flag when removing cookies",
+      "author": "William Desportes",
+      "status": "ported",
+      "areas": ["features/08-settings-preferences-pmadb"],
+      "notes": "sync 45494552b2: Config::removeCookie takes the httponly flag and setCookie passes its own when it removes a cookie (#20647). Ported with e5a43d56bc: the signon return cookie is now removed with HttpOnly (and SameSite=Lax, Secure on HTTPS) like it is set."
+    },
+    {
+      "commit": "c55c79ae788372ed020892cf634acaa1c2fc5b73",
+      "subject": "Ref #20647 - Add regression tests for cookie httponly removal",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["tests"],
+      "notes": "sync 45494552b2: PHPUnit: regression tests for httponly when removing cookies. Covered on our side by the removal header assertion in apps/server/test/int/auth-types.test.ts (see 6033a15988)."
+    },
+    {
+      "commit": "67acc12307b2a5bb4563c5f28815a6dfa88a4e41",
+      "subject": "Translated using Weblate (Slovenian)",
+      "author": "Domen",
+      "status": "not-applicable",
+      "areas": ["i18n"],
+      "notes": "sync 45494552b2: QA_5_2 Slovenian translation (po/sl.po of the 5.2 tree); the merges leave master's resources/po unchanged (master's catalogue came with ba7899b5e1)."
+    },
+    {
+      "commit": "ba7899b5e16e6edc9b1ad5962712833c24d8bca5",
+      "subject": "Translated using Weblate (Slovenian)",
+      "author": "Domen",
+      "status": "ported",
+      "areas": ["i18n"],
+      "notes": "sync 45494552b2: Slovenian in resources/po/sl.po: four messages retranslated (import time limits and others). Imported with pnpm i18n:import; i18n fixtures regenerated."
+    },
+    {
+      "commit": "b2994026312f35147615d351e62496c554634ba0",
+      "subject": "Fix POST-only SQL injection via maxPlotLimit in Zoom search",
+      "author": "William Desportes",
+      "status": "not-applicable",
+      "areas": ["docs", "features/04-table-level", "tooling", "tests"],
+      "notes": "sync 45494552b2: SECURITY: ZoomSearchController::zoomSubmitAction appended the raw POST maxPlotLimit to LIMIT (POST-only SQL injection, e.g. `1 PROCEDURE ANALYSE()`, `1 INTO OUTFILE ...`); getMaxPlotLimit() now casts it to int, falling back to maxRowPlotLimit when missing or ''. BetterMyAdmin was NOT vulnerable: POST .../search/zoom parses ZoomRequest, whose maxPlotLimit is z.number().int().min(1), so only a positive integer reaches the LIMIT (apps/server/src/table/search.ts zoomSearch) and anything else is refused with VALIDATION before a query. Regression test added: apps/server/test/int/security.test.ts \"U1\" (injection payloads, a numeric string, an array, a fraction, 0, -1, null refused, table untouched; it fails with the schema relaxed). docs/reference/security-review.md U1, docs/features/04-table-level.md, CHANGELOG Security."
     }
   ]
 }

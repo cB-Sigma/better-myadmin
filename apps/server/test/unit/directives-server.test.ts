@@ -166,6 +166,55 @@ describe('ProxyUrl / ProxyUser / ProxyPass (HttpRequest)', () => {
       proxy.close()
     }
   })
+
+  // HttpRequestTest (phpMyAdmin 1ff0b9013f, 84ce34f145): behind a proxy the request keeps its
+  // method, body, headers, user agent and Accept; without ProxyUser no Proxy-Authorization is sent
+  it('keeps the request through a proxy without credentials, and a POST with its body and headers', async () => {
+    const seen: Array<{ method: string; url: string; headers: http.IncomingHttpHeaders; body: string }> = []
+    const proxy = http.createServer((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', (d: Buffer) => chunks.push(d))
+      req.on('end', () => {
+        seen.push({
+          method: req.method ?? '',
+          url: req.url ?? '',
+          headers: req.headers,
+          body: Buffer.concat(chunks).toString(),
+        })
+        res.statusCode = 404
+        res.end('')
+      })
+    })
+    await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r))
+    const { port } = proxy.address() as net.AddressInfo
+    try {
+      const settings = { ProxyUrl: `http://127.0.0.1:${port}`, ProxyUser: '', ProxyPass: '' }
+      expect(await httpRequest(settings, 'http://example.invalid/version.json')).toEqual({
+        status: 404,
+        body: '',
+      })
+      await httpRequest(settings, 'http://example.invalid/report', {
+        method: 'POST',
+        body: '{"a":1}',
+        headers: { 'Content-Type': 'application/json' },
+      })
+      expect(seen.map((r) => [r.method, r.url, r.body])).toEqual([
+        ['GET', 'http://example.invalid/version.json', ''],
+        ['POST', 'http://example.invalid/report', '{"a":1}'],
+      ])
+      for (const r of seen) {
+        expect(r.headers['proxy-authorization']).toBeUndefined()
+        expect(r.headers).toMatchObject({
+          'user-agent': 'BetterMyAdmin',
+          accept: '*/*',
+          host: 'example.invalid',
+        })
+      }
+      expect(seen[1]?.headers['content-type']).toBe('application/json')
+    } finally {
+      proxy.close()
+    }
+  })
 })
 
 describe("$cfg['DBG']['sqllog'] (DatabaseInterface::query)", () => {

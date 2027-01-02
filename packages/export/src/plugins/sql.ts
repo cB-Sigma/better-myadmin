@@ -1283,8 +1283,8 @@ export class ExportSql extends ExportPlugin {
         } else if (metaInfo.isMappedTypeBit) {
           // detection of 'bit' works only on mysqli extension
           values.push(`b'${printableBitValue(v, metaInfo.length)}'`)
-        } else if (metaInfo.isMappedTypeGeometry) {
-          // export GIS types as hex
+        } else if (metaInfo.isMappedTypeGeometry && v !== '') {
+          // export GIS types as hex; an empty one is written as '' below (#20540)
           values.push(`0x${hexBytes(v)}`)
         } else if (ExportSql.#exportingMetadata && v === '@LAST_PAGE') {
           values.push('@LAST_PAGE')

@@ -34,6 +34,25 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   storage on the check-relations page without the SQL file, or with one that holds no
   `CREATE TABLE` statement, failed with a server error; it now says that the file is missing or
   holds no valid queries, and names its path.
+- **Paging keeps the number of rows.** The Begin, Previous, Next and End buttons and the page
+  selector of the results grid now send the number of rows too, so a query that had dropped out
+  of the remembered grid states (the last 10 queries are kept) no longer falls back to
+  `$cfg['MaxRows']` on the next page.
+- **SQL export of an empty geometry value.** A zero-length GEOMETRY value is exported as `''`
+  instead of `0x`, which is not a valid SQL value.
+- **The signon return cookie is removed with the attributes it is set with.** The cookie that
+  remembers the page a SignonPage interrupted was set with `HttpOnly` and `SameSite=Lax` but
+  removed with its path only; both now use the same attributes (and `Secure` on HTTPS), so
+  browsers that match a removal on them drop it.
+
+### Security
+
+- **Zoom search `maxPlotLimit`: checked, not affected.** phpMyAdmin 5.2.4 fixes a POST-only SQL
+  injection through the Zoom search's "Maximum rows to plot" (b299402631 by William Desportes),
+  whose value was appended to `LIMIT` unchecked. BetterMyAdmin only accepts a positive integer
+  there (the request schema refuses anything else before a query runs), so it was not
+  vulnerable; a regression test now sends the injection payloads (`security.test.ts` "U1",
+  `docs/reference/security-review.md`).
 
 ### Upstream
 
@@ -74,6 +93,29 @@ All notable changes to BetterMyAdmin. Versions follow [Semantic Versioning](http
   - not applicable: refactors with the same output (32dc9f7b0b, feb6b52c55), PHPUnit-only changes
     (633327c018, 78e011b127) and the 5.2 branch translations (6d36a932f9, 32de69aee4), which the
     merge into master did not carry into its catalogues. See `tools/upstream/ledger.json`.
+- Synced to phpMyAdmin 45494552b2 (33 commits, mostly the 5.2 branch's fixes for phpMyAdmin
+  5.2.4 merged into master):
+  - checked against phpMyAdmin b299402631 by William Desportes: the Zoom search `maxPlotLimit`
+    SQL injection; BetterMyAdmin was not affected (see Security);
+  - ported from phpMyAdmin 8bd27650a8 by Sanket Patel and 37d4be7ede by William Desportes:
+    paging keeps the number of rows (above);
+  - ported from phpMyAdmin ad2eb6ffc2 and a143ef3664 by Zih-Hong Lin, as the net result of both:
+    the SQL export of an empty geometry value (above);
+  - ported from phpMyAdmin e5a43d56bc by Michał Fox and 526ed5bc2c and 6033a15988 by William
+    Desportes: cookies removed with the attributes they are set with (above);
+  - ported from phpMyAdmin 54c5c00d11 and 84ce34f145 by William Desportes: the tests of the
+    case-insensitive character set list and of requests through a proxy, imported as unit tests;
+  - ported from phpMyAdmin bad58c858c by William Desportes: the `AvailableCharsets` documentation
+    says mbstring matches the names case-insensitively;
+  - translations: Portuguese (b032b79bdd, Horus68) and Slovenian (ba7899b5e1, Domen);
+  - already behaving like the fix: the character sets of `AvailableCharsets` matched
+    case-insensitively, so `SJIS` is offered with mbstring (f90657fd40, Eyüp Can Akman), requests
+    through a proxy keep their method, body and headers (1ff0b9013f, Clément FERRIER), sort links
+    keep the number of rows (10428fa160, William Desportes), and the version check opens a request
+    only when it fetches (259588b6ec, c7775a728b);
+  - not applicable: ChangeLog entries, PHPUnit-only changes, the Scrutinizer configuration and the
+    5.2 branch translations (82637dd721, 67acc12307), which the merge into master did not carry
+    into its catalogues. See `tools/upstream/ledger.json`.
 
 ## 2.0.1 (2026-12-27)
 

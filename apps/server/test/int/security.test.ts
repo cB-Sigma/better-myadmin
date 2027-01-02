@@ -165,3 +165,46 @@ describe('S2–S4 a query carried in a URL needs its signature (Core::checkSqlQu
     )
   })
 })
+
+describe('U1 Zoom search: maxPlotLimit reaches the LIMIT only as an integer (phpMyAdmin b299402631)', () => {
+  const t = testApp(testConfig({}))
+  beforeAll(async () => {
+    await root.query(`CREATE TABLE IF NOT EXISTS ${DB}.z (id INT PRIMARY KEY, v INT);
+      INSERT IGNORE INTO ${DB}.z VALUES (1, 10), (2, 20), (3, 30)`)
+    await t.login()
+  })
+  afterAll(() => t.close())
+  const zoom = (maxPlotLimit: unknown) =>
+    t.req('POST', `/api/servers/1/databases/${DB}/tables/z/search/zoom`, {
+      criteria: [],
+      x: 'id',
+      y: 'v',
+      maxPlotLimit,
+    })
+
+  it('plots with an integer limit', async () => {
+    const r = await zoom(2)
+    expect(r.status).toBe(200)
+    expect((r.json as Json).sql).toMatch(/ LIMIT 2$/)
+    expect((r.json as Json).points).toHaveLength(2)
+  })
+  it.each<[string, unknown]>([
+    ['a PROCEDURE ANALYSE() payload', '1 PROCEDURE ANALYSE()'],
+    ['an INTO OUTFILE payload', '1 INTO OUTFILE "/tmp/bma-zoom"'],
+    ['a second statement', `1; DROP TABLE ${DB}.z`],
+    ['a UNION', '1 UNION SELECT user(), 2'],
+    ['a numeric string', '42'],
+    ['an array', ['1']],
+    ['a fraction', 1.5],
+    ['zero', 0],
+    ['a negative number', -1],
+    ['null', null],
+  ])('refuses %s before any query runs', async (_, value) => {
+    const r = await zoom(value)
+    expect(r.status).toBe(400)
+    expect((r.json as Json).error.code).toBe('VALIDATION')
+    expect(JSON.stringify(r.json)).toContain('maxPlotLimit')
+    const [rows] = await root.query(`SELECT COUNT(*) AS n FROM ${DB}.z`)
+    expect((rows as Json[])[0]?.n).toBe(3)
+  })
+})

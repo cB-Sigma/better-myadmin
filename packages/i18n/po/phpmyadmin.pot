@@ -1,4 +1,4 @@
-# Imported from phpMyAdmin d091662b51f9e09aedb5199ffb64d2902e837a52 resources/po/phpmyadmin.pot by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 45494552b2274cb8cb86785372cea3a77e963054 resources/po/phpmyadmin.pot by packages/i18n/scripts/import-po.ts.
 # Notices from the upstream file, kept as they are:
 # phpMyAdmin translation.
 # Copyright (C) 2003 - 2026 phpMyAdmin devel team

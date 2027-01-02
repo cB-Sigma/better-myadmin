@@ -1,5 +1,5 @@
 {
-  "_generated": {"by": "generate-fixtures.php", "pma": "d091662b51", "escape": "php-port"},
+  "_generated": {"by": "generate-fixtures.php", "pma": "45494552b2", "escape": "php-port"},
   "locales": {
     "de": {
       "pluralForms": " nplurals=2; plural=n != 1;",
@@ -7856,13 +7856,13 @@
     "nb": [1951, "5791878e7d1c897efbc0f0b8467665de"],
     "nl": [3428, "3972e061ff69ceed82f68f0ba1415d59"],
     "pl": [3415, "864504d20e3f66872f9843bd8361e26f"],
-    "pt": [3208, "ecc1b3f037d44c7fe0979d5942b27998"],
+    "pt": [3214, "8995ffb6b8b832473305a47f0c16cf5b"],
     "pt_BR": [3368, "8715e0cd3a95bdd57320f54d19e9f25b"],
     "ro": [3046, "180ca09a58b384ae6a1032a87b9067cc"],
     "ru": [3441, "d590309fe89357bd75c9309da65b45d2"],
     "si": [1648, "7c0bf0cc58ba838c5826969e58e98dac"],
     "sk": [2358, "c26ee14c03de086b47e46055408e34a5"],
-    "sl": [3409, "8465470ad5cd7b824cbc52c2dfd1f9cc"],
+    "sl": [3409, "c867240d83edc3d71bc0ef3fb78f9b27"],
     "sq": [2884, "bbc480c46bec6c7871056f59668ea9f1"],
     "sv": [3447, "5e96066d5fef3ea79641897c96ffe6c6"],
     "ta": [3447, "b299c3c3a163de50f5d7e575cbd73df2"],

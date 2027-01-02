@@ -416,7 +416,9 @@ function Navigation(props: {
   }
   const pos = grid.view.pos
   const maxRows = grid.view.maxRows
-  const go = (p: number) => onRun({ pos: p })
+  // the buttons and the page selector post the number of rows too, so a query whose remembered
+  // state was dropped (10 queries are kept) keeps it (pma: getSessionMaxRows, #20674, #20675)
+  const go = (p: number) => onRun({ pos: p, maxRows })
   return (
     // the row wraps between its cells (not inside a label) when the main panel is narrow
     <table className="navigation d-print-none mb-2 whitespace-nowrap [&>tbody>tr]:flex [&>tbody>tr]:flex-wrap [&>tbody>tr]:items-center">

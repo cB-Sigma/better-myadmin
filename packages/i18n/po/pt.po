@@ -1,7 +1,7 @@
-# Imported from phpMyAdmin d091662b51f9e09aedb5199ffb64d2902e837a52 resources/po/pt.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 45494552b2274cb8cb86785372cea3a77e963054 resources/po/pt.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-27 00:23+0000\nPO-Revision-Date: 2026-03-24 13:09+0000\nLast-Translator: Horus68 <horus68@users.noreply.hosted.weblate.org>\nLanguage-Team: Portuguese <https://hosted.weblate.org/projects/phpmyadmin/master/pt/>\nLanguage: pt\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n > 1;\nX-Generator: Weblate 5.17-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-27 00:23+0000\nPO-Revision-Date: 2026-12-30 21:52+0000\nLast-Translator: Horus68 <horus68@users.noreply.hosted.weblate.org>\nLanguage-Team: Portuguese <https://hosted.weblate.org/projects/phpmyadmin/master/pt/>\nLanguage: pt\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n > 1;\nX-Generator: Weblate 2027.1.0.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "O Javascript tem de estar activo a partir deste ponto!"
@@ -711,6 +711,9 @@ msgstr "Descendente"
 msgid "Add as"
 msgstr "Adicionar como"
 
+msgid "Op"
+msgstr "Ab"
+
 msgid "Text"
 msgstr "Texto"
 
@@ -974,6 +977,9 @@ msgstr "Desseleccionar tudo"
 
 msgid "Inside column:"
 msgstr "Dentro da coluna:"
+
+msgid "Search results for \"%s\" %s:"
+msgstr "Procurar resultados para \"%s\" %s:"
 
 msgid "%1$s match in <strong>%2$s</strong>"
 msgid_plural "%1$s matches in <strong>%2$s</strong>"
@@ -6524,6 +6530,12 @@ msgstr "Valores para Y"
 msgid "Please enter the SQL query first."
 msgstr "Por favor, introduza primeiro a consulta SQL."
 
+msgid "Nothing selected"
+msgstr "Nada selecionado"
+
+msgid "Enter an option"
+msgstr "Indicar uma opção"
+
 msgid "The host name is empty!"
 msgstr "O nome do hospedeiro está vazio!"
 
@@ -6907,13 +6919,13 @@ msgid "Taking you to next step…"
 msgstr "Continuando para a próxima forma…"
 
 msgid "The first step of normalization is complete for table '%s'."
-msgstr "A primeira forma de normalização da tabela '%s' foi concluída."
+msgstr "A primeira etapa de normalização da tabela '%s' foi concluída."
 
 msgid "End of step"
 msgstr "Fim da forma de normalização"
 
 msgid "Second step of normalization (2NF)"
-msgstr "Segunda forma de normalização (2NF)"
+msgstr "Segundo passo de normalização (2NF)"
 
 msgid "Done"
 msgstr "Concluído"
@@ -6951,8 +6963,11 @@ msgstr "DROP colunas %s da tabela %s"
 msgid "Create the following table"
 msgstr "Criar a próxima tabela"
 
+msgid "Enter column name"
+msgstr "Indicar nome da coluna"
+
 msgid "Third step of normalization (3NF)"
-msgstr "Terceira forma de normalização (3NF)"
+msgstr "Terceiro passo de normalização (3NF)"
 
 msgid "Confirm transitive dependencies"
 msgstr "Confirme as dependências transitivas"
@@ -6998,6 +7013,9 @@ msgstr "Clique num ponto de dados para ver e possivelmente editar a linha de dad
 
 msgid "The plot can be resized by dragging it along the bottom right corner."
 msgstr "O plano pode ser redimensionado arrastando-o ao longo do canto inferior direito."
+
+msgid "Zoom search instructions"
+msgstr "Instruções de pesquisa com zoom"
 
 msgid "Select two columns"
 msgstr "Seleccione duas colunas"
@@ -8642,7 +8660,7 @@ msgid "In order to put the original table '%1$s' into Second normal form we need
 msgstr "Para por a tabela original '%1$s' na segunda forma normal, precisamos criar as tabelas a seguir:"
 
 msgid "The second step of normalization is complete for table '%1$s'."
-msgstr "A segunda etapa da normalização está completa para a tabela '%1$s'."
+msgstr "A segunda etapa da normalização da tabela '%1$s' foi concluída."
 
 msgid "Error in processing!"
 msgstr "Erro no processamento!"
@@ -8651,7 +8669,7 @@ msgid "In order to put the original table '%1$s' into Third normal form we need 
 msgstr "Para por a tabela original '%1$s' na terceira forma normal, precisamos criar as tabelas a seguir:"
 
 msgid "The third step of normalization is complete."
-msgstr "A terceira etapa da normalização está completa."
+msgstr "A terceira etapa da normalização foi concluída."
 
 msgid "Selected repeating group has been moved to the table '%s'"
 msgstr "Grupo repetido selecionado tem sido movido para a tabela '%s'"

@@ -1,7 +1,7 @@
-# Imported from phpMyAdmin d091662b51f9e09aedb5199ffb64d2902e837a52 resources/po/sl.po by packages/i18n/scripts/import-po.ts.
+# Imported from phpMyAdmin 45494552b2274cb8cb86785372cea3a77e963054 resources/po/sl.po by packages/i18n/scripts/import-po.ts.
 # Only the entries msgfmt compiles are kept; edit translations upstream (Weblate), not here.
 msgid ""
-msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-27 00:23+0000\nPO-Revision-Date: 2025-09-22 11:47+0000\nLast-Translator: Domen <mitenem@outlook.com>\nLanguage-Team: Slovenian <https://hosted.weblate.org/projects/phpmyadmin/master/sl/>\nLanguage: sl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=4; plural=n%100==1 ? 0 : n%100==2 ? 1 : n%100==3 || n%100==4 ? 2 : 3;\nX-Generator: Weblate 5.14-dev\n"
+msgstr "Project-Id-Version: phpMyAdmin 6.0.0-dev\nReport-Msgid-Bugs-To: translators@phpmyadmin.net\nPOT-Creation-Date: 2026-12-27 00:23+0000\nPO-Revision-Date: 2027-01-01 00:52+0000\nLast-Translator: Domen <mitenem@users.noreply.hosted.weblate.org>\nLanguage-Team: Slovenian <https://hosted.weblate.org/projects/phpmyadmin/master/sl/>\nLanguage: sl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=4; plural=n%100==1 ? 0 : n%100==2 ? 1 : n%100==3 || n%100==4 ? 2 : 3;\nX-Generator: Weblate 2027.1.0.dev0\n"
 
 msgid "Javascript must be enabled past this point!"
 msgstr "Po tej točki mora biti JavaScript omogočen!"
@@ -6770,7 +6770,7 @@ msgid "Script timeout passed, if you want to finish import, please %sresubmit th
 msgstr "Časovna omejitev skripta je potekla; če želite končati uvoz, prosimo, %sponovno pošljite isto datoteko%s in uvoz se bo nadaljeval."
 
 msgid "However on last run no data has been parsed, this usually means phpMyAdmin won't be able to finish this import unless you increase php time limits."
-msgstr "Kakor koli, ob zadnjem zagonu ni bilo razčlenjenih nič podatkov, kar po navadi pomeni, da phpMyAdmin ne bo mogel dokončati tega uvoza, razen če povečate vaše časovne omejitve PHP."
+msgstr "Kakor koli, ob zadnjem zagonu ni bilo razčlenjenih nič podatkov, kar po navadi pomeni, da phpMyAdmin ne bo mogel dokončati tega uvoza, razen če povečate časovne omejitve PHP."
 
 msgid "\"DROP DATABASE\" statements are disabled."
 msgstr "Poizvedbe \"DROP DATABASE\" so izključene."
